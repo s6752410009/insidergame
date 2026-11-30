@@ -1487,6 +1487,20 @@ function isSiteAdminPlayer(playerId) {
     return !!playerId && playerManager.isSiteAdmin(playerId);
 }
 
+/**
+ * แอดมินเว็บที่ยังไม่ได้นั่งในห้องควรเข้าโหมด Ghost ไหม
+ * - ขอดูแบบ Ghost เอง (requested) → ใช่
+ * - เกมกำลังเล่นและโหมดนี้ไม่รับคนเข้ากลางเกม หรือห้องเต็ม → ใช่ (นั่งไม่ได้อยู่แล้ว)
+ * - นอกนั้น → ไม่ใช่ ให้เข้าร่วมเล่นเหมือนผู้เล่นทั่วไป
+ */
+function shouldSiteAdminObserve(room, playerId, { requested = false } = {}) {
+    if (!room || !isSiteAdminPlayer(playerId)) return false;
+    if (requested) return true;
+    const inProgress = roomManager.isRoomGameInProgress(room) && !getGameEngine(room.settings.gameMode).allowsLateJoin;
+    const full = room.players.length >= room.settings.maxPlayers;
+    return inProgress || full;
+}
+
 function buildDisplayPlayerName(playerId, fallbackName = 'Unknown') {
     const resolvedName = resolveDisplayPlayerName(playerId, fallbackName);
     if (!playerId || !isSiteAdminPlayer(playerId)) {
@@ -2109,6 +2123,101 @@ function wrapSocketHandler(socket, eventName, handler) {
     };
     wrapped[SAFE_SOCKET_HANDLER] = true;
     return wrapped;
+}
+
+// ===== Ghost Admin god view =====
+// แอดมินดูได้ทุกอย่างในเกม (บทบาท/สถานะ/ไพ่) ยกเว้นข้อมูลบัญชี และไพ่สลาฟ (ต้องใช้ /m ซึ่งตัดสถิติรอบนั้น)
+const OBSERVER_SECRET_KEYS = new Set(['recoveryCode', 'googleSub', 'googleEmail', 'password', 'passwordHash', 'token', 'sessionId', 'socketId', 'ip', 'ipAddress', 'userAgent']);
+const OBSERVER_SLAVE_PRIVATE_KEYS = new Set(['hand', 'hands', 'deck', 'returns']);
+function observerSanitize(value, options, depth = 0, stack = new Set()) {
+    if (value === null || value === undefined || typeof value === 'boolean') return value;
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    if (typeof value === 'string') return value.length > 400 ? value.slice(0, 400) + '…' : value;
+    if (typeof value !== 'object') return undefined;
+    if (value instanceof Date) return value.toISOString();
+    const ctor = value.constructor && value.constructor.name;
+    if (ctor === 'Timeout' || ctor === 'Immediate' || ctor === 'Socket' || ctor === 'Server') return undefined;
+    if (stack.has(value)) return '[อ้างอิงวนซ้ำ]';
+    if (depth >= 7) return '[ซ้อนลึกเกินไป]';
+    stack.add(value);
+    let out;
+    const source = value instanceof Map ? Object.fromEntries(value) : value instanceof Set ? [...value] : value;
+    if (Array.isArray(source)) {
+        out = source.slice(0, 80).map(item => observerSanitize(item, options, depth + 1, stack)).map(item => item === undefined ? null : item);
+        if (source.length > 80) out.push(`…อีก ${source.length - 80} รายการ`);
+    } else {
+        out = {};
+        for (const [key, item] of Object.entries(source)) {
+            if (OBSERVER_SECRET_KEYS.has(key)) continue;
+            if (options.redactSlaveHands && OBSERVER_SLAVE_PRIVATE_KEYS.has(key)) {
+                if (Array.isArray(item)) out[key + 'Count'] = item.length;
+                continue;
+            }
+            const clean = observerSanitize(item, options, depth + 1, stack);
+            if (clean !== undefined) out[key] = clean;
+        }
+    }
+    stack.delete(value);
+    return out;
+}
+function observerLabel(value) {
+    if (value === null || value === undefined || value === '') return null;
+    if (typeof value !== 'object') return String(value);
+    return value.name || value.label || value.title || value.id || null;
+}
+function buildAdminObserverSnapshot(room) {
+    const state = room.gameState || {};
+    const mode = room.settings?.gameMode || null;
+    const options = { redactSlaveHands: mode === 'slave' };
+    const statePlayers = Array.isArray(state.players) ? state.players : [];
+    const seats = Array.isArray(state.seats) ? state.seats : [];
+    const roleMaps = [state.roles, state.playerRoles, state.assignments].filter(map => map && typeof map === 'object' && !Array.isArray(map));
+    const IDENTITY_KEYS = new Set(['playerId', 'id', 'playerName', 'name', 'displayName', 'color', 'avatar', 'avatarFrame', 'avatarImage', 'socketId', 'permission']);
+    const players = room.players.map(member => {
+        const entry = statePlayers.find(p => p && (p.playerId === member.playerId || p.id === member.playerId))
+            || seats.find(p => p && (p.playerId === member.playerId || p.id === member.playerId)) || {};
+        const mapped = roleMaps.map(map => map[member.playerId]).find(Boolean);
+        const role = observerLabel(entry.role ?? entry.roleId ?? entry.character ?? entry.identity ?? mapped);
+        const team = observerLabel(entry.team ?? entry.faction ?? entry.side ?? (typeof entry.role === 'object' ? entry.role?.team : null));
+        const alive = entry.alive === false || entry.isAlive === false || entry.dead === true || entry.eliminated === true ? false
+            : (entry.alive === true || entry.isAlive === true ? true : null);
+        const details = {};
+        for (const [key, item] of Object.entries(entry)) {
+            if (IDENTITY_KEYS.has(key) || OBSERVER_SECRET_KEYS.has(key) || ['role', 'team', 'alive', 'isAlive'].includes(key)) continue;
+            if (options.redactSlaveHands && OBSERVER_SLAVE_PRIVATE_KEYS.has(key)) { if (Array.isArray(item)) details[key + 'Count'] = item.length; continue; }
+            if (item === null || ['string', 'number', 'boolean'].includes(typeof item)) details[key] = typeof item === 'string' && item.length > 120 ? item.slice(0, 120) + '…' : item;
+            else if (Array.isArray(item)) details[key] = item.length <= 12 && item.every(v => v === null || typeof v !== 'object' || observerLabel(v))
+                ? item.map(v => (v && typeof v === 'object') ? observerLabel(v) : v) : `[${item.length} รายการ]`;
+            else if (item && typeof item === 'object' && observerLabel(item)) details[key] = observerLabel(item);
+        }
+        return {
+            playerId: member.playerId,
+            name: buildDisplayPlayerName(member.playerId, member.playerName),
+            color: member.color || null,
+            online: !!member.socketId,
+            isHost: member.playerId === room.admin,
+            role, team, alive, details
+        };
+    });
+    const timerKey = ['phaseEndsAt', 'countdownEndsAt', 'endsAt', 'deadline', 'turnEndsAt', 'timerEndsAt', 'voteEndsAt'].find(key => Number(state[key]) > 0);
+    return {
+        roomId: room.roomId,
+        roomName: room.name,
+        gameMode: mode,
+        gameModeLabel: getGameEngine(mode).label || mode,
+        status: roomManager.getRoomGameStatusLabel(room),
+        inProgress: roomManager.isRoomGameInProgress(room),
+        phase: state.phase || state.status || null,
+        round: state.round || state.day || state.night || null,
+        endsAt: timerKey ? Number(state[timerKey]) : null,
+        word: typeof state.word === 'string' ? state.word : (observerLabel(state.location) || observerLabel(state.secretWord) || null),
+        players,
+        history: (Array.isArray(state.history) ? state.history : Array.isArray(state.log) ? state.log : []).slice(-40)
+            .map(item => typeof item === 'string' ? item : (item && (item.text || item.message || item.summary)) || JSON.stringify(observerSanitize(item, options))),
+        state: observerSanitize(state, options) || {},
+        slaveHandsHidden: options.redactSlaveHands,
+        at: Date.now()
+    };
 }
 
 function buildRoomUpdatePayload(room) {
@@ -6019,7 +6128,8 @@ app.get('/game/:roomId', async function(req, res) {
     }
 
     const playerInRoom = room.players.find(p => p.playerId === playerId);
-    if (!playerInRoom && isSiteAdminPlayer(playerId)) return res.redirect('/admin/observe/' + encodeURIComponent(roomId));
+    // แอดมินเว็บที่ไม่ได้นั่งในห้อง: เกมเดินอยู่/ห้องเต็ม → ดูแบบ Ghost, ไม่งั้นไป lobby ให้เข้าร่วมเล่นได้เหมือนคนอื่น
+    if (!playerInRoom && shouldSiteAdminObserve(room, playerId)) return res.redirect('/admin/observe/' + encodeURIComponent(roomId));
     
     // ถ้าไม่อยู่ในห้อง → กลับไป room lobby (ให้ join ใหม่)
     // ยกเว้นคนที่กดออกเอง (เช่นกดย้อนกลับหลังออก) — ส่งไปหน้ารวมห้อง ไม่ดึงกลับเข้าห้อง
@@ -6363,7 +6473,7 @@ app.get('/room/:roomId', async function(req, res) {
     // (werewolf_finished ฯลฯ) ไม่ใช่ waiting แต่ก็ไม่ใช่กำลังเล่น
     // เดิมเช็คดิบทำให้ปุ่ม "กลับห้อง" ตอนจบเกมเด้งกลับหน้าเกมทันที กดยังไงก็ไม่ไป
     const playerInRoomAlready = room.players.find(p => p.playerId === playerId);
-    if (!playerInRoomAlready && isSiteAdminPlayer(playerId)) return res.redirect('/admin/observe/' + encodeURIComponent(roomId));
+    if (!playerInRoomAlready && shouldSiteAdminObserve(room, playerId)) return res.redirect('/admin/observe/' + encodeURIComponent(roomId));
     if (playerInRoomAlready && roomManager.isRoomGameInProgress(room)) {
         return res.redirect('/game/' + roomId + '?playerId=' + playerId);
     }
@@ -6945,6 +7055,37 @@ const worldChatHub = createWorldChatHub({
 
 // ==================== SOCKET.IO HANDLERS ====================
 
+// Ghost Admin: ส่ง god view ให้ผู้ดูแบบ realtime เฉพาะเมื่อสถานะเปลี่ยน (เช็คทุก 500ms เฉพาะห้องที่มีคนดูอยู่)
+const ADMIN_OBSERVER_PUSH_MS = 500;
+setInterval(function pushAdminObserverSnapshots() {
+    const cache = new Map();
+    for (const observer of io.of('/').sockets.values()) {
+        const roomId = observer.observerRoomId;
+        if (!roomId) continue;
+        const allowed = isSiteAdminPlayer(observer.playerId) || adminSockets.has(observer.id) || observer.observerViaDashboard === true;
+        const room = roomManager.getRoom(roomId);
+        const seated = room && observer.playerId && room.players.some(p => p.playerId === observer.playerId);
+        if (!allowed || !room || seated) {
+            observer.leave(roomId);
+            observer.observerRoomId = null;
+            observer.emit('admin_observerEnded', { roomId, reason: !room ? 'ห้องปิดแล้ว' : seated ? 'คุณเข้าร่วมห้องนี้แล้ว' : 'สิทธิ์แอดมินถูกถอน' });
+            continue;
+        }
+        try {
+            if (!cache.has(roomId)) {
+                const snapshot = buildAdminObserverSnapshot(room);
+                cache.set(roomId, { snapshot, json: JSON.stringify({ ...snapshot, at: 0 }) });
+            }
+            const { snapshot, json } = cache.get(roomId);
+            if (observer.observerLastJson === json) continue;
+            observer.observerLastJson = json;
+            observer.emit('admin_observerState', snapshot);
+        } catch (error) {
+            console.error('Error pushing observer snapshot:', error);
+        }
+    }
+}, ADMIN_OBSERVER_PUSH_MS).unref();
+
 io.sockets.on('connection', function(socket) {
     guardSocketHandlers(socket);
     socket.emit('buildId', BUILD_ID);
@@ -7035,7 +7176,7 @@ io.sockets.on('connection', function(socket) {
 
             const roomBeforeJoin = roomManager.getRoom(roomId);
             const alreadyInRoom = !!(roomBeforeJoin && roomBeforeJoin.players.some(p => p.playerId === playerId));
-            if (roomBeforeJoin && !alreadyInRoom && isSiteAdminPlayer(playerId)) {
+            if (roomBeforeJoin && !alreadyInRoom && shouldSiteAdminObserve(roomBeforeJoin, playerId, { requested: data?.observe === true })) {
                 if (typeof callback === 'function') callback({ success:true, roomId, observer:true, url:'/admin/observe/' + encodeURIComponent(roomId) });
                 return;
             }
@@ -7603,11 +7744,18 @@ io.sockets.on('connection', function(socket) {
         if (!room) return done({ success:false, error:'ไม่พบห้อง' });
         // Observers use their own sockets and never enter player/presence maps.
         if (socket.roomId) return done({ success:false, error:'เปิดโหมด Ghost ในแท็บใหม่' });
+        // คนที่นั่งเล่นอยู่ในห้องนี้ห้ามเปิด god view ของเกมตัวเอง (กันแอบดูบทบาทคนอื่น)
+        if (socket.playerId && room.players.some(p => p.playerId === socket.playerId)) {
+            return done({ success:false, error:'คุณนั่งเล่นอยู่ในห้องนี้ — ออกจากห้องก่อนถึงจะดูแบบ Ghost ได้' });
+        }
+        socket.observerViaDashboard = !isSiteAdminPlayer(socket.playerId);
         if (socket.observerRoomId && socket.observerRoomId !== room.roomId) socket.leave(socket.observerRoomId);
         socket.observerRoomId = room.roomId;
         socket.join(room.roomId);
         const s = room.gameState || {};
-        done({ success:true, room:buildRoomUpdatePayload(room), chat:room.chatHistory || [],
+        const snapshot = buildAdminObserverSnapshot(room);
+        socket.observerLastJson = JSON.stringify({ ...snapshot, at:0 });
+        done({ success:true, room:buildRoomUpdatePayload(room), chat:room.chatHistory || [], snapshot,
             game:{ phase:s.phase || s.status, round:s.round || null,
                 history:Array.isArray(s.history) ? s.history.filter(item=>typeof item==='string').slice(-20) : [] },
             slave:room.settings.gameMode === 'slave' && s.seats?.length ? slaveRuntime.buildPayload(room, '__admin_observer__') : null });

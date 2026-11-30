@@ -1519,7 +1519,9 @@ $(function() {
             const isPlaying = room.gameStatus === 'playing';
             const isFinished = room.gameStatus === 'finished';
             const isStuck = room.isStuck || (isPlaying && (room.onlineCount || 0) === 0);
-            const isJoinable = isSiteAdminViewer || (room.isJoinable !== false && (!isPlaying || room.gameMode === 'wavelength') && !isStuck);
+            const isJoinable = room.isJoinable !== false && (!isPlaying || room.gameMode === 'wavelength') && !isStuck;
+            // แอดมินเว็บกดได้ทุกห้อง: ห้องที่เข้าเล่นได้ → เลือกเล่น/ดู Ghost, ห้องที่เกมเดินอยู่ → ดู Ghost
+            const isClickable = isJoinable || isSiteAdminViewer;
             const isDualTraitor = room.settings && room.settings.dualTraitorMode && room.gameMode === 'insider';
             const onlineCount = room.onlineCount || 0;
             const playerPercentage = (onlineCount / room.maxPlayers) * 100;
@@ -1566,7 +1568,7 @@ $(function() {
                                                 ? 'background: #12324a; color:#bae6fd; border:1px solid rgba(125,211,252,0.45);'
                                                 : 'background: linear-gradient(135deg, #e67e22, #d35400);')))))))));
             const roomCard = `
-                <div class="room-card${isJoinable ? '' : ' room-card-disabled'}" data-room-id="${room.roomId}" data-joinable="${isJoinable ? '1' : '0'}" style="${isJoinable ? '' : 'opacity:0.72; cursor:not-allowed;'}">
+                <div class="room-card${isJoinable ? '' : ' room-card-disabled'}" data-room-id="${room.roomId}" data-joinable="${isJoinable ? '1' : '0'}" style="${isJoinable ? '' : (isClickable ? 'opacity:0.85; cursor:pointer;' : 'opacity:0.72; cursor:not-allowed;')}">
                     <div class="room-card-header">
                         <div class="room-card-title">
                             <h3>${escapeHtml(room.name)}</h3>
@@ -1603,7 +1605,28 @@ $(function() {
             const room = rooms.find(r => r.roomId === roomId);
 
             if (isSiteAdminViewer) {
-                window.location.href = '/admin/observe/' + encodeURIComponent(roomId);
+                const observeUrl = '/admin/observe/' + encodeURIComponent(roomId);
+                if (!joinable) {
+                    window.location.href = observeUrl;
+                    return;
+                }
+                Swal.fire({
+                    title: 'เข้าห้องนี้แบบไหน?',
+                    text: 'เข้าร่วมเล่นจะกินที่นั่งและได้บทบาทเหมือนผู้เล่นทั่วไป · Ghost ดูได้ทุกอย่างแบบสดโดยไม่กินที่นั่ง',
+                    showDenyButton: true,
+                    showCancelButton: true,
+                    confirmButtonText: '🎮 เข้าร่วมเล่น',
+                    denyButtonText: '👻 ดูแบบ Ghost',
+                    cancelButtonText: 'ยกเลิก',
+                    background: '#1e1e1e',
+                    color: '#fff',
+                    confirmButtonColor: '#e74c3c',
+                    denyButtonColor: '#475569',
+                    cancelButtonColor: '#555'
+                }).then(choice => {
+                    if (choice.isConfirmed) joinRoom(roomId, null);
+                    else if (choice.isDenied) window.location.href = observeUrl;
+                });
                 return;
             }
 

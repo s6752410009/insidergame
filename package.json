@@ -179,6 +179,7 @@
     "smoke:slave:records": "node scripts/smoke-slave-records.js",
     "smoke:profile": "node scripts/smoke-player-profile.js",
     "smoke:slave:history:e2e": "node scripts/smoke-slave-history-e2e.js",
+    "smoke:admin:observe": "node scripts/smoke-admin-play-observe.js",
     "smoke:profile:browser": "node scripts/smoke-player-profile-browser.js",
     "test:release": "node scripts/test-release.js",
     "deploy:check": "node scripts/deploy-readiness.js",

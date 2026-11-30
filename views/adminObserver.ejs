@@ -1,12 +1,74 @@
 <%- contentFor('content') %>
-<link rel="stylesheet" href="/static/css/admin-observer.css?v=1">
+<link rel="stylesheet" href="/static/css/admin-observer.css?v=3">
 <main class="admin-observer">
-  <header><div><h1><%= roomName %></h1><p>Ghost Admin · ไม่กินที่นั่ง · ไม่ร่วมโหวตหรือรับสถิติ</p></div><a href="/rooms">กลับรายชื่อห้อง</a></header>
-  <p id="observerStatus" role="status">กำลังเชื่อมต่อ…</p>
-  <div class="observer-columns">
-    <section aria-labelledby="observerGameTitle"><h2 id="observerGameTitle">สถานะเกม</h2><p id="observerPhase"></p><ul id="observerPlayers"></ul><div id="observerPile"></div><ol id="observerHistory"></ol><details id="observerDebug" hidden><summary>ไพ่ของทุกคน · โหมดทดสอบ /m</summary><p>การใช้ /m ทำให้รอบนี้ไม่นับสถิติ</p><div id="observerHands"></div></details></section>
-    <section aria-labelledby="observerChatTitle"><h2 id="observerChatTitle">แชทในห้อง</h2><ol id="observerChat" role="log" aria-live="polite"></ol><form id="observerForm"><label for="observerInput">ข้อความจากผู้ดูแล · พิมพ์ /m เพื่อดูไพ่สลาฟ</label><textarea id="observerInput" maxlength="500" rows="2" required></textarea><button type="submit">ส่งข้อความ</button></form><p id="observerError" role="alert"></p></section>
+  <div class="ao-bar" role="banner">
+    <div class="ao-bar-title">
+      <span class="ao-live" id="observerLive" aria-hidden="true"></span>
+      <div>
+        <h1><%= roomName %></h1>
+        <p>Ghost Admin · ดูสดแบบเห็นทุกอย่าง · ไม่กินที่นั่ง ไม่ร่วมโหวต ไม่นับสถิติ</p>
+      </div>
+    </div>
+    <a class="ao-btn ao-btn-text" href="/rooms">กลับรายชื่อห้อง</a>
+  </div>
+  <p id="observerStatus" class="ao-status" role="status">กำลังเชื่อมต่อ…</p>
+
+  <section class="ao-summary" aria-label="สรุปเกม">
+    <div class="ao-card ao-stat"><span>เกม</span><strong id="sumMode">–</strong></div>
+    <div class="ao-card ao-stat"><span>เฟส</span><strong id="sumPhase">–</strong></div>
+    <div class="ao-card ao-stat"><span>รอบ</span><strong id="sumRound">–</strong></div>
+    <div class="ao-card ao-stat"><span>เวลาที่เหลือ</span><strong id="sumTimer">–</strong></div>
+    <div class="ao-card ao-stat ao-stat-secret"><span>คำ / สถานที่ลับ</span><strong id="sumWord">–</strong></div>
+  </section>
+
+  <div class="ao-grid">
+    <div class="ao-col">
+      <section class="ao-card" aria-labelledby="observerPlayersTitle">
+        <div class="ao-card-head"><h2 id="observerPlayersTitle">ผู้เล่นและบทบาท</h2><span class="ao-chip" id="observerCount">0 คน</span></div>
+        <div class="ao-table-wrap">
+          <table class="ao-table">
+            <thead><tr><th>ผู้เล่น</th><th>บทบาท</th><th>ฝ่าย</th><th>สถานะ</th><th>รายละเอียด</th></tr></thead>
+            <tbody id="observerPlayers"><tr><td colspan="5" class="ao-empty">ยังไม่มีข้อมูล</td></tr></tbody>
+          </table>
+        </div>
+        <p class="ao-note" id="observerSlaveNote" hidden>ไพ่ในมือของสลาฟถูกซ่อน · พิมพ์ /m ในแชทเพื่อดู (รอบนั้นจะไม่นับสถิติ)</p>
+        <div id="observerPile" class="ao-pile"></div>
+        <details id="observerDebug" class="ao-details" hidden><summary>ไพ่ของทุกคน · โหมดทดสอบ /m</summary><p class="ao-note">การใช้ /m ทำให้รอบนี้ไม่นับสถิติ</p><div id="observerHands"></div></details>
+      </section>
+
+      <section class="ao-card" aria-labelledby="observerHistoryTitle">
+        <div class="ao-card-head"><h2 id="observerHistoryTitle">ไทม์ไลน์ในเกม</h2></div>
+        <ol id="observerHistory" class="ao-list ao-scroll"></ol>
+      </section>
+
+      <section class="ao-card" aria-labelledby="observerStateTitle">
+        <details class="ao-details" id="observerStateBox">
+          <summary><h2 id="observerStateTitle">สถานะเกมทั้งหมด (ข้อมูลดิบ)</h2></summary>
+          <label class="ao-label" for="observerStateFilter">ค้นหาในข้อมูล</label>
+          <input id="observerStateFilter" class="ao-input" type="search" placeholder="เช่น vote, role, ชื่อผู้เล่น">
+          <pre id="observerState" class="ao-pre"></pre>
+        </details>
+      </section>
+    </div>
+
+    <div class="ao-col">
+      <section class="ao-card" aria-labelledby="observerEventsTitle">
+        <div class="ao-card-head"><h2 id="observerEventsTitle">เหตุการณ์สด</h2><button type="button" class="ao-btn ao-btn-text" id="observerEventsClear">ล้าง</button></div>
+        <ol id="observerEvents" class="ao-list ao-scroll ao-mono" aria-live="off"></ol>
+      </section>
+
+      <section class="ao-card" aria-labelledby="observerChatTitle">
+        <div class="ao-card-head"><h2 id="observerChatTitle">แชทในห้อง</h2></div>
+        <ol id="observerChat" class="ao-list ao-scroll" role="log" aria-live="polite"></ol>
+        <form id="observerForm">
+          <label class="ao-label" for="observerInput">ข้อความจากผู้ดูแล · พิมพ์ /m เพื่อดูไพ่สลาฟ</label>
+          <textarea id="observerInput" class="ao-input" maxlength="500" rows="2" required></textarea>
+          <button type="submit" class="ao-btn ao-btn-filled">ส่งข้อความ</button>
+        </form>
+        <p id="observerError" class="ao-error" role="alert"></p>
+      </section>
+    </div>
   </div>
 </main>
 <script src="/socket.io/socket.io.js"></script>
-<script src="/static/js/adminObserver.js?v=1" defer data-room-id="<%= roomId %>"></script>
+<script src="/static/js/adminObserver.js?v=3" defer data-room-id="<%= roomId %>"></script>
