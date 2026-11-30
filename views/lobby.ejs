@@ -51,6 +51,11 @@
             <li><a href="/profile?playerId=<%= player.playerId %>" class="ui-btn"><span aria-hidden="true">👤</span> โปรไฟล์</a></li>
             <li><a href="/settings?playerId=<%= player.playerId %>" class="ui-btn"><span aria-hidden="true">⚙️</span> ตั้งค่า</a></li>
         </ul>
+
+        <section class="home-online" aria-labelledby="homeOnlineTitle">
+            <div class="home-online-head"><span class="home-online-dot" aria-hidden="true"></span><h2 id="homeOnlineTitle">ออนไลน์ตอนนี้</h2><strong id="homeOnlineCount">–</strong></div>
+            <ul id="homeOnlineList" class="home-online-list"></ul>
+        </section>
     </div>
 
     <% if (lastSeason) { %>
@@ -104,10 +109,11 @@
     </div> -->
 </main>
 
-<nav class="home-links" aria-label="ลิงก์เสริม">
-    <button type="button" onclick="showInstallGuide()">ติดตั้งแอป</button>
-    <a href="/support">ติดต่อแอดมิน</a>
-    <button type="button" id="donateBtn">สนับสนุนผู้พัฒนา</button>
+<!-- ปุ่มลอยมุมขวาล่าง · โครงจาก Material Web FAB + ไอคอน Material Icons (Apache-2.0) -->
+<nav class="home-fabs" aria-label="ลิงก์เสริม">
+    <button type="button" class="home-fab is-install" onclick="showInstallGuide()" aria-label="ติดตั้งแอป" title="ติดตั้งแอป"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true" focusable="false"><path d="M17 1.01 7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14zm-1-6h-3V8h-2v5H8l4 4 4-4z"/></svg><span class="home-fab-label" aria-hidden="true">ติดตั้งแอป</span></button>
+    <a class="home-fab is-contact" href="/support" aria-label="ติดต่อแอดมิน" title="ติดต่อแอดมิน"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true" focusable="false"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/></svg><span class="home-fab-label" aria-hidden="true">ติดต่อแอดมิน</span></a>
+    <button type="button" class="home-fab is-donate" id="donateBtn" aria-label="สนับสนุนผู้พัฒนา" title="สนับสนุนผู้พัฒนา"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true" focusable="false"><path d="M20 3H4v10c0 2.21 1.79 4 4 4h6c2.21 0 4-1.79 4-4v-3h2c1.11 0 2-.9 2-2V5c0-1.11-.89-2-2-2zm0 5h-2V5h2v3zM4 19h16v2H4z"/></svg><span class="home-fab-label" aria-hidden="true">สนับสนุนผู้พัฒนา</span></button>
 </nav>
 
 <!-- Donate Modal -->
@@ -130,6 +136,7 @@
 <%- contentFor('script') %>
 <script src="/static/js/playerProfile.js?v=1"></script>
 <script src="/static/js/worldChat.js?v=1"></script>
+<script src="/static/js/homeOnline.js?v=1"></script>
 <script>
 $(function() {
     // เก็บ playerId ใน sessionStorage สำหรับ tab นี้

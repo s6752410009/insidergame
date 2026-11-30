@@ -1,18 +1,23 @@
 <%- contentFor('content') %>
-<link rel="stylesheet" href="/static/css/admin-observer.css?v=3">
+<link rel="stylesheet" href="/static/css/admin-observer.css?v=4">
 <main class="admin-observer">
   <div class="ao-bar" role="banner">
     <div class="ao-bar-title">
       <span class="ao-live" id="observerLive" aria-hidden="true"></span>
       <div>
         <h1><%= roomName %></h1>
-        <p>Ghost Admin · ดูสดแบบเห็นทุกอย่าง · ไม่กินที่นั่ง ไม่ร่วมโหวต ไม่นับสถิติ</p>
+        <p>Ghost Admin · ดูกระดานจริงแบบสด · ไม่กินที่นั่ง ไม่ร่วมโหวต ไม่นับสถิติ</p>
       </div>
     </div>
     <a class="ao-btn ao-btn-text" href="/rooms">กลับรายชื่อห้อง</a>
   </div>
   <p id="observerStatus" class="ao-status" role="status">กำลังเชื่อมต่อ…</p>
 
+  <section class="ao-card ao-board-card" aria-label="กระดานเกมจริง">
+    <div class="ao-views"><span class="ao-views-label">ดูมุมมองของ</span><div id="observerViews" class="ao-view-list" role="group" aria-label="เลือกผู้เล่น"></div></div>
+    <iframe id="observerBoard" class="ao-board" title="กระดานเกมจริง (ดูอย่างเดียว)" sandbox="allow-scripts"></iframe>
+  </section>
+  <details class="ao-extra"><summary>แชทและข้อมูลเกมแบบละเอียด</summary>
   <section class="ao-summary" aria-label="สรุปเกม">
     <div class="ao-card ao-stat"><span>เกม</span><strong id="sumMode">–</strong></div>
     <div class="ao-card ao-stat"><span>เฟส</span><strong id="sumPhase">–</strong></div>
@@ -69,6 +74,7 @@
       </section>
     </div>
   </div>
+  </details>
 </main>
 <script src="/socket.io/socket.io.js"></script>
-<script src="/static/js/adminObserver.js?v=3" defer data-room-id="<%= roomId %>"></script>
+<script src="/static/js/adminObserver.js?v=4" defer data-room-id="<%= roomId %>"></script>

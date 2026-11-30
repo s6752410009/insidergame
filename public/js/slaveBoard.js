@@ -100,7 +100,7 @@
       const ordered = [...state.seats.slice(selfIndex), ...state.seats.slice(0, selfIndex)];
       const positions = ['self', 'left', 'top', 'right'];
       $('slSeats').innerHTML = ordered.map((p, i) => {
-        const self = p.playerId === playerId, turn = (p.playerId === state.turnId && state.phase === 'turn') || (self && Boolean(state.self?.exchangeCount));
+        const self = p.playerId === playerId && !global.ghostSpectator, turn = (p.playerId === state.turnId && state.phase === 'turn') || (self && Boolean(state.self?.exchangeCount));
         const label = p.place ? titles[p.place - 1] : p.passed ? 'ผ่านแล้ว' : turn ? (state.phase === 'exchange' ? 'เลือกไพ่คืน' : self ? 'ตาคุณ' : 'กำลังเล่น…') : !p.online && !p.isBot ? 'รอเชื่อมต่อ' : p.title || (p.isBot ? 'บอท' : 'พร้อมเล่น');
         const count = Math.max(0, Math.min(13, Number(p.count) || 0));
         const rank = p.place || titles.indexOf(p.title) + 1;
@@ -149,7 +149,7 @@
       const hand = state.self?.hand || [], newHandKey = state.round + ':' + hand.map(c => c.id).join(',');
       if (newHandKey !== handKey) {
         $('slHand').classList.remove('dealing');
-        $('slHand').innerHTML = hand.length ? hand.map((c, i) => card(c, true, i, hand.length)).join('') : '<div class="sl-hand-empty">หมดมือแล้ว · ลุ้นเพื่อนต่อได้เลย</div>';
+        $('slHand').innerHTML = hand.length ? hand.map((c, i) => card(c, true, i, hand.length)).join('') : '<div class="sl-hand-empty">' + (global.ghostSpectator ? 'Ghost · ไพ่ในมือถูกซ่อน' : 'หมดมือแล้ว · ลุ้นเพื่อนต่อได้เลย') + '</div>';
         if (!previous || previous.round !== state.round) animate($('slHand'), 'dealing');
         handKey = newHandKey;
       }

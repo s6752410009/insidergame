@@ -77,6 +77,7 @@
     $('sumRound').textContent = snap.round ? String(snap.round) : '–';
     $('sumWord').textContent = snap.word ? plain(snap.word) : '–';
     tickTimer();
+    renderBoard(snap);
     renderPlayers(snap.players, slave);
     $('observerSlaveNote').hidden = !snap.slaveHandsHidden;
     const historyEl = $('observerHistory'), atBottom = historyEl.scrollHeight - historyEl.scrollTop - historyEl.clientHeight < 40;
@@ -104,6 +105,40 @@
     box.prepend(li);
     while (box.childNodes.length > 80) box.lastChild.remove();
   }
+
+  // ---------- กระดานจริง ----------
+  let viewId = null, boardKey = '', viewsKey = '', expectedLoads = 0, reloadTimer = null, lastReload = 0;
+  function loadBoard() {
+    if (!viewId || ended) return;
+    expectedLoads += 1; lastReload = Date.now();
+    $('observerBoard').src = '/admin/watch/' + encodeURIComponent(roomId) + '/' + encodeURIComponent(viewId) + '?t=' + lastReload;
+  }
+  function reloadSoon() {
+    if (reloadTimer || ended) return;
+    reloadTimer = setTimeout(() => { reloadTimer = null; loadBoard(); }, Math.max(600, 2500 - (Date.now() - lastReload)));
+  }
+  function renderBoard(snap) {
+    if (!snap.players.some(p => p.playerId === viewId)) viewId = (snap.players.find(p => p.online) || snap.players[0])?.playerId || null;
+    const slave = snap.gameMode === 'slave';
+    const vk = JSON.stringify([viewId, slave, snap.players.map(p => [p.playerId, p.name])]);
+    if (vk !== viewsKey) {
+      viewsKey = vk;
+      $('observerViews').replaceChildren(...(slave ? [el('span', 'ao-views-label', 'ทั้งโต๊ะ (ซ่อนไพ่ในมือ)')] : snap.players.map(p => {
+        const button = el('button', 'ao-view', plain(p.name)); button.type = 'button';
+        button.setAttribute('aria-pressed', String(p.playerId === viewId));
+        button.onclick = () => { viewId = p.playerId; renderBoard(snapshot); };
+        return button;
+      })));
+    }
+    const key = [snap.gameMode, snap.status, slave ? 'table' : viewId].join('|');
+    if (key !== boardKey) { boardKey = key; loadBoard(); }
+  }
+  // กระดานพยายามเปลี่ยนหน้าเอง (ปุ่มออก/เริ่มเกมใหม่) → ดึงกลับมาที่กระดาน
+  $('observerBoard').addEventListener('load', () => { if (expectedLoads > 0) expectedLoads -= 1; else reloadSoon(); });
+  window.addEventListener('message', event => {
+    if (event.source !== $('observerBoard').contentWindow || event.data?.source !== 'ghost-board') return;
+    reloadSoon();
+  });
 
   function refresh() {
     if (!socket.connected || busy || ended) return;

@@ -60,6 +60,9 @@
         <script type="application/ld+json"><%- JSON.stringify(structuredData, null, 2) %></script>
         <% } %>
         
+        <% if (typeof spectatorToken !== 'undefined' && spectatorToken) { %>
+        <script src="/static/js/adminSpectatorShim.js?v=1" data-spectator-token="<%= spectatorToken %>"></script>
+        <% } %>
         <script>
             // Theme Initialization - Apply immediately before CSS loads
             (function() {
@@ -140,6 +143,7 @@
              ตัวนี้เนื้อหาเวอร์ชันเดียวกันเป๊ะ (1.10.2) เหลือ ~33KB หลัง gzip และติด cache ของเรา -->
         <script src="/static/vendor/jquery-1.10.2.min.js"></script>
         <script src="/socket.io/socket.io.js"></script>
+        <% if (typeof spectatorToken !== 'undefined' && spectatorToken) { %><script>window.installSpectatorSocket();</script><% } %>
         <script src="/static/js/timer.js"></script>
         <!-- Player Identity System - ต้องโหลดก่อน scripts อื่น -->
         <script src="/static/js/playerIdentity.js"></script>

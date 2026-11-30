@@ -5279,7 +5279,14 @@ app.use(function(req, res, next) {
     next();
 });
 
+const sessionStore = new session.MemoryStore();
+// สิทธิ์จากการล็อกอิน dashboard ต้องหายทันทีเมื่อ logout/หมดอายุ ไม่จำค่าตอนเริ่มดู
+function isAdminSessionActive(sessionId) {
+    if (!sessionId) return Promise.resolve(false);
+    return new Promise(resolve => sessionStore.get(sessionId, (error, data) => resolve(!error && !!data?.isAdmin)));
+}
 const sessionMiddleware = session({
+    store: sessionStore,
     secret: SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
@@ -5305,6 +5312,8 @@ const STATIC_CODE_MAX_AGE = 60 * 60 * 1000;
 const staticCacheOptions = {
     etag: true,
     setHeaders(res, filePath) {
+        // ไฟล์สาธารณะ: กระดานใน iframe sandbox (origin null) ต้องโหลด mask/ฟอนต์/เสียงได้
+        res.setHeader('Access-Control-Allow-Origin', '*');
         const isMedia = /\.(jpe?g|png|webp|svg|gif|mp3|woff2?)$/i.test(filePath);
         res.setHeader('Cache-Control', `public, max-age=${Math.floor((isMedia ? STATIC_MEDIA_MAX_AGE : STATIC_CODE_MAX_AGE) / 1000)}`);
     }
@@ -6145,6 +6154,11 @@ app.get('/game/:roomId', async function(req, res) {
         return res.redirect('/room/' + roomId + '?playerId=' + playerId);
     }
 
+    return renderGameBoard(res, room, playerId, playerInRoom, gameStatePlayer);
+});
+
+// render กระดานจริงของทุกเกม — ใช้ร่วมกันทั้งผู้เล่นและ Ghost (spectator = อ่านอย่างเดียว ไม่มีสิทธิ์หัวห้อง/แอดมิน)
+function renderGameBoard(res, room, playerId, playerInRoom, gameStatePlayer, { spectator = false } = {}) {
     if (room.settings.gameMode === 'werewolf') {
         return res.render('werewolfBoard.ejs', {
             player: gameStatePlayer,
@@ -6155,8 +6169,8 @@ app.get('/game/:roomId', async function(req, res) {
                 playerCount: room.players.filter(p => p.socketId).length,
                 maxPlayers: room.settings.maxPlayers,
                 locked: room.settings.locked,
-                admin: room.admin === req.playerId,
-                isSiteAdmin: isSiteAdminPlayer(req.playerId),
+                admin: !spectator && room.admin === playerId,
+                isSiteAdmin: !spectator && isSiteAdminPlayer(playerId),
                 settings: room.settings
             },
             werewolfState: buildWerewolfStatePayload(room, playerId),
@@ -6174,8 +6188,8 @@ app.get('/game/:roomId', async function(req, res) {
                 playerCount: room.players.filter(p => p.socketId).length,
                 maxPlayers: room.settings.maxPlayers,
                 locked: room.settings.locked,
-                admin: room.admin === req.playerId,
-                isSiteAdmin: isSiteAdminPlayer(req.playerId),
+                admin: !spectator && room.admin === playerId,
+                isSiteAdmin: !spectator && isSiteAdminPlayer(playerId),
                 settings: room.settings
             },
             blackMarketState: buildBlackMarketStatePayload(room, playerId),
@@ -6193,8 +6207,8 @@ app.get('/game/:roomId', async function(req, res) {
                 playerCount: room.players.filter(p => p.socketId).length,
                 maxPlayers: room.settings.maxPlayers,
                 locked: room.settings.locked,
-                admin: room.admin === req.playerId,
-                isSiteAdmin: isSiteAdminPlayer(req.playerId),
+                admin: !spectator && room.admin === playerId,
+                isSiteAdmin: !spectator && isSiteAdminPlayer(playerId),
                 settings: room.settings
             },
             coupState: buildCoupStatePayload(room, playerId),
@@ -6212,8 +6226,8 @@ app.get('/game/:roomId', async function(req, res) {
                 playerCount: room.players.filter(p => p.socketId).length,
                 maxPlayers: room.settings.maxPlayers,
                 locked: room.settings.locked,
-                admin: room.admin === req.playerId,
-                isSiteAdmin: isSiteAdminPlayer(req.playerId),
+                admin: !spectator && room.admin === playerId,
+                isSiteAdmin: !spectator && isSiteAdminPlayer(playerId),
                 settings: room.settings
             },
             avalonState: buildAvalonStatePayload(room, playerId),
@@ -6231,8 +6245,8 @@ app.get('/game/:roomId', async function(req, res) {
                 playerCount: room.players.filter(p => p.socketId).length,
                 maxPlayers: room.settings.maxPlayers,
                 locked: room.settings.locked,
-                admin: room.admin === req.playerId,
-                isSiteAdmin: isSiteAdminPlayer(req.playerId),
+                admin: !spectator && room.admin === playerId,
+                isSiteAdmin: !spectator && isSiteAdminPlayer(playerId),
                 settings: room.settings
             },
             liarState: buildLiarStatePayload(room, playerId),
@@ -6250,8 +6264,8 @@ app.get('/game/:roomId', async function(req, res) {
                 playerCount: room.players.filter(p => p.socketId).length,
                 maxPlayers: room.settings.maxPlayers,
                 locked: room.settings.locked,
-                admin: room.admin === req.playerId,
-                isSiteAdmin: isSiteAdminPlayer(req.playerId),
+                admin: !spectator && room.admin === playerId,
+                isSiteAdmin: !spectator && isSiteAdminPlayer(playerId),
                 settings: room.settings
             },
             pokerState: buildPokerStatePayload(room, playerId),
@@ -6269,8 +6283,8 @@ app.get('/game/:roomId', async function(req, res) {
                 playerCount: room.players.filter(p => p.socketId).length,
                 maxPlayers: room.settings.maxPlayers,
                 locked: room.settings.locked,
-                admin: room.admin === req.playerId,
-                isSiteAdmin: isSiteAdminPlayer(req.playerId),
+                admin: !spectator && room.admin === playerId,
+                isSiteAdmin: !spectator && isSiteAdminPlayer(playerId),
                 settings: room.settings
             },
             pokdengState: pokdengRuntime.buildPayload(room, playerId),
@@ -6288,8 +6302,8 @@ app.get('/game/:roomId', async function(req, res) {
                 playerCount: room.players.filter(p => p.socketId).length,
                 maxPlayers: room.settings.maxPlayers,
                 locked: room.settings.locked,
-                admin: room.admin === req.playerId,
-                isSiteAdmin: isSiteAdminPlayer(req.playerId)
+                admin: !spectator && room.admin === playerId,
+                isSiteAdmin: !spectator && isSiteAdminPlayer(playerId)
             },
             codenamesState: codenamesRuntime.buildPayload(room, playerId),
             chatHistory: Array.isArray(room.chatHistory) ? room.chatHistory : []
@@ -6306,8 +6320,8 @@ app.get('/game/:roomId', async function(req, res) {
                 playerCount: room.players.filter(p => p.socketId).length,
                 maxPlayers: room.settings.maxPlayers,
                 locked: room.settings.locked,
-                admin: room.admin === req.playerId,
-                isSiteAdmin: isSiteAdminPlayer(req.playerId),
+                admin: !spectator && room.admin === playerId,
+                isSiteAdmin: !spectator && isSiteAdminPlayer(playerId),
                 settings: room.settings
             },
             wavelengthState: wavelengthRuntime.buildPayload(room, playerId),
@@ -6325,8 +6339,8 @@ app.get('/game/:roomId', async function(req, res) {
                 playerCount: room.players.filter(p => p.socketId).length,
                 maxPlayers: room.settings.maxPlayers,
                 locked: room.settings.locked,
-                admin: room.admin === req.playerId,
-                isSiteAdmin: isSiteAdminPlayer(req.playerId),
+                admin: !spectator && room.admin === playerId,
+                isSiteAdmin: !spectator && isSiteAdminPlayer(playerId),
                 settings: room.settings
             },
             drawguessState: drawguessRuntime.buildPayload(room, playerId)
@@ -6336,10 +6350,10 @@ app.get('/game/:roomId', async function(req, res) {
     if (room.settings.gameMode === 'slave') {
         return res.render('slaveBoard.ejs', {
             player: gameStatePlayer, playerInfo: playerInRoom,
-            room: { roomId: room.roomId, name: room.name, admin: room.admin === req.playerId },
+            room: { roomId: room.roomId, name: room.name, admin: !spectator && room.admin === playerId },
             slaveState: slaveRuntime.buildPayload(room, playerId),
             isStaging: process.env.APP_ENV === 'staging',
-            slaveDebugAllowed: isSiteAdminPlayer(playerId) || (process.env.APP_ENV === 'staging' && room.admin === playerId)
+            slaveDebugAllowed: (!spectator && isSiteAdminPlayer(playerId)) || (process.env.APP_ENV === 'staging' && room.admin === playerId && !spectator)
         });
     }
 
@@ -6353,8 +6367,8 @@ app.get('/game/:roomId', async function(req, res) {
                 playerCount: room.players.filter(p => p.socketId).length,
                 maxPlayers: room.settings.maxPlayers,
                 locked: room.settings.locked,
-                admin: room.admin === req.playerId,
-                isSiteAdmin: isSiteAdminPlayer(req.playerId),
+                admin: !spectator && room.admin === playerId,
+                isSiteAdmin: !spectator && isSiteAdminPlayer(playerId),
                 settings: room.settings
             },
             colorcardsState: colorcardsRuntime.buildPayload(room, playerId),
@@ -6372,8 +6386,8 @@ app.get('/game/:roomId', async function(req, res) {
                 playerCount: room.players.filter(p => p.socketId).length,
                 maxPlayers: room.settings.maxPlayers,
                 locked: room.settings.locked,
-                admin: room.admin === req.playerId,
-                isSiteAdmin: isSiteAdminPlayer(req.playerId),
+                admin: !spectator && room.admin === playerId,
+                isSiteAdmin: !spectator && isSiteAdminPlayer(playerId),
                 settings: room.settings
             },
             setthiState: setthiRuntime.buildPayload(room, playerId),
@@ -6392,8 +6406,8 @@ app.get('/game/:roomId', async function(req, res) {
                 playerCount: room.players.filter(p => p.socketId).length,
                 maxPlayers: room.settings.maxPlayers,
                 locked: room.settings.locked,
-                admin: room.admin === req.playerId,
-                isSiteAdmin: isSiteAdminPlayer(req.playerId),
+                admin: !spectator && room.admin === playerId,
+                isSiteAdmin: !spectator && isSiteAdminPlayer(playerId),
                 settings: room.settings
             },
             spyfallState: buildSpyfallStatePayload(room, playerId),
@@ -6411,8 +6425,8 @@ app.get('/game/:roomId', async function(req, res) {
                 playerCount: room.players.filter(p => p.socketId).length,
                 maxPlayers: room.settings.maxPlayers,
                 locked: room.settings.locked,
-                admin: room.admin === req.playerId,
-                isSiteAdmin: isSiteAdminPlayer(req.playerId),
+                admin: !spectator && room.admin === playerId,
+                isSiteAdmin: !spectator && isSiteAdminPlayer(playerId),
                 settings: room.settings
             },
             undercoverState: buildUndercoverStatePayload(room, playerId),
@@ -6429,8 +6443,8 @@ app.get('/game/:roomId', async function(req, res) {
             playerCount: room.players.filter(p => p.socketId).length,
             maxPlayers: room.settings.maxPlayers,
             locked: room.settings.locked,
-            admin: room.admin === req.playerId,
-            isSiteAdmin: isSiteAdminPlayer(req.playerId),
+            admin: !spectator && room.admin === playerId,
+            isSiteAdmin: !spectator && isSiteAdminPlayer(playerId),
             settings: room.settings // เพิ่ม settings เพื่อให้ board.ejs เข้าถึงได้
         },
         status: room.gameState.status,
@@ -6450,6 +6464,30 @@ app.get('/game/:roomId', async function(req, res) {
                 : null
         )
     });
+}
+
+// กระดานจริงแบบอ่านอย่างเดียว ฝังใน iframe ของหน้า Ghost
+app.get('/admin/watch/:roomId/:targetId', async function(req, res) {
+    const adminPlayerId = getTrustedPlayerId(req);
+    const grant = { roomId: req.params.roomId, targetId: req.params.targetId, adminPlayerId,
+        sessionId: req.session?.isAdmin ? req.sessionID : null, expiresAt: Date.now() + 60000 };
+    // sandbox จาก server ด้วย: แม้เปิดลิงก์ตรงๆ หน้านี้ก็แตะ cookie/localStorage ของแอดมินไม่ได้
+    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy': "sandbox allow-scripts; frame-ancestors 'self'" });
+    if (!await adminSpectator.valid(grant)) return res.status(403).send('ไม่มีสิทธิ์ดูกระดานนี้');
+    const room = roomManager.getRoom(grant.roomId);
+    const member = room.players.find(p => p.playerId === grant.targetId);
+    const statePlayer = room.gameState.players.find(p => p.playerId === grant.targetId);
+    if (!statePlayer || !(roomManager.isRoomGameInProgress(room) || roomManager.isRoomGameFinished(room))) {
+        return res.render('adminWatchWaiting.ejs', { layout: false });
+    }
+    const slave = room.settings.gameMode === 'slave';
+    const viewId = slave ? adminSpectator.SLAVE_OBSERVER_ID : grant.targetId;
+    res.locals.spectatorToken = adminSpectator.issue(grant);
+    res.locals.viewerPlayerId = viewId;
+    res.locals.googleClientId = null;
+    return renderGameBoard(res, room, viewId, member,
+        slave ? { playerId: viewId, name: 'Ghost', playerName: 'Ghost' } : statePlayer, { spectator: true });
 });
 
 // Room Lobby page (ก่อนเริ่มเกม)
@@ -6889,6 +6927,22 @@ app.get('/api/avatars', function(req, res) {
 });
 
 // Get leaderboard
+// คนที่เปิดเว็บอยู่ตอนนี้ (หน้าแรก) — ข้อมูลสาธารณะชุดเดียวกับที่เห็นในห้อง · Ghost admin ไม่ถูกนับ
+app.get('/api/online', function(req, res) {
+    const ids = new Set();
+    for (const socket of io.of('/').sockets.values()) {
+        if (socket.connected && socket.playerId && !socket.observerRoomId) ids.add(socket.playerId);
+    }
+    const players = [...ids].map(id => playerManager.getPlayer(id)).filter(Boolean);
+    res.set('Cache-Control', 'no-store');
+    // แขกที่ยังไม่มีโปรไฟล์นับจำนวนด้วย แต่ไม่มีรูปให้โชว์
+    res.json({ count: ids.size, players: players.slice(0, 24).map(player => ({
+        playerId: player.playerId,
+        playerName: buildDisplayPlayerName(player.playerId, player.playerName),
+        color: player.color, avatar: player.avatar, avatarFrame: player.avatarFrame, ...avatarImageField(player)
+    })) });
+});
+
 app.get('/api/leaderboard', function(req, res) {
     const rawLimit = typeof req.query.limit === 'string' ? req.query.limit.trim() : '';
     const parsedLimit = rawLimit ? parseInt(rawLimit, 10) : NaN;
@@ -7055,14 +7109,92 @@ const worldChatHub = createWorldChatHub({
 
 // ==================== SOCKET.IO HANDLERS ====================
 
+// ส่งสถานะเกมปัจจุบันทั้งหมดให้ socket เดียว (reconnect ของผู้เล่น / Ghost ที่ดูกระดาน)
+function syncGameStateToSocket(room, socketId, playerId, { spectator = false } = {}) {
+    // Sync game state: ส่ง players array แบบเดิม
+    const gameStatePlayer = room.gameState.players.find(p => p.playerId === playerId);
+    if (room.settings.gameMode === 'coup') {
+        emitCoupState(room, socketId, playerId);
+    } else if (room.settings.gameMode === 'avalon') {
+        emitAvalonState(room, socketId, playerId);
+    } else if (room.settings.gameMode === 'liar') {
+        emitLiarState(room, socketId, playerId);
+    } else if (isPokerMode(room.settings.gameMode)) {
+        emitPokerState(room, socketId, playerId);
+    } else if (room.settings.gameMode === 'pokdeng') {
+        pokdengRuntime.emitState(room, socketId, playerId);
+    } else if (room.settings.gameMode === 'codenames') {
+        codenamesRuntime.emitState(room, socketId, playerId);
+    } else if (room.settings.gameMode === 'wavelength') {
+        // full resync ให้คนที่ต่อกลับ + บอกทุกคนว่าออนไลน์แล้ว (ผู้ใบ้กลับมาทัน = นาฬิกาเดินต่อ)
+        if (spectator) wavelengthRuntime.emitState(room, socketId, playerId);
+        else wavelengthRuntime.handlePresence(room);
+    } else if (room.settings.gameMode === 'drawguess') {
+        drawguessRuntime.emitState(room, socketId, playerId);
+        drawguessRuntime.emitCanvas(room, socketId);
+    } else if (room.settings.gameMode === 'slave') {
+        slaveRuntime.emitState(room, socketId, playerId);
+    } else if (room.settings.gameMode === 'colorcards') {
+        colorcardsRuntime.emitState(room, socketId, playerId);
+    } else if (room.settings.gameMode === 'setthi') {
+        setthiRuntime.emitState(room, socketId, playerId);
+    } else if (gameStatePlayer && gameStatePlayer.role) {
+        if (room.settings.gameMode === 'werewolf') {
+            emitWerewolfState(room, socketId, playerId);
+            emitWerewolfChatHistory(room, socketId, playerId);
+        } else if (room.settings.gameMode === 'blackmarket') {
+            emitBlackMarketState(room, socketId, playerId);
+        } else if (room.settings.gameMode === 'spyfall') {
+            emitSpyfallState(room, socketId, playerId);
+        } else if (room.settings.gameMode === 'undercover') {
+            emitUndercoverState(room, socketId, playerId);
+        } else {
+            // Insider: resync ให้ตรงเฟสจริง (ไม่ replay role/startGame ผิดเฟส)
+            const gs = room.gameState;
+            const insiderStatus = gs.status;
+            if (insiderStatus === 'in_progress') {
+                // ช่วงถาม–ตอบ — คืนค่า countdown ที่เหลือ (+ ตั้งนาฬิกาใหม่ถ้าหาย เช่นหลัง restart)
+                let remaining = 0;
+                if (gs.countdownEndsAt) {
+                    remaining = Math.max(0, Math.ceil((gs.countdownEndsAt - Date.now()) / 1000));
+                }
+                io.to(socketId).emit('countdownUpdate', remaining);
+                if (!roomCountdowns.has(room.roomId)) syncInsiderPhaseTimers(room);
+            } else if (insiderStatus === 'discussion') {
+                io.to(socketId).emit('insiderDiscussion', buildInsiderDiscussionPayload(room));
+                if (!insiderVoteTimeouts.has(room.roomId)) syncInsiderPhaseTimers(room);
+            } else if (insiderStatus === 'vote1') {
+                io.to(socketId).emit('displayVote1', buildInsiderVote1Payload(room));
+                if (!insiderVoteTimeouts.has(room.roomId)) syncInsiderPhaseTimers(room);
+            } else if (insiderStatus === 'vote2' || insiderStatus === 'tiebreak') {
+                io.to(socketId).emit('displayVote2', buildInsiderVote2Payload(room));
+                if (!insiderVoteTimeouts.has(room.roomId)) syncInsiderPhaseTimers(room);
+            } else if (insiderStatus === 'end' && gs.resultVote2) {
+                io.to(socketId).emit('vote2Ended', gs.resultVote2);
+            } else if (insiderStatus === 'word' && gs.word) {
+                emitInsiderWordState(room, socketId, playerId);
+            } else {
+                emitInsiderRoleState(room, socketId, playerId);
+            }
+        }
+    }
+}
+
+const adminSpectator = require('./managers/adminSpectator')({
+    io,
+    roomManager,
+    isAuthorized: grant => isSiteAdminPlayer(grant.adminPlayerId) || isAdminSessionActive(grant.sessionId),
+    syncState: (room, socketId, playerId) => syncGameStateToSocket(room, socketId, playerId, { spectator: true })
+});
+
 // Ghost Admin: ส่ง god view ให้ผู้ดูแบบ realtime เฉพาะเมื่อสถานะเปลี่ยน (เช็คทุก 500ms เฉพาะห้องที่มีคนดูอยู่)
 const ADMIN_OBSERVER_PUSH_MS = 500;
-setInterval(function pushAdminObserverSnapshots() {
+setInterval(async function pushAdminObserverSnapshots() {
     const cache = new Map();
     for (const observer of io.of('/').sockets.values()) {
         const roomId = observer.observerRoomId;
         if (!roomId) continue;
-        const allowed = isSiteAdminPlayer(observer.playerId) || adminSockets.has(observer.id) || observer.observerViaDashboard === true;
+        const allowed = isSiteAdminPlayer(observer.playerId) || adminSockets.has(observer.id) || await isAdminSessionActive(observer.observerSessionId);
         const room = roomManager.getRoom(roomId);
         const seated = room && observer.playerId && room.players.some(p => p.playerId === observer.playerId);
         if (!allowed || !room || seated) {
@@ -7087,6 +7219,12 @@ setInterval(function pushAdminObserverSnapshots() {
 }, ADMIN_OBSERVER_PUSH_MS).unref();
 
 io.sockets.on('connection', function(socket) {
+    // Ghost ดูกระดาน: จบตรงนี้ ไม่ผูก handler ใดๆ = อ่านอย่างเดียวจริง
+    if (socket.handshake.auth && socket.handshake.auth.spectatorToken) {
+        adminSpectator.attach(socket, socket.handshake.auth.spectatorToken)
+            .catch(error => { console.error('[spectator] attach failed:', error.message); socket.disconnect(true); });
+        return;
+    }
     guardSocketHandlers(socket);
     socket.emit('buildId', BUILD_ID);
     console.log('Socket connected:', socket.id);
@@ -7748,7 +7886,7 @@ io.sockets.on('connection', function(socket) {
         if (socket.playerId && room.players.some(p => p.playerId === socket.playerId)) {
             return done({ success:false, error:'คุณนั่งเล่นอยู่ในห้องนี้ — ออกจากห้องก่อนถึงจะดูแบบ Ghost ได้' });
         }
-        socket.observerViaDashboard = !isSiteAdminPlayer(socket.playerId);
+        socket.observerSessionId = socket.request.session?.id || null;
         if (socket.observerRoomId && socket.observerRoomId !== room.roomId) socket.leave(socket.observerRoomId);
         socket.observerRoomId = room.roomId;
         socket.join(room.roomId);
@@ -8904,72 +9042,7 @@ io.sockets.on('connection', function(socket) {
 
             io.to(socket.id).emit('chatHistory', Array.isArray(room.chatHistory) ? room.chatHistory : []);
 
-            // Sync game state: ส่ง players array แบบเดิม
-            const gameStatePlayer = room.gameState.players.find(p => p.playerId === playerId);
-            if (room.settings.gameMode === 'coup') {
-                emitCoupState(room, socket.id, playerId);
-            } else if (room.settings.gameMode === 'avalon') {
-                emitAvalonState(room, socket.id, playerId);
-            } else if (room.settings.gameMode === 'liar') {
-                emitLiarState(room, socket.id, playerId);
-            } else if (isPokerMode(room.settings.gameMode)) {
-                emitPokerState(room, socket.id, playerId);
-            } else if (room.settings.gameMode === 'pokdeng') {
-                pokdengRuntime.emitState(room, socket.id, playerId);
-            } else if (room.settings.gameMode === 'codenames') {
-                codenamesRuntime.emitState(room, socket.id, playerId);
-            } else if (room.settings.gameMode === 'wavelength') {
-                // full resync ให้คนที่ต่อกลับ + บอกทุกคนว่าออนไลน์แล้ว (ผู้ใบ้กลับมาทัน = นาฬิกาเดินต่อ)
-                wavelengthRuntime.handlePresence(room);
-            } else if (room.settings.gameMode === 'drawguess') {
-                drawguessRuntime.emitState(room, socket.id, playerId);
-                drawguessRuntime.emitCanvas(room, socket.id);
-            } else if (room.settings.gameMode === 'slave') {
-                slaveRuntime.emitState(room, socket.id, playerId);
-            } else if (room.settings.gameMode === 'colorcards') {
-                colorcardsRuntime.emitState(room, socket.id, playerId);
-            } else if (room.settings.gameMode === 'setthi') {
-                setthiRuntime.emitState(room, socket.id, playerId);
-            } else if (gameStatePlayer && gameStatePlayer.role) {
-                if (room.settings.gameMode === 'werewolf') {
-                    emitWerewolfState(room, socket.id, playerId);
-                    emitWerewolfChatHistory(room, socket.id, playerId);
-                } else if (room.settings.gameMode === 'blackmarket') {
-                    emitBlackMarketState(room, socket.id, playerId);
-                } else if (room.settings.gameMode === 'spyfall') {
-                    emitSpyfallState(room, socket.id, playerId);
-                } else if (room.settings.gameMode === 'undercover') {
-                    emitUndercoverState(room, socket.id, playerId);
-                } else {
-                    // Insider: resync ให้ตรงเฟสจริง (ไม่ replay role/startGame ผิดเฟส)
-                    const gs = room.gameState;
-                    const insiderStatus = gs.status;
-                    if (insiderStatus === 'in_progress') {
-                        // ช่วงถาม–ตอบ — คืนค่า countdown ที่เหลือ (+ ตั้งนาฬิกาใหม่ถ้าหาย เช่นหลัง restart)
-                        let remaining = 0;
-                        if (gs.countdownEndsAt) {
-                            remaining = Math.max(0, Math.ceil((gs.countdownEndsAt - Date.now()) / 1000));
-                        }
-                        io.to(socket.id).emit('countdownUpdate', remaining);
-                        if (!roomCountdowns.has(room.roomId)) syncInsiderPhaseTimers(room);
-                    } else if (insiderStatus === 'discussion') {
-                        io.to(socket.id).emit('insiderDiscussion', buildInsiderDiscussionPayload(room));
-                        if (!insiderVoteTimeouts.has(room.roomId)) syncInsiderPhaseTimers(room);
-                    } else if (insiderStatus === 'vote1') {
-                        io.to(socket.id).emit('displayVote1', buildInsiderVote1Payload(room));
-                        if (!insiderVoteTimeouts.has(room.roomId)) syncInsiderPhaseTimers(room);
-                    } else if (insiderStatus === 'vote2' || insiderStatus === 'tiebreak') {
-                        io.to(socket.id).emit('displayVote2', buildInsiderVote2Payload(room));
-                        if (!insiderVoteTimeouts.has(room.roomId)) syncInsiderPhaseTimers(room);
-                    } else if (insiderStatus === 'end' && gs.resultVote2) {
-                        io.to(socket.id).emit('vote2Ended', gs.resultVote2);
-                    } else if (insiderStatus === 'word' && gs.word) {
-                        emitInsiderWordState(room, socket.id, playerId);
-                    } else {
-                        emitInsiderRoleState(room, socket.id, playerId);
-                    }
-                }
-            }
+            syncGameStateToSocket(room, socket.id, playerId);
         } else {
             io.to(socket.id).emit('roomClosed', { message: 'ห้องถูกปิดไปแล้ว' });
         }

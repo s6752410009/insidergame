@@ -346,10 +346,33 @@ body:has(.home) > .container-fluid { padding-bottom: 0; margin-bottom: 0; min-he
 .leaderboard-page-jump-input.is-invalid { border-color: var(--hm-accent); }
 .leaderboard-page-jump-of { font-variant-numeric: tabular-nums; }
 
-/* ลิงก์เสริมท้ายหน้า */
-.home-links { max-width:980px; margin:0 auto 24px; padding:0 16px; display:flex; flex-wrap:wrap; gap:8px 20px; justify-content:center; }
-.home-links > a,.home-links > button { border:0; background:none; padding:10px 0; color:var(--hm-soft); cursor:pointer; font:inherit; text-decoration:underline; text-underline-offset:3px; }
-.home-links > a:focus-visible,.home-links > button:focus-visible { outline:2px solid var(--hm-gold); outline-offset:3px; }
+/* ปุ่มลอยมุมขวาล่าง */
+.home { padding-bottom: 232px; }
+.home-fabs { position:fixed; right:max(16px,env(safe-area-inset-right)); bottom:calc(16px + env(safe-area-inset-bottom)); z-index:900; display:flex; flex-direction:column; gap:12px; pointer-events:none; }
+.home-fab { position:relative; display:grid; place-items:center; width:56px; height:56px; padding:0; border:0; border-radius:16px; color:#fff; text-decoration:none; cursor:pointer; pointer-events:auto; box-shadow:0 3px 5px rgba(0,0,0,.2),0 6px 14px rgba(0,0,0,.28); transition:filter .2s var(--hm-ease),transform .1s ease-out; -webkit-tap-highlight-color:transparent; }
+.home-fab.is-install { background:#1a73e8; }
+.home-fab.is-contact { background:#188038; }
+.home-fab.is-donate { background:#d32f2f; }
+.home-fab:hover { color:#fff; filter:brightness(1.12); text-decoration:none; }
+.home-fab:active { transform:scale(.95); }
+.home-fab:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+.home-fab-label { position:absolute; right:calc(100% + 10px); top:50%; padding:4px 10px; border-radius:8px; background:#1b1f27; color:#fff; font-family:var(--hm-body); font-size:.85rem; font-weight:600; white-space:nowrap; opacity:0; transform:translate(4px,-50%); transition:opacity .15s,transform .15s; pointer-events:none; }
+@media (hover:hover) and (pointer:fine) { .home-fab:hover .home-fab-label,.home-fab:focus-visible .home-fab-label { opacity:1; transform:translate(0,-50%); } }
+@media (prefers-reduced-motion:reduce) { .home-fab,.home-fab-label { transition:none; } }
+
+@media (max-width:560px) { .home-fabs { gap:8px; } .home-fab { width:48px; height:48px; } }
+
+/* คนออนไลน์ */
+.home-online { padding:16px; border-radius:16px; background:var(--hm-surface); }
+.home-online-head { display:flex; align-items:center; gap:8px; }
+.home-online-head h2 { margin:0; font-size:1rem; font-weight:700; color:var(--hm-ink); }
+.home-online-head strong { margin-left:auto; color:var(--hm-good); }
+.home-online-dot { width:10px; height:10px; border-radius:50%; background:#34a853; }
+.home-online-list { list-style:none; margin:12px 0 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(64px,1fr)); gap:12px 8px; }
+.home-online-list:empty { display:none; }
+.home-online-list button { width:100%; padding:0; border:0; background:none; color:var(--hm-soft); cursor:pointer; display:grid; justify-items:center; gap:4px; }
+.home-online-list span.home-online-name { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.75rem; }
+.home-online-more { align-self:center; text-align:center; color:var(--hm-soft); font-weight:700; }
 
 /* ---------- โมดัล Donate ---------- */
 .donate-modal {
