@@ -181,10 +181,10 @@ function loadWordPool(fileId) {
     if (!fs.existsSync(filePath)) {
         return [];
     }
-    const words = fs.readFileSync(filePath, 'utf8')
+    const words = Array.from(new Set(fs.readFileSync(filePath, 'utf8')
         .split(/\r?\n/)
         .map(word => word.trim())
-        .filter(word => word.length > 0);
+        .filter(word => word.length > 0)));
     wordPools.set(fileId, words);
     return words;
 }

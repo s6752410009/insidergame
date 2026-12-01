@@ -59,6 +59,7 @@ const PlayerAvatar = require('./public/js/playerAvatar');
 const { avatarImageField } = PlayerAvatar;
 const soloStats = require('./managers/soloStatsManager');
 const setthiGold = require('./managers/setthiGoldManager');
+const contentMemory = require('./managers/contentMemory');
 const soloGames = require('./games/solo');
 const { registerSeoGameRoutes } = require('./games/seoPages');
 const { listSeoGames, getSeoGame, CATEGORIES: SEO_GAME_CATEGORIES } = require('./games/seoContent');
@@ -651,6 +652,13 @@ function getWord(data) {
         return data[Math.floor(Math.random() * data.length)];
     }
     return gameSettingsManager.getRandomInsiderWord();
+}
+
+/** คำ Insider ที่วงนี้ยังไม่เคยเจอ (จำข้ามห้อง) */
+function pickInsiderWord(room, exclude = []) {
+    const pool = getInsiderWordPool();
+    if (!pool.length) return getWord(pool);
+    return contentMemory.pick('insider', pool, contentMemory.playersIn(room), { exclude });
 }
 
 function getInsiderWordPool() {
@@ -5228,6 +5236,7 @@ async function removePlayerCompletely(playerId, options = {}) {
     const deletedPlayer = await playerManager.deletePlayer(playerId);
     if (deleteStats) {
         await statsManager.deletePlayerStats(playerId);
+        contentMemory.forget(playerId);
     }
 
     disconnectTimeouts.delete(playerId);
@@ -7029,8 +7038,19 @@ app.get('/api/player/:playerId/profile', function(req, res) {
             winByRole: stats.winByRole,
             modeStats: stats.modeStats,
             lastPlayedAt: stats.lastPlayedAt,
-            gameHistory: Array.isArray(stats.gameHistory) ? stats.gameHistory.slice(0, 5) : []
-        } : null
+            gameHistory: Array.isArray(stats.gameHistory) ? stats.gameHistory.slice(0, 20) : []
+        } : null,
+        soloGames: soloGames.listSoloGames().map(meta => {
+            let summary = null;
+            try {
+                const game = soloGames.getSoloGame(meta.id);
+                const data = soloStats.getData(player.playerId, meta.id);
+                summary = data && game && typeof game.summary === 'function' ? game.summary(data) : null;
+            } catch (error) {
+                summary = null;
+            }
+            return { id: meta.id, title: meta.title, emoji: meta.emoji, summary };
+        })
     });
 });
 
@@ -11813,7 +11833,7 @@ io.sockets.on('connection', function(socket) {
                 randomRoles(currentRoom.gameState, currentRoom.settings);
                 currentRoom.gameState.status = 'role';
                 // ตั้งคำอัตโนมัติทันที (GM ยังแก้ได้ก่อนเปิดเผย)
-                currentRoom.gameState.word = getWord(getInsiderWordPool());
+                currentRoom.gameState.word = pickInsiderWord(currentRoom);
                 console.log('[startGameFromLobby] Auto-set word:', currentRoom.gameState.word);
 
                 // ส่งบทบาทแบบส่วนตัวให้แต่ละคน (ไม่ broadcast)
@@ -11919,7 +11939,7 @@ io.sockets.on('connection', function(socket) {
         clearInsiderReturnTimer(roomId);
 
         randomRoles(room.gameState, room.settings);
-        room.gameState.word = getWord(getInsiderWordPool());
+        room.gameState.word = pickInsiderWord(room, [room.gameState.word]);
         room.gameState.status = 'role';
         
         // นับจำนวนจอมบงการในเกมนี้
@@ -11963,6 +11983,10 @@ io.sockets.on('connection', function(socket) {
         }
 
         room.gameState.status = 'word';
+        // จำเฉพาะคำในคลัง — คำที่ผู้ดำเนินเกมพิมพ์เองไม่เก็บ
+        if (getInsiderWordPool().includes(room.gameState.word)) {
+            contentMemory.remember('insider', room.gameState.word, contentMemory.playersIn(room));
+        }
         emitInsiderWordState(room);
         
         // Send chat notification
@@ -11993,11 +12017,10 @@ io.sockets.on('connection', function(socket) {
         }
 
         // สุ่ม 5 คำโดยไม่ซ้ำกัน
-        const pool = [...getInsiderWordPool()];
+        const poolSize = getInsiderWordPool().length;
         const suggestions = [];
-        while (suggestions.length < 5 && pool.length > 0) {
-            const idx = Math.floor(Math.random() * pool.length);
-            suggestions.push(pool.splice(idx, 1)[0]);
+        while (suggestions.length < Math.min(5, poolSize)) {
+            suggestions.push(pickInsiderWord(room, suggestions));
         }
 
         if (typeof callback === 'function') callback({ ok: true, words: suggestions });
@@ -12043,7 +12066,7 @@ io.sockets.on('connection', function(socket) {
                 return;
             }
         } else {
-            wordToSet = getWord(getInsiderWordPool());
+            wordToSet = pickInsiderWord(room, [room.gameState.word]);
             if (!wordToSet) {
                 if (typeof callback === 'function') callback({ ok: false, error: 'no_word_available' });
                 return;
@@ -12492,7 +12515,7 @@ async function flushAndExit(signal) {
     try {
         await Promise.race([
             // ห้องด้วย — เดิมเซฟแค่ตามรอบ sweep รีสตาร์ตกลางเกมแล้วกู้ state เก่า (เช่น Insider ยังอยู่ช่วงเปิดคำ)
-            Promise.all([walletManager.persistNow(), soloStats.persistNow(), setthiGold.persistNow(), roomManager.flushPersistRooms(), serverLogStore.flush(), activityArchive.flush(), worldChatStore.persistNow()]),
+            Promise.all([walletManager.persistNow(), soloStats.persistNow(), setthiGold.persistNow(), contentMemory.persistNow(), roomManager.flushPersistRooms(), serverLogStore.flush(), activityArchive.flush(), worldChatStore.persistNow()]),
             new Promise(resolve => setTimeout(resolve, 5000))
         ]);
     } catch (error) {
@@ -12561,6 +12584,8 @@ async function startServer() {
         await walletManager.initWalletManager();
         await soloStats.initSoloStatsManager();
         await setthiGold.initSetthiGoldManager();
+        // แค่กันโจทย์ซ้ำ — โหลดไม่ได้ก็ห้ามขวางเว็บขึ้น
+        await contentMemory.init().catch(error => console.error('[contentMemory] init failed:', error.message));
 
         if (!devFast) {
             const repairedStatsNames = await statsManager.repairStatsPlayerNames(playerManager.getAllPlayers());

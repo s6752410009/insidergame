@@ -16,7 +16,8 @@ async function run() {
     for (const mode of MODES) {
         const html = render({ ...base, stats: { totalGames: 2, wins: 1, modeStats: { [mode.id]: { games: 2, wins: 1 } }, gameHistory: [{ ...game, mode: mode.id, role: 'ผู้เล่น', resultText: 'ผลเกมตัวอย่าง' }] } });
         check(html.includes(`data-profile-mode="${mode.id}"`), mode.id + ' is included when played');
-        check((html.match(/data-profile-mode=/g) || []).length === 1, mode.id + ' excludes unplayed-mode clutter');
+        check((html.match(/data-profile-mode=/g) || []).length === 1, mode.id + ' is the only game listed as played');
+        check((html.match(/data-profile-unplayed=/g) || []).length === MODES.length - 1 && html.includes('เล่นแล้ว 1 จาก ' + MODES.length), mode.id + ' profile still accounts for every game');
         check(html.includes(mode.label), mode.id + ' history shows correct game label');
         if (mode.id !== 'insider') check(!html.includes('data-profile-mode="insider"'), mode.id + ' does not become Insider');
     }
@@ -29,13 +30,17 @@ async function run() {
     check(render(base).includes('ยังไม่มีเกมที่เล่นจบ'), 'New player empty state works');
     check(!render({ ...base, stats: { modeStats: { slave: { games: Infinity, wins: NaN } } } }).includes('Infinity'), 'Malformed counters do not render Infinity');
     check(!render({ ...base, stats: { modeStats: { slave: { games: 1, icon: '<svg>', label: '<svg>' } } } }).includes('<svg>'), 'Stored stats cannot override trusted mode labels');
-    const mixed = render({ ...base, stats: { roleStats: { traitorCount: 2 }, winByRole: { winAsTraitor: 1 }, modeStats: { insider: { games: 2, wins: 1 }, slave: { games: 3, wins: 1 } }, gameHistory: Array.from({ length: 8 }, () => game) } });
+    const mixed = render({ ...base, stats: { roleStats: { traitorCount: 2 }, winByRole: { winAsTraitor: 1 }, modeStats: { insider: { games: 2, wins: 1 }, slave: { games: 3, wins: 1 } }, gameHistory: Array.from({ length: 24 }, () => game) } });
     check(mixed.includes('จอมบงการ') && mixed.includes('2 ครั้ง · ชนะ 1'), 'Existing Insider role stats are retained');
-    check((mixed.match(/class="pp-game"/g) || []).length === 5, 'Modal limits history to five completed games');
+    check((mixed.match(/class="pp-game"/g) || []).length === 20 && mixed.includes('ดูย้อนหลังอีก 15 เกม'), 'Modal shows all 20 stored games');
+    const solo = render({ ...base, soloGames: [{ id: 'wordle', emoji: '🧩', title: 'ทายคำรายวัน', summary: 'ติดกัน 5 วัน · วันนี้ยังไม่ได้ทาย' }, { id: 'memory', emoji: '🧠', title: '<svg>', summary: null }] });
+    check(solo.includes('ติดกัน 5 วัน') && !solo.includes('วันนี้ยังไม่ได้ทาย') && !solo.includes('<svg>'), 'Solo games are shown without owner reminders and escaped');
+    const profileCss = fs.readFileSync(path.join(ROOT, 'public/css/playerProfile.css'), 'utf8') + fs.readFileSync(path.join(ROOT, 'public/js/playerProfile.js'), 'utf8');
+    check(!/#182529|#f4f0df|#f5d17a/.test(profileCss), 'Old green and cream theme is gone');
     const attack = '<img src=x onerror="window.profileXss=true">';
     const hostile = render({ ...base, playerName: attack, color: 'red;animation:x', stats: { gameHistory: [{ ...game, roomName: attack, resultText: attack, role: attack }] } });
     check(!hostile.includes('<img'), 'Names, room names and results are escaped');
-    check(!hostile.includes('style="color:red'), 'Public name color is restricted to a hex color');
+    check(!hostile.includes('--pp-accent:red'), 'Public name color is restricted to a hex color');
     for (const name of ['lobby', 'roomLobby']) {
         const source = fs.readFileSync(path.join(ROOT, 'views', name + '.ejs'), 'utf8');
         check(source.includes('/static/js/playerProfile.js') && source.includes('/static/css/playerProfile.css'), name + ' loads shared profile assets');
@@ -59,7 +64,7 @@ async function run() {
         browser = await chromium.launch({ headless: true });
         for (const width of [320, 375, 768, 1280]) {
             const page = await browser.newPage({ viewport: { width, height: 800 } });
-            await page.setContent(`<style>body{margin:0;font-family:Arial,sans-serif;background:#10191c}.pp-popup{box-sizing:border-box;width:calc(100% - 16px);max-width:620px;margin:8px auto;padding:20px;background:#182529}.swal2-html-container{margin:0}</style><style>${fs.readFileSync(path.join(ROOT, 'public/css/playerProfile.css'), 'utf8')}</style><div class="pp-popup"><div class="swal2-html-container">${render(fixture)}</div></div>`);
+            await page.setContent(`<style>body{margin:0;font-family:Arial,sans-serif;background:#14122b}.pp-popup{box-sizing:border-box;width:calc(100% - 16px);max-width:620px;margin:8px auto;padding:20px;background:#eef1f5}.swal2-html-container{margin:0}</style><style>${fs.readFileSync(path.join(ROOT, 'public/css/playerProfile.css'), 'utf8')}</style><div class="pp-popup"><div class="swal2-html-container">${render(fixture)}</div></div>`);
             check(await page.locator('.pp-mode[data-profile-mode="slave"]').count() === 1, width + 'px: Slave stats visible');
             check(await page.locator('.pp-game').innerText().then(text => text.includes('ควีน') && text.includes('อันดับ 2/4')), width + 'px: rank and title visible');
             const overflow = await page.evaluate(() => ({ page: document.documentElement.scrollWidth > innerWidth, blocks: Array.from(document.querySelectorAll('.pp-public,.pp-header,.pp-mode,.pp-game')).some(el => el.scrollWidth > el.clientWidth + 1) }));

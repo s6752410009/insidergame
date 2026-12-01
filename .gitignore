@@ -13,6 +13,8 @@ data/adminMessages.json
 data/wallets.json
 data/soloStats.json
 data/soloStats.json.bak
+data/contentMemory.json
+data/contentMemory.json.broken
 data/serverLogs.ndjson
 data/worldChat.json
 data/worldChat.json.broken-*

@@ -72,7 +72,7 @@ public/
   assets/games/
     blackmarket/{id}.svg   # บท 7 + ของ 7 + แอ็กชัน 9
     werewolf/{id}.webp     # บท 20 (+ .jpg fallback, cover.jpg/webp)
-    spyfall/{id}.svg       # spy, citizen + สถานที่ 18
+    spyfall/{id}.svg       # spy, citizen + สถานที่ 40
 ```
 
 ### กฎตั้งชาไฟล์

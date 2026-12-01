@@ -29,6 +29,8 @@
         if (!value || !Number.isFinite(parsed.getTime())) return '—';
         return parsed.toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: '2-digit', ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}) });
     }
+    /** สรุปเกมเดี่ยวเขียนไว้เตือนเจ้าตัว ("วันนี้ยังไม่ได้เล่น") — คนอื่นดูไม่ต้องเห็น */
+    const soloText = summary => String(summary || '').split(' · ').filter(part => part && !part.startsWith('วันนี้')).join(' · ') || (summary ? 'เล่นแล้ว' : 'ยังไม่เคยเล่น');
     function historyDetail(game) {
         const mode = game.mode || 'insider';
         if (mode === 'slave') return game.resultText || [game.round ? 'รอบ ' + count(game.round) : '', game.place ? 'อันดับ ' + count(game.place) + '/4' : '', game.title || game.role || ''].filter(Boolean).join(' · ');
@@ -44,33 +46,40 @@
         data = data || {};
         const stats = data.stats || {};
         const total = count(stats.totalGames), wins = count(stats.wins);
-        const played = MODES.map(mode => { const row = (stats.modeStats || {})[mode.id] || {}; return { ...mode, games: count(row.games), wins: count(row.wins) }; }).filter(mode => count(mode.games) > 0).sort((a, b) => count(b.games) - count(a.games));
-        const modesHtml = played.length ? played.map(mode => {
+        const played = MODES.map(mode => { const row = (stats.modeStats || {})[mode.id] || {}; return { ...mode, games: count(row.games), wins: count(row.wins) }; });
+        const unplayed = played.filter(mode => mode.games === 0);
+        const ranked = played.filter(mode => mode.games > 0).sort((a, b) => b.games - a.games);
+        const modesHtml = (ranked.length ? ranked.map(mode => {
             const games = count(mode.games), modeWins = count(mode.wins);
             return `<div class="pp-mode" data-profile-mode="${mode.id}"><span>${mode.icon} ${mode.label}</span><span>${games} ${mode.id === 'slave' ? 'รอบ · คิง' : 'เกม · ชนะ'} ${modeWins}<small>${Math.round(modeWins / games * 100)}%</small></span></div>`;
-        }).join('') : '<p class="pp-empty">ยังไม่มีเกมที่เล่นจบ</p>';
+        }).join('') : '<p class="pp-empty">ยังไม่มีเกมที่เล่นจบ</p>') + (unplayed.length ? `<p class="pp-note">ยังไม่เคยเล่น ${unplayed.length} เกม</p><div class="pp-chips">${unplayed.map(mode => `<span data-profile-unplayed="${mode.id}">${mode.icon} ${mode.label}</span>`).join('')}</div>` : '');
+        const solo = (Array.isArray(data.soloGames) ? data.soloGames : []).map(row => `<div class="pp-mode${row.summary ? '' : ' is-empty'}" data-profile-solo="${escape(row.id)}"><span>${escape(row.emoji || '🎮')} ${escape(row.title)}</span><span>${escape(soloText(row.summary))}</span></div>`).join('');
+        const soloHtml = solo ? `<section class="pp-card"><h3>เกมเล่นคนเดียว</h3>${solo}</section>` : '';
         const roleHtml = ROLE_GROUPS.map(group => {
             const counts = group.id === 'insider' ? (stats.roleStats || {}) : ((stats.roleStats || {})[group.id] || {});
             const roleWins = group.id === 'insider' ? (stats.winByRole || {}) : ((stats.winByRole || {})[group.id] || {});
             const rows = group.rows.filter(([id]) => count(counts[id]) > 0).map(([id, label, winKey]) => `<div class="pp-mode"><span>${label}</span><span>${count(counts[id])} ครั้ง${winKey === null ? '' : ' · ชนะ ' + count(roleWins[winKey || id])}</span></div>`).join('');
             return rows ? `<details class="pp-roles"><summary>บทบาท ${modeMeta(group.id).label}</summary>${rows}</details>` : '';
         }).join('');
-        const history = (Array.isArray(stats.gameHistory) ? stats.gameHistory : []).slice(0, 5);
-        const historyHtml = history.length ? history.map(game => {
+        const history = (Array.isArray(stats.gameHistory) ? stats.gameHistory : []).slice(0, 20);
+        const historyRow = game => {
             const meta = modeMeta(game.mode);
             const placed = game.mode === 'slave' && count(game.place) >= 1 && count(game.place) <= 4;
             const outcome = placed ? 'อันดับ ' + count(game.place) + '/4' : (game.won ? 'ชนะ' : 'แพ้');
             return `<li class="pp-game"><div class="pp-game-top"><strong>${meta.icon} ${meta.label}</strong><span class="pp-outcome${game.won ? ' is-win' : placed ? ' is-place' : ''}">${outcome}</span></div><p>${escape(historyDetail(game))}${game.mode !== 'slave' && game.role ? ' · ' + escape(game.role) : ''}</p><div class="pp-game-meta"><span>${escape(game.roomName || 'ห้องเกม')} · ${count(game.playerCount)} คน</span><time>${date(game.date, true)}</time></div></li>`;
-        }).join('') : '<li class="pp-empty">ยังไม่มีประวัติให้ดู</li>';
-        const color = /^#[\da-f]{6}$/i.test(data.color || '') ? data.color : '#f5c86b';
-        return `<div class="pp-public"><div class="pp-header"><div class="pp-avatar">${avatarHtml || escape(data.avatar || '👤')}</div><div><h2 style="color:${color}">${escape(data.playerName || 'ผู้เล่น')}</h2><p>เข้าร่วม ${date(data.createdAt)}<br>เล่นล่าสุด ${stats.lastPlayedAt ? date(stats.lastPlayedAt) : 'ยังไม่เคยเล่น'}</p></div></div><div class="pp-totals"><div><b>${total}</b><span>เกม / รอบที่จบ</span></div><div><b>${wins}</b><span>ชนะ</span></div><div><b>${total ? Math.round(wins / total * 100) : 0}%</b><span>อัตราชนะ</span></div></div><section><h3>เกมที่เล่น</h3>${modesHtml}${played.some(mode => mode.id === 'slave') ? '<p class="pp-note">สลาฟนับสถิติโต๊ะคนเล่น 4 คนเมื่อจบรอบ · อันดับ 1 (คิง) นับเป็นชนะ</p>' : ''}</section>${roleHtml}<section><h3>5 เกม / รอบล่าสุด</h3><ol class="pp-history">${historyHtml}</ol></section></div>`;
+        };
+        const historyHtml = history.length
+            ? `<ol class="pp-history">${history.slice(0, 5).map(historyRow).join('')}</ol>` + (history.length > 5 ? `<details class="pp-more"><summary>ดูย้อนหลังอีก ${history.length - 5} เกม</summary><ol class="pp-history">${history.slice(5).map(historyRow).join('')}</ol></details>` : '')
+            : '<p class="pp-empty">ยังไม่มีประวัติให้ดู</p>';
+        const color = /^#[\da-f]{6}$/i.test(data.color || '') ? data.color : '#d32f2f';
+        return `<div class="pp-public"><div class="pp-card pp-header"><div class="pp-avatar">${avatarHtml || escape(data.avatar || '👤')}</div><div><h2 style="--pp-accent:${color}">${escape(data.playerName || 'ผู้เล่น')}</h2><p>เข้าร่วม ${date(data.createdAt)}<br>เล่นล่าสุด ${stats.lastPlayedAt ? date(stats.lastPlayedAt) : 'ยังไม่เคยเล่น'}</p></div></div><div class="pp-totals"><div class="pp-card"><b>${total}</b><span>เกม / รอบที่จบ</span></div><div class="pp-card"><b>${wins}</b><span>ชนะ</span></div><div class="pp-card"><b>${total ? Math.round(wins / total * 100) : 0}%</b><span>อัตราชนะ</span></div></div><section class="pp-card"><h3>เกมที่เล่น <small>เล่นแล้ว ${ranked.length} จาก ${MODES.length} เกม</small></h3>${modesHtml}${ranked.some(mode => mode.id === 'slave') ? '<p class="pp-note">สลาฟนับสถิติโต๊ะคนเล่น 4 คนเมื่อจบรอบ · อันดับ 1 (คิง) นับเป็นชนะ</p>' : ''}</section>${roleHtml ? `<section class="pp-card">${roleHtml}</section>` : ''}${soloHtml}<section class="pp-card"><h3>เกม / รอบล่าสุด</h3>${historyHtml}</section></div>`;
     }
     function show(targetPlayerId) {
         const jq = window.jQuery || window.$;
         jq.get('/api/player/' + encodeURIComponent(targetPlayerId) + '/profile', data => {
             const avatarHtml = window.PlayerAvatar ? window.PlayerAvatar.render(data, { size: 64 }) : '';
-            window.Swal.fire({ title: '', html: render(data, avatarHtml), background: '#182529', color: '#fff', showConfirmButton: true, confirmButtonText: 'ปิด', confirmButtonColor: '#bc493e', width: 620, customClass: { popup: 'pp-popup' } });
-        }).fail(() => window.Swal.fire({ icon: 'error', title: 'ไม่พบข้อมูล', text: 'ไม่สามารถโหลดโปรไฟล์ได้', background: '#182529', color: '#fff', confirmButtonColor: '#bc493e' }));
+            window.Swal.fire({ title: '', html: render(data, avatarHtml), background: '#eef1f5', color: '#1b1f27', showConfirmButton: true, confirmButtonText: 'ปิด', confirmButtonColor: '#d32f2f', width: 680, customClass: { popup: 'pp-popup' } });
+        }).fail(() => window.Swal.fire({ icon: 'error', title: 'ไม่พบข้อมูล', text: 'ไม่สามารถโหลดโปรไฟล์ได้', background: '#eef1f5', color: '#1b1f27', confirmButtonColor: '#d32f2f' }));
     }
     return { MODES, render, show };
 }));

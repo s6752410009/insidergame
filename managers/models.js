@@ -152,6 +152,13 @@ const soloStatSchema = new mongoose.Schema({
 soloStatSchema.index({ playerId: 1, gameId: 1 }, { unique: true });
 const SoloStat = mongoose.model('SoloStat', soloStatSchema);
 
+// โจทย์ที่แต่ละคนเจอแล้ว (กันเจอคำ/สถานที่ซ้ำ) — ดู managers/contentMemory.js
+const contentMemorySchema = new mongoose.Schema({
+    playerId: { type: String, required: true, unique: true },
+    seen: { type: mongoose.Schema.Types.Mixed, default: {} }
+}, { timestamps: true, minimize: false });
+const ContentMemory = mongoose.model('ContentMemory', contentMemorySchema);
+
 // เศรษฐี 🪙 เหรียญทอง + เลเวลสกิล (สกุลแยกจากชิป) · awarded = gameId ที่ให้รางวัลไปแล้ว (กันให้ซ้ำหลังรีสตาร์ต)
 const setthiGoldSchema = new mongoose.Schema({
     playerId: { type: String, required: true, unique: true, index: true },
@@ -233,5 +240,6 @@ module.exports = {
     SeasonArchive,
     Wallet,
     SoloStat,
+    ContentMemory,
     SetthiGold
 };

@@ -21,6 +21,7 @@ const fs = require('fs');
 const { avatarImageField } = require('../public/js/playerAvatar');
 const path = require('path');
 const { gameAssetImage } = require('./gameAssets');
+const contentMemory = require('../managers/contentMemory');
 
 const MODE = 'undercover';
 const MIN_PLAYERS = 3;
@@ -110,10 +111,6 @@ function shuffle(items) {
     return clone;
 }
 
-function pickRandom(items) {
-    return items[Math.floor(Math.random() * items.length)];
-}
-
 /** เลือกคู่คำที่ห้องนี้ยังไม่เคยใช้ — ใช้ครบทุกคู่แล้วค่อยวนใหม่ */
 function pickWordPair(room) {
     const previous = Array.isArray(room.undercoverUsedPairs)
@@ -125,7 +122,10 @@ function pickWordPair(room) {
         used = new Set();
         pool = WORD_PAIRS;
     }
-    const pair = pickRandom(pool);
+    // ห้องใหม่แต่วงเดิม: เลี่ยงคู่ที่คนในวงเคยเจอจากห้องก่อนด้วย
+    const playerIds = contentMemory.playersIn(room);
+    const pair = contentMemory.pick(MODE, pool, playerIds, { idOf: item => item.id });
+    contentMemory.remember(MODE, pair.id, playerIds);
     used.add(pair.id);
     room.undercoverUsedPairs = Array.from(used);
     const swap = Math.random() < 0.5;

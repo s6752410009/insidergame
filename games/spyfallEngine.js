@@ -10,9 +10,12 @@ const FINAL_PICK_MS = Math.max(1000, Number(process.env.SPYFALL_FINAL_PICK_MS) |
 const MIN_PLAYERS = 3;
 
 const { gameAssetImage } = require('./gameAssets');
+const contentMemory = require('../managers/contentMemory');
 
 const { avatarImageField } = require('../public/js/playerAvatar');
 const SPYFALL_IMAGE = (id) => gameAssetImage('spyfall', id);
+/** สถานที่ที่แอดมินเพิ่มเองไม่มีไฟล์ภาพ — คืน null ให้กระดานใช้อีโมจิแทนรูปแตก */
+const locationImage = (location) => location.image || (LOCATIONS.some(item => item.id === location.id) ? SPYFALL_IMAGE(location.id) : null);
 
 const ROLE_DEFINITIONS = {
     [ROLE_CITIZEN]: {
@@ -49,7 +52,29 @@ const LOCATIONS = [
     { id: 'temple', icon: '🛕', image: SPYFALL_IMAGE('temple'), name: 'วัด', hint: 'ระฆัง ธูป ศาลา ผู้มาทำบุญ' },
     { id: 'supermarket', icon: '🛒', image: SPYFALL_IMAGE('supermarket'), name: 'ซูเปอร์มาร์เก็ต', hint: 'รถเข็น ชั้นวาง แคชเชียร์ โปรโมชัน' },
     { id: 'zoo', icon: '🦁', image: SPYFALL_IMAGE('zoo'), name: 'สวนสัตว์', hint: 'กรง ไกด์ สัตว์ป่า ตั๋วเข้าชม' },
-    { id: 'wedding', icon: '💒', image: SPYFALL_IMAGE('wedding'), name: 'งานแต่งงาน', hint: 'เจ้าบ่าว เจ้าสาว ช่อดอกไม้ แขก' }
+    { id: 'wedding', icon: '💒', image: SPYFALL_IMAGE('wedding'), name: 'งานแต่งงาน', hint: 'เจ้าบ่าว เจ้าสาว ช่อดอกไม้ แขก' },
+    { id: 'nightmarket', icon: '🏮', image: SPYFALL_IMAGE('nightmarket'), name: 'ตลาดนัด', hint: 'แผงลอย ไฟประดับ ของกิน ต่อราคา' },
+    { id: 'mookratha', icon: '🥓', image: SPYFALL_IMAGE('mookratha'), name: 'ร้านหมูกระทะ', hint: 'เตา น้ำจิ้ม บุฟเฟต์ ควัน' },
+    { id: 'skytrain', icon: '🚈', image: SPYFALL_IMAGE('skytrain'), name: 'สถานีรถไฟฟ้า', hint: 'ชานชาลา บัตร ประตูกั้น คนแน่น' },
+    { id: 'templefair', icon: '🎡', image: SPYFALL_IMAGE('templefair'), name: 'งานวัด', hint: 'ชิงช้าสวรรค์ ปาโป่ง รำวง สายไหม' },
+    { id: 'floatingmarket', icon: '🛶', image: SPYFALL_IMAGE('floatingmarket'), name: 'ตลาดน้ำ', hint: 'เรือพาย คลอง ของกิน ท่าน้ำ' },
+    { id: 'convenience', icon: '🏪', image: SPYFALL_IMAGE('convenience'), name: 'ร้านสะดวกซื้อ', hint: 'เปิดทั้งคืน ไมโครเวฟ ชั้นขนม ตู้แช่' },
+    { id: 'karaoke', icon: '🎤', image: SPYFALL_IMAGE('karaoke'), name: 'ร้านคาราโอเกะ', hint: 'ไมค์ ห้องส่วนตัว เพลง จอทีวี' },
+    { id: 'concert', icon: '🎸', image: SPYFALL_IMAGE('concert'), name: 'คอนเสิร์ต', hint: 'เวที แฟนคลับ แท่งไฟ ลำโพง' },
+    { id: 'cinema', icon: '🎬', image: SPYFALL_IMAGE('cinema'), name: 'โรงหนัง', hint: 'จอใหญ่ ป๊อปคอร์น ตั๋ว มืด' },
+    { id: 'gym', icon: '🏋️', image: SPYFALL_IMAGE('gym'), name: 'ฟิตเนส', hint: 'ดัมเบล ลู่วิ่ง กระจก เหงื่อ' },
+    { id: 'salon', icon: '💇', image: SPYFALL_IMAGE('salon'), name: 'ร้านเสริมสวย', hint: 'กรรไกร ไดร์ กระจก ย้อมผม' },
+    { id: 'boxing', icon: '🥊', image: SPYFALL_IMAGE('boxing'), name: 'สนามมวย', hint: 'เวที นวม ระฆัง กองเชียร์' },
+    { id: 'songkran', icon: '🔫', image: SPYFALL_IMAGE('songkran'), name: 'งานสงกรานต์', hint: 'ปืนฉีดน้ำ แป้ง ถังน้ำ ถนนข้าวสาร' },
+    { id: 'campsite', icon: '🏕️', image: SPYFALL_IMAGE('campsite'), name: 'ลานกางเต็นท์', hint: 'เต็นท์ กองไฟ ดาว ถุงนอน' },
+    { id: 'ricefield', icon: '🌾', image: SPYFALL_IMAGE('ricefield'), name: 'ทุ่งนา', hint: 'ควาย ข้าว โคลน หุ่นไล่กา' },
+    { id: 'gasstation', icon: '⛽', image: SPYFALL_IMAGE('gasstation'), name: 'ปั๊มน้ำมัน', hint: 'หัวจ่าย ห้องน้ำ ร้านกาแฟ ล้างรถ' },
+    { id: 'court', icon: '⚖️', image: SPYFALL_IMAGE('court'), name: 'ศาล', hint: 'บัลลังก์ พยาน คำสาบาน คดี' },
+    { id: 'tvstudio', icon: '📺', image: SPYFALL_IMAGE('tvstudio'), name: 'ห้องส่งรายการทีวี', hint: 'กล้อง ไฟ พิธีกร ผู้ชม' },
+    { id: 'ferry', icon: '⛴️', image: SPYFALL_IMAGE('ferry'), name: 'เรือข้ามฟาก', hint: 'ท่าเรือ โป๊ะ คลื่น เสื้อชูชีพ' },
+    { id: 'haunted', icon: '👻', image: SPYFALL_IMAGE('haunted'), name: 'บ้านผีสิง', hint: 'มืด กรีดร้อง หุ่นผี เสียงหลอน' },
+    { id: 'waterpark', icon: '🛝', image: SPYFALL_IMAGE('waterpark'), name: 'สวนน้ำ', hint: 'สไลเดอร์ ห่วงยาง คลอรีน ชุดว่ายน้ำ' },
+    { id: 'gamecafe', icon: '🎮', image: SPYFALL_IMAGE('gamecafe'), name: 'ร้านเกม', hint: 'คอมพิวเตอร์ หูฟัง ชั่วโมงเล่น เสียงคีย์บอร์ด' }
 ];
 
 /** บทในสถานที่ (คนละบท) — สายลับไม่ได้รับบทนี้ */
@@ -71,7 +96,29 @@ const LOCATION_ROLES_BY_ID = {
     temple: ['พระ', 'เณร', 'ผู้ดูแลวัด', 'ผู้มาทำบุญ', 'พ่อค้าเครื่องบูชา', 'ช่างภาพงานบุญ', 'เจ้าหน้าที่จอดรถ', 'แขกร่วมพิธี'],
     supermarket: ['แคชเชียร์', 'พนักงานเติมของ', 'ผู้จัดการแผนก', 'ลูกค้าประจำ', 'พนักงานรักษาความปลอดภัย', 'คนขับรถส่งของ', 'พนักงานโปรโมชัน', 'ช็อปปิ้งด่วน'],
     zoo: ['ไกด์นำชม', 'สัตวแพทย์', 'พนักงานดูแลกรง', 'นักเรียนทัศนศึกษา', 'ช่างภาพ', 'พ่อค้าของที่ระลึก', 'ผู้เยี่ยมชม', 'พนักงานขายตั๋ว'],
-    wedding: ['เจ้าบ่าว', 'เจ้าสาว', 'เพื่อนเจ้าสาว', 'เพื่อนเจ้าบ่าว', 'MC', 'ช่างภาพ', 'แขกโต๊ะ VIP', 'พ่อครัวงานเลี้ยง']
+    wedding: ['เจ้าบ่าว', 'เจ้าสาว', 'เพื่อนเจ้าสาว', 'เพื่อนเจ้าบ่าว', 'MC', 'ช่างภาพ', 'แขกโต๊ะ VIP', 'พ่อครัวงานเลี้ยง'],
+    nightmarket: ['แม่ค้าเสื้อผ้า', 'คนขายลูกชิ้น', 'คนขายน้ำปั่น', 'ลูกค้าต่อราคา', 'คนเก็บค่าแผง', 'นักร้องเปิดหมวก', 'หมอดูไพ่', 'คนเฝ้าที่จอดรถ'],
+    mookratha: ['เจ้าของร้าน', 'คนเติมถ่าน', 'พนักงานเสิร์ฟ', 'คนหั่นหมู', 'คนทำน้ำจิ้ม', 'ลูกค้ามาฉลองวันเกิด', 'คนตักอาหารเยอะเกิน', 'แคชเชียร์'],
+    skytrain: ['นายสถานี', 'พนักงานขายบัตร', 'คนขับรถไฟฟ้า', 'พนักงานออฟฟิศรีบไปทำงาน', 'นักท่องเที่ยวหลงทาง', 'แม่บ้านทำความสะอาด', 'ช่างซ่อมบันไดเลื่อน', 'รปภ.ชานชาลา'],
+    templefair: ['คนคุมชิงช้าสวรรค์', 'คนขายสายไหม', 'เจ้าของซุ้มปาโป่ง', 'นักร้องลูกทุ่ง', 'หางเครื่อง', 'เด็กมาเที่ยวงาน', 'กรรมการวัด', 'คนฉายหนังกลางแปลง'],
+    floatingmarket: ['แม่ค้าก๋วยเตี๋ยวเรือ', 'คนพายเรือรับจ้าง', 'คนขายผลไม้', 'นักท่องเที่ยวต่างชาติ', 'ไกด์', 'ช่างภาพ', 'คนขายของฝาก', 'เจ้าของบ้านริมคลอง'],
+    convenience: ['แคชเชียร์กะดึก', 'ผู้จัดการร้าน', 'คนเติมของ', 'เด็กนักเรียนซื้อขนม', 'คนมาจ่ายบิล', 'ไรเดอร์มารับของ', 'คนขับรถส่งสินค้า', 'ลูกค้ารออุ่นอาหาร'],
+    karaoke: ['พนักงานต้อนรับ', 'คนจองไมค์ไม่ยอมปล่อย', 'คนร้องเพี้ยน', 'คนเต้นประกอบ', 'พนักงานเสิร์ฟ', 'ช่างเครื่องเสียง', 'เจ้าของร้าน', 'คนมาเลี้ยงรุ่น'],
+    concert: ['นักร้องนำ', 'มือกลอง', 'แดนเซอร์', 'แฟนคลับแถวหน้า', 'รปภ.หน้าเวที', 'ช่างเสียง', 'ผู้จัดการวง', 'คนขายแท่งไฟ'],
+    cinema: ['คนฉีกตั๋ว', 'คนขายป๊อปคอร์น', 'คนฉายหนัง', 'คู่รักมาเดต', 'คนคุยเสียงดัง', 'นักวิจารณ์หนัง', 'แม่บ้านเก็บโรง', 'ผู้จัดการโรงหนัง'],
+    gym: ['เทรนเนอร์', 'สมาชิกใหม่', 'นักเพาะกาย', 'ครูสอนเต้น', 'พนักงานขายคอร์ส', 'พนักงานต้อนรับ', 'คนถ่ายรูปหน้ากระจก', 'ช่างซ่อมลู่วิ่ง'],
+    salon: ['ช่างตัดผม', 'ช่างทำเล็บ', 'เด็กสระผม', 'ลูกค้าย้อมผม', 'เจ้าสาวมาแต่งหน้า', 'เจ้าของร้าน', 'แม่มารอลูก', 'ช่างฝึกหัด'],
+    boxing: ['นักมวยมุมแดง', 'นักมวยมุมน้ำเงิน', 'กรรมการ', 'พี่เลี้ยง', 'หมอสนาม', 'นักพากย์', 'กองเชียร์ขาประจำ', 'คนขายตั๋ว'],
+    songkran: ['คนขับรถกระบะเล่นน้ำ', 'เด็กถือปืนฉีดน้ำ', 'คนขายปืนฉีดน้ำ', 'ผู้ใหญ่รอรดน้ำ', 'นักท่องเที่ยวต่างชาติ', 'ดีเจปาร์ตี้โฟม', 'ตำรวจจราจร', 'คนขายซองกันน้ำ'],
+    campsite: ['เจ้าหน้าที่อุทยาน', 'หัวหน้ากลุ่มแคมป์', 'มือใหม่กางเต็นท์ไม่เป็น', 'คนย่างอาหาร', 'คนเล่นกีตาร์', 'ช่างภาพถ่ายดาว', 'คนกลัวแมลง', 'คนเช่าอุปกรณ์'],
+    ricefield: ['ชาวนา', 'คนขับรถไถ', 'คนเลี้ยงควาย', 'คนขับรถเกี่ยวข้าว', 'เด็กจับปลา', 'เจ้าของโรงสี', 'ยูทูบเบอร์มาถ่ายวิถีบ้านนา', 'เกษตรตำบล'],
+    gasstation: ['เด็กปั๊ม', 'คนล้างรถ', 'คนขับรถบรรทุก', 'ครอบครัวแวะเข้าห้องน้ำ', 'บาริสต้าร้านกาแฟ', 'ช่างเปลี่ยนยาง', 'ผู้จัดการปั๊ม', 'คนขับรถขนน้ำมัน'],
+    court: ['ผู้พิพากษา', 'อัยการ', 'ทนายจำเลย', 'จำเลย', 'พยาน', 'เสมียนศาล', 'นักข่าว', 'ญาติผู้เสียหาย'],
+    tvstudio: ['พิธีกร', 'แขกรับเชิญ', 'ผู้กำกับรายการ', 'ตากล้อง', 'ช่างแต่งหน้า', 'คนถือป้ายให้ตบมือ', 'ผู้ชมในห้องส่ง', 'คนเขียนบท'],
+    ferry: ['กัปตันเรือ', 'คนผูกเชือก', 'คนเก็บค่าโดยสาร', 'คนทำงานข้ามฝั่ง', 'คนเมาเรือ', 'นักท่องเที่ยว', 'คนเข็นจักรยานขึ้นเรือ', 'นายท่า'],
+    haunted: ['คนแต่งเป็นผี', 'คนขายตั๋ว', 'คนกลัวแต่อยากเข้า', 'คนเดินนำกลุ่ม', 'ช่างแต่งหน้าผี', 'คนคุมเสียง', 'คนมาเดต', 'เจ้าของกิจการ'],
+    waterpark: ['ไลฟ์การ์ด', 'คนคุมสไลเดอร์', 'เด็กไม่ยอมขึ้นจากน้ำ', 'พ่อแม่เฝ้าของ', 'คนเช่าห่วงยาง', 'คนขายไอศกรีม', 'คนกลัวความสูง', 'ช่างดูแลเครื่องกรองน้ำ'],
+    gamecafe: ['เจ้าของร้าน', 'นักแข่งอีสปอร์ต', 'เด็กโดดเรียน', 'คนแคสต์เกม', 'ช่างซ่อมคอม', 'คนซื้อเหมาชั่วโมง', 'ผู้ปกครองมาตาม', 'คนต้มมาม่าขาย']
 };
 
 const GENERIC_LOCATION_ROLES = [
@@ -244,7 +291,10 @@ function getAllLocations() {
     } catch (error) {
         extra = [];
     }
-    return [...LOCATIONS, ...extra];
+    // แอดมินเคยเพิ่มชื่อที่ตอนนี้มีในตัวแล้ว — ไม่ให้โผล่สองอัน
+    const names = new Set(LOCATIONS.map(location => location.name));
+    const ids = new Set(LOCATIONS.map(location => location.id));
+    return [...LOCATIONS, ...extra.filter(location => !names.has(String(location.name).trim()) && !ids.has(location.id))];
 }
 
 function getLocationRolePool(location) {
@@ -347,6 +397,21 @@ function syncMatchRoster(room) {
     });
 }
 
+/**
+ * ไม่สุ่มสถานที่ที่วงนี้เพิ่งเล่น แต่เหลือตัวเลือกอย่างน้อยครึ่งหนึ่งเสมอ
+ * (ถ้าไล่จนครบ รอบท้ายๆ สายลับจะเดาได้จากสถานที่ที่ยังไม่ออก)
+ */
+function pickLocation(room) {
+    const locations = getAllLocations();
+    const playerIds = contentMemory.playersIn(room);
+    const location = contentMemory.pick('spyfall', locations, playerIds, {
+        idOf: item => item.id,
+        minChoices: Math.ceil(locations.length / 2)
+    });
+    contentMemory.remember('spyfall', location.id, playerIds);
+    return location;
+}
+
 function beginRound(room, match, voteMode, dealerHint) {
     room.gameState = resetRoomGame(room);
     const state = room.gameState;
@@ -362,14 +427,14 @@ function beginRound(room, match, voteMode, dealerHint) {
     const dealer = (dealerHint && pool.find(player => player.playerId === dealerHint)) || pickRandom(pool);
     match.dealerId = dealer.playerId;
 
-    const location = pickRandom(getAllLocations());
+    const location = pickLocation(room);
     // สายลับต้องเป็นคนที่ออนไลน์ตอนเริ่ม — ไม่งั้นเกมไม่มีสายลับเล่นจริง
     const spyPlayer = pickRandom(pool);
 
     state.locationId = location.id;
     state.locationName = location.name;
     state.locationIcon = location.icon;
-    state.locationImage = location.image || (location.id ? SPYFALL_IMAGE(location.id) : null);
+    state.locationImage = locationImage(location);
     state.locationHint = location.hint;
     state.spyPlayerId = spyPlayer.playerId;
     state.spyName = spyPlayer.name || null;
@@ -1354,7 +1419,7 @@ function buildClientState(room, playerId) {
             ? getAllLocations().map(location => ({
                 id: location.id,
                 icon: location.icon,
-                image: location.image || (location.id ? SPYFALL_IMAGE(location.id) : null),
+                image: locationImage(location),
                 name: location.name
             }))
             : null,

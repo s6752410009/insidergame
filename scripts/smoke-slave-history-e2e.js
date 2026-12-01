@@ -199,7 +199,7 @@ async function continuousPlay(number, adminSocket) {
     const checkContinuousProfiles = async count => {
         for (const player of players) {
             const profile = await json('/api/player/' + player.id + '/profile');
-            ok(profile.stats?.modeStats?.slave?.games === count && profile.stats.gameHistory.length === Math.min(count, 5), 'public profile counts every round and limits its preview to five');
+            ok(profile.stats?.modeStats?.slave?.games === count && profile.stats.gameHistory.length === Math.min(count, 20), 'public profile counts every round and shows up to 20 stored results');
             const detail = await ack(adminSocket, 'admin_getPlayerStat', { playerId:player.id });
             const history = detail.stat?.gameHistory || [];
             ok(detail.success && history.length === count && new Set(history.map(row => row.resultId)).size === count, 'admin history retains every distinct continuous result');
