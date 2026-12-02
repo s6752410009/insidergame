@@ -125,7 +125,7 @@ async function rejects(promise, pattern, message) {
     await rejects(reloaded.setUseGooglePhoto(noPicId, true), /อีกครั้ง/, 'linked without picture cannot opt in (hint to sign in again)');
     await rejects(reloaded.setUseGooglePhoto('bot_' + randomUUID().slice(0, 8), true), /not found/i, 'bots cannot opt in');
     const botHtml = PlayerAvatar.render({ playerId: 'bot_x', avatar: '🤖', avatarImage: verified.picture });
-    check(!botHtml.includes('<img'), 'renderer never shows an image for bots');
+    check(!botHtml.includes('pa-img') && !botHtml.includes('googleusercontent'), 'renderer never shows a Google image for bots');
 
     console.log('renderer');
     const html = PlayerAvatar.render({ avatar: '🐱', avatarFrame: 'gold', avatarImage: verified.picture }, { size: 32 });

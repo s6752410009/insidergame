@@ -404,7 +404,19 @@
     }
     .pf-pick:hover { background: var(--pf-surface-2); transform: translateY(-2px); }
     .pf-pick[aria-pressed="true"] { border-color: var(--pf-gold); background: var(--pf-surface-2); }
-    .pf-frames .pf-pick { width: 64px; height: 64px; }
+    .pf-avatars { display: block; max-width: 100%; }
+    .pf-pick-title { margin: var(--space-md) 0 var(--space-sm); font-size: 0.9rem; font-weight: 600; color: var(--pf-muted); }
+    .pf-pick-title:first-child { margin-top: 0; }
+    .pf-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: var(--space-sm); }
+    .pf-avatars .pf-pick { width: 100%; height: 68px; font-size: 2.1rem; }
+    .pf-frames { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+    .pf-frames .pf-pick { width: 100%; height: auto; padding: 12px 4px 8px; gap: 6px; }
+    .pf-pick-name { font-size: 0.78rem; line-height: 1.2; color: var(--pf-muted); }
+    .pf-pick:focus-visible { outline: 2px solid var(--pf-ink); outline-offset: 2px; }
+    /* รูปแบบช่องเลือกภาพอิง Tabler "Image check" (github.com/tabler/tabler, MIT) */
+    .pf-pick { position: relative; }
+    .pf-pick[aria-pressed="true"]::after { content: ''; position: absolute; top: 5px; right: 5px; width: 18px; height: 18px; border-radius: 50%; background: #d32f2f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/12px no-repeat; }
+    .pf-pick[aria-pressed="true"] { border-color: #ef5350; }
 
     /* ---------- history ---------- */
     .pf-games { display: grid; gap: var(--space-sm); }
@@ -671,7 +683,7 @@
                             <span class="pf-gphoto-label">ใช้รูปจาก Google เป็นรูปโปรไฟล์</span>
                             <span class="pf-gphoto-switch" aria-hidden="true"></span>
                         </button>
-                        <p class="pf-hint">เปิดแล้วทุกคนในห้องจะเห็นรูปนี้แทน emoji · ปิดเมื่อไหร่ก็กลับเป็น emoji</p>
+                        <p class="pf-hint">เปิดแล้วทุกคนในห้องจะเห็นรูปนี้แทนหน้าตาที่เลือก · ปิดเมื่อไหร่ก็กลับเป็นแบบเดิม</p>
                     <% } else { %>
                         <p class="pf-hint" id="googlePhotoHint"><i class="fab fa-google" aria-hidden="true"></i> อยากใช้รูปจาก Google? เข้าด้วย Google อีกครั้งเพื่อดึงรูป</p>
                         <% if (googleOn) { %><div data-google-signin data-google-text="continue_with"></div><% } %>
@@ -943,19 +955,33 @@
         if (wardrobeLoaded) return;
         wardrobeLoaded = true;
         fetch('/api/avatars', { credentials: 'same-origin' }).then(function(r) { return r.json(); }).then(function(data) {
-            var avatars = Array.isArray(data && data.avatars) ? data.avatars : [];
             var frames = Array.isArray(data && data.frames) ? data.frames : [];
+            var groups = (window.PlayerAvatar && PlayerAvatar.AVATAR_GROUPS) || [];
+            var allowed = Array.isArray(data && data.avatars) ? data.avatars : [];
+            var avatars = allowed;
             var avatarBox = document.getElementById('avatarSelection');
             avatarBox.innerHTML = '';
-            avatars.forEach(function(avatar) {
-                var b = document.createElement('button');
-                b.type = 'button';
-                b.className = 'pf-pick';
-                b.textContent = avatar;
-                b.setAttribute('data-avatar', avatar);
-                b.setAttribute('aria-pressed', avatar === state.avatar ? 'true' : 'false');
-                b.setAttribute('aria-label', 'อวาตาร์ ' + avatar);
-                avatarBox.appendChild(b);
+            groups.forEach(function(group) {
+                var items = group.items.filter(function(item) { return allowed.indexOf(item.emoji) !== -1; });
+                if (!items.length) return;
+                var title = document.createElement('h3');
+                title.className = 'pf-pick-title';
+                title.textContent = group.name;
+                var row = document.createElement('div');
+                row.className = 'pf-pick-grid';
+                items.forEach(function(item) {
+                    var b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'pf-pick';
+                    b.innerHTML = PlayerAvatar.avatarArt(item.emoji);
+                    b.title = item.name;
+                    b.setAttribute('data-avatar', item.emoji);
+                    b.setAttribute('aria-pressed', item.emoji === state.avatar ? 'true' : 'false');
+                    b.setAttribute('aria-label', 'อวาตาร์ ' + item.name);
+                    row.appendChild(b);
+                });
+                avatarBox.appendChild(title);
+                avatarBox.appendChild(row);
             });
             var frameBox = document.getElementById('frameSelection');
             frameBox.innerHTML = '';
@@ -968,8 +994,12 @@
                 b.setAttribute('data-frame', frame.id);
                 b.setAttribute('aria-pressed', frame.id === state.frame ? 'true' : 'false');
                 b.innerHTML = window.PlayerAvatar
-                    ? PlayerAvatar.render({ avatar: state.avatar, avatarFrame: frame.id, avatarImage: state.useGooglePhoto ? state.googlePicture : null, color: state.color }, { size: 44 })
+                    ? PlayerAvatar.render({ avatar: state.avatar, avatarFrame: frame.id, avatarImage: state.useGooglePhoto ? state.googlePicture : null, color: state.color }, { size: 64 })
                     : frame.name;
+                var label = document.createElement('span');
+                label.className = 'pf-pick-name';
+                label.textContent = frame.name;
+                b.appendChild(label);
                 frameBox.appendChild(b);
             });
             if (!avatars.length) avatarBox.innerHTML = '<p class="pf-hint">ไม่พบอวาตาร์</p>';
@@ -984,7 +1014,8 @@
     function refreshFramePreviews() {
         document.querySelectorAll('#frameSelection .pf-pick').forEach(function(b) {
             if (!window.PlayerAvatar) return;
-            b.innerHTML = PlayerAvatar.render({ avatar: state.avatar, avatarFrame: b.getAttribute('data-frame'), avatarImage: state.useGooglePhoto ? state.googlePicture : null, color: state.color }, { size: 44 });
+            var preview = b.querySelector('.player-avatar');
+            if (preview) preview.outerHTML = PlayerAvatar.render({ avatar: state.avatar, avatarFrame: b.getAttribute('data-frame'), avatarImage: state.useGooglePhoto ? state.googlePicture : null, color: state.color }, { size: 64 });
         });
     }
 
@@ -1029,7 +1060,7 @@
         renderPass(true);
         return postJson('/profile/useGooglePhoto', { enabled: enabled }).then(function(res) {
             if (!res.success) throw new Error(res.error || 'บันทึกไม่สำเร็จ');
-            toast(enabled ? 'ใช้รูปจาก Google แล้ว ✓' : 'กลับไปใช้ emoji แล้ว ✓');
+            toast(enabled ? 'ใช้รูปจาก Google แล้ว ✓' : 'กลับไปใช้รูปที่เลือกแล้ว ✓');
         }).catch(function(err) {
             state.useGooglePhoto = previous;
             if (gToggle) gToggle.setAttribute('aria-checked', previous ? 'true' : 'false');

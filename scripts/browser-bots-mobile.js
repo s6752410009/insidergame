@@ -123,7 +123,10 @@ async function brokenImages(page) {
         assert(bots.length === wanted, `ห้องรอต้องมีบอท ${wanted} ตัว (${bots.length})`);
         const avatars = await page.evaluate(() => Array.from(document.querySelectorAll('#lobbyPlayers > *'))
             .filter(el => /บอท/.test(el.textContent))
-            .map(el => (el.querySelector('.player-avatar, .avatar, [class*="avatar"]') || el).textContent.trim().slice(0, 4)));
+            .map(el => {
+                const art = el.querySelector('.pa-art');
+                return art ? art.alt : (el.querySelector('.player-avatar, .avatar, [class*="avatar"]') || el).textContent.trim().slice(0, 4);
+            }));
         assert(avatars.every(a => a && !/^👤/.test(a)), 'บอทในห้องรอต้องมีอวาตาร์ของตัวเอง: ' + avatars.join(' '));
         const noScroll = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
         assert(noScroll, 'ห้องรอต้องไม่เลื่อนแนวนอนที่ 390px');

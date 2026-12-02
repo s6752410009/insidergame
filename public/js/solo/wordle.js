@@ -632,7 +632,8 @@
                 rank.textContent = e.rank;
                 var av = document.createElement('span');
                 av.className = 'wd-lb-av';
-                av.textContent = e.avatar || '👤';
+                if (window.PlayerAvatar) av.innerHTML = window.PlayerAvatar.avatarArt(e.avatar || '👤');
+                else av.textContent = e.avatar || '👤';
                 var name = document.createElement('span');
                 name.className = 'wd-lb-name';
                 name.textContent = e.playerName || 'ผู้เล่น';

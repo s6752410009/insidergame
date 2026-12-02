@@ -81,7 +81,7 @@ async function assertModal(page, tag, responses) {
     check(responses.some(item => item.status === 200 && item.url.endsWith('/api/player/' + targetId + '/profile')), tag + ': modal actually fetched public profile from local server');
     const overflow = await page.locator('.pp-public').evaluate(el => ({ content: el.scrollWidth > el.clientWidth + 1, popup: el.closest('.swal2-popup').getBoundingClientRect().right > innerWidth + 1 }));
     check(!overflow.content && !overflow.popup, tag + ': actual SweetAlert modal stays within viewport');
-    check(await page.locator('.pp-header').evaluate(el => getComputedStyle(el).backgroundImage === 'none' && el.getBoundingClientRect().height < 120), tag + ': profile heading does not inherit the site-logo banner styles');
+    check(await page.locator('.pp-header').evaluate(el => getComputedStyle(el).backgroundImage === 'none' && el.getBoundingClientRect().height < 160), tag + ': profile heading does not inherit the site-logo banner styles');
     await page.screenshot({ path: path.join(SHOTS, tag + '.png'), fullPage: false, animations: 'disabled' });
     await page.getByRole('button', { name: 'ปิด', exact: true }).click();
     await page.locator('.pp-popup').waitFor({ state: 'hidden' });

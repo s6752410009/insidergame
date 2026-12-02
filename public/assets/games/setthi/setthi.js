@@ -90,8 +90,8 @@
   function placeSrc(name, size) { return NO_PHOTO[name] ? artSrc(name) : PHOTO_BASE + name + '-' + (size || 't') + '.webp'; }
   /** หน้าโทเคน: รูป Google (ถ้าเจ้าของเปิดใช้) ไม่งั้น emoji — ตัว render กลาง playerAvatar.js */
   function tokenFace(seat) {
-    var emoji = '<span>' + esc(seat.avatar || '👤') + '</span>';
     var PA = window.PlayerAvatar;
+    var emoji = '<span>' + (PA ? PA.avatarArt(seat.avatar || '👤') : esc(seat.avatar || '👤')) + '</span>';
     return PA && seat.avatarImage ? PA.renderContent(seat, { size: 40, emojiHtml: emoji }) : emoji;
   }
   /** กรอบโปรไฟล์ = ขอบโทเคนเป็น gradient ของกรอบ (สีโทเคนยังอยู่ข้างใน ให้แยกคนได้เหมือนเดิม) */

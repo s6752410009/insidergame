@@ -90,7 +90,7 @@
       if (/^(https:\/\/|\/[^/])/.test(text)) return '<img src="' + esc(text) + '" alt="" referrerpolicy="no-referrer">';
       const portrait = { '👤': 'player', '👻': 'ghost', '🦊': 'fox', '🐼': 'panda' }[text];
       if (portrait) return '<span class="sl-portrait portrait-' + portrait + '"></span>';
-      return esc(text);
+      return global.PlayerAvatar ? global.PlayerAvatar.avatarArt(text) : esc(text);
     }
     function seats() {
       const nextKey = JSON.stringify([state.phase, state.turnId, state.self?.exchangeCount, state.seats]);

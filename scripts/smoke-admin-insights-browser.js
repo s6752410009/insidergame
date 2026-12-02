@@ -371,7 +371,7 @@ async function browserChecks(page, base, width, artifacts) {
     equal(await photo.count(),1,`${tag} profile photo is rendered`);
     equal(await photo.getAttribute('referrerpolicy'),'no-referrer',`${tag} photo does not send referrer`);
     equal(await page.locator('#insightPeople [data-player="p1"] .player-avatar').getAttribute('data-frame'),'rainbow',`${tag} actual profile frame rendered`);
-    assert((await page.locator('#insightPeople [data-player="p2"] .player-avatar').textContent()).includes('🐼'),`${tag} emoji avatar rendered`);
+    equal(await page.locator('#insightPeople [data-player="p2"] .pa-art').getAttribute('alt'),'🐼',`${tag} chosen avatar rendered`);
     const allTime=await load(page,()=>page.locator('#insightDays').selectOption('all'),{period:'all'});
     summary(allTime,{starts:7,ends:3,joins:61},`${tag} all time includes older archive`);
     const historical=await load(page,()=>page.locator('#insightDays').selectOption('month'),{period:'month'});

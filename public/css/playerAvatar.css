@@ -12,14 +12,18 @@
     vertical-align: middle;
 }
 
-/* กรอบเป็นวงแหวน gradient อยู่ใต้รูป ไม่บังตัว emoji */
+/* ขนาดเล็ก: วงแหวนสีล้วน (เจาะกลาง ไม่ย้อมรูป) */
 .player-avatar .pa-frame {
     position: absolute;
     inset: 0;
     border-radius: 50%;
-    padding: 2px;
-    z-index: 0;
+    z-index: 2;
+    pointer-events: none;
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
 }
+/* ขนาดปกติ: ลายเต็มจาก /assets/frames (วาดทับขอบรูป ช่องกลางโปร่ง) */
+.player-avatar .pa-frame-art { border-radius: 0; -webkit-mask: none; mask: none; }
 
 .player-avatar .pa-inner {
     position: relative;
@@ -34,26 +38,21 @@
     background-clip: padding-box;
     overflow: hidden;
 }
+/* มีกรอบแล้วไม่ต้องมีเส้นสีผู้เล่นซ้อนอีกวง */
+.player-avatar:not([data-frame="none"]) .pa-inner { border: 0; }
+.player-avatar:has(.pa-frame-art) .pa-inner { width: 79%; height: 79%; }
+.player-avatar[data-frame="none"] .pa-inner { width: 100%; height: 100%; }
 
-/* ไม่มีกรอบ = รูปเต็มวง ไม่ต้องเว้นที่ให้วงแหวน */
-.player-avatar[data-frame="none"] .pa-inner {
-    width: 100%;
-    height: 100%;
-}
+.pa-art { width: 1.45em; height: 1.45em; max-width: 100%; max-height: 100%; object-fit: contain; display: inline-block; vertical-align: middle; }
+.player-avatar:has(.pa-frame-art) .pa-art { width: 1.3em; height: 1.3em; }
+.pa-emoji { display: inline-flex; align-items: center; justify-content: center; }
 
-.player-avatar .pa-frame-animated {
-    background-size: 220% 220% !important;
-    animation: paFrameShift 4s linear infinite;
-}
-
-@keyframes paFrameShift {
-    0% { background-position: 0% 50%; }
-    50% { background-position: 100% 50%; }
-    100% { background-position: 0% 50%; }
-}
-
+.player-avatar .pa-frame-spin { animation: paFrameSpin 14s linear infinite; }
+.player-avatar .pa-frame-glow { animation: paFrameGlow 2.4s ease-in-out infinite; }
+@keyframes paFrameSpin { to { transform: rotate(360deg); } }
+@keyframes paFrameGlow { 50% { filter: brightness(1.25); } }
 @media (prefers-reduced-motion: reduce) {
-    .player-avatar .pa-frame-animated { animation: none; }
+    .player-avatar .pa-frame-spin, .player-avatar .pa-frame-glow { animation: none; }
 }
 
 /* ขนาดมาตรฐาน เผื่อเรียกใช้จาก CSS แทนการส่ง size */

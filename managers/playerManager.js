@@ -43,24 +43,9 @@ const AVAILABLE_COLORS = [
 
 const PLAYER_ID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-// Avatar ที่เลือกได้ (emoji)
-const AVAILABLE_AVATARS = [
-    '👤', '😀', '😎', '🤖', '👻', '🎭', '🦊', '🐱', '🐶', '🐼',
-    '🦁', '🐯', '🐸', '🐵', '🦄', '🐲', '👽', '🤡', '💀', '🎃',
-    '🧙', '🧛', '🧟', '🦸', '🦹', '👑', '🎩', '🌟', '🔥', '💎'
-];
-
-// กรอบ Avatar ที่เลือกได้
-const AVAILABLE_FRAMES = [
-    { id: 'none', name: 'ไม่มีกรอบ', style: 'none' },
-    { id: 'bronze', name: 'บรอนซ์', style: 'linear-gradient(135deg, #cd7f32 0%, #8b4513 100%)' },
-    { id: 'silver', name: 'เงิน', style: 'linear-gradient(135deg, #c0c0c0 0%, #808080 100%)' },
-    { id: 'gold', name: 'ทอง', style: 'linear-gradient(135deg, #ffd700 0%, #ff8c00 100%)' },
-    { id: 'diamond', name: 'เพชร', style: 'linear-gradient(135deg, #b9f2ff 0%, #00bfff 100%)' },
-    { id: 'fire', name: 'ไฟ', style: 'linear-gradient(135deg, #ff4500 0%, #ff0000 100%)' },
-    { id: 'rainbow', name: 'รุ้ง', style: 'linear-gradient(135deg, #ff0000, #ff7f00, #ffff00, #00ff00, #0000ff, #8b00ff)' },
-    { id: 'neon', name: 'นีออน', style: 'linear-gradient(135deg, #00ff00 0%, #00ffff 50%, #ff00ff 100%)' }
-];
+// รูปและกรอบที่เลือกได้ — แหล่งเดียวกับตัววาดฝั่งเบราว์เซอร์
+const { AVATAR_GROUPS, FRAMES: AVAILABLE_FRAMES } = require('../public/js/playerAvatar');
+const AVAILABLE_AVATARS = AVATAR_GROUPS.flatMap(group => group.items.map(item => item.emoji));
 
 // Create data directory
 const dataDir = path.dirname(PLAYERS_FILE);
