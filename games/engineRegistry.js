@@ -33,6 +33,7 @@ ENGINES.codenames = codenamesEngine;
 ENGINES.drawguess = drawguessEngine;
 ENGINES.setthi = setthiEngine;
 ENGINES.slave = require('./slaveEngine');
+ENGINES.party = require('./partyEngine');
 
 function isPokerMode(gameMode) {
     return gameMode === 'poker5' || gameMode === 'poker4';
@@ -90,6 +91,14 @@ function normalizeGameMode(gameMode) {
         ป็อกเด้ง: 'pokdeng',
         wavelength: 'wavelength',
         คลื่นความคิด: 'wavelength',
+        party: 'party',
+        mostlikely: 'party',
+        whosmostlikely: 'party',
+        neverhaveiever: 'party',
+        ใครน่าจะ: 'party',
+        'ใครน่าจะ…': 'party',
+        ไม่เคย: 'party',
+        ไพ่วงเหล้า: 'party',
         คลื่น: 'wavelength',
         colorcards: 'colorcards',
         colorcard: 'colorcards',

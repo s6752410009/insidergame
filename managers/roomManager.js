@@ -109,7 +109,11 @@ function serializeRoom(room, stamp = nowIso()) {
             : [],
         createdAt: room.createdAt || stamp,
         zeroOnlineSince: room.zeroOnlineSince || stamp,
-        lastAbandonedAt: room.lastAbandonedAt || null
+        lastAbandonedAt: room.lastAbandonedAt || null,
+        // คำใครไม่เหมือน: คะแนนสะสมในห้อง + คู่คำที่ห้องใช้แล้ว ต้องรอดรีสตาร์ต/deploy
+        undercoverScores: room.undercoverScores || undefined,
+        undercoverUsedPairs: Array.isArray(room.undercoverUsedPairs) ? room.undercoverUsedPairs : undefined,
+        partyUsed: room.partyUsed && typeof room.partyUsed === 'object' ? room.partyUsed : undefined
     };
 }
 
@@ -290,6 +294,7 @@ const FINISHED_GAME_STATUSES = new Set([
     'pokdeng_finished',
     'codenames_finished',
     'wavelength_finished',
+    'party_finished',
     'drawguess_finished',
     'colorcards_finished',
     'slave_finished',
@@ -320,6 +325,7 @@ const ROOM_NAME_MODE_HINTS = {
     'ป๊อกเด้ง': 'pokdeng',
     'วงป๊อกเด้ง': 'pokdeng',
     'คลื่นความคิด': 'wavelength',
+    'วงใครน่าจะ': 'party',
     'วงคลื่นความคิด': 'wavelength',
     'ไพ่ทิ้งสี': 'colorcards',
     'วงไพ่ทิ้งสี': 'colorcards'
@@ -338,6 +344,15 @@ ROOM_NAME_MODE_HINTS['วงเศรษฐี'] = 'setthi';
 /** คลื่นความคิด: teams (ค่าเริ่มต้น ตามบอร์ดเกม) · coop · solo (แข่งเดี่ยวแบบเดิม) */
 function sanitizeWavelengthMode(value) {
     return ['teams', 'coop', 'solo'].includes(value) ? value : 'teams';
+}
+
+// ใครน่าจะ…: แบบเกม / ระดับคำถาม / บทลงโทษ (18+ หัวห้องเลือกเอง ค่าเริ่มต้นทั่วไป)
+const partyEngineForSettings = () => require('../games/partyEngine');
+function sanitizePartySetting(key, value) {
+    const engine = partyEngineForSettings();
+    if (key === 'partyKind') return engine.clampKind(value);
+    if (key === 'partyLevel') return engine.clampLevel(value);
+    return engine.clampPenalty(value);
 }
 
 function sanitizeDrawGuessSettings(source) {
@@ -731,6 +746,9 @@ function createRoom(roomData, creatorPlayerId) {
             liarPunishment: gameMode === 'liar' ? gameEngine.sanitizePunishment(normalizedRoomData.liarPunishment) : undefined,
             liarDevil: gameMode === 'liar' ? gameEngine.sanitizeDevil(normalizedRoomData.liarDevil) : undefined,
             wavelengthMode: gameMode === 'wavelength' ? sanitizeWavelengthMode(normalizedRoomData.wavelengthMode) : undefined,
+            partyKind: gameMode === 'party' ? sanitizePartySetting('partyKind', normalizedRoomData.partyKind) : undefined,
+            partyLevel: gameMode === 'party' ? sanitizePartySetting('partyLevel', normalizedRoomData.partyLevel) : undefined,
+            partyPenalty: gameMode === 'party' ? sanitizePartySetting('partyPenalty', normalizedRoomData.partyPenalty) : undefined,
             ...(gameMode === 'drawguess' ? sanitizeDrawGuessSettings(normalizedRoomData) : {}),
             colorcardsTurnSeconds: gameMode !== 'colorcards' ? undefined
                 : ([15, 20, 30].includes(Number(normalizedRoomData.colorcardsTurnSeconds)) ? Number(normalizedRoomData.colorcardsTurnSeconds) : 20),
@@ -1206,6 +1224,9 @@ function updateRoom(roomId, adminPlayerId, updates) {
     if (updates.wavelengthMode !== undefined && room.settings.gameMode === 'wavelength' && !isRoomGameInProgress(room)) {
         room.settings.wavelengthMode = sanitizeWavelengthMode(updates.wavelengthMode);
     }
+    ['partyKind', 'partyLevel', 'partyPenalty'].forEach(key => {
+        if (updates[key] !== undefined && room.settings.gameMode === 'party' && !isRoomGameInProgress(room)) room.settings[key] = sanitizePartySetting(key, updates[key]);
+    });
     if (room.settings.gameMode === 'drawguess'
         && DRAWGUESS_SETTING_KEYS.some(key => updates[key] !== undefined)) {
         Object.assign(room.settings, sanitizeDrawGuessSettings({ ...room.settings, ...updates }));

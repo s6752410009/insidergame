@@ -1,0 +1,354 @@
+<%- contentFor('content') %>
+<link rel="stylesheet" href="/static/css/chatPanel.css">
+<style>
+  /* ใครน่าจะ… — ธีมมืดเพราะเล่นในวงตอนกลางคืน (โครงสีตาม Material Design 3 dark theme, Apache-2.0): พื้นเทาเย็น การ์ดยก สีหลักแดงสีเดียว */
+  html.pt-active, html.pt-active body.content { overflow-x: hidden; margin: 0 !important; padding: 0 !important; background: #121418 !important; }
+  html.pt-active .container-fluid > header, html.pt-active .footer, html.pt-active #music-controls { display: none !important; }
+  html.pt-active, html.pt-active .container-fluid, html.pt-active .container-fluid > .row { background: #121418 !important; background-image: none !important; }
+  html.pt-active .container-fluid { padding: 0 !important; margin: 0 !important; max-width: none !important; }
+  html.pt-active .container-fluid > .row { margin: 0 !important; }
+  html.pt-active .col-lg-12 { padding: 0 !important; }
+  .pt, .pt-dock, .pt-sidebar { --bg:#121418; --card:#1d2026; --card2:#272a31; --line:#343842; --ink:#f3f4f6; --dim:#a7adb8; --red:#ef5350; --red-deep:#c62828; --red-soft:rgba(239,83,80,.16); --blue:#64b5f6; }
+  .pt { --bg:#121418; --card:#1d2026; --card2:#272a31; --line:#343842; --ink:#f3f4f6; --dim:#a7adb8; --red:#ef5350; --red-deep:#c62828; --red-soft:rgba(239,83,80,.16); --blue:#64b5f6;
+    max-width: 720px; margin: 0 auto; padding: 12px 16px 120px; color: var(--ink); font-family: 'Bai Jamjuree','Prompt',system-ui,sans-serif; text-align: left; box-sizing: border-box; }
+  .pt * { box-sizing: border-box; }
+  .pt-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .pt-kicker { font-size: .8rem; color: var(--dim); }
+  .pt-title { margin: 2px 0 0; font-size: 1.1rem; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+  .pt-tools { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .pt-pill { min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 22px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+  .pt-pill:focus-visible, .pt-btn:focus-visible, .pt-choice:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .pt-card { background: var(--card); border-radius: 20px; padding: 20px; box-shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.25); margin-bottom: 12px; }
+  .pt-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 14px; background: var(--red-soft); color: #ffcdd2; font-size: .82rem; font-weight: 700; }
+  .pt-chip.is-grey { background: var(--card2); color: var(--dim); }
+  .pt-question { margin: 14px 0 4px; font-size: clamp(1.45rem, 6vw, 2.1rem); line-height: 1.3; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+  .pt-sub { margin: 6px 0 0; color: var(--dim); font-size: .92rem; }
+  .pt-timer { height: 6px; border-radius: 3px; background: var(--card2); margin-top: 16px; overflow: hidden; }
+  .pt-timer > i { display: block; height: 100%; width: 100%; background: var(--red); transform-origin: left; }
+  .pt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+  .pt-choice { display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 112px; padding: 14px 8px; border-radius: 16px; border: 2px solid transparent; background: var(--card2); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; text-align: center; }
+  .pt-choice[aria-pressed="true"] { border-color: var(--red); background: var(--red-soft); }
+  .pt-choice:disabled { cursor: default; opacity: .55; }
+  .pt-yesno { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pt-yesno .pt-choice { min-height: 96px; font-size: 1.35rem; }
+  .pt-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; border-radius: 28px; border: 0; background: var(--red); color: #fff; font: inherit; font-size: 1.1rem; font-weight: 700; cursor: pointer; }
+  .pt-btn:hover { background: var(--red-deep); }
+  .pt-btn.is-ghost { background: transparent; border: 1px solid var(--line); color: var(--ink); }
+  .pt-btn:disabled { opacity: .6; cursor: wait; }
+  .pt-dock { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, #121418 30%); z-index: 20; }
+  .pt-dock > div { max-width: 720px; margin: 0 auto; }
+  .pt-progress { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 12px; color: var(--dim); font-size: .88rem; }
+  .pt-progress .player-avatar { opacity: .35; }
+  .pt-progress .is-done .player-avatar { opacity: 1; }
+  .pt-hit { text-align: center; padding: 8px 0 4px; }
+  .pt-hit-label { font-size: 1rem; color: #ffcdd2; font-weight: 700; letter-spacing: .04em; }
+  .pt-hit-names { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; margin: 14px 0; }
+  .pt-hit-names > div { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 1.5rem; font-weight: 700; }
+  .pt-penalty { display: inline-block; margin-top: 4px; padding: 8px 18px; border-radius: 20px; background: var(--red); color: #fff; font-size: 1.15rem; font-weight: 700; }
+  .pt-bars { display: grid; gap: 8px; margin-top: 16px; }
+  .pt-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; font-size: .92rem; }
+  .pt-bar > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pt-bar > i { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--card2); overflow: hidden; }
+  .pt-bar > i > b { display: block; height: 100%; background: var(--red); }
+  .pt-playing { display: grid; place-items: center; width: 132px; height: 184px; margin: 14px auto 8px; border-radius: 16px; background: #fff; color: #111; box-shadow: 0 8px 24px rgba(0,0,0,.45); font-family: Georgia, serif; }
+  .pt-playing b { font-size: 3.4rem; line-height: 1; }
+  .pt-playing span { font-size: 2.4rem; line-height: 1; }
+  .pt-playing.is-red { color: #c62828; }
+  .pt-rule { text-align: center; }
+  .pt-rule h2 { margin: 6px 0 4px; font-size: 1.6rem; color: var(--ink); }
+  .pt-rule p { margin: 0 auto; max-width: 460px; color: var(--ink); font-size: 1.05rem; line-height: 1.55; }
+  .pt-turn { margin-top: 10px; color: var(--dim); }
+  .pt-tally { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+  .pt-tally > div { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 14px; background: var(--card2); font-size: .9rem; }
+  .pt-tally b { color: #ffcdd2; }
+  .pt .pt-h { margin: 0 0 10px; font-size: .95rem; color: var(--dim); font-weight: 600; }
+  .pt-note { margin: 0; color: var(--dim); font-size: .9rem; text-align: center; }
+  .pt-feed { list-style: none; margin: 0; padding: 0; font-size: .88rem; color: var(--dim); }
+  .pt-feed li { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .pt-feed li:last-child { border-bottom: 0; }
+  .pt details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--dim); font-weight: 600; }
+  .pt-sidebar { position: fixed; top: 0; right: 0; bottom: 0; width: min(320px, 86vw); padding: 20px 16px; background: var(--card, #1d2026); color: #f3f4f6; transform: translateX(105%); transition: transform .2s; z-index: 40; overflow-y: auto; }
+  .pt-sidebar.open { transform: none; }
+  .pt-sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 39; }
+  .pt-sel { width: 100%; min-height: 48px; margin: 4px 0 12px; padding: 0 12px; border-radius: 12px; border: 1px solid #343842; background: #272a31; color: #f3f4f6; font: inherit; font-size: 16px; }
+  /* ปุ่มแชทอยู่ในแถบบน ไม่ลอยทับปุ่มโหวต/ข้อต่อไป */
+  html.pt-active .pt-tools .chat-toggle { position: relative !important; inset: auto !important; bottom: auto !important; right: auto !important; width: auto; height: auto; min-height: 44px; min-width: 44px; margin: 0; padding: 0 12px; border-radius: 22px; border: 1px solid #343842; background: #1d2026; color: #f3f4f6; box-shadow: none; }
+  html.pt-active .pt-tools .chat-toggle .unread-dot { position: absolute; top: 6px; right: 6px; }
+  @keyframes ptPop { from { transform: scale(.6); opacity: 0; } }
+  .pt-pop { animation: ptPop .35s cubic-bezier(.2,.9,.3,1.3); }
+  @media (prefers-reduced-motion: reduce) { .pt-pop { animation: none; } .pt-sidebar { transition: none; } }
+</style>
+
+<div class="pt" id="ptRoot">
+  <div class="pt-top">
+    <div style="min-width:0">
+      <div class="pt-kicker">🫵 ใครน่าจะ… · <span id="ptRound">เตรียมวง</span></div>
+      <h1 class="pt-title"><%= room.name %></h1>
+    </div>
+    <div class="pt-tools">
+      <button type="button" id="ptExitBtn" class="pt-pill" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">ออก</button>
+      <button type="button" id="toggleChat" class="chat-toggle pt-pill" aria-expanded="false" aria-controls="chatBox" data-control-icon="chat" aria-label="แชท" title="แชท">แชท <span id="chatUnreadDot" class="unread-dot" style="display:none;"></span></button>
+      <button type="button" id="ptHowBtn" class="pt-pill" data-control-icon="help" aria-label="วิธีเล่น" title="วิธีเล่น">วิธีเล่น</button>
+      <button type="button" id="ptMenuBtn" class="pt-pill" aria-expanded="false" aria-controls="playerSidebar">ผู้เล่น</button>
+    </div>
+  </div>
+  <main id="ptMain" aria-live="polite"></main>
+  <section class="pt-card" id="ptTallyCard" hidden>
+    <h2 class="pt-h">โดนบ่อยสุดคืนนี้</h2>
+    <div id="ptTally" class="pt-tally"></div>
+  </section>
+  <details class="pt-card">
+    <summary>บันทึกวง</summary>
+    <ul id="ptFeed" class="pt-feed"></ul>
+  </details>
+</div>
+<div class="pt-dock"><div id="ptDock"></div></div>
+
+<aside id="playerSidebar" class="pt-sidebar" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="ptPlayerTitle">
+  <h4 id="ptPlayerTitle" style="margin:0 0 12px">ผู้เล่นในวง</h4>
+  <ul id="onlinePlayerList" style="list-style:none; padding:0; margin:0 0 16px;"></ul>
+  <div id="ptHostTools" hidden>
+    <h4 style="margin:8px 0">ตั้งค่าวง (รอบถัดไป)</h4>
+    <label for="ptKind">เกม</label>
+    <select id="ptKind" class="pt-sel"><option value="mostlikely">🫵 ใครน่าจะ…</option><option value="never">🙊 ไม่เคย</option><option value="cards">🃏 ไพ่วงเหล้า</option></select>
+    <label for="ptLevel">ระดับคำถาม</label>
+    <select id="ptLevel" class="pt-sel"><option value="normal">ทั่วไป</option><option value="spicy">แซวแรง</option><option value="adult">18+</option></select>
+    <label for="ptPenalty">คนโดนต้อง</label>
+    <select id="ptPenalty" class="pt-sel"><option value="drink">ดื่ม 1 จิบ</option><option value="dare">ทำภารกิจ</option></select>
+    <button type="button" id="ptEndBtn" class="pt-btn is-ghost" style="margin-bottom:8px">จบวง</button>
+  </div>
+  <button id="leaveRoomBtn" type="button" class="pt-btn is-ghost" style="margin-bottom:8px">ออกจากห้อง</button>
+  <button id="closeSidebarBtn" type="button" class="pt-btn is-ghost">ปิด</button>
+</aside>
+<div id="sidebarOverlay" class="pt-sidebar-overlay"></div>
+
+<div id="chatBox" class="chat-box" role="dialog" aria-modal="true" aria-labelledby="ptChatTitle" aria-hidden="true" style="display:none;">
+  <div class="chat-header">
+    <div class="chat-title" id="ptChatTitle">แชท</div>
+    <button type="button" id="closeChat" class="chat-close" aria-label="ปิดแชท">✕</button>
+  </div>
+  <div id="replyPreview" class="chat-reply-preview-bar" style="display:none;">
+    <div class="reply-content"><span class="reply-indicator">ตอบกลับ</span> <span class="reply-player-name"></span>: <span class="reply-message-content"></span></div>
+    <button type="button" class="reply-cancel-btn" aria-label="ยกเลิกการตอบกลับ">✕</button>
+  </div>
+  <div id="chatMessages" class="chat-messages" role="log" aria-live="polite"></div>
+  <div class="chat-input-wrap">
+    <textarea id="chatInput" rows="1" placeholder="พิมพ์ข้อความ..." aria-label="พิมพ์ข้อความ"></textarea>
+    <button type="button" id="sendChat" class="btn-chat-send" aria-label="ส่ง">ส่ง</button>
+  </div>
+</div>
+
+<%- contentFor('script') %>
+<script src="/js/chatPanel.js"></script>
+<script src="/js/roomExit.js"></script>
+<script>
+$(function() {
+  document.documentElement.classList.add('pt-active');
+  const socket = io({ reconnection: true, reconnectionAttempts: Infinity, transports: ['websocket', 'polling'] });
+  const roomId = '<%= room.roomId %>';
+  const playerId = '<%= player.playerId %>';
+  const playerName = <%- JSON.stringify(String(player.name || player.playerName || '')) %>;
+  const ghost = !!window.ghostSpectator;
+  if (window.partyPlay) window.partyPlay.startSession('party', socket);
+  let S = <%- JSON.stringify(typeof partyState !== 'undefined' && partyState ? partyState : {}).replace(/</g, '\\u003c') %>;
+  let clockOffset = S && S.serverNow ? S.serverNow - Date.now() : 0;
+  let allowNavigation = false, pending = false, lastFx = S.fxSeq || 0, timer = null;
+  const KIND = { mostlikely: '🫵 ใครน่าจะ…', never: '🙊 ไม่เคย', cards: '🃏 ไพ่วงเหล้า' };
+  const LEVEL = { normal: 'ทั่วไป', spicy: '🌶️ แซวแรง', adult: '🔞 18+' };
+  const REDS = ['♥', '♦'];
+
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[c]); }
+  function avatar(p, size) {
+    return window.renderPlayerAvatar ? window.renderPlayerAvatar({ playerId: p.playerId, avatar: p.avatar, avatarFrame: p.avatarFrame, avatarImage: p.avatarImage, color: p.color, playerName: p.name }, { size: size || 44 }) : esc(p.avatar || '👤');
+  }
+  const byId = id => (S.players || []).find(p => p.playerId === id);
+  const nameOf = id => (byId(id) || {}).name || 'ผู้เล่น';
+  function haptic(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* ignore */ } }
+  function toastError(msg) { Swal.fire({ toast: true, position: 'top', icon: 'error', title: msg || 'ทำรายการไม่สำเร็จ', showConfirmButton: false, timer: 2400, background: '#1d2026', color: '#fff' }); }
+  function send(ev, payload) {
+    if (pending || ghost) return;
+    pending = true;
+    $('#ptMain button, #ptDock button').prop('disabled', true);
+    socket.emit(ev, Object.assign({ roomId: roomId, step: S.step }, payload || {}), function(res) {
+      pending = false;
+      if (res && !res.success) { toastError(res.error); socket.emit('party_requestState', { roomId: roomId }); }
+      render(S);
+    });
+    setTimeout(function() { pending = false; }, 6000);
+  }
+
+  function header(extra) {
+    return '<span class="pt-chip">' + esc(KIND[S.question ? S.question.kind : S.kind] || '') + '</span> <span class="pt-chip is-grey">' + esc(LEVEL[S.question ? S.question.level : S.level] || '') + '</span>' + (extra || '');
+  }
+  function progressHtml() {
+    const active = (S.players || []).filter(p => p.active && p.online);
+    const done = active.filter(p => p.voted).length;
+    return '<div class="pt-progress"><span>ตอบแล้ว ' + done + '/' + active.length + '</span>' + active.map(p => '<span class="' + (p.voted ? 'is-done' : '') + '" title="' + esc(p.name) + '">' + avatar(p, 28) + '</span>').join('') + '</div>';
+  }
+  function questionView() {
+    const q = S.question;
+    const me = S.self;
+    const waiting = !me || !me.active;
+    let body = '<section class="pt-card">' + header() + '<p class="pt-question">' + esc(q.text) + '</p>' +
+      '<p class="pt-sub">' + (q.kind === 'never' ? 'กดตามจริง เปิดพร้อมกันตอนทุกคนตอบครบ' : 'โหวตลับ ไม่มีใครรู้ว่าคุณเลือกใคร') + '</p>' +
+      '<div class="pt-timer"><i id="ptTimerBar"></i></div>' + progressHtml() + '</section>';
+    if (ghost) return body + '<p class="pt-note">ดูอย่างเดียว</p>';
+    if (waiting) return body + '<p class="pt-note">เข้ามากลางรอบ ได้เล่นข้อถัดไป</p>';
+    if (q.kind === 'never') {
+      body += '<section class="pt-card"><div class="pt-yesno">' +
+        '<button type="button" class="pt-choice" data-vote="yes" aria-pressed="' + (S.myVote === 'yes') + '">🙋 เคย</button>' +
+        '<button type="button" class="pt-choice" data-vote="no" aria-pressed="' + (S.myVote === 'no') + '">🙅 ไม่เคย</button></div></section>';
+    } else {
+      const others = (S.players || []).filter(p => p.active && p.present && !p.isSelf);
+      body += '<section class="pt-card"><h2 class="pt-h">ใครน่าจะ…</h2><div class="pt-grid">' + others.map(p =>
+        '<button type="button" class="pt-choice" data-vote="' + esc(p.playerId) + '" aria-pressed="' + (S.myVote === p.playerId) + '">' + avatar(p, 56) + '<span>' + esc(p.name) + '</span></button>').join('') + '</div></section>';
+    }
+    return body;
+  }
+  function revealView() {
+    const r = S.result || {};
+    const hits = (r.hitIds || []).map(byId).filter(Boolean);
+    let html = '<section class="pt-card">' + header() + '<p class="pt-question" style="font-size:1.25rem">' + esc(S.question.text) + '</p>';
+    html += '<div class="pt-hit">';
+    if (hits.length) {
+      html += '<div class="pt-hit-label">' + (S.question.kind === 'never' ? 'คนที่เคย' : 'โดน!') + '</div><div class="pt-hit-names">' +
+        hits.map(p => '<div class="pt-pop">' + avatar(p, 84) + '<span>' + esc(p.name) + '</span></div>').join('') + '</div>' +
+        '<span class="pt-penalty">' + esc(r.penalty || '') + '</span>';
+    } else {
+      html += '<div class="pt-hit-label">' + (r.voters ? 'ไม่มีใครโดน รอดทั้งวง' : 'ไม่มีใครตอบทัน') + '</div>';
+    }
+    html += '</div>';
+    if (S.question.kind === 'mostlikely') {
+      const rows = Object.keys(r.counts || {}).map(id => ({ id: id, n: r.counts[id] })).sort((a, b) => b.n - a.n);
+      const max = rows.length ? rows[0].n : 1;
+      html += rows.length ? '<div class="pt-bars">' + rows.map(x => '<div class="pt-bar"><span>' + esc(nameOf(x.id)) + '</span><span>' + x.n + ' เสียง</span><i><b style="width:' + Math.round(x.n / max * 100) + '%"></b></i></div>').join('') + '</div>' : '';
+    }
+    return html + '</section>';
+  }
+  function cardView() {
+    const c = S.card;
+    const turn = byId(S.turnId);
+    let html = '<section class="pt-card pt-rule">' + '<span class="pt-chip">🃏 ไพ่วงเหล้า</span> <span class="pt-chip is-grey">เหลือ ' + c.left + ' ใบ</span>' +
+      '<div class="pt-playing pt-pop' + (REDS.includes(c.suit) ? ' is-red' : '') + '" aria-label="ไพ่ ' + esc(c.rank + c.suit) + '"><div style="text-align:center"><b>' + esc(c.rank) + '</b><br><span>' + esc(c.suit) + '</span></div></div>' +
+      '<h2>' + esc(c.title) + '</h2><p>' + esc(c.text) + '</p>' +
+      (S.question ? '<p class="pt-question" style="font-size:1.3rem">' + esc(S.question.text) + '</p>' : '') +
+      '<p class="pt-turn">' + (turn ? 'คนเปิด: <b>' + esc(turn.name) + '</b>' : '') + '</p></section>';
+    return html;
+  }
+  function finishedView() {
+    const top = (S.tally || [])[0];
+    return '<section class="pt-card" style="text-align:center"><span class="pt-chip">🏁 จบวง</span>' +
+      '<p class="pt-question">' + (top ? 'โดนบ่อยสุด: ' + esc(top.name) + ' (' + top.hits + ' ครั้ง)' : 'จบวงแล้ว') + '</p>' +
+      '<p class="pt-sub">' + esc(S.finishReason || '') + ' · เล่นไป ' + (S.round || 0) + ' รอบ</p></section>';
+  }
+  function dockView() {
+    if (ghost) return '';
+    if (S.status !== 'playing') return S.phase === 'finished' ? '<button type="button" class="pt-btn" id="ptBackBtn">กลับห้องรอ</button>' : '';
+    if (S.phase === 'reveal') return '<button type="button" class="pt-btn" id="ptNextBtn">ข้อต่อไป ›</button>';
+    if (S.phase === 'card') return '<button type="button" class="pt-btn" id="ptNextBtn">🃏 เปิดใบต่อไป</button>';
+    return '';
+  }
+  function tickTimer() {
+    clearInterval(timer);
+    const bar = document.getElementById('ptTimerBar');
+    if (!bar || !S.phaseEndsAt) return;
+    const total = 30000;
+    const update = function() {
+      const left = Math.max(0, S.phaseEndsAt - (Date.now() + clockOffset));
+      bar.style.transform = 'scaleX(' + Math.min(1, left / total) + ')';
+      if (!left) clearInterval(timer);
+    };
+    update();
+    timer = setInterval(update, 250);
+  }
+  function render(next) {
+    if (!next || !next.mode) return;
+    S = next;
+    if (next.serverNow) clockOffset = next.serverNow - Date.now();
+    $('#ptRound').text(S.round ? 'รอบ ' + S.round : 'เตรียมวง');
+    let main = '';
+    if (S.phase === 'question' && S.question) main = questionView();
+    else if (S.phase === 'reveal' && S.question) main = revealView();
+    else if (S.phase === 'card' && S.card) main = cardView();
+    else if (S.phase === 'finished') main = finishedView();
+    else main = '<section class="pt-card"><p class="pt-note">กำลังเตรียมวง…</p></section>';
+    $('#ptMain').html(main);
+    $('#ptDock').html(dockView());
+    const tally = (S.tally || []).filter(t => t.hits > 0);
+    $('#ptTallyCard').prop('hidden', !tally.length);
+    $('#ptTally').html(tally.map(t => { const p = byId(t.playerId); return '<div>' + (p ? avatar(p, 28) : '') + '<span>' + esc(t.name) + '</span><b>' + t.hits + '</b></div>'; }).join(''));
+    $('#ptFeed').html((S.history || []).map(h => '<li>' + esc(h.icon) + ' ' + esc(h.text) + '</li>').join(''));
+    $('#ptHostTools').prop('hidden', !S.isHost || ghost || S.status !== 'playing');
+    $('#ptKind').val(S.kind); $('#ptLevel').val(S.level); $('#ptPenalty').val(S.penalty);
+    if ((S.fxSeq || 0) > lastFx) {
+      const fresh = (S.fx || []).filter(f => f.seq > lastFx);
+      if (fresh.some(f => f.kind === 'reveal' && (f.hitIds || []).includes(playerId))) haptic([60, 40, 120]);
+      else if (fresh.some(f => f.kind === 'round')) haptic(15);
+      lastFx = S.fxSeq;
+    }
+    tickTimer();
+  }
+
+  $(document).on('click', '[data-vote]', function() { haptic(10); send('party_vote', { value: this.getAttribute('data-vote') }); });
+  $(document).on('click', '#ptNextBtn', function() { send('party_next'); });
+  $(document).on('click', '#ptBackBtn', function() {
+    socket.emit('returnFinishedToLobby', { roomId: roomId }, function(res) { if (res && res.canReturnSelf) { allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; } });
+  });
+  $('#ptKind, #ptLevel, #ptPenalty').on('change', function() {
+    send('party_configure', { kind: $('#ptKind').val(), level: $('#ptLevel').val(), penalty: $('#ptPenalty').val() });
+  });
+  $('#ptEndBtn').on('click', function() {
+    Swal.fire({ title: 'จบวงเลยไหม?', showCancelButton: true, confirmButtonText: 'จบวง', cancelButtonText: 'เล่นต่อ', background: '#1d2026', color: '#fff', confirmButtonColor: '#c62828' })
+      .then(r => { if (r.isConfirmed) { setSidebarOpen(false); send('party_end'); } });
+  });
+  $('#ptHowBtn').on('click', function() {
+    Swal.fire({ title: '🫵 เล่นยังไง', background: '#1d2026', color: '#fff', confirmButtonColor: '#c62828', confirmButtonText: 'เข้าใจแล้ว',
+      html: '<div style="text-align:left;line-height:1.7">นั่งวงเดียวกัน ถือมือถือคนละเครื่อง<ul><li><b>ใครน่าจะ…</b> โหวตลับว่าใครน่าจะทำตามคำถามที่สุด เปิดพร้อมกัน คนได้มากสุดโดน (เสมอโดนทุกคน)</li><li><b>ไม่เคย</b> กด เคย/ไม่เคย ตามจริง คนที่เคยโดน</li><li><b>ไพ่วงเหล้า</b> เปิดทีละใบ ทำตามกติกาบนจอ</li></ul>ใครในวงก็กด “ข้อต่อไป” ได้ · หัวห้องเปลี่ยนเกม/ระดับได้ที่ปุ่ม “ผู้เล่น”</div>' });
+  });
+  function setSidebarOpen(open) {
+    if (open && $('#chatBox').is(':visible')) $('#closeChat').trigger('click');
+    $('#playerSidebar').toggleClass('open', open).attr('aria-hidden', open ? 'false' : 'true');
+    $('#sidebarOverlay').toggle(open);
+    $('#ptMenuBtn').attr('aria-expanded', open ? 'true' : 'false');
+  }
+  $('#ptMenuBtn').on('click', function() { setSidebarOpen(!$('#playerSidebar').hasClass('open')); });
+  $('#closeSidebarBtn, #sidebarOverlay').on('click', function() { setSidebarOpen(false); });
+  $(document).on('keydown', function(e) { if (e.key === 'Escape') setSidebarOpen(false); });
+
+  const exit = window.roomExit.create({
+    socket: socket, roomId: roomId, playerId: playerId,
+    consequences: function() { return ['คุณจะออกจากวงนี้', (S.isHost ? 'หัวห้องจะย้ายไปคนอื่น' : 'วงเล่นต่อโดยไม่มีคุณ')]; },
+    onLeave: function() { allowNavigation = true; },
+    theme: { background: '#1d2026', color: '#fff', confirmButtonColor: '#c62828' }
+  });
+  $('#ptExitBtn').on('click', exit.confirm);
+  $('#leaveRoomBtn').on('click', function() { setSidebarOpen(false); exit.confirm(); });
+  window.addEventListener('beforeunload', function(e) { if (!allowNavigation && !ghost) e.preventDefault(); });
+
+  socket.on('connect', function() {
+    if (exit.isLeaving()) return;
+    socket.emit('initPlayer', playerId);
+    socket.emit('setRoom', { roomId: roomId, playerId: playerId });
+    socket.emit('party_requestState', { roomId: roomId });
+  });
+  socket.on('partyState', render);
+  socket.on('roomUpdate', function(data) {
+    if (!data || !data.players) return;
+    $('#onlinePlayerList').html(data.players.map(p => '<li style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #343842;min-width:0">' +
+      avatar({ playerId: p.playerId, avatar: p.avatar, avatarFrame: p.avatarFrame, avatarImage: p.avatarImage, color: p.color, name: p.displayName || p.playerName }, 28) +
+      '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(p.displayName || p.playerName) + '</span>' +
+      (p.online === false ? '<span style="margin-left:auto;font-size:.78rem;color:#a7adb8">หลุด</span>' : '') + '</li>').join(''));
+  });
+  const goLobby = function() { if (exit.isLeaving()) return; allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; };
+  socket.on('redirectToLobby', goLobby);
+  socket.on('restartGame', goLobby);
+  socket.on('gameStarting', function() { if (exit.isLeaving()) return; allowNavigation = true; window.location.href = '/game/' + roomId + '?playerId=' + playerId; });
+  socket.on('kickedFromRoom', function(data) {
+    if (exit.isLeaving()) return;
+    allowNavigation = true;
+    Swal.fire({ icon: 'error', title: 'ถูกเตะออกจากห้อง', text: (data && (data.reason || data.message)) || '', background: '#1d2026', color: '#fff' }).then(() => { window.location.href = '/rooms?playerId=' + playerId; });
+  });
+  window.initChatPanel({ socket: socket, playerId: playerId, playerName: playerName });
+  if (S && S.mode) render(S);
+});
+</script>

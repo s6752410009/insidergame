@@ -943,6 +943,7 @@ $(function() {
         { id: 'poker4', label: 'สี่ใบเก', description: 'ได้ 4 ทิ้ง 2 ลงชิป แล้วได้ใบที่ 3 ลงชิปอีกรอบ ค่อยเปิดเทียบ — 2–10 คน', minPlayers: 2, maxPlayers: 10 },
         { id: 'codenames', label: 'สายลับคำใบ้', description: 'สองทีมแข่งกันหาสายลับบนกระดาน 25 คำ — หัวหน้าใบ้คำเดียว ลูกทีมช่วยกันเปิด ระวังมือสังหาร · 4–12 คน (2–3 คนเล่นทีมเดียว)', minPlayers: 2, maxPlayers: 12 },
         { id: 'pokdeng', label: 'ป๊อกเด้ง', description: 'แจก 2 ใบ ป๊อก 8/9 เปิดเลย จั่วเพิ่มได้ 1 ใบ วัดกับเจ้ามือ ดอกเดียวกันได้เด้ง — 2–10 คน', minPlayers: 2, maxPlayers: 10 },
+        { id: 'party', label: 'ใครน่าจะ…', description: 'เกมวงเพื่อนนั่งเล่นด้วยกัน: โหวตลับว่าใครน่าจะ… · ไม่เคย · ไพ่วงเหล้า — 3–20 คน', minPlayers: 3, maxPlayers: 20 },
         { id: 'wavelength', label: 'คลื่นความคิด', description: 'ผู้ใบ้เห็นเป้าลับบนหน้าปัด ใบ้ 1 คำ แล้วทุกคนหมุนเข็มทายว่าอยู่ตรงไหน — 3–12 คน', minPlayers: 3, maxPlayers: 12 },
         { id: 'drawguess', label: 'วาดแล้วทาย', description: 'ผลัดกันวาด ที่เหลือแข่งกันพิมพ์ทาย ทายเร็วได้แต้มเยอะ — 3–12 คน', minPlayers: 3, maxPlayers: 12 },
         { id:'slave',label:'สลาฟ',description:'4 คน · ลงไพ่ให้หมด ขึ้นเป็นคิง แลกไพ่รอบหน้า เติมบอทได้',minPlayers:4,maxPlayers:4 },
@@ -1228,6 +1229,15 @@ $(function() {
                 summary: 'แจก 2 ใบ ป๊อกเปิดเลย ไม่งั้นจั่วเพิ่มได้ 1 ใบ แล้ววัดกับเจ้ามือ — ชิปในโต๊ะ ไม่มีมูลค่าจริง',
                 bullets: ['2-10 คน', 'มือละไม่ถึงนาที', 'ดอกเดียวกัน/คู่ = 2 เด้ง', 'ใส่บอทได้']
             },
+            party: {
+                tone: 'linear-gradient(135deg, rgba(239,83,80,0.26), rgba(20,16,38,0.94))',
+                border: 'rgba(239,83,80,0.4)',
+                cover: '/assets/games/party/cover.jpg',
+                badge: '🫵 โหวตลับ · เปิดพร้อมกัน',
+                title: 'ใครน่าจะ…',
+                summary: 'เกมวงเพื่อนนั่งด้วยกัน ทุกคนโหวตลับบนมือถือว่าใครน่าจะทำเรื่องนั้นที่สุด แล้วเปิดผลพร้อมกัน มีโหมดไม่เคยกับไพ่วงเหล้าด้วย',
+                bullets: ['3-20 คน', 'รอบละไม่ถึงนาที', 'เล่นต่อหน้ากัน', 'เข้ากลางวงได้']
+            },
             wavelength: {
                 tone: 'linear-gradient(135deg, rgba(45,212,191,0.24), rgba(14,22,38,0.94))',
                 border: 'rgba(94,234,212,0.36)',
@@ -1286,6 +1296,7 @@ $(function() {
             codenames: 'สายลับคำใบ้',
             pokdeng: 'ป๊อกเด้ง',
             wavelength: 'คลื่นความคิด',
+            party: 'วงใครน่าจะ',
             drawguess: 'วาดแล้วทาย',
             slave: 'สลาฟ',
             colorcards: 'ไพ่ทิ้งสี',
@@ -1337,6 +1348,7 @@ $(function() {
         drawguess: ['word'],
         codenames: ['word', 'team'],
         wavelength: ['word'],
+        party: ['word'],
         werewolf: ['bluff', 'team'],
         avalon: ['bluff', 'team'],
         blackmarket: ['bluff'],
@@ -1350,7 +1362,7 @@ $(function() {
         setthi: ['board']
     };
     const NEW_MODE_IDS = ['drawguess', 'codenames', 'wavelength', 'colorcards'];
-    NEW_MODE_IDS.push('setthi', 'slave');
+    NEW_MODE_IDS.push('setthi', 'slave', 'party');
 
     function buildModeCategoryChipsHtml(modeItems) {
         const present = new Set();
@@ -1519,7 +1531,7 @@ $(function() {
             const isPlaying = room.gameStatus === 'playing';
             const isFinished = room.gameStatus === 'finished';
             const isStuck = room.isStuck || (isPlaying && (room.onlineCount || 0) === 0);
-            const isJoinable = room.isJoinable !== false && (!isPlaying || room.gameMode === 'wavelength') && !isStuck;
+            const isJoinable = room.isJoinable !== false && (!isPlaying || room.gameMode === 'wavelength' || room.gameMode === 'party') && !isStuck;
             // แอดมินเว็บกดได้ทุกห้อง: ห้องที่เข้าเล่นได้ → เลือกเล่น/ดู Ghost, ห้องที่เกมเดินอยู่ → ดู Ghost
             const isClickable = isJoinable || isSiteAdminViewer;
             const isDualTraitor = room.settings && room.settings.dualTraitorMode && room.gameMode === 'insider';
@@ -1538,7 +1550,7 @@ $(function() {
                                 : (room.gameMode === 'liar' ? 'ไพ่โกหก'
                                     : (room.gameMode === 'poker5' ? 'ไพ่ 5 ใบ'
                                         : (room.gameMode === 'poker4' ? 'สี่ใบเก'
-                                            : (room.gameMode === 'slave' ? 'สลาฟ' : room.gameMode === 'pokdeng' ? 'ป๊อกเด้ง' : room.gameMode === 'wavelength' ? 'คลื่นความคิด' : room.gameMode === 'colorcards' ? 'ไพ่ทิ้งสี' : room.gameMode === 'setthi' ? 'เศรษฐี' : 'Insider')))))))
+                                            : (room.gameMode === 'slave' ? 'สลาฟ' : room.gameMode === 'pokdeng' ? 'ป๊อกเด้ง' : room.gameMode === 'wavelength' ? 'คลื่นความคิด' : room.gameMode === 'party' ? 'ใครน่าจะ…' : room.gameMode === 'colorcards' ? 'ไพ่ทิ้งสี' : room.gameMode === 'setthi' ? 'เศรษฐี' : 'Insider')))))))
             );
             const modeBadgeStyle = room.gameMode === 'werewolf'
                 ? 'background: linear-gradient(135deg, #34495e, #111827);'
@@ -1547,6 +1559,7 @@ $(function() {
                     : (room.gameMode === 'spyfall'
                         ? 'background: linear-gradient(135deg, #0f766e, #134e4a); color:#ccfbf1; border:1px solid rgba(94,234,212,0.35);'
                         : room.gameMode === 'undercover' ? 'background: #1a2332; color:#f5c86b; border:1px solid rgba(245,200,107,0.45);'
+                        : room.gameMode === 'party' ? 'background: #3a1018; color:#fecaca; border:1px solid rgba(239,83,80,0.5);'
                         : room.gameMode === 'wavelength' ? 'background: #10233a; color:#99f6e4; border:1px solid rgba(94,234,212,0.45);'
                         : (room.gameMode === 'coup'
                             ? 'background: linear-gradient(135deg, #6d28d9, #3b0764); color:#f4ecff; border:1px solid rgba(196,141,255,0.35);'
@@ -1877,6 +1890,27 @@ $(function() {
                             </label>
                         </div>
                         <div style="margin-top:8px; color:#aaa; font-size:0.85em;">แนะนำ: 3–6 คน สายแฝง 1 · 7–9 คน 2 · 10 คน 3 · เปลี่ยนในห้องรอได้</div>
+                    </div>
+
+                    <div class="room-form-group" id="partySettingsGroup" style="display:none;">
+                        <label class="room-form-label" for="partyKind"><span class="icon">🫵</span> เริ่มด้วยเกมไหน:</label>
+                        <select id="partyKind" class="room-form-input">
+                            <option value="mostlikely" selected>🫵 ใครน่าจะ… (โหวตลับ)</option>
+                            <option value="never">🙊 ไม่เคย (เคย/ไม่เคย)</option>
+                            <option value="cards">🃏 ไพ่วงเหล้า</option>
+                        </select>
+                        <label class="room-form-label" for="partyLevel" style="margin-top:10px;"><span class="icon">🌶️</span> ระดับคำถาม:</label>
+                        <select id="partyLevel" class="room-form-input">
+                            <option value="normal" selected>ทั่วไป</option>
+                            <option value="spicy">แซวแรง</option>
+                            <option value="adult">18+ (เฉพาะผู้ใหญ่)</option>
+                        </select>
+                        <label class="room-form-label" for="partyPenalty" style="margin-top:10px;"><span class="icon">🎯</span> คนโดนต้อง:</label>
+                        <select id="partyPenalty" class="room-form-input">
+                            <option value="drink" selected>ดื่ม 1 จิบ</option>
+                            <option value="dare">ทำภารกิจ (ไม่ต้องดื่ม)</option>
+                        </select>
+                        <div style="margin-top:8px; color:#aaa; font-size:0.85em;">หัวห้องเปลี่ยนเกมและระดับได้ระหว่างเล่น · ไม่นับสถิติ</div>
                     </div>
 
                     <div class="room-form-group" id="wavelengthModeGroup" role="group" aria-labelledby="wavelengthModeLabel" style="display:none;">
@@ -2300,7 +2334,8 @@ $(function() {
                     if (document.getElementById('codenamesTimerGroup')) document.getElementById('codenamesTimerGroup').style.display = selectedMode === 'codenames' ? 'block' : 'none';
                     if (document.getElementById('spyfallRulesGroup')) document.getElementById('spyfallRulesGroup').style.display = selectedMode === 'spyfall' ? 'block' : 'none';
                     if (document.getElementById('undercoverSettingsGroup')) document.getElementById('undercoverSettingsGroup').style.display = selectedMode === 'undercover' ? 'block' : 'none';
-                    if (selectedMode === 'wavelength') createRoundTimeGroup.style.display = 'none';
+                    if (selectedMode === 'wavelength' || selectedMode === 'party') createRoundTimeGroup.style.display = 'none';
+                    if (document.getElementById('partySettingsGroup')) document.getElementById('partySettingsGroup').style.display = selectedMode === 'party' ? 'block' : 'none';
                     if (document.getElementById('wavelengthModeGroup')) document.getElementById('wavelengthModeGroup').style.display = selectedMode === 'wavelength' ? 'block' : 'none';
                     if (document.getElementById('wavelengthLapsGroup')) document.getElementById('wavelengthLapsGroup').style.display = selectedMode === 'wavelength' && ((document.querySelector('input[name="wavelengthMode"]:checked') || {}).value === 'solo') ? 'block' : 'none';
                     if (selectedMode === 'drawguess') createRoundTimeGroup.style.display = 'none';
@@ -2511,6 +2546,9 @@ $(function() {
                         : 1,
                     liarPunishment: gameMode === 'liar' ? ((document.getElementById('liarPunishment') || {}).value || 'revolver') : undefined,
                     liarDevil: gameMode === 'liar' && !!(document.getElementById('liarDevil') || {}).checked,
+                    partyKind: gameMode === 'party' ? ((document.getElementById('partyKind') || {}).value || 'mostlikely') : undefined,
+                    partyLevel: gameMode === 'party' ? ((document.getElementById('partyLevel') || {}).value || 'normal') : undefined,
+                    partyPenalty: gameMode === 'party' ? ((document.getElementById('partyPenalty') || {}).value || 'drink') : undefined,
                     wavelengthMode: gameMode === 'wavelength'
                         ? ((document.querySelector('input[name="wavelengthMode"]:checked') || {}).value || 'teams')
                         : undefined,
@@ -2957,6 +2995,7 @@ $(function() {
     }
 
     function showGlobalGameGuide() {
+        const PARTY_GUIDE_HTML = '<div style="text-align:left;line-height:1.7"><p><b>นั่งวงเดียวกัน ใช้มือถือคนละเครื่อง</b> เว็บทำแค่ส่วนที่ทำต่อหน้าไม่ได้</p><ul><li>🫵 <b>ใครน่าจะ…</b> ทุกคนโหวตลับว่าใครน่าจะทำเรื่องในคำถามที่สุด (โหวตตัวเองไม่ได้) เปิดพร้อมกัน คนได้มากสุดโดน เสมอโดนทุกคน ไม่มีใครรู้ว่าใครโหวตใคร</li><li>🙊 <b>ไม่เคย</b> ทุกคนกด เคย/ไม่เคย แล้วเปิดพร้อมกัน คนที่เคยโดน</li><li>🃏 <b>ไพ่วงเหล้า</b> เปิดไพ่ทีละใบตามคิว จอบอกกติกาของไพ่ใบนั้น คนในวงตัดสินกันเอง</li></ul><p>คนโดนดื่ม 1 จิบหรือทำภารกิจ (หัวห้องเลือก) · ใครในวงก็กด “ข้อต่อไป” ได้ · หัวห้องเปลี่ยนเกม/ระดับ (ทั่วไป · แซวแรง · 18+) ระหว่างเล่นได้</p></div>';
         const guides = [
             { id: 'insider',     label: '🎯 Insider',      html: INSIDER_GUIDE_HTML,           color: '#be123c' },
             { id: 'werewolf',    label: '🐺 Werewolf',     html: WEREWOLF_GUIDE_HTML,          color: '#1d4ed8' },
@@ -2970,6 +3009,7 @@ $(function() {
             { id: 'codenames',   label: '🕵️ สายลับคำใบ้',  html: buildCodenamesGuideHtml(),     color: '#2563eb' },
             { id: 'pokdeng',     label: '🎴 ป๊อกเด้ง',     html: buildPokDengGuideHtml(),       color: '#b3262e' },
             { id: 'wavelength',  label: '📡 คลื่นความคิด', html: buildWavelengthGuideHtml(),    color: '#0f766e' },
+            { id: 'party',       label: '🫵 ใครน่าจะ…',   html: PARTY_GUIDE_HTML,             color: '#c62828' },
             { id: 'drawguess',   label: '🎨 วาดแล้วทาย',   html: buildDrawGuessGuideHtml(),     color: '#0369a1' },
             { id: 'colorcards',  label: '🃏 ไพ่ทิ้งสี',     html: buildColorCardsGuideHtml(),    color: '#2563eb' },
             { id: 'setthi',      label: '💰 เศรษฐี',       html: buildSetthiGuideHtml(),        color: '#b8862b' }

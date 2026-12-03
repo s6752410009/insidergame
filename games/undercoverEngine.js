@@ -112,7 +112,7 @@ function shuffle(items) {
 }
 
 /** เลือกคู่คำที่ห้องนี้ยังไม่เคยใช้ — ใช้ครบทุกคู่แล้วค่อยวนใหม่ */
-function pickWordPair(room) {
+function pickWordPair(room, dealtIds) {
     const previous = Array.isArray(room.undercoverUsedPairs)
         ? room.undercoverUsedPairs
         : (Array.isArray(room.gameState?.usedPairIds) ? room.gameState.usedPairIds : []);
@@ -123,7 +123,8 @@ function pickWordPair(room) {
         pool = WORD_PAIRS;
     }
     // ห้องใหม่แต่วงเดิม: เลี่ยงคู่ที่คนในวงเคยเจอจากห้องก่อนด้วย
-    const playerIds = contentMemory.playersIn(room);
+    // จำเฉพาะคนที่ได้คำจริง (คนในห้องที่ออฟไลน์ตอนเริ่มไม่ได้เห็นคู่นี้)
+    const playerIds = Array.isArray(dealtIds) ? dealtIds : contentMemory.playersIn(room);
     const pair = contentMemory.pick(MODE, pool, playerIds, { idOf: item => item.id });
     contentMemory.remember(MODE, pair.id, playerIds);
     used.add(pair.id);
@@ -142,6 +143,8 @@ function pickWordPair(room) {
 function normalizeWord(text) {
     return String(text == null ? '' : text)
         .normalize('NFC')
+        // พิมพ์ ํ + า แยกกันหน้าตาเหมือน ำ (ต้มยํา = ต้มยำ) — NFC ไม่รวมให้
+        .replace(/\u0E4D([\u0E48-\u0E4B]?)\u0E32/g, '$1\u0E33')
         .replace(/[​-‍﻿]/g, '')
         .toLowerCase()
         .replace(/[\s\-_.·'"!?]+/g, '');
@@ -161,9 +164,17 @@ function clueRevealsWord(text, word) {
     const clue = normalizeWord(text);
     if (!target || !clue) return false;
     if (clue === target) return true;
-    if (Array.from(target).length > 2 || !THAI_WORDS) return clue.includes(target);
-    for (const part of THAI_WORDS.segment(String(text).normalize('NFC'))) {
-        if (part.isWordLike && normalizeWord(part.segment) === target) return true;
+    // นับเฉพาะพยัญชนะ/สระเต็มตัว — วรรณยุกต์และสระบนล่างไม่ทำให้คำ "ยาว" (หมา = 3 ไม่ใช่ 4)
+    const letters = Array.from(target.replace(/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g, '')).length;
+    if (letters > 4 || !THAI_WORDS) return clue.includes(target);
+    // คำสั้น: ต้องเป็นคำทั้งคำในคำใบ้ (ต่อกันได้หลายท่อน เช่น ต้ม+ยำ) — "หมา" ไม่ปัด "หมากฝรั่ง", "ลา" ไม่ปัด "เวลา"
+    const parts = Array.from(THAI_WORDS.segment(String(text).normalize('NFC'))).map(part => normalizeWord(part.segment)).filter(Boolean);
+    for (let start = 0; start < parts.length; start += 1) {
+        let joined = '';
+        for (let end = start; end < parts.length && joined.length < target.length; end += 1) {
+            joined += parts[end];
+            if (joined === target) return true;
+        }
     }
     return false;
 }
@@ -396,7 +407,7 @@ function startGame(room) {
         throw new Error(`คำใครไม่เหมือนเล่นได้ ${MIN_PLAYERS}–${MAX_PLAYERS} คน (ออนไลน์ตอนนี้ ${count} คน)`);
     }
 
-    const pair = pickWordPair(room);
+    const pair = pickWordPair(room, state.players.map(player => player.playerId));
     const counts = getRoleCounts(count, isMrWhiteEnabled(room.settings), room.settings?.undercoverCount);
     const shuffled = shuffle(state.players.map(player => player.playerId));
     const undercoverIds = new Set(shuffled.slice(0, counts.undercover));
@@ -596,7 +607,9 @@ function startTieBreak(room, candidates) {
     state.votes = {};
     state.voteCandidates = [...state.tieBreak.candidates];
     state.isRevote = false;
-    state.speakerOrder = mrWhiteNotFirst(seated).map(player => player.playerId);
+    // สุ่มลำดับก่อนกัน Mr. White พูดคนแรก: ถ้าใช้ลำดับรอบเดิมแล้วสลับเฉพาะตอนมี Mr. White ทั้งวงจะรู้ว่าใครคือ Mr. White
+    // (เหลือข้อมูลแค่ "คนเริ่มไม่ใช่ Mr. White" เท่ากับรอบปกติตามกติกาแอป)
+    state.speakerOrder = mrWhiteNotFirst(shuffle(seated)).map(player => player.playerId);
     state.speakerIndex = -1;
     const names = seated.map(player => player.name).join(' / ');
     pushHistory(room, '⚖️', `โหวตเสมอ — ${names} ใบ้เพิ่มคนละ 1 คำ แล้วโหวตใหม่`, 'tiebreak');
@@ -934,6 +947,8 @@ function handlePlayerLeft(room, playerId) {
         return resolveMrWhiteGuess(room, '');
     }
     if (!wasAlive) return state;
+    // Mr. White กำลังทายอยู่: ตัดสินแพ้ชนะหลังเขาทาย (resolveMrWhiteGuess ตรวจผู้ชนะเอง) ไม่งั้นเขาเสียสิทธิ์ทาย
+    if (state.phase === 'mrwhite' && state.mrWhiteGuess?.pending) return state;
 
     if (checkWinner(room)) return state;
 

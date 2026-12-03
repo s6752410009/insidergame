@@ -1829,6 +1829,15 @@
         waitingText: 'รอผู้เล่นอย่างน้อย 2 คน (ใส่บอทได้)',
         roundLabel: 'เวลาคิดต่อตา:'
       },
+      party: {
+        minPlayers: 3,
+        maxPlayers: 20,
+        label: 'ใครน่าจะ…',
+        startLabel: '🫵 เริ่มวง',
+        readyText: 'พร้อมแล้ว เริ่มวงได้เลย',
+        waitingText: 'รอผู้เล่นอย่างน้อย 3 คนก่อนเริ่ม',
+        roundLabel: 'เวลาโหวต:'
+      },
       wavelength: {
         minPlayers: 3,
         maxPlayers: 12,
@@ -2044,6 +2053,9 @@
       if (compactMode === 'codenames' || compactMode === 'สายลับคำใบ้') {
         return 'codenames';
       }
+      if (compactMode === 'party' || compactMode === 'ใครน่าจะ' || compactMode === 'ใครน่าจะ…') {
+        return 'party';
+      }
       if (compactMode === 'wavelength' || compactMode === 'คลื่นความคิด') {
         return 'wavelength';
       }
@@ -2073,6 +2085,9 @@
       }
       if (compact === 'สายลับคำใบ้' || compact === 'วงสายลับคำใบ้') {
         return 'codenames';
+      }
+      if (compact === 'วงใครน่าจะ') {
+        return 'party';
       }
       if (compact === 'คลื่นความคิด' || compact === 'วงคลื่นความคิด' || compact === 'wavelength') {
         return 'wavelength';
@@ -2143,6 +2158,9 @@
       if (normalizedMode === 'codenames') {
         return { background: '#1a2332', color: '#f5c86b' };
       }
+      if (normalizedMode === 'party') {
+        return { background: '#3a1018', color: '#fecaca' };
+      }
       if (normalizedMode === 'wavelength') {
         return { background: '#10233a', color: '#99f6e4' };
       }
@@ -2210,6 +2228,9 @@
       }
       if (normalizedMode === 'codenames') {
         return { kicker: '🕵️ ห้องเตรียมสายลับคำใบ้', pills: [] };
+      }
+      if (normalizedMode === 'party') {
+        return { kicker: '🫵 วงใครน่าจะ…', pills: [] };
       }
       if (normalizedMode === 'wavelength') {
         return { kicker: '📡 ห้องคลื่นความคิด', pills: [] };
@@ -2481,6 +2502,19 @@
             '<div class="st-lo" id="stLobbyLoadout"></div>'
           ].join('');
           setthiLoadout.render(stSkillsOn);
+        } else if (resolvedMode === 'party') {
+          const pick = function(key, value, label) {
+            const on = settings && settings[key] ? settings[key] === value : (value === 'mostlikely' || value === 'normal' || value === 'drink');
+            return '<button type="button" class="wl-mode-btn party-opt" data-party-key="' + key + '" data-party-value="' + value + '" aria-pressed="' + (on ? 'true' : 'false') + '"' + (isAdmin ? '' : ' disabled') + '>' + label + '</button>';
+          };
+          lobbySpotlight.style.display = 'block';
+          lobbySpotlight.innerHTML = [
+            '<div class="lobby-spotlight-pill" style="background:rgba(239,83,80,0.22); color:#fecaca;">🫵 ใครน่าจะ… · 3–20 คน · นั่งวงเดียวกัน</div>',
+            '<div class="wl-laps" role="group" aria-label="เริ่มด้วยเกมไหน">', pick('partyKind', 'mostlikely', '🫵 ใครน่าจะ'), pick('partyKind', 'never', '🙊 ไม่เคย'), pick('partyKind', 'cards', '🃏 ไพ่'), '</div>',
+            '<div class="wl-laps" role="group" aria-label="ระดับคำถาม">', pick('partyLevel', 'normal', 'ทั่วไป'), pick('partyLevel', 'spicy', '🌶️ แซวแรง'), pick('partyLevel', 'adult', '🔞 18+'), '</div>',
+            '<div class="wl-laps" role="group" aria-label="คนโดนต้องทำอะไร">', pick('partyPenalty', 'drink', '🍺 ดื่ม 1 จิบ'), pick('partyPenalty', 'dare', '🎯 ภารกิจ'), '</div>',
+            '<p style="margin:8px 0 0; color:#cbd5e1; font-size:0.88em; line-height:1.45;">โหวตลับบนมือถือ เปิดผลพร้อมกัน · หัวห้องเปลี่ยนได้ระหว่างเล่น · ไม่นับสถิติ</p>'
+          ].join('');
         } else if (resolvedMode === 'wavelength') {
           const laps = settings && Number(settings.wavelengthLaps) === 2 ? 2 : 1;
           const wlMode = settings && ['teams', 'coop', 'solo'].includes(settings.wavelengthMode) ? settings.wavelengthMode : 'teams';
@@ -3736,7 +3770,18 @@
       showCoupLobbyGuide();
     });
 
-    $(document).on('click', '.wl-mode-btn', function() {
+    $(document).on('click', '.party-opt', function() {
+      if (!isAdmin || this.getAttribute('aria-pressed') === 'true') return;
+      const update = {};
+      update[this.getAttribute('data-party-key')] = this.getAttribute('data-party-value');
+      $('.party-opt').prop('disabled', true);
+      socket.emit('updateRoom', update, function(res) {
+        $('.party-opt').prop('disabled', false);
+        if (!res || !res.success) Swal.fire({ icon: 'error', title: (res && res.error) || 'ตั้งค่าไม่สำเร็จ', background: '#1e1e1e', color: '#fff' });
+      });
+    });
+
+    $(document).on('click', '.wl-mode-btn:not(.party-opt)', function() {
       if (!isAdmin || this.getAttribute('aria-pressed') === 'true') return;
       const mode = this.getAttribute('data-wl-mode');
       $('.wl-mode-btn').prop('disabled', true);

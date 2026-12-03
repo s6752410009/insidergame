@@ -547,7 +547,7 @@ $(function() {
     if (s.phase === 'finished') {
       const won = ((s.winner && s.winner.winnerIds) || []).indexOf(playerId) >= 0;
       const me = playerById(playerId) || {};
-      const mine = me.role ? 'คุณเป็น' + me.role.name + (me.word ? ' (คำ “' + me.word + '”)' : ' (ไม่มีคำ)') + ' · ' : '';
+      const mine = me.role ? 'คุณเป็น ' + me.role.name + (me.word ? ' (คำ “' + me.word + '”)' : ' (ไม่มีคำ)') + ' · ' : '';
       return { title: won ? 'คุณชนะ!' : 'คุณแพ้', sub: mine + ((s.winner && s.winner.name) || 'จบเกม'), mine: won };
     }
     if (self.alive === false && s.phase !== 'mrwhite') {

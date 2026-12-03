@@ -441,6 +441,7 @@
       t.classList.toggle('is-island', !!model.island[s.playerId]);
       if (s.playerId === skipId || model.out[s.playerId]) return;
       var pos = model.pos[s.playerId];
+      if (pos === undefined || !cells[pos]) return; // ยังไม่มีตำแหน่ง (รอ state ถัดไป)
       var list = groups[pos] || [s.playerId];
       var xy = slotXY(pos, list.indexOf(s.playerId), list.length);
       t.style.transform = tokenTransform(xy);
@@ -2183,7 +2184,8 @@
   function onState(next) {
     if (!next || !next.mode) return;
     skew = (next.serverNow || Date.now()) - Date.now();
-    var first = !S || !V;
+    // หน้าเปิดระหว่างนับถอยหลัง: state จาก HTML ยังไม่มีที่นั่ง → ภาพตอนนั้นใช้ไม่ได้ ต้องสร้างใหม่จาก state จริง
+    var first = !S || !V || (next.seats || []).some(function(s) { return V.pos[s.playerId] === undefined; });
     var fresh = (next.fx || []).filter(function(f) { return f.seq > lastFxSeq; });
     var gap = fresh.length && fresh[0].seq > lastFxSeq + 1 && lastFxSeq > 0;
     S = next;

@@ -77,6 +77,9 @@ const DEFAULT_SETTINGS = {
         wavelength: {
             defaultMaxPlayers: 8
         },
+        party: {
+            defaultMaxPlayers: 12
+        },
         drawguess: {
             defaultMaxPlayers: 8
         }

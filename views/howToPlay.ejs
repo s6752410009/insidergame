@@ -12,6 +12,7 @@
     { id: 'undercover', game: 'undercover', ico: '🫥', label: 'คำใครไม่เหมือน', blurb: 'ใบ้คนละคำ หาคนที่ได้คำต่าง', group: 'talk' },
     { id: 'avalon', game: 'avalon', ico: '🏰', label: 'อวาลอน', blurb: 'ทำภารกิจ ฝ่ายร้ายแฝงตัวบ่อนทำลาย', group: 'talk' },
     { id: 'blackmarket', game: 'blackmarket', ico: '🎩', label: 'Black Market', blurb: 'ต่อรอง บลัฟ หักหลัง ในตลาดมืด', group: 'talk' },
+    { id: 'party', game: 'party', ico: '🫵', label: 'ใครน่าจะ…', blurb: 'วงเพื่อนโหวตลับ ใครโดนเยอะสุด', group: 'talk' },
     { id: 'coup', game: 'coup', ico: '👑', label: 'Coup', blurb: 'อ้างการ์ดที่ไม่มีก็ได้ ใครท้าก็ลุ้น', group: 'cards' },
     { id: 'liar', game: 'liar', ico: '🃏', label: 'ไพ่โกหก', blurb: 'ลงไพ่คว่ำ โดนจับต้องลั่นไก', group: 'cards' },
     { id: 'slave', game: 'slave', ico: '♛', label: 'สลาฟ', blurb: 'ลงไพ่ให้หมดมือ เลื่อนอันดับขึ้นเป็นคิง', group: 'cards' },
@@ -273,7 +274,7 @@
         <figure class="hp-card" tabindex="0" role="button" aria-label="ดูสถานที่สนามบินขนาดใหญ่"><div class="hp-card-art"><img src="/assets/games/spyfall/airport.webp" alt="สนามบิน" width="512" height="512" loading="lazy" decoding="async"></div><figcaption><b>✈️ สนามบิน</b><span class="hp-does">พนักงานเช็กอิน · นักเดินทาง · ไกด์ทัวร์</span></figcaption></figure>
         <figure class="hp-card" tabindex="0" role="button" aria-label="ดูสถานที่โรงเรียนขนาดใหญ่"><div class="hp-card-art"><img src="/assets/games/spyfall/school.webp" alt="โรงเรียน" width="512" height="512" loading="lazy" decoding="async"></div><figcaption><b>🏫 โรงเรียน</b><span class="hp-does">ครู · นักเรียน · ภารโรง · บรรณารักษ์</span></figcaption></figure>
       </div>
-      <p class="hp-note">มีทั้งหมด 20 สถานที่ สถานที่ละ 8 บท (แอดมินเพิ่มสถานที่ได้)</p>
+      <p class="hp-note">มีทั้งหมด 40 สถานที่ สถานที่ละ 8 บท (แอดมินเพิ่มสถานที่ได้)</p>
 
       <h3 class="guide-sub">หนึ่งรอบเล่นยังไง</h3>
       <ol class="hp-steps">
@@ -514,6 +515,41 @@
         <li><i>⏱</i><span>เวลาแต่ละยกตามห้องตั้ง แบ่งเป็นตลาดราว 4 ส่วน ลงมือราว 6 ส่วน · หัวห้องกด 🤖 เติมบอทเพื่อทดสอบได้ (ถึง 4 คน)</span></li>
       </ul>
       <%- guideNav('blackmarket') %>
+    </article>
+
+    <article class="guide-card hp-game mode-party" id="party">
+      <%- guideHead('party', ['🍻 นั่งวงเดียวกัน', '📱 มือถือคนละเครื่อง', '🚫 ไม่นับสถิติ']) %>
+      <h2>ทุกคนโหวตลับว่าใครน่าจะ… แล้วเปิดผลพร้อมกัน</h2>
+      <p>เว็บทำแค่ส่วนที่ทำต่อหน้าไม่ได้ คือโหวตลับ เปิดผลพร้อมกัน และสุ่มไพ่ ที่เหลือคุย แซว ตัดสินกันเองในวง หัวห้องสลับเกมได้ระหว่างเล่น</p>
+      <h3 class="guide-sub">3 เกมในห้องเดียว</h3>
+      <div class="hp-cards" style="--hp-card-max: 235px">
+        <figure class="hp-card" tabindex="0" role="button" aria-label="ดูตัวอย่างใครน่าจะขนาดใหญ่">
+          <div class="hp-card-art" style="--hp-art: 4 / 3; display:grid; place-items:center; padding:14px; background:#1d2026; color:#f3f4f6; text-align:center; font-weight:700; line-height:1.35">
+            <div><div style="color:#ffcdd2; font-size:.8em">🫵 ใครน่าจะ…</div><div style="font-size:1.15em; margin-top:6px">ลืมกระเป๋าตังค์บ่อยที่สุด</div><div style="margin-top:10px; display:inline-block; padding:4px 14px; border-radius:14px; background:#ef5350; color:#fff">โดน! ดื่ม 1 จิบ</div></div>
+          </div>
+          <figcaption><b>🫵 ใครน่าจะ…</b><span class="hp-does">โหวตลับ (โหวตตัวเองไม่ได้) คนได้มากสุดโดน เสมอโดนทุกคน · จอบอกแค่จำนวนเสียง ไม่บอกใครโหวตใคร</span><span class="hp-when">ทุกคนโหวตครบหรือครบ 30 วิ ก็เปิดผล</span></figcaption>
+        </figure>
+        <figure class="hp-card" tabindex="0" role="button" aria-label="ดูตัวอย่างไม่เคยขนาดใหญ่">
+          <div class="hp-card-art" style="--hp-art: 4 / 3; display:grid; place-items:center; padding:14px; background:#1d2026; color:#f3f4f6; text-align:center; font-weight:700; line-height:1.35">
+            <div><div style="color:#ffcdd2; font-size:.8em">🙊 ไม่เคย</div><div style="font-size:1.15em; margin-top:6px">ไม่เคยร้องเพลงในห้องน้ำ</div><div style="margin-top:10px; display:flex; gap:8px; justify-content:center"><span style="padding:4px 12px; border-radius:12px; background:#272a31">🙋 เคย</span><span style="padding:4px 12px; border-radius:12px; background:#272a31">🙅 ไม่เคย</span></div></div>
+          </div>
+          <figcaption><b>🙊 ไม่เคย</b><span class="hp-does">ทุกคนกดตามจริง เปิดพร้อมกัน คนที่เคยโดน</span><span class="hp-when">เปิดแล้วถามต่อได้เลยว่าเคยตอนไหน</span></figcaption>
+        </figure>
+        <figure class="hp-card" tabindex="0" role="button" aria-label="ดูตัวอย่างไพ่วงเหล้าขนาดใหญ่">
+          <div class="hp-card-art" style="--hp-art: 4 / 3; display:grid; place-items:center; padding:14px; background:#1d2026; color:#f3f4f6; text-align:center; font-weight:700">
+            <div><div style="width:64px; height:88px; margin:0 auto; border-radius:10px; background:#fff; color:#c62828; display:grid; place-items:center; font:700 1.6em Georgia,serif">7<br>♥</div><div style="margin-top:8px">7 บุ้ม</div></div>
+          </div>
+          <figcaption><b>🃏 ไพ่วงเหล้า</b><span class="hp-does">เปิดทีละใบตามคิว จอบอกกติกาของไพ่ใบนั้น · 10 = ไม่เคย, K = ใครน่าจะ (มีคำถามขึ้นให้)</span><span class="hp-when">กด “เปิดใบต่อไป” ได้ทุกคน</span></figcaption>
+        </figure>
+      </div>
+      <h3 class="guide-sub">กติกาไพ่</h3>
+      <ul class="hp-points">
+        <li><i>A–5</i><span><strong>A</strong> ทั้งวงโดน · <strong>2</strong> ชี้ 1 คนให้โดน · <strong>3</strong> คนเปิดโดนเอง · <strong>4</strong> ซ้ายมือโดน · <strong>5</strong> ขวามือโดน</span></li>
+        <li><i>6–10</i><span><strong>6</strong> หมวดคำ · <strong>7</strong> 7 บุ้ม · <strong>8</strong> คู่หู โดนด้วยกัน · <strong>9</strong> คำคล้องจอง · <strong>10</strong> ไม่เคย 1 ข้อ</span></li>
+        <li><i>J Q K</i><span><strong>J</strong> ตั้งกฎใหม่ · <strong>Q</strong> ใครตอบคำถามคนเปิดโดน · <strong>K</strong> ใครน่าจะ 1 ข้อ</span></li>
+        <li><i>🎯</i><span><strong>คนโดนต้อง</strong> ดื่ม 1 จิบ หรือทำภารกิจ (หัวห้องเลือก) · ระดับคำถาม ทั่วไป / แซวแรง / 18+</span></li>
+      </ul>
+      <%- guideNav('party') %>
     </article>
 
     <article class="guide-card hp-game mode-coup" id="coup">

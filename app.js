@@ -121,6 +121,7 @@ const pokerBotAddInFlight = new Set();
 const pokdengRuntime = require('./games/pokdengRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
 const codenamesRuntime = require('./games/codenamesRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
 const wavelengthRuntime = require('./games/wavelengthRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
+const partyRuntime = require('./games/partyRuntime')(() => ({ io, roomManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
 const drawguessRuntime = require('./games/drawguessRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby, filterText: text => gameSettingsManager.filterProfanity(text) }));
 const slaveDebug = require('./games/slaveDebug');
 const slaveRuntime = require('./games/slaveRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, logGameStartFromRoom }));
@@ -754,6 +755,7 @@ function isFinishedTableReturnMode(gameMode) {
     if (gameMode === 'pokdeng') return true;
     if (gameMode === 'codenames') return true;
     if (gameMode === 'wavelength') return true;
+    if (gameMode === 'party') return true;
     if (gameMode === 'drawguess') return true;
     if (gameMode === 'colorcards') return true;
     if (gameMode === 'setthi') return true;
@@ -791,6 +793,7 @@ function returnFinishedGameToLobby(roomId) {
     pokdengRuntime.clearTimers(roomId);
     codenamesRuntime.clearTimers(roomId);
     wavelengthRuntime.clearTimers(roomId);
+    partyRuntime.clearTimers(roomId);
     drawguessRuntime.clearTimers(roomId);
     colorcardsRuntime.clearTimers(roomId);
     slaveRuntime.clearTimers(roomId);
@@ -1430,6 +1433,7 @@ function clearAllRoomTimers(roomId) {
     pokdengRuntime.clearTimers(roomId);
     codenamesRuntime.clearTimers(roomId);
     wavelengthRuntime.clearTimers(roomId);
+    partyRuntime.clearTimers(roomId);
     drawguessRuntime.clearTimers(roomId);
     colorcardsRuntime.clearTimers(roomId);
     slaveRuntime.clearTimers(roomId);
@@ -1641,6 +1645,7 @@ const GAME_MODE_LOG_STYLES = {
     poker4: { label: 'สี่ใบเก', emoji: '♦', badgeBg: 'rgba(153,27,27,0.25)', badgeColor: '#fecaca' },
     pokdeng: { label: 'ป๊อกเด้ง', emoji: '🎴', badgeBg: 'rgba(245,200,107,0.2)', badgeColor: '#fde68a' },
     wavelength: { label: 'คลื่นความคิด', emoji: '📡', badgeBg: 'rgba(94,234,212,0.18)', badgeColor: '#99f6e4' },
+    party: { label: 'ใครน่าจะ…', emoji: '🫵', badgeBg: 'rgba(239,83,80,0.2)', badgeColor: '#fecaca' },
     colorcards: { label: 'ไพ่ทิ้งสี', emoji: '🃏', badgeBg: 'rgba(56,189,248,0.2)', badgeColor: '#bae6fd' }
 };
 GAME_MODE_LOG_STYLES.codenames = { label: 'สายลับคำใบ้', emoji: '🕵️', badgeBg: 'rgba(96,165,250,0.2)', badgeColor: '#bfdbfe' };
@@ -1788,6 +1793,9 @@ function buildGameEndNotification(room) {
 
     if (mode === 'wavelength') {
         return wavelengthRuntime.gameEndNotification(room);
+    }
+    if (mode === 'party') {
+        return partyRuntime.gameEndNotification(room);
     }
 
     if (mode === 'drawguess') {
@@ -4213,6 +4221,8 @@ function broadcastGameStateForRoom(room) {
         pokdengRuntime.emitRoomState(room);
     } else if (room.settings.gameMode === 'codenames') {
         codenamesRuntime.emitRoomState(room);
+    } else if (room.settings.gameMode === 'party') {
+        partyRuntime.emitRoomState(room);
     } else if (room.settings.gameMode === 'wavelength') {
         wavelengthRuntime.emitRoomState(room);
     } else if (room.settings.gameMode === 'drawguess') {
@@ -4400,6 +4410,13 @@ function handleMidGamePlayerRemoval(room, playerId) {
             } catch (error) {
                 reportGameError(typeof room !== 'undefined' ? room : (typeof roomId !== 'undefined' ? roomId : null), '[codenames] handlePlayerLeft failed', error);
                 console.error('[codenames] handlePlayerLeft failed:', error?.message || error);
+            }
+        }
+        if (room.settings.gameMode === 'party') {
+            try {
+                partyRuntime.handleLeft(room, playerId);
+            } catch (error) {
+                reportGameError(room, '[party] handlePlayerLeft failed', error);
             }
         }
         if (room.settings.gameMode === 'wavelength') {
@@ -4801,6 +4818,9 @@ function recoverGamePhaseTimers() {
             codenamesRuntime.recover(room);
         }
 
+        if (room.settings.gameMode === 'party') {
+            partyRuntime.recover(room);
+        }
         if (room.settings.gameMode === 'wavelength') {
             wavelengthRuntime.recover(room);
         }
@@ -4890,6 +4910,9 @@ function runRoomCleanupSweep() {
         if (room.settings.gameMode === 'drawguess') {
             drawguessRuntime.forceResolve(room);
         }
+        if (room.settings.gameMode === 'party' && roomManager.isRoomGameInProgress(room)) {
+            partyRuntime.forceResolve(room);
+        }
         if (room.settings.gameMode === 'wavelength' && roomManager.isRoomGameInProgress(room)) {
             wavelengthRuntime.forceResolve(room);
         }
@@ -4912,6 +4935,7 @@ function runRoomCleanupSweep() {
         pokdengRuntime.clearTimers(candidate.roomId);
         codenamesRuntime.clearTimers(candidate.roomId);
         wavelengthRuntime.clearTimers(candidate.roomId);
+        partyRuntime.clearTimers(candidate.roomId);
         colorcardsRuntime.clearTimers(candidate.roomId);
         slaveRuntime.clearTimers(candidate.roomId);
         setthiRuntime.clearTimers(candidate.roomId);
@@ -6092,7 +6116,7 @@ app.get('/how-to-play', function(req, res) {
     // จำนวนผู้เล่นของแต่ละเกม อ่านจาก engine ตรง ๆ หน้าวิธีเล่นจะได้ไม่ค้างตัวเลขเก่า
     const gameLimits = {};
     ['insider', 'werewolf', 'spyfall', 'undercover', 'avalon', 'blackmarket', 'coup', 'liar', 'poker5', 'poker4',
-        'pokdeng', 'colorcards', 'codenames', 'wavelength', 'drawguess', 'setthi', 'slave'].forEach(id => {
+        'pokdeng', 'colorcards', 'codenames', 'wavelength', 'drawguess', 'setthi', 'slave', 'party'].forEach(id => {
         const engine = getGameEngine(id);
         if (engine && engine.minPlayers) gameLimits[id] = { min: engine.minPlayers, max: engine.maxPlayers };
     });
@@ -6319,6 +6343,24 @@ function renderGameBoard(res, room, playerId, playerInRoom, gameStatePlayer, { s
         });
     }
 
+    if (room.settings.gameMode === 'party') {
+        return res.render('partyBoard.ejs', {
+            player: gameStatePlayer,
+            playerInfo: playerInRoom,
+            room: {
+                roomId: room.roomId,
+                name: room.name,
+                playerCount: room.players.filter(p => p.socketId).length,
+                maxPlayers: room.settings.maxPlayers,
+                locked: room.settings.locked,
+                admin: !spectator && room.admin === playerId,
+                isSiteAdmin: !spectator && isSiteAdminPlayer(playerId),
+                settings: room.settings
+            },
+            partyState: partyRuntime.buildPayload(room, playerId),
+            chatHistory: Array.isArray(room.chatHistory) ? room.chatHistory : []
+        });
+    }
     if (room.settings.gameMode === 'wavelength') {
         return res.render('wavelengthBoard.ejs', {
             player: gameStatePlayer,
@@ -7482,6 +7524,8 @@ io.sockets.on('connection', function(socket) {
             pokdengRuntime.emitState(refreshedRoom, socket.id, playerId);
         } else if (refreshedRoom?.settings?.gameMode === 'codenames') {
             codenamesRuntime.emitState(refreshedRoom, socket.id, playerId);
+        } else if (refreshedRoom?.settings?.gameMode === 'party') {
+            partyRuntime.handlePresence(refreshedRoom);
         } else if (refreshedRoom?.settings?.gameMode === 'wavelength') {
             wavelengthRuntime.handlePresence(refreshedRoom);
         } else if (refreshedRoom?.settings?.gameMode === 'drawguess') {
@@ -7524,6 +7568,7 @@ io.sockets.on('connection', function(socket) {
             pokdengRuntime.clearTimers(roomId);
             codenamesRuntime.clearTimers(roomId);
             wavelengthRuntime.clearTimers(roomId);
+    partyRuntime.clearTimers(roomId);
             drawguessRuntime.clearTimers(roomId);
             colorcardsRuntime.clearTimers(roomId);
             slaveRuntime.clearTimers(roomId);
@@ -7590,6 +7635,8 @@ io.sockets.on('connection', function(socket) {
                 pokdengRuntime.emitRoomState(refreshedRoom);
             } else if (refreshedRoom.settings.gameMode === 'codenames') {
                 codenamesRuntime.emitRoomState(refreshedRoom);
+            } else if (refreshedRoom.settings.gameMode === 'party') {
+                partyRuntime.emitRoomState(refreshedRoom);
             } else if (refreshedRoom.settings.gameMode === 'wavelength') {
                 wavelengthRuntime.emitRoomState(refreshedRoom);
             } else if (refreshedRoom.settings.gameMode === 'drawguess') {
@@ -10837,6 +10884,40 @@ io.sockets.on('connection', function(socket) {
     });
     // ===== END WAVELENGTH =====
 
+    // ===== PARTY (ใครน่าจะ… / ไม่เคย / ไพ่วงเหล้า) =====
+    // โหวตเก็บที่เซิร์ฟเวอร์ ส่งกลับเฉพาะของตัวเอง · ทุกคำสั่งเช็ค step กันกดจากจอเก่า
+    safeOn(socket, 'party_requestState', function(data) {
+        const room = getSocketRoom(socket, 'party');
+        if (!room || (data?.roomId && data.roomId !== room.roomId)) return;
+        partyRuntime.emitState(room, socket.id, socket.playerId);
+    });
+    function handlePartyCommand(socket, callback, run) {
+        const done = typeof callback === 'function' ? callback : function() {};
+        const room = getSocketRoom(socket, 'party');
+        if (!room) return done({ success: false, error: 'ไม่พบห้องเกมนี้' });
+        try {
+            run(room, socket.playerId);
+            partyRuntime.emitRoomState(room);
+            done({ success: true });
+        } catch (error) {
+            done({ success: false, error: error.message || 'ทำรายการไม่สำเร็จ' });
+        }
+    }
+    const partyContext = data => ({ step: data?.step });
+    safeOn(socket, 'party_vote', function(data, callback) {
+        handlePartyCommand(socket, callback, (room, playerId) => partyRuntime.engine.submitVote(room, playerId, typeof data?.value === 'string' ? data.value.slice(0, 80) : null, partyContext(data)));
+    });
+    safeOn(socket, 'party_next', function(data, callback) {
+        handlePartyCommand(socket, callback, (room, playerId) => partyRuntime.engine.nextRound(room, playerId, partyContext(data)));
+    });
+    safeOn(socket, 'party_configure', function(data, callback) {
+        handlePartyCommand(socket, callback, (room, playerId) => partyRuntime.engine.configure(room, playerId, { kind: data?.kind, level: data?.level, penalty: data?.penalty }));
+    });
+    safeOn(socket, 'party_end', function(data, callback) {
+        handlePartyCommand(socket, callback, (room, playerId) => partyRuntime.engine.endGame(room, playerId));
+    });
+    // ===== END PARTY =====
+
     // ===== DRAWGUESS (วาดแล้วทาย) =====
 
     safeOn(socket, 'drawguess_requestState', function(data) {
@@ -11751,6 +11832,21 @@ io.sockets.on('connection', function(socket) {
                     return;
                 }
 
+                if (currentRoom.settings.gameMode === 'party') {
+                    partyRuntime.startGame(currentRoom);
+                    currentRoom.chatHistory = (currentRoom.chatHistory || []).filter(entry => entry.playerName !== 'System');
+                    io.to(roomId).emit('gameStarting', { roomId: roomId });
+                    currentOnlinePlayers.forEach(p => {
+                        if (p.socketId) io.to(p.socketId).emit('gameStarting', { roomId: roomId });
+                    });
+                    const kindMeta = partyRuntime.engine.KIND_META[currentRoom.gameState.kind] || {};
+                    sendChatMessageToRoom(io, roomId, 'System', `เริ่มวงแล้ว — ${kindMeta.icon || ''} ${kindMeta.label || ''} · ระดับ${partyRuntime.engine.LEVEL_META[currentRoom.gameState.level]}`, '#ef5350');
+                    logGameStartFromRoom(currentRoom);
+                    partyRuntime.emitRoomState(currentRoom);
+                    currentRoom.gameStarting = false;
+                    return;
+                }
+
                 if (currentRoom.settings.gameMode === 'wavelength') {
                     wavelengthRuntime.startGame(currentRoom);
                     currentRoom.chatHistory = (currentRoom.chatHistory || []).filter(entry => entry.playerName !== 'System');
@@ -12419,6 +12515,7 @@ io.sockets.on('connection', function(socket) {
                 io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(updatedRoom));
                 advanceBlackMarketAfterDisconnect(updatedRoom);
                 if (updatedRoom.settings?.gameMode === 'wavelength') wavelengthRuntime.handlePresence(updatedRoom);
+                if (updatedRoom.settings?.gameMode === 'party') partyRuntime.handlePresence(updatedRoom);
                 if (updatedRoom.settings?.gameMode === 'coup') scheduleCoupOfflineCheck(roomId, COUP_OFFLINE_GRACE_MS + 50);
 
                 // ตั้ง timeout ก่อนส่งข้อความ "หลุดการเชื่อมต่อ" และลบผู้เล่นออกจากห้อง
