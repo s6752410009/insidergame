@@ -92,7 +92,9 @@ const roomEntry = (room, id) => (room.players || []).find(p => p.playerId === id
 const getPlayer = (room, id) => (room.gameState.players || []).find(p => p.playerId === id) || null;
 const isOnline = (room, id) => !!(roomEntry(room, id) && roomEntry(room, id).socketId);
 /** ที่นั่งที่ยังอยู่ในห้อง (ไม่ได้ออก) */
-const active = room => (room.gameState.players || []).filter(p => !p.left && roomEntry(room, p.playerId));
+// ที่นั่งในเกม = มีตัวละคร (คนที่เข้าห้องหลังเกมจบ roomManager ใส่ไว้ใน gameState.players โดยไม่มีตัวละคร)
+const isSeat = p => !!(p && p.characterId);
+const active = room => (room.gameState.players || []).filter(p => isSeat(p) && !p.left && roomEntry(room, p.playerId));
 const connected = room => active(room).filter(p => isOnline(room, p.playerId));
 const characterOf = (state, characterId) => state.case.characters.find(c => c.id === characterId)
     || state.case.witnesses.find(w => w.id === characterId) || null;
@@ -106,7 +108,7 @@ function assertStep(room, context) {
 }
 function assertSeat(room, playerId) {
     const player = getPlayer(room, playerId);
-    if (!player || player.left || !roomEntry(room, playerId)) throw new Error('คุณไม่ได้อยู่ในเกมนี้');
+    if (!isSeat(player) || player.left || !roomEntry(room, playerId)) throw new Error('คุณไม่ได้อยู่ในเกมนี้');
     return player;
 }
 function assertPhase(room, phase, message) {
@@ -204,12 +206,13 @@ function finishGame(room, reason, env, forcedCaught) {
     return state;
 }
 
+// จอล็อกต้องไม่เสียสิทธิ์: ปิดโหวต/ดูการ์ดก่อนเวลาเฉพาะเมื่อทุกที่นั่งที่ยังไม่ออกครบแล้ว (ออนไลน์หรือไม่ก็ตาม)
 function votersDone(room) {
-    const list = connected(room);
+    const list = active(room);
     return list.length > 0 && list.every(p => room.gameState.votes[p.playerId] !== undefined);
 }
 function allReady(room) {
-    const list = connected(room);
+    const list = active(room);
     return list.length > 0 && list.every(p => room.gameState.ready[p.playerId]);
 }
 function skipMajority(room) {
@@ -381,7 +384,7 @@ function handlePlayerLeft(room, playerId, env = null) {
     const state = room.gameState;
     if (!state || state.mode !== MODE || state.status !== 'playing') return state;
     const player = getPlayer(room, playerId);
-    if (!player || player.left) return state;
+    if (!isSeat(player) || player.left) return state;
     player.left = true;
     delete state.votes[playerId];
     delete state.skips[playerId];
@@ -464,7 +467,7 @@ function buildClientState(room, viewerId) {
         discussMinutes: state.discussMinutes,
         phaseEndsAt: state.status === 'playing' ? state.phaseEndsAt : null,
         isHost: room.admin === viewerId,
-        players: (state.players || []).filter(p => roomEntry(room, p.playerId) || p.left).map(p => playerView(room, p, viewerId))
+        players: (state.players || []).filter(p => (roomEntry(room, p.playerId) || p.left) && (!state.case || isSeat(p))).map(p => playerView(room, p, viewerId))
     };
     if (!state.case) return { ...base, case: null, characters: [], witnesses: [], clues: [], sharedClues: [], voteOptions: [], myVote: null, me: null, narratorId: null, revealNarratorId: null, result: null, reveal: null, finishReason: state.finishReason };
     const self = getPlayer(room, viewerId);
@@ -480,8 +483,8 @@ function buildClientState(room, viewerId) {
         witnesses: pub.witnesses.map(w => ({ ...w, seated: seatedChars.has(w.id) })),
         clues: pub.clues,
         sharedClues: state.sharedClues.slice(),
-        me: self && !self.left ? ownCard(state, self) : null,
-        voteOptions: self && !self.left && state.phase === 'vote' ? voteOptions(room, viewerId) : [],
+        me: isSeat(self) && !self.left ? ownCard(state, self) : null,
+        voteOptions: isSeat(self) && !self.left && state.phase === 'vote' ? voteOptions(room, viewerId) : [],
         myVote: state.phase === 'vote' ? (state.votes[viewerId] ?? null) : null,
         narratorId: state.phase === 'narrate' ? state.narratorId : null,
         revealNarratorId: finished ? state.revealNarratorId : null,

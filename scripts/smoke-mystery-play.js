@@ -239,6 +239,15 @@ async function scenarioFour(base) {
         return row && row.reporters.includes(players[2].id);
     }, 5000, 'บันทึกผู้รายงานคดี');
 
+    const late = await makeClient(base);
+    await delay(200);
+    // คนที่เข้าห้องหลังเกมจบ (อยู่ในห้องแต่ไม่ได้นั่งเล่น) รายงานไม่ได้
+    const lateJoin = await ack(late.socket, 'joinRoom', { roomId, playerId: late.id });
+    assert(lateJoin?.success, 'เข้าห้องหลังเกมจบได้ ' + JSON.stringify(lateJoin));
+    late.socket.emit('setRoom', { roomId, playerId: late.id });
+    await delay(400);
+    const lateRep = await ack(late.socket, 'mystery_report', {});
+    assert(lateRep.success === false && /ไม่ได้เล่นคดีนี้/.test(lateRep.error || ''), 'คนเข้าห้องหลังจบเกมรายงานคดีไม่ได้ ' + JSON.stringify(lateRep));
     // หลังจบ ตั้งเวลาคุยได้อีก
     assert((await ack(host.socket, 'mystery_configure', { discussMinutes: 5 })).success, 'หลังจบตั้งเวลาคุยได้');
 
@@ -257,7 +266,7 @@ async function scenarioFour(base) {
         if (p === killer) assert(h.caughtAsKiller === true, 'บันทึกว่าฆาตกรโดนจับ');
         else assert(h.votedKiller === true, 'บันทึกว่าโหวตถูก');
     });
-    players.forEach(p => p.socket.disconnect());
+    [...players, late].forEach(p => p.socket.disconnect());
     console.log('  ✓ 4 คน: เล่นครบ 3 บท จับฆาตกรได้ รายงานคดี สถิติถูก');
 }
 

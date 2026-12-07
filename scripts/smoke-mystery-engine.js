@@ -397,4 +397,62 @@ function playVotes(n, pick) {
     ok(room.gameState.status === 'finished' && e.buildClientState(room, 'p1').reveal, 'host can end the game');
 }
 
+// locked phone keeps its vote / ready: early close only when every non-left seat has acted
+{
+    const room = start(4);
+    const killerChar = killerPlayer(room).characterId;
+    // reveal: offline player not ready → still reveal until the 90 s timer
+    const sleeper = suspects(room)[0].playerId;
+    room.players.find(p => p.playerId === sleeper).socketId = null;
+    e.refreshPresence(room, { now: T0 });
+    here(room).filter(id => id !== sleeper).forEach(id => e.markReady(room, id, ctx(room), { now: T0 }));
+    ok(room.gameState.phase === 'reveal', 'reveal waits for an offline unready player');
+    e.autoResolvePhase(room, { now: T0 + e.REVEAL_MS });
+    ok(phase(room) === 'narrate1', 'reveal timer moves on without the offline player');
+    room.players.find(p => p.playerId === sleeper).socketId = 's-back';
+    for (let i = 0; i < 3; i += 1) { narrateDone(room); skipAll(room); }
+    ok(room.gameState.phase === 'vote', 'reached vote');
+    // vote: one player locks the phone without voting, the other 3 vote → still vote
+    room.players.find(p => p.playerId === sleeper).socketId = null;
+    e.refreshPresence(room, { now: T0 });
+    const voters = everyone(room).filter(id => id !== sleeper);
+    voters.forEach(id => {
+        const target = seatOf(room, id).characterId === killerChar ? e.buildClientState(room, id).voteOptions[0].id : killerChar;
+        e.submitVote(room, id, target, ctx(room), { now: T0 });
+    });
+    ok(room.gameState.phase === 'vote', 'vote stays open while a locked phone has not voted');
+    e.refreshPresence(room, { now: T0 });
+    ok(room.gameState.phase === 'vote', 'presence refresh does not close the vote either');
+    const deadline = e.nextDeadline(room);
+    e.autoResolvePhase(room, { now: deadline });
+    ok(room.gameState.status === 'finished' && room.gameState.result.reason === 'vote', 'vote timer finishes the game');
+    const total = Object.values(room.gameState.result.tally).reduce((a, b) => a + b, 0);
+    ok(total === 3, '3 votes counted, got ' + total);
+}
+{
+    // the locked phone votes in time → closes immediately once everyone has voted
+    const room = start(4);
+    toVote(room);
+    const killerChar = killerPlayer(room).characterId;
+    const late = everyone(room)[3];
+    room.players.find(p => p.playerId === late).socketId = null;
+    everyone(room).forEach(id => {
+        const target = seatOf(room, id).characterId === killerChar ? e.buildClientState(room, id).voteOptions[0].id : killerChar;
+        e.submitVote(room, id, target, ctx(room), { now: T0 });
+    });
+    ok(room.gameState.status === 'finished', 'all non-left seats voted → finished early');
+}
+
+// a player who joins after the finish gets a bare gameState entry (roomManager.joinRoom): not a seat, no crash
+{
+    const room = start(4);
+    e.endGame(room, 'p0');
+    room.players.push({ playerId: 'late', playerName: 'Late', socketId: 'sl' });
+    room.gameState.players.push(e.createPlayerState({ playerId: 'late', playerName: 'Late' }));
+    const view = e.buildClientState(room, 'late');
+    ok(view.me === null && view.voteOptions.length === 0, 'late joiner has no card');
+    ok(!view.players.some(p => p.playerId === 'late'), 'late joiner is not listed as a seat');
+    ok(e.buildClientState(room, 'p1').players.length === 4, 'seats unchanged for players');
+}
+
 console.log(`MYSTERY_ENGINE OK (${checks} checks)`);

@@ -84,7 +84,7 @@ module.exports = function createMysteryRuntime(getDeps) {
             killerId: result.killerId,
             caseId: result.caseId,
             caseTitle: state.case ? state.case.title : null,
-            players: (state.players || []).map(p => ({
+            players: (state.players || []).filter(p => p.characterId).map(p => ({
                 playerId: p.playerId,
                 name: p.name,
                 kind: p.kind,
@@ -157,7 +157,7 @@ module.exports = function createMysteryRuntime(getDeps) {
     function reportCase(room, playerId) {
         const state = room.gameState;
         if (!state || state.mode !== MODE || state.status !== 'finished' || !state.result) throw new Error('รายงานคดีได้หลังจบเกมเท่านั้น');
-        if (!(state.players || []).some(p => p.playerId === playerId)) throw new Error('คุณไม่ได้เล่นคดีนี้');
+        if (!(state.players || []).some(p => p.playerId === playerId && p.characterId)) throw new Error('คุณไม่ได้เล่นคดีนี้');
         return deps().caseManager.report(state.result.caseId, playerId);
     }
 
