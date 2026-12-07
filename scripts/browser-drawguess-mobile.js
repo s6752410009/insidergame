@@ -86,6 +86,38 @@ async function layoutProblems(page) {
     });
 }
 
+/**
+ * จอเดียวจบ (มือถือ ≤640px): หน้าไม่เลื่อนขึ้นลง และปุ่มหลักของช่วงนั้นอยู่ในจอทั้งปุ่ม แตะได้จริง
+ * เลือกคำ = การ์ดคำ · วาด = ปุ่มวาดเสร็จ (คนวาด) / ช่องทาย (คนทาย) · จบเกม = ปุ่มเล่นอีกรอบ/กลับห้อง (ถ้ามี)
+ */
+async function oneScreenProblems(page) {
+    return page.evaluate(() => {
+        if (window.innerWidth > 640) return [];
+        const out = [];
+        const over = document.scrollingElement.scrollHeight - window.innerHeight;
+        if (over > 1) out.push('หน้าเลื่อนได้ ' + over + 'px');
+        const root = document.getElementById('dgRoot');
+        const phase = root && root.dataset.phase;
+        const role = root && root.dataset.role;
+        const pick = {
+            choose: role === 'drawer' ? '.dg-choice' : '',
+            draw: role === 'drawer' ? '#dgDoneBtn' : '#dgGuessInput'
+        }[phase] || '';
+        if (pick) {
+            const nodes = Array.from(document.querySelectorAll(pick)).filter(n => n.offsetParent && n.getBoundingClientRect().height > 0);
+            if (!nodes.length) out.push('ไม่เห็นปุ่มหลัก ' + pick);
+            nodes.forEach(n => {
+                const r = n.getBoundingClientRect();
+                const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                if (r.top < -1 || r.bottom > window.innerHeight + 1 || !hit || !(hit === n || n.contains(hit) || hit.contains(n))) {
+                    out.push('ปุ่มหลักหลุดจอ/ถูกบัง ' + pick + ' ' + Math.round(r.top) + '–' + Math.round(r.bottom));
+                }
+            });
+        }
+        return out;
+    });
+}
+
 (async () => {
     await assertPortFree(PORT);
     const server = await bootServer(PORT, {
@@ -128,6 +160,8 @@ async function layoutProblems(page) {
         const details = await host.page.$('.mode-all-details');
         if (details) await host.page.evaluate(() => { const d = document.querySelector('.mode-all-details'); if (d) d.open = true; });
         await host.page.click('.mode-quick-card[data-mode-id="drawguess"]');
+        // ค่าของเกมอยู่ในกล่อง "⚙️ ตั้งค่าห้อง" ที่พับไว้ — เปิดก่อน
+        await host.page.evaluate(() => { const d = document.getElementById('roomCustomSettings'); if (d) d.open = true; });
         await host.page.waitForSelector('#drawguessSettingsGroup', { state: 'visible' });
         await host.page.check('input[name="drawguessRounds"][value="2"]');
         await host.page.check('input[name="drawguessSeconds"][value="60"]');
@@ -169,6 +203,8 @@ async function layoutProblems(page) {
         await host.page.screenshot({ path: lobbyShot, fullPage: false });
         shots.push(lobbyShot);
         // 📝 คำของห้อง: หัวห้องพิมพ์ในกล่อง → ปุ่มบอกจำนวน · คนอื่นเห็นแค่จำนวน กดไม่ได้
+        // ค่าของเกมในห้องรออยู่ในกล่อง "ตั้งค่า" ที่พับไว้ — เปิดก่อน
+        for (const p of [host, b]) await p.page.evaluate(() => { const d = document.getElementById('lobbySettings'); if (d) d.open = true; });
         await host.page.click('#dgLobbyCustom');
         await host.page.waitForSelector('.swal2-textarea', { state: 'visible' });
         await host.page.fill('.swal2-textarea', 'ครูสมศรี, ร้านป้าแดง\nหมาบ้านเรา, ครูสมศรี');
@@ -202,6 +238,8 @@ async function layoutProblems(page) {
             for (const p of who) {
                 const problems = await layoutProblems(p.page);
                 assert(problems.length === 0, `${label}/${p.tag}: layout ${problems.join(' | ')}`);
+                const fit = await oneScreenProblems(p.page);
+                assert(fit.length === 0, `${label}/${p.tag}: จอเดียวจบ ${fit.join(' | ')}`);
                 assert(p.errors.length === 0, `${label}/${p.tag}: ${p.errors.join(' | ')}`);
                 const file = path.join(SHOT_DIR, `${label}-${p.tag}.png`);
                 await p.page.screenshot({ path: file, fullPage: false });

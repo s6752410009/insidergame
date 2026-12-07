@@ -308,6 +308,10 @@ function isOnline(room, playerId) {
     return !!(roomPlayer && roomPlayer.socketId);
 }
 
+function isInPerson(room) {
+    return (room?.settings?.tableMode || 'inPerson') !== 'remote';
+}
+
 // หลุดสั้น ๆ (รีเฟรช/เปลี่ยนหน้า) ยังนับว่าอยู่ — ถือว่า "ไม่อยู่" เมื่อหลุดเกิน AWAY_GRACE_MS
 const AWAY_GRACE_MS = 8000;
 function isPresent(room, playerId, now = Date.now()) {
@@ -539,7 +543,8 @@ function advanceSpeaker(room) {
     let index = state.speakerIndex + 1;
     while (index < state.speakerOrder.length) {
         const candidate = getPlayer(room, state.speakerOrder[index]);
-        if (candidate && candidate.alive && isPresent(room, candidate.playerId)) break;
+        // เล่นต่อหน้า: จอดับ ≠ ไม่อยู่ — คนนั้นยังนั่งพูดอยู่ในวง (หมดเวลา/หัวห้องข้ามแทน)
+        if (candidate && candidate.alive && (isInPerson(room) || isPresent(room, candidate.playerId))) break;
         if (candidate && candidate.alive) {
             pushHistory(room, '📴', `${candidate.name} ออฟไลน์ — ข้ามตาพูด`, 'skip');
         }

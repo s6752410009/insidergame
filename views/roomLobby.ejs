@@ -1532,6 +1532,7 @@
         <button type="button" id="btnLiarHowTo" class="<%= room.gameMode === 'liar' ? '' : 'is-hidden' %>">📖 วิธีเล่น</button>
         <button type="button" id="btnPokDengHowTo" class="<%= room.gameMode === 'pokdeng' ? '' : 'is-hidden' %>">📖 วิธีเล่น</button>
         <button type="button" id="btnCodenamesHowTo" class="<%= room.gameMode === 'codenames' ? '' : 'is-hidden' %>">📖 วิธีเล่น</button>
+        <button type="button" id="btnPartyHowTo" class="<%= room.gameMode === 'party' ? '' : 'is-hidden' %>">📖 วิธีเล่น</button>
         <button type="button" id="btnWavelengthHowTo" class="<%= room.gameMode === 'wavelength' ? '' : 'is-hidden' %>">📖 วิธีเล่น</button>
         <button type="button" id="btnDrawGuessHowTo" class="<%= room.gameMode === 'drawguess' ? '' : 'is-hidden' %>">📖 วิธีเล่น</button>
         <button type="button" id="btnColorCardsHowTo" class="<%= room.gameMode === 'colorcards' ? '' : 'is-hidden' %>">📖 วิธีเล่น</button>
@@ -2339,6 +2340,7 @@
       setElementHidden('#btnPokDengHowTo', resolvedMode !== 'pokdeng');
       setElementHidden('#btnCodenamesHowTo', resolvedMode !== 'codenames');
       setElementHidden('#btnWavelengthHowTo', resolvedMode !== 'wavelength');
+      setElementHidden('#btnPartyHowTo', resolvedMode !== 'party');
       setElementHidden('#btnPokDengAddBots', !(isAdmin && resolvedMode === 'pokdeng'));
       setElementHidden('#btnDrawGuessHowTo', resolvedMode !== 'drawguess');
       setElementHidden('#btnSlaveBots', !(isAdmin && resolvedMode === 'slave'));
@@ -3802,6 +3804,23 @@
         if (!res || !res.success) {
           Swal.fire({ icon: 'error', title: (res && res.error) || 'ตั้งค่าไม่สำเร็จ', background: '#1e1e1e', color: '#fff' });
         }
+      });
+    });
+
+    $('#btnPartyHowTo').on('click', function() {
+      Swal.fire({
+        title: '🫵 ใครน่าจะ… เล่นยังไง',
+        html: '<div style="text-align:left; line-height:1.65;">' +
+          '<p><strong>นั่งวงเดียวกัน ถือมือถือคนละเครื่อง</strong> เว็บทำแค่โหวตลับกับเปิดผล ที่เหลือคุยแซวกันในวง</p>' +
+          '<p>1. 🫵 <strong>ใครน่าจะ…</strong> จอขึ้นคำถาม เช่น “ใครน่าจะลืมกระเป๋าตังค์บ่อยที่สุด” ทุกคนแตะเลือกเพื่อน 1 คน (เลือกตัวเองไม่ได้) ภายใน 30 วิ</p>' +
+          '<p>2. ครบแล้วเปิดพร้อมกัน <strong>คนได้เสียงมากสุดโดน</strong> (เสมอโดนทุกคน) · จอบอกแค่จำนวนเสียง ไม่มีใครรู้ว่าใครโหวตใคร</p>' +
+          '<p>3. 🙊 <strong>ไม่เคย</strong> กด เคย / ไม่เคย ตามจริง คนที่เคยโดน</p>' +
+          '<p>4. 🃏 <strong>ไพ่วงเหล้า</strong> เปิดทีละใบตามคิว ทำตามกติกาที่ขึ้นบนจอ (A ทั้งวง · 7 บุ้ม · J ตั้งกฎ · K ใครน่าจะ ฯลฯ)</p>' +
+          '<p>คนโดน <strong>ดื่ม 1 จิบ</strong> หรือ <strong>ทำภารกิจ</strong> ตามที่หัวห้องตั้ง · ใครก็กด “ข้อต่อไป” ได้ · หัวห้องเปลี่ยนเกม/ระดับได้ที่ปุ่ม “ผู้เล่น” ระหว่างเล่น</p></div>',
+        background: '#1d2026',
+        color: '#fff',
+        confirmButtonColor: '#c62828',
+        confirmButtonText: 'เข้าใจแล้ว'
       });
     });
 

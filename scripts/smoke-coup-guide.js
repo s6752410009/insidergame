@@ -167,7 +167,8 @@ function watchPage(page, label, errors) {
         const chipHealth = await adminPage.evaluate(() => {
             const bar = document.querySelector('.cp-topbar');
             const barBox = bar.getBoundingClientRect();
-            const chips = Array.from(bar.querySelectorAll('.cp-meta > *')).map(el => {
+            // ปุ่มที่ซ่อนตามขนาดจอ (เช่น 📜 บันทึกเกม มีเฉพาะมือถือ) ไม่นับ
+            const chips = Array.from(bar.querySelectorAll('.cp-meta > *')).filter(el => getComputedStyle(el).display !== 'none').map(el => {
                 const r = el.getBoundingClientRect();
                 return {
                     label: el.textContent.trim().slice(0, 12),

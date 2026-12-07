@@ -322,6 +322,42 @@
     .lr-fan { min-height: 92px; padding-top: 14px; }
     .lr-fan .lr-playing { margin-left: -12px; }
   }
+  /* แผ่นล่างใช้เฉพาะมือถือ */
+  .lr-log-btn, .lr-log-head, .lr-sheet-backdrop { display: none; }
+  /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง ===== */
+  @media (max-width: 640px) {
+    html.lr-active, html.lr-active body.content { height: 100dvh; overflow: hidden; }
+    html.lr-active .container-fluid, html.lr-active .container-fluid > .row { height: 100dvh; }
+    /* โต๊ะ = ที่เหลือ · มือ+ปุ่มลงไพ่ต่อท้ายในกรอบ (ไม่ลอยทับ ไม่ต้องเว้นที่) */
+    html.lr-active .col-lg-12 { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+    .lr-page { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; padding: 4px 10px 8px; }
+    .lr-hand-dock { position: relative; flex: none; padding-left: 10px; padding-right: 10px; }
+    /* หัวจอแถวเดียว: 🚪 ออก | ? · 📜 · 👥 · ⏹ · 💬 (ชื่อห้อง/รหัสห้องซ้ำกับห้องรอ — ซ่อน) */
+    .lr-topbar { flex: none; flex-wrap: nowrap; padding: 4px 0 6px; }
+    .lr-topbar > div:first-child, .lr-meta > span.lr-chip { display: none; }
+    .lr-meta { width: 100%; flex-wrap: nowrap; justify-content: flex-end; gap: 6px; }
+    .lr-meta #lrExitBtn { margin-right: auto; }
+    .lr-meta #lrSidebarBtn, .lr-meta #lrEndGameBtn, .lr-meta .lr-log-btn { display: inline-flex; justify-content: center; width: 44px; padding: 0; font-size: 0; }
+    .lr-meta .lr-log-btn { font-size: 1.05rem; }
+    .lr-meta #lrSidebarBtn::before { content: '👥'; font-size: 1.05rem; }
+    .lr-meta #lrEndGameBtn::before { content: '⏹'; font-size: 1.05rem; }
+    html.lr-active .lr-meta #toggleChat.chat-toggle { position: relative !important; inset: auto !important; bottom: auto !important; right: auto !important; z-index: auto !important; width: 44px; height: 44px; min-height: 44px; margin: 0; box-shadow: none; flex: none; }
+    .lr-now { flex: none; padding: 8px 12px; }
+    .lr-now-copy { font-size: 0.95rem; }
+    .lr-timer-hint { display: none; }
+    .lr-table { flex: 1; min-height: 0; margin-top: 8px; display: flex; flex-direction: column; overflow: hidden; }
+    .lr-opponents { flex: none; }
+    .lr-felt { flex: 1; min-height: 0; padding-top: 8px; }
+    .lr-center { min-height: 0; }
+    /* บันทึกเกม: แผ่นล่าง */
+    .lr-log { display: none; }
+    .lr-log.is-open { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 9001; max-height: 88dvh; overflow-y: auto; padding: 0 14px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0; background: var(--lr-dock-bg); border-top: 1px solid var(--lr-line); box-shadow: 0 -12px 40px rgba(0,0,0,0.55); }
+    .lr-log.is-open .lr-log-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: sticky; top: 0; padding: 12px 0 8px; background: var(--lr-dock-bg); font-size: 1.05rem; }
+    .lr-log.is-open .lr-feed { max-height: none; margin-top: 0; }
+    .lr-sheet-backdrop.is-open { display: block; position: fixed; inset: 0; z-index: 9000; background: rgba(0,0,0,0.6); }
+    /* หน้าจบ: อันดับเลื่อนในกล่อง */
+    .lr-standings { max-height: 22dvh; }
+  }
   @media (prefers-reduced-motion: reduce) {
     .lr-playing.is-deal, .lr-rank-chip.is-pulse, .lr-fly, .lr-flip-inner, .is-hit, .lr-hit-badge, .lr-playing {
       animation: none !important; transition: none !important;
@@ -346,6 +382,7 @@
       <button type="button" id="lrExitBtn" class="lr-chip lr-chip-btn lr-chip-exit" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">🚪 ออก</button>
       <span class="lr-chip">ห้อง <%= room.roomId %></span>
       <button type="button" id="lrHowToOpen" class="lr-chip lr-chip-btn" data-control-icon="help" aria-label="วิธีเล่น" title="วิธีเล่น">📖 วิธีเล่น</button>
+      <button type="button" id="lrLogBtn" class="lr-chip lr-chip-btn lr-log-btn" aria-expanded="false" aria-controls="lrLog" aria-label="บันทึกเกม" title="บันทึกเกม">📜</button>
       <button type="button" id="lrSidebarBtn" class="lr-chip lr-chip-btn" aria-expanded="false" aria-controls="playerSidebar">👥 ผู้เล่น</button>
       <% if (room.admin) { %>
       <button type="button" id="lrEndGameBtn" class="lr-chip lr-chip-btn lr-chip-danger">⏹ จบเกม</button>
@@ -374,10 +411,15 @@
         <div id="lrPileCaption" class="lr-pile-caption"></div>
       </div>
     </div>
-    <div id="historyFeed" class="lr-feed" aria-label="เกิดอะไรขึ้นล่าสุด"></div>
+    <%# มือถือ: บันทึกเกมเป็นแผ่นเลื่อนขึ้นจากล่าง (ปุ่ม 📜) · เดสก์ท็อปอยู่ใต้โต๊ะเหมือนเดิม %>
+    <div id="lrLog" class="lr-log">
+      <div class="lr-log-head"><b>📜 เกิดอะไรขึ้นล่าสุด</b><button type="button" id="lrLogClose" class="lr-chip lr-chip-btn" aria-label="ปิด">✕</button></div>
+      <div id="historyFeed" class="lr-feed" aria-label="เกิดอะไรขึ้นล่าสุด"></div>
+    </div>
   </div>
 </div>
 
+<div id="lrSheetBackdrop" class="lr-sheet-backdrop"></div>
 <div id="lrDock" class="lr-hand-dock">
   <div class="lr-dock-inner">
     <div class="lr-dock-top">
@@ -1180,6 +1222,28 @@ $(function() {
     else if (document.activeElement && document.getElementById('playerSidebar').contains(document.activeElement)) document.getElementById('lrSidebarBtn').focus();
   }
   $('#lrSidebarBtn').on('click', function() { setSidebarOpen(!$('#playerSidebar').hasClass('open')); });
+  // มือถือ: จอเดียวจบ — บันทึกเกมเป็นแผ่นล่าง · ปุ่มแชทอยู่แถบบน (ไม่ลอยทับไพ่ในมือ)
+  function setLogSheet(open) {
+    $('#lrLog').toggleClass('is-open', open);
+    $('#lrSheetBackdrop').toggleClass('is-open', open);
+    $('#lrLogBtn').attr('aria-expanded', open ? 'true' : 'false');
+  }
+  $('#lrLogBtn').on('click', function() { setLogSheet(!$('#lrLog').hasClass('is-open')); });
+  $('#lrLogClose, #lrSheetBackdrop').on('click', function() { setLogSheet(false); });
+  $(document).on('keydown', function(e) { if (e.key === 'Escape') setLogSheet(false); });
+  (function() {
+    const mq = window.matchMedia('(max-width: 640px)');
+    const chat = document.getElementById('toggleChat');
+    const anchor = document.createComment('chat-toggle');
+    chat.parentNode.insertBefore(anchor, chat);
+    function place() {
+      if (mq.matches) document.querySelector('.lr-meta').appendChild(chat);
+      else anchor.parentNode.insertBefore(chat, anchor.nextSibling);
+      if (!mq.matches) setLogSheet(false);
+    }
+    place();
+    if (mq.addEventListener) mq.addEventListener('change', place);
+  })();
   $('#closeSidebarBtn, #sidebarOverlay').on('click', function() { setSidebarOpen(false); });
   $(document).on('keydown', function(event) {
     if (!$('#playerSidebar').hasClass('open')) return;

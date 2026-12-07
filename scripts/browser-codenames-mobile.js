@@ -80,7 +80,7 @@ async function layoutProblems(page, rootSel) {
             const c = chat.getBoundingClientRect();
             root.querySelectorAll('button, input').forEach(b => {
                 const r = b.getBoundingClientRect();
-                if (!r.width || b.closest('[hidden]')) return;
+                if (!r.width || b === chat || b.closest('[hidden]')) return; // มือถือ: ปุ่มแชทอยู่ในแถบบน (นับตัวเองไม่ได้)
                 if (r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top) problems.push('chat covers ' + (b.id || b.className));
             });
         }
@@ -103,7 +103,26 @@ async function openPlayer(browser, base, label, viewport) {
     await delay(400);
     return { ctx, page, id, label, errors };
 }
+// จอเดียวจบ (มือถือ): หน้าไม่เลื่อน · การ์ด 25 ใบ + ปุ่มหลัก (ส่งคำใบ้/เปิดการ์ด) อยู่ในจอครบ
+async function assertOneScreen(p, label) {
+    const fit = await p.page.evaluate(() => {
+        const vh = window.innerHeight;
+        const inView = el => { const r = el.getBoundingClientRect(); return r.top >= -1 && r.bottom <= vh + 1; };
+        const board = document.querySelector('.cn-boardwrap');
+        const primary = ['cnClueSend', 'cnRevealBtn'].map(id => document.getElementById(id)).filter(el => el && el.offsetParent !== null);
+        return {
+            scroll: document.scrollingElement.scrollHeight - vh,
+            board: !!board && inView(board),
+            primary: primary.map(el => ({ id: el.id, ok: inView(el), h: el.getBoundingClientRect().height }))
+        };
+    });
+    assert(fit.scroll <= 1, `${label}: หน้าเลื่อนขึ้นลงบนมือถือ (${fit.scroll}px)`);
+    assert(fit.board, `${label}: กระดาน 25 ใบต้องอยู่ในจอครบ`);
+    fit.primary.forEach(b => assert(b.ok && b.h >= 44, `${label}: ปุ่ม ${b.id} ต้องอยู่ในจอและสูง ≥44px (${JSON.stringify(b)})`));
+    return fit;
+}
 async function shot(p, name, opts = {}) {
+    if (/-(390|360)\.png$/.test(name) && !opts.full && !/lobby|finished|early-return/.test(name)) await assertOneScreen(p, name);
     const file = path.join(SHOT_DIR, name);
     await p.page.screenshot({ path: file, fullPage: !!opts.full });
     return file;
@@ -217,6 +236,22 @@ async function boardState(page) {
         const team = { red: { sm: host, op: p1 }, blue: { sm: p2, op: p3 } };
         shots.push(await shot(team[startTeam].sm, '03-spymaster-clue-390.png'));
         shots.push(await shot(team[startTeam].op, '04-operative-waiting-390.png'));
+        {
+            // แผ่นล่าง 📜 (คำใบ้ที่ผ่านมา/ทีม/บันทึก) เปิด-ปิดได้ · จอเล็ก 360×740 ก็จบในจอเดียว
+            const op0 = team[startTeam].op;
+            await op0.page.click('#cnSideBtn');
+            await op0.page.waitForSelector('#cnSide', { state: 'visible' });
+            await delay(300);
+            shots.push(await shot(op0, '04b-side-sheet-390-open.png'));
+            await op0.page.click('#cnSideClose');
+            assert(!(await op0.page.isVisible('#cnSide')), 'ปิดแผ่น 📜 แล้วต้องหาย');
+            const sm0 = team[startTeam].sm;
+            await sm0.page.setViewportSize({ width: 360, height: 740 });
+            await delay(400);
+            shots.push(await shot(sm0, '03b-spymaster-clue-360.png'));
+            await sm0.page.setViewportSize({ width: 390, height: 844 });
+            await delay(300);
+        }
         for (const p of players) {
             probs = await layoutProblems(p.page, '#cnRoot');
             assert(probs.length === 0, `${p.label} เลย์เอาต์มีปัญหา: ${probs.join(' | ')}`);

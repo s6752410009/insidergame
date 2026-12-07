@@ -2092,6 +2092,123 @@
     .bm-self-line { gap:4px 8px; }
     .bm-wallet { gap:10px; }
   }
+
+  /* ปุ่มแชท/ออก ย้ายเข้าแถบบนบนมือถือ (JS) — ไม่ลอยทับปุ่มล็อก */
+  .bm-top-meta .chat-toggle { position: relative !important; inset: auto !important; flex: none; min-height: 44px; min-width: 44px; margin: 0; padding: 0 12px; box-shadow: none; }
+  .bm-rs-backdrop { display: none; }
+
+  @media (max-width: 640px) {
+    /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง ===== */
+    html.bm-active, html.bm-active body.content { height: 100dvh; overflow: hidden !important; }
+    .bm-page { margin: 0; padding: 0; max-width: none; height: 100dvh; }
+    .bm-shell { height: 100dvh; display: flex; flex-direction: column; border: 0; border-radius: 0; box-shadow: none; }
+    .bm-shell > .bm-topbar, .bm-shell > .bm-now-bar, .bm-shell > .bm-round-summary, .bm-shell > .bm-mobile-tabs { flex: none; }
+
+    /* แถบบนแถวเดียว: ออก · ยก · เวลา · ⋯ · แชท */
+    .bm-topbar { padding: 6px 10px; gap: 6px; flex-direction: row; align-items: center; }
+    .bm-topbar::after { display: none; }
+    .bm-brand { display: none; }
+    .bm-top-meta { width: 100%; flex-wrap: nowrap; gap: 6px; }
+    .bm-top-meta > .bm-chip { flex: none; min-height: 44px; padding: 6px 10px; font-size: 0.85rem; white-space: nowrap; }
+    .bm-top-meta > #phaseChip { display: none; }
+    .bm-top-meta > #roundChip { margin-right: auto; }
+    .bm-table-menu > summary { list-style: none; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; padding: 0 10px; font-size: 1.2rem; }
+    .bm-table-menu > summary::-webkit-details-marker { display: none; }
+
+    /* แถบ "ตอนนี้" บรรทัดเดียว */
+    .bm-now-bar { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 2px; margin: 0; padding: 6px 12px; }
+    .bm-now-bar-text { font-size: 0.95rem; line-height: 1.3; }
+    .bm-now-bar-sub { font-size: 0.8rem; margin: 0; }
+    .bm-now-bar .bm-waiting-names { flex-basis: 100%; font-size: 0.8rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bm-now-bar-go { display: none; }
+    .bm-now-bar-actions { flex-basis: 100%; margin-top: 4px; }
+    .bm-now-bar-actions #bmUndoChoice { display: none; }
+    .bm-now-bar-actions .bm-btn { min-height: 44px; padding: 6px 12px; }
+
+    /* ผลยกที่แล้ว: พับเหลือบรรทัดแรก แตะเพื่อเปิดเป็นแผ่นล่าง */
+    .bm-round-summary { padding: 6px 12px; cursor: pointer; }
+    .bm-round-summary:not(.is-open) .bm-round-summary-title { margin-bottom: 2px; display: flex; gap: 6px; }
+    .bm-round-summary:not(.is-open) .bm-round-summary-title::after { content: 'ดูทั้งหมด ▾'; margin-left: auto; color: var(--bm-gold); letter-spacing: 0; text-transform: none; white-space: nowrap; }
+    .bm-round-summary:not(.is-open) .bm-round-summary-list > :not(:first-child),
+    .bm-round-summary:not(.is-open) .bm-rs-older { display: none; }
+    .bm-round-summary:not(.is-open) .bm-round-summary-item { font-size: 0.85rem; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .bm-round-summary.is-open { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9001; max-height: 88dvh; overflow-y: auto; padding: 16px 16px 24px; border-radius: 20px 20px 0 0; border: 1px solid var(--bm-line-strong); background: #15110f; box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.5); cursor: default; }
+    .bm-round-summary.is-open .bm-round-summary-title { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+    .bm-round-summary.is-open .bm-round-summary-title::after { content: '✕'; margin-left: auto; font-size: 1.1rem; color: var(--bm-text); }
+    .bm-rs-backdrop.is-open { display: block; position: fixed; inset: 0; z-index: 9000; background: rgba(0, 0, 0, 0.6); }
+
+    .bm-mobile-tabs { position: static; margin: 0; padding: 6px 10px; gap: 6px; }
+    .bm-mobile-tab-btn { min-height: 44px; padding: 6px 4px; font-size: 0.9rem; border-radius: 12px; }
+
+    /* พื้นที่เล่นกินที่เหลือทั้งหมด · แท็บคนบนโต๊ะ/ข่าว เลื่อนในแผงเอง ไม่เลื่อนหน้า */
+    .bm-grid { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; overflow-y: auto; overscroll-behavior: contain; }
+    .bm-col { display: flex; flex-direction: column; gap: 8px; flex: none; }
+    .bm-card { padding: 10px 12px; border-radius: 18px; flex: none; }
+    .bm-card-guide { display: none !important; }
+    .bm-shell[data-mtab="history"] .bm-card-guide { display: block !important; }
+    .bm-shell[data-mtab="game"] .bm-grid { overflow: hidden; }
+    .bm-shell[data-mtab="game"] .bm-col:first-child { flex: 1; min-height: 0; }
+    .bm-shell[data-mtab="game"] .bm-col:last-child { display: none; }
+
+    /* บทของคุณ: แถบเดียว (บท · เงิน · อิทธิพล · ค่าหัว · ของในมือ) */
+    .bm-card-role { padding: 6px 12px; }
+    .bm-role-details > summary { min-height: 40px; }
+    .bm-role-details .game-icon { width: 26px; height: 26px; }
+    .bm-inventory-compact { margin-top: 4px; gap: 6px; }
+    .bm-inventory-compact .bm-item-compact { flex-direction: row; width: auto; padding: 3px 8px 3px 4px; gap: 6px; font-size: 0.8rem; border-radius: 999px; }
+    .bm-inventory-compact .bm-item-compact .game-icon { width: 22px; height: 22px; }
+    .bm-heat-warning { margin: 2px 0; font-size: 0.8rem; }
+
+    /* การ์ดเล่น: เต็มที่ที่เหลือ ปุ่มหลักติดล่าง เลื่อนเฉพาะในการ์ด */
+    .bm-card-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px; }
+    .bm-card-stage > .bm-card-header { display: none; }
+    #mainStage { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
+    #mainStage > * { flex: none; min-width: 0; }
+
+    /* ตลาด: 3 ชิ้นแถวเดียว · ปุ่มผ่านติดล่าง */
+    .bm-market-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .bm-offer { display: flex; flex-direction: column; padding: 8px 6px; border-radius: 14px; }
+    .bm-offer-visual { width: 100%; max-width: 96px; margin: 0 auto 6px; border-radius: 12px; }
+    .bm-offer-name { font-size: 0.9rem; margin-bottom: 2px; overflow-wrap: anywhere; }
+    .bm-offer-outcome { font-size: 0.78rem; min-height: 0; line-height: 1.3; }
+    .bm-offer-meta { margin: 4px 0 0; }
+    .bm-offer .bm-btn-row { margin-top: auto; padding-top: 6px; }
+    .bm-offer .bm-btn { min-height: 44px; padding: 6px 4px; font-size: 0.9rem; border-radius: 12px; }
+    #mainStage > .bm-btn-row { margin-top: auto; padding-top: 8px; }
+    #mainStage > .bm-btn-row .bm-btn { flex: 1 1 100%; }
+    #mainStage > .bm-locked-box { margin-top: 8px !important; gap: 6px; }
+    #mainStage > .bm-locked-box .bm-btn-row { margin-top: 0; }
+    #mainStage > .bm-locked-box .bm-btn { flex: 1 1 100%; }
+    .bm-card-note { font-size: 0.85rem; }
+
+    /* ลงมือ: 3 ปุ่มหลักแถวเดียว · เลือกเป้า 2 คอลัมน์ · แผนหลักเลื่อนในการ์ด */
+    .bm-simple-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+    .bm-simple-btn { min-height: 92px; padding: 8px 4px; font-size: 0.95rem; border-radius: 14px; gap: 4px; }
+    .bm-simple-btn-icon { width: 44px; height: 44px; }
+    .bm-simple-btn .bm-outcome { font-size: 0.78rem; }
+    .bm-simple-pick { margin-bottom: 8px; padding: 8px; }
+    .bm-simple-pick-title { margin-bottom: 6px; }
+    .bm-simple-pick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .bm-simple-pick-btn { min-height: 48px; }
+    .bm-simple-cancel { margin: 6px 0 0; min-height: 44px; }
+    .bm-toggle-advanced { margin: 0; min-height: 44px; }
+    .bm-advanced-stage { margin-top: 8px; padding-top: 8px; }
+
+    /* คนบนโต๊ะ: แถวกะทัดรัด (ชื่อ | บท / สถานะ + แต้ม) */
+    .bm-players-grid { gap: 6px; }
+    .bm-player { padding: 8px 10px; border-radius: 14px; }
+    .bm-player-head { margin-bottom: 4px; align-items: center; }
+    .bm-player-copy { font-size: 0.8rem; text-align: left; line-height: 1.3; }
+    .bm-player-stats { margin-top: 4px; gap: 4px; }
+    .bm-player-stats .bm-pill { padding: 2px 8px; font-size: 0.8rem; }
+    .bm-intel-item, .bm-feed-item { padding: 8px 10px; }
+
+    /* จบเกม: อันดับเลื่อนในการ์ด ปุ่มกลับห้อง/เล่นอีกรอบติดล่าง */
+    .bm-winner-card { padding: 12px; }
+    .bm-footer-actions { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding: 8px 0 0; background: linear-gradient(180deg, rgba(21, 17, 15, 0), #15110f 30%); }
+    .bm-footer-actions .bm-btn { flex: 1 1 calc(50% - 6px); min-height: 44px; }
+    .bm-footer-actions .bm-card-note { flex-basis: 100%; }
+  }
 </style>
 
 <div class="bm-page">
@@ -2129,6 +2246,7 @@
     <div id="bmNowBar" class="bm-now-bar" aria-live="polite"></div>
 
     <div id="bmRoundSummary" class="bm-round-summary" style="display:none;" aria-live="polite"></div>
+    <div id="bmRsBackdrop" class="bm-rs-backdrop"></div>
 
 
 
@@ -4183,6 +4301,8 @@
       if (phase === 'finished' || (!actionEntries.length && !marketEntries.length)) {
         panel.style.display = 'none';
         panel.innerHTML = '';
+        panel.classList.remove('is-open');
+        $('#bmRsBackdrop').removeClass('is-open');
         return;
       }
       const actionTitle = '🧾 ผลยก ' + Number((actionReport && actionReport.roundNumber) || 0) + ' — เกิดอะไรขึ้นกับคุณ';
@@ -4761,6 +4881,24 @@
       applyMobileTabs();
     });
 
+    // มือถือ: ผลยกที่แล้วพับไว้ แตะเปิดเป็นแผ่นล่าง (แตะหัวแผ่น/พื้นหลังเพื่อปิด)
+    function setRoundSummarySheet(open) {
+      $('#bmRoundSummary').toggleClass('is-open', open);
+      $('#bmRsBackdrop').toggleClass('is-open', open);
+    }
+    $(document).on('click', '#bmRoundSummary', function(event) {
+      if (!window.matchMedia('(max-width: 640px)').matches) return;
+      const panel = document.getElementById('bmRoundSummary');
+      if (!panel.classList.contains('is-open')) { setRoundSummarySheet(true); return; }
+      if ($(event.target).closest('.bm-round-summary-title').length) setRoundSummarySheet(false);
+    });
+    $(document).on('click', '#bmRsBackdrop', function() { setRoundSummarySheet(false); });
+    // มือถือ: ปุ่มออก + แชทอยู่ในแถบบนแถวเดียว ไม่ลอยทับปุ่มล็อก
+    if (window.matchMedia('(max-width: 640px)').matches) {
+      $('#bmExitBtn').prependTo('.bm-top-meta');
+      $('#toggleChat').appendTo('.bm-top-meta');
+    }
+
     $(document).on('click', '.bm-mobile-tab-btn', function() {
       $('.bm-mobile-tab-btn').removeClass('active');
       $(this).addClass('active');
@@ -4809,6 +4947,8 @@
     function applyMobileTabs() {
       if ($('.bm-mobile-tabs').is(':visible')) {
         const activeTab = $('.bm-mobile-tab-btn.active').attr('data-tab') || 'game';
+        // มือถือ: CSS ใช้ data-mtab จัดพื้นที่เล่นให้พอดีจอเดียว
+        $('.bm-shell').attr('data-mtab', activeTab);
         if (activeTab === 'game') {
           $('.bm-card-role').show();
           $('.bm-card-guide').show();

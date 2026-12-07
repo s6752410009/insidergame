@@ -74,6 +74,62 @@
   /* ปุ่มแชทอยู่ในแถบบน ไม่ลอยทับปุ่มโหวต/ข้อต่อไป */
   html.pt-active .pt-tools .chat-toggle { position: relative !important; inset: auto !important; bottom: auto !important; right: auto !important; width: auto; height: auto; min-height: 44px; min-width: 44px; margin: 0; padding: 0 12px; border-radius: 22px; border: 1px solid #343842; background: #1d2026; color: #f3f4f6; box-shadow: none; }
   html.pt-active .pt-tools .chat-toggle .unread-dot { position: absolute; top: 6px; right: 6px; }
+  .pt-steps { margin: 10px 0 12px; padding-left: 22px; line-height: 1.7; color: #f3f4f6; }
+  .pt-steps b { color: #ffcdd2; }
+  /* แผ่นล่างใช้เฉพาะมือถือ */
+  .pt-info-btn, .pt-sheet-head, .pt-sheet-backdrop { display: none; }
+  /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง ===== */
+  @media (max-width: 640px) {
+    html.pt-active, html.pt-active body.content { height: 100dvh; overflow: hidden; }
+    .pt { height: 100dvh; display: flex; flex-direction: column; padding: 8px 10px 0; overflow: hidden; }
+    /* หัวจอแถวเดียว: ชื่อเกม·รอบ ซ้าย · ปุ่มไอคอนขวา (ชื่อห้องซ่อน) */
+    .pt-top { flex: none; margin-bottom: 8px; }
+    .pt-top > div:first-child { flex: 1; }
+    .pt-title { display: none; }
+    .pt-kicker { font-size: .82rem; font-weight: 600; line-height: 1.3; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    #ptMenuBtn { font-size: 0; padding: 0; }
+    #ptMenuBtn::before { content: '👥'; font-size: 1.05rem; }
+    .pt-tools { flex-wrap: nowrap; gap: 4px; }
+    html.pt-active .pt-tools .chat-toggle { z-index: auto !important; }
+    .pt-info-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0; font-size: 1.05rem; }
+    /* คำแนะนำครั้งแรก: กระชับ หดได้ (กติกาเต็มอยู่ที่ปุ่ม ?) */
+    .pt-tip { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 10px 14px; margin-bottom: 8px; }
+    .pt-tip .pt-steps { margin: 4px 0 0; font-size: .86rem; line-height: 1.45; }
+    #ptTipMore { display: none; }
+    /* พื้นที่เล่น = ที่เหลือ · การ์ดยาวเลื่อนในกล่อง */
+    #ptMain { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    #ptMain > * { flex: none; }
+    #ptMain > .pt-card:last-child { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+    #ptMain > .pt-note { margin-top: 8px; }
+    .pt-card { padding: 14px; margin-bottom: 8px; border-radius: 16px; }
+    .pt-question { margin: 8px 0 2px; font-size: clamp(1.25rem, 5.6vw, 1.6rem); }
+    .pt-sub { font-size: .85rem; margin-top: 2px; }
+    .pt-timer { margin-top: 10px; }
+    .pt-progress { margin-top: 8px; }
+    /* โหวต: รายชื่อ 2 คอลัมน์ รูป | ชื่อ */
+    #ptMain .pt-h { margin-bottom: 8px; }
+    .pt-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+    .pt-grid .pt-choice { min-width: 0; flex-direction: row; justify-content: flex-start; min-height: 60px; padding: 8px 10px; text-align: left; gap: 8px; }
+    .pt-grid .pt-choice > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pt-yesno .pt-choice { min-height: 84px; }
+    /* เปิดผล / ไพ่ */
+    .pt-hit-names { margin: 8px 0; gap: 12px; }
+    .pt-hit-names > div { font-size: 1.2rem; gap: 4px; }
+    .pt-bars { margin-top: 10px; gap: 6px; }
+    .pt-playing { width: 104px; height: 146px; margin: 8px auto 6px; }
+    .pt-playing b { font-size: 2.6rem; }
+    .pt-playing span { font-size: 1.9rem; }
+    .pt-rule h2 { font-size: 1.35rem; }
+    .pt-rule p { font-size: .98rem; }
+    /* ปุ่มหลักติดล่างในกรอบ ไม่ทับเนื้อหา */
+    .pt-dock { position: static; flex: none; margin-top: auto; padding: 6px 0 calc(10px + env(safe-area-inset-bottom)); background: none; }
+    .pt-dock:has(#ptDock:empty) { padding: 0 0 env(safe-area-inset-bottom); }
+    /* แผ่นล่าง: โดนบ่อยสุด + บันทึกวง */
+    .pt-info { display: none; }
+    .pt-info.is-open { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 88dvh; overflow-y: auto; padding: 0 12px calc(14px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: var(--bg); border-top: 1px solid var(--line); box-shadow: 0 -12px 40px rgba(0,0,0,.55); }
+    .pt-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: sticky; top: 0; z-index: 1; padding: 12px 0 8px; background: var(--bg); font-size: 1.05rem; }
+    .pt-sheet-backdrop.is-open { display: block; position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.6); }
+  }
   @keyframes ptPop { from { transform: scale(.6); opacity: 0; } }
   .pt-pop { animation: ptPop .35s cubic-bezier(.2,.9,.3,1.3); }
   @media (prefers-reduced-motion: reduce) { .pt-pop { animation: none; } .pt-sidebar { transition: none; } }
@@ -89,10 +145,29 @@
       <button type="button" id="ptExitBtn" class="pt-pill" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">ออก</button>
       <button type="button" id="toggleChat" class="chat-toggle pt-pill" aria-expanded="false" aria-controls="chatBox" data-control-icon="chat" aria-label="แชท" title="แชท">แชท <span id="chatUnreadDot" class="unread-dot" style="display:none;"></span></button>
       <button type="button" id="ptHowBtn" class="pt-pill" data-control-icon="help" aria-label="วิธีเล่น" title="วิธีเล่น">วิธีเล่น</button>
+      <button type="button" id="ptInfoBtn" class="pt-pill pt-info-btn" aria-expanded="false" aria-controls="ptInfo" aria-label="โดนบ่อยสุด และบันทึกวง" title="โดนบ่อยสุด · บันทึกวง">📋</button>
       <button type="button" id="ptMenuBtn" class="pt-pill" aria-expanded="false" aria-controls="playerSidebar">ผู้เล่น</button>
     </div>
   </div>
+  <section class="pt-card pt-tip" id="ptTip" hidden>
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px">
+      <h2 class="pt-h" style="margin:0; color:#f3f4f6">ครั้งแรก? เล่นแบบนี้</h2>
+      <button type="button" id="ptTipClose" class="pt-pill" aria-label="ปิดคำแนะนำ">✕</button>
+    </div>
+    <ol class="pt-steps">
+      <li><b>อ่านคำถาม</b> บนจอพร้อมกันทั้งวง</li>
+      <li><b>แตะเลือกเพื่อน</b> ที่น่าจะเป็นที่สุด (ลับ ไม่มีใครเห็น) หรือกด เคย/ไม่เคย</li>
+      <li><b>เปิดผลพร้อมกัน</b> คนได้เสียงมากสุดโดน แล้วกด “ข้อต่อไป”</li>
+    </ol>
+    <button type="button" id="ptTipMore" class="pt-btn is-ghost" style="min-height:44px; font-size:.95rem">ดูกติกาทั้งหมด</button>
+  </section>
   <main id="ptMain" aria-live="polite"></main>
+  <%# มือถือ: โดนบ่อยสุด + บันทึกวง เป็นแผ่นเลื่อนขึ้นจากล่าง (ปุ่ม 📋) · เดสก์ท็อปแสดงต่อท้ายเหมือนเดิม %>
+  <div id="ptInfo" class="pt-info">
+  <div class="pt-sheet-head">
+    <b>📋 วงคืนนี้</b>
+    <button type="button" id="ptInfoClose" class="pt-pill" aria-label="ปิด">✕</button>
+  </div>
   <section class="pt-card" id="ptTallyCard" hidden>
     <h2 class="pt-h">โดนบ่อยสุดคืนนี้</h2>
     <div id="ptTally" class="pt-tally"></div>
@@ -101,8 +176,10 @@
     <summary>บันทึกวง</summary>
     <ul id="ptFeed" class="pt-feed"></ul>
   </details>
+  </div>
+  <div class="pt-dock"><div id="ptDock"></div></div>
 </div>
-<div class="pt-dock"><div id="ptDock"></div></div>
+<div id="ptSheetBackdrop" class="pt-sheet-backdrop"></div>
 
 <aside id="playerSidebar" class="pt-sidebar" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="ptPlayerTitle">
   <h4 id="ptPlayerTitle" style="margin:0 0 12px">ผู้เล่นในวง</h4>
@@ -301,10 +378,27 @@ $(function() {
     Swal.fire({ title: 'จบวงเลยไหม?', showCancelButton: true, confirmButtonText: 'จบวง', cancelButtonText: 'เล่นต่อ', background: '#1d2026', color: '#fff', confirmButtonColor: '#c62828' })
       .then(r => { if (r.isConfirmed) { setSidebarOpen(false); send('party_end'); } });
   });
+  // คำแนะนำครั้งแรก: แถบในหน้า (ไม่เด้งทับ) ปิดแล้วไม่ขึ้นอีก
+  const TIP_KEY = 'party-tip-seen';
+  let tipSeen = false;
+  try { tipSeen = localStorage.getItem(TIP_KEY) === '1'; } catch (e) { /* ignore */ }
+  $('#ptTip').prop('hidden', tipSeen || ghost);
+  $('#ptTipClose').on('click', function() { $('#ptTip').prop('hidden', true); try { localStorage.setItem(TIP_KEY, '1'); } catch (e) { /* ignore */ } });
+  $('#ptTipMore').on('click', function() { $('#ptHowBtn').trigger('click'); });
   $('#ptHowBtn').on('click', function() {
     Swal.fire({ title: '🫵 เล่นยังไง', background: '#1d2026', color: '#fff', confirmButtonColor: '#c62828', confirmButtonText: 'เข้าใจแล้ว',
       html: '<div style="text-align:left;line-height:1.7">นั่งวงเดียวกัน ถือมือถือคนละเครื่อง<ul><li><b>ใครน่าจะ…</b> โหวตลับว่าใครน่าจะทำตามคำถามที่สุด เปิดพร้อมกัน คนได้มากสุดโดน (เสมอโดนทุกคน)</li><li><b>ไม่เคย</b> กด เคย/ไม่เคย ตามจริง คนที่เคยโดน</li><li><b>ไพ่วงเหล้า</b> เปิดทีละใบ ทำตามกติกาบนจอ</li></ul>ใครในวงก็กด “ข้อต่อไป” ได้ · หัวห้องเปลี่ยนเกม/ระดับได้ที่ปุ่ม “ผู้เล่น”</div>' });
   });
+  // มือถือ: 📋 โดนบ่อยสุด + บันทึกวง เป็นแผ่นล่าง — จอเล่นพอดีจอเดียว ไม่ต้องเลื่อน
+  function setInfoSheet(open) {
+    $('#ptInfo').toggleClass('is-open', open);
+    $('#ptSheetBackdrop').toggleClass('is-open', open);
+    $('#ptInfoBtn').attr('aria-expanded', open ? 'true' : 'false');
+    if (open) $('#ptInfo > details').prop('open', true);
+  }
+  $('#ptInfoBtn').on('click', function() { setInfoSheet(!$('#ptInfo').hasClass('is-open')); });
+  $('#ptInfoClose, #ptSheetBackdrop').on('click', function() { setInfoSheet(false); });
+  $(document).on('keydown', function(e) { if (e.key === 'Escape') setInfoSheet(false); });
   function setSidebarOpen(open) {
     if (open && $('#chatBox').is(':visible')) $('#closeChat').trigger('click');
     $('#playerSidebar').toggleClass('open', open).attr('aria-hidden', open ? 'false' : 'true');

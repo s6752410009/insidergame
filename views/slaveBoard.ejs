@@ -4,11 +4,27 @@
 <link href="/static/css/slave-game.css?v=<%= typeof buildId !== 'undefined' ? buildId : 'release-20261106' %>" rel="stylesheet">
 <link rel="preload" as="image" href="/static/img/slave/portraits-v1.jpg">
 <script>document.documentElement.classList.add('slave-active');</script>
+<style>
+  /* ปุ่มกติกา/บันทึก มีเฉพาะมือถือ — จอใหญ่ยังอ่านกติกาใต้โต๊ะเหมือนเดิม */
+  #slInfo { display: none; }
+  /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง =====
+     กติกา/บันทึก/ไพ่ที่แลก ย้ายจากใต้โต๊ะไปแผ่นล่าง (ปุ่ม ? บนแถบ) */
+  @media (max-width: 640px) {
+    html.slave-active, html.slave-active body.content, html.slave-active .container-fluid { height: 100dvh; overflow: hidden !important; }
+    .slave { padding-bottom: var(--page-pad); }
+    .slave .sl-tools #slInfo { display: inline-flex; align-items: center; justify-content: center; }
+    .sl-info-dialog { margin: auto 0 0; width: 100%; max-width: none; max-height: 88dvh; border-radius: 18px 18px 0 0; border-bottom: 0; }
+    .sl-info-dialog .sl-under-table { display: block; margin: 0; padding: 0; border: 0; max-width: none; }
+    .sl-info-dialog details { display: block; font-size: 0.875rem; margin-bottom: 4px; }
+    .sl-info-dialog .sl-help, .sl-info-dialog .sl-history { line-height: 1.7; }
+    .sl-info-dialog .sl-short-rule { display: none; }
+  }
+</style>
 <main class="slave">
   <div class="sl-screen">
   <div class="sl-top">
     <div class="sl-brand"><span class="sl-brand-mark" aria-hidden="true">♛</span><div><h1>SLAVE <span>สลาฟ · <span id="slRound"></span></span></h1><div class="sl-meta">ห้อง #<%= room.roomId %><%= typeof isStaging !== 'undefined' && isStaging ? ' · STAGING' : '' %> <span id="slDebugUsed" hidden>· ทดสอบ /m</span></div></div></div>
-    <div class="sl-tools"><button id="slSound" aria-pressed="false" data-control-icon="sound" aria-label="เสียงเกม" title="เสียงเกม"></button><button id="slMusic" aria-pressed="true" data-control-icon="music" aria-label="เพลงประกอบ" title="เพลงประกอบ"></button><button id="slChat" aria-haspopup="dialog" aria-label="เปิดแชทห้อง" data-control-icon="chat" title="แชท">แชท <span id="slChatUnread" hidden></span></button><button id="slDebug" aria-controls="slDebugDock" aria-expanded="false" aria-pressed="false" hidden>/m</button><button id="slExit" aria-haspopup="dialog" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">ออกจากเกม</button></div>
+    <div class="sl-tools"><button id="slSound" aria-pressed="false" data-control-icon="sound" aria-label="เสียงเกม" title="เสียงเกม"></button><button id="slMusic" aria-pressed="true" data-control-icon="music" aria-label="เพลงประกอบ" title="เพลงประกอบ"></button><button id="slChat" aria-haspopup="dialog" aria-label="เปิดแชทห้อง" data-control-icon="chat" title="แชท">แชท <span id="slChatUnread" hidden></span></button><button id="slDebug" aria-controls="slDebugDock" aria-expanded="false" aria-pressed="false" hidden>/m</button><button id="slInfo" type="button" aria-haspopup="dialog" aria-controls="slInfoDialog" data-control-icon="help" aria-label="กติกาและบันทึกการลงไพ่" title="กติกา · บันทึก">กติกา</button><button id="slExit" aria-haspopup="dialog" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">ออกจากเกม</button></div>
   </div>
   <div id="slConnection" class="sl-alert" role="status"></div>
   <p id="slAudioHint" class="sl-audio-hint">แตะหน้าจอเพื่อเริ่มเสียงเกมและเพลง</p>
@@ -53,6 +69,10 @@
   <ol id="slChatMessages" class="sl-chat-messages" role="log" aria-live="polite" aria-label="ข้อความในห้อง"></ol>
   <p id="slChatError" class="sl-tool-error" role="alert"></p>
   <form id="slChatForm" class="sl-chat-form"><label class="sl-sr-only" for="slChatInput">ข้อความแชท</label><textarea id="slChatInput" rows="2" maxlength="500" placeholder="คุยกับเพื่อน…"></textarea><button type="submit" class="primary">ส่ง</button></form>
+</dialog>
+<dialog id="slInfoDialog" class="sl-dialog sl-info-dialog" aria-labelledby="slInfoTitle">
+  <div class="sl-dialog-head"><h2 id="slInfoTitle">กติกา · บันทึกการลงไพ่</h2><button data-sl-close="slInfoDialog" aria-label="ปิด">×</button></div>
+  <div id="slInfoBody"></div>
 </dialog>
 <dialog id="slExitDialog" class="sl-dialog sl-confirm" aria-labelledby="slExitTitle">
   <h2 id="slExitTitle">ออกจากเกมไปห้องรอ?</h2><p id="slExitText"></p><p id="slExitError" class="sl-tool-error" role="alert"></p>

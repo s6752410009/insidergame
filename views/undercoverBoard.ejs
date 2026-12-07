@@ -303,6 +303,78 @@
   @media (max-width: 380px) {
     .uc-steps li .label { font-size: 0.74rem; }
   }
+  /* แผ่นล่างใช้เฉพาะมือถือ — เดสก์ท็อปแสดงวง/คำใบ้/บันทึกต่อท้ายเหมือนเดิม */
+  .uc-sheet-btn, .uc-sheet-head, .uc-word-sheet, .uc-sheet-backdrop { display: none; }
+  .uc-tools .is-hidden { display: none !important; }
+
+  /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง ===== */
+  @media (max-width: 640px) {
+    html.uc-active, html.uc-active body.content { height: 100dvh; overflow: hidden; }
+    html.uc-active .container-fluid { min-height: 0; }
+    .uc { height: 100dvh; display: flex; flex-direction: column; padding: 0 10px env(safe-area-inset-bottom, 0px); overflow: hidden; }
+    /* หัวจอแถวเดียว: 🚪 ซ้าย · ปุ่มไอคอนขวา (ชื่อห้อง/ขั้นตอนซ้ำกับแถบ "ตอนนี้" — ซ่อน) */
+    .uc-top { flex: none; padding: 8px 0 6px; }
+    .uc-top-copy, .uc-steps, #ucEndGameBtn { display: none; }
+    .uc-tools { max-width: none; width: 100%; flex-wrap: nowrap; justify-content: flex-end; gap: 4px; }
+    .uc-tools .uc-chip.is-exit { margin-right: auto; }
+    .uc-sheet-btn { display: inline-flex; padding: 0; font-size: 1.1rem; }
+    .uc-tools .chat-toggle { position: relative !important; inset: auto !important; z-index: auto !important; margin: 0; box-shadow: none; border: 1px solid var(--uc-line); background: var(--uc-surface); color: var(--uc-soft); }
+    /* แถบ "ตอนนี้" บรรทัดกระชับ */
+    .uc-now { flex: none; padding: 8px 12px; gap: 8px; border-radius: 14px; }
+    .uc-now-title { font-size: 1.02rem; }
+    .uc-now-sub { font-size: 0.84rem; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .uc-timer, .uc-timer svg { width: 44px; height: 44px; }
+    .uc-timer-num { font-size: 0.9rem; }
+    /* เวที = พื้นที่ที่เหลือ · รายการยาวหดแล้วเลื่อนในกล่อง · ปุ่มหลักติดล่าง */
+    .uc-stage { flex: 1; min-height: 0; margin-top: 8px; padding: 6px 0 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; overflow: hidden; }
+    .uc-stage > * { flex: none; }
+    .uc-stage .uc-clues, .uc-stage .uc-votelist, .uc-stage .uc-vote-grid, .uc-stage .uc-ready-row { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+    .uc-stage .uc-clues-head { margin: 0; }
+    .uc-stage .uc-clues li { padding: 6px 10px; }
+    .uc-stage .uc-field { order: 9; margin-top: auto; }
+    .uc-stage .uc-field ~ .uc-actions { margin-top: 0; }
+    .uc-stage .uc-actions { order: 10; margin-top: auto; }
+    .uc-stage .uc-actions .ui-btn { min-height: 48px; }
+    .uc-stage .uc-hint { display: none; }
+    .uc-stage[data-phase="elimination"] .uc-hint { display: block; order: 10; margin-top: auto; }
+    /* ลืมคำ → ปุ่ม 🃏 บนแถบบน (ไม่กินที่บนเวที) */
+    #ucPeekCard { display: none; }
+    /* ดูคำ: การ์ดย่อตามความสูงจอ */
+    .uc-stage[data-phase="reveal"] .uc-card { --w: min(60vw, 250px, calc((100dvh - 330px) / 1.4)); }
+    .uc-stage[data-phase="reveal"] .uc-count { order: 10; margin-top: auto; }
+    /* ใบ้: คนพูดเป็นแถวเดียว รูป | ชื่อ */
+    .uc-speaker { display: flex; align-items: center; gap: 10px; }
+    .uc-speaker-name { font-size: 1.25rem; }
+    .uc-order li { height: 30px; font-size: 0.8rem; }
+    .uc-tie { padding: 4px 12px; font-size: 0.85rem; }
+    /* โหวต: รายชื่อ 2 คอลัมน์ */
+    .uc-vote-grid { grid-template-columns: 1fr 1fr; gap: 6px; }
+    .uc-vote-tile { min-height: 52px; padding: 6px 8px; }
+    /* เฉลยคนออก / Mr. White: การ์ดบทเล็กลง */
+    .uc-stage .uc-role { width: min(28vw, 108px); flex: none; }
+    .uc-result-title { font-size: 1.3rem; }
+    .uc-votelist li { padding: 6px 10px; }
+    /* หน้าจบ: เลื่อนในกล่องผลได้ ปุ่มติดล่าง */
+    .uc-stage[data-phase="finished"] { overflow-y: auto; }
+    .uc-stage[data-phase="finished"] .uc-hint { display: block; }
+    .uc-stage[data-phase="finished"] #ucBackRemain { order: 9; }
+    .uc-stage[data-phase="finished"] .uc-actions { position: sticky; bottom: -10px; padding: 8px 0 10px; background: var(--uc-bg); }
+    /* แผ่นล่าง: วง·คำใบ้·บันทึก และคำของฉัน */
+    .uc-info { display: none; }
+    .uc-info.is-open, .uc-word-sheet.is-open {
+      display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 9001; max-height: 88dvh; overflow-y: auto;
+      padding: 0 14px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0;
+      background: var(--uc-bg); border-top: 1px solid var(--uc-line); box-shadow: 0 -12px 40px oklch(0.05 0.02 255 / 0.6);
+    }
+    .uc-sheet-head { display: flex; align-items: center; gap: 8px; position: sticky; top: 0; z-index: 1; padding: 12px 0 8px; background: var(--uc-bg); }
+    .uc-sheet-title { flex: 1; min-width: 0; font-family: var(--uc-display); font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .uc-info .uc-section-title { margin: 12px 0 6px; }
+    .uc-info .uc-seats { grid-template-columns: 1fr 1fr; }
+    .uc-info .uc-feed { margin-top: 8px; }
+    .uc-word-sheet-body { display: grid; justify-items: center; padding: 8px 0 12px; }
+    .uc-word-sheet-body .uc-card { --w: min(60vw, 240px); }
+    .uc-sheet-backdrop.is-open { display: block; position: fixed; inset: 0; z-index: 9000; background: rgba(0, 0, 0, 0.6); }
+  }
   @media (prefers-reduced-motion: reduce) {
     .uc-card-inner, .uc-vote-tile, .uc-timer .bar { transition: none !important; }
     .uc-role .uc-card-inner { animation: none !important; transform: rotateY(180deg); }
@@ -322,6 +394,8 @@
     </div>
     <div class="uc-tools">
       <button type="button" id="ucExitBtn" class="uc-chip is-exit" aria-label="ออกจากห้อง" data-control-icon="exit" title="ออกจากเกม">🚪<span class="t">ออก</span></button>
+      <button type="button" id="ucWordOpen" class="uc-chip uc-sheet-btn is-hidden" aria-expanded="false" aria-controls="ucWordSheet" aria-label="ดูคำของฉัน" title="ดูคำของฉัน">🃏</button>
+      <button type="button" id="ucInfoOpen" class="uc-chip uc-sheet-btn" aria-expanded="false" aria-controls="ucInfo" aria-label="ผู้เล่นในวง คำใบ้ และบันทึก" title="วง · คำใบ้ · บันทึก">📋</button>
       <button type="button" id="ucSoundBtn" class="uc-chip" aria-pressed="true" aria-label="ปิดเสียงเกม" data-control-icon="sound" title="เสียงเกม">🔊<span class="t">เสียง</span></button>
       <button type="button" id="ucHowTo" class="uc-chip" aria-label="วิธีเล่น" data-control-icon="help" title="วิธีเล่น">📖<span class="t">วิธีเล่น</span></button>
       <button type="button" id="ucSidebarBtn" class="uc-chip" aria-expanded="false" aria-controls="playerSidebar" aria-label="ผู้เล่น">👥<span class="t">ผู้เล่น</span></button>
@@ -351,6 +425,13 @@
 
   <section id="ucStage" class="uc-stage"></section>
 
+  <%# มือถือ: ผู้เล่นในวง/คำใบ้/บันทึก เป็นแผ่นเลื่อนขึ้นจากล่าง (ปุ่ม 📋) · เดสก์ท็อปแสดงต่อท้ายเหมือนเดิม %>
+  <section id="ucInfo" class="uc-info" aria-labelledby="ucInfoTitle">
+  <div class="uc-sheet-head">
+    <b id="ucInfoTitle" class="uc-sheet-title">📋 วง</b>
+    <% if (room.admin) { %><button type="button" id="ucInfoEnd" class="uc-chip is-danger">⏹ จบเกม</button><% } %>
+    <button type="button" class="uc-chip uc-sheet-close" data-control-icon="close" aria-label="ปิด">✕</button>
+  </div>
   <div id="ucCluesWrap" style="display:none;">
     <h2 class="uc-section-title" id="ucCluesTitle">คำใบ้ที่พิมพ์ไว้</h2>
     <ol id="ucClues" class="uc-clues"></ol>
@@ -363,7 +444,17 @@
     <summary>บันทึกเกม</summary>
     <ol id="ucFeed"></ol>
   </details>
+  </section>
+
+  <section id="ucWordSheet" class="uc-word-sheet" aria-label="คำของฉัน">
+    <div class="uc-sheet-head">
+      <b class="uc-sheet-title">🃏 คำของฉัน</b>
+      <button type="button" class="uc-chip uc-sheet-close" data-control-icon="close" aria-label="ปิด">✕</button>
+    </div>
+    <div id="ucWordSheetBody" class="uc-word-sheet-body"></div>
+  </section>
 </main>
+<div id="ucSheetBackdrop" class="uc-sheet-backdrop"></div>
 
 <aside id="playerSidebar" class="uc-sidebar" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="ucPlayerTitle">
   <h4 id="ucPlayerTitle" style="margin-top:0; font-family:'Chakra Petch',sans-serif;">ผู้เล่นในห้อง</h4>
@@ -601,6 +692,7 @@ $(function() {
       this.classList.toggle('is-done', idx > i);
       if (i === idx) this.setAttribute('aria-current', 'step'); else this.removeAttribute('aria-current');
     });
+    $('#ucInfoTitle').text('📋 รอบที่ ' + (state.round || 1) + ' · เหลือ ' + (state.aliveCount || 0) + ' คน');
     $('#ucKicker').text('คำใครไม่เหมือน' + (state.round ? ' · รอบที่ ' + state.round : '') + ' · สายแฝง ' + ((state.roleCounts || {}).undercover || 1) + ((state.roleCounts || {}).mrWhite ? ' + Mr. White' : ''));
   }
 
@@ -634,7 +726,7 @@ $(function() {
       }).join('');
       const remote = s.tableMode === 'remote';
       html = (s.tieBreak ? '<p class="uc-tie">⚖️ เสมอ — ใบ้เพิ่มคนละ 1 คำ แล้วโหวตใหม่</p>' : '') +
-        '<div class="uc-speaker' + (self.isSpeaker ? ' is-me' : '') + '"><div class="uc-speaker-ring">' + avatar(sp, 72) + '</div>' +
+        '<div class="uc-speaker' + (self.isSpeaker ? ' is-me' : '') + '"><div class="uc-speaker-ring">' + avatar(sp, isCompact() ? 48 : 72) + '</div>' +
         '<p class="uc-speaker-name">' + (self.isSpeaker ? 'ตาคุณ' : esc(sp.name || '')) + '</p></div>' +
         '<ol class="uc-order" aria-label="ลำดับการพูด">' + order + '</ol>';
       if (self.isSpeaker) {
@@ -648,7 +740,7 @@ $(function() {
       // คำใบ้รอบนี้อยู่ใต้ลำดับพูดเลย — ไม่ต้องเลื่อนผ่านการ์ดลงไปดู
       const roundClues = (s.clues || []).filter(c => c.round === s.round);
       if (roundClues.length) html += '<p class="uc-clues-head">คำใบ้รอบนี้</p><ol class="uc-clues" id="ucRoundClues">' + clueRows(roundClues) + '</ol>';
-      if (self.alive) html += wordCardHtml({ id: 'ucPeekCard', small: true, open: false }) + '<p class="uc-hint">ลืมคำ? แตะการ์ดดูแป๊บเดียว</p>';
+      if (self.alive) html += wordCardHtml({ id: 'ucPeekCard', small: true, open: false }) + '<p class="uc-hint uc-peek-hint">ลืมคำ? แตะการ์ดดูแป๊บเดียว</p>';
     } else if (s.phase === 'vote') {
       const v = s.vote || {};
       if (v.isRevote) html = '<p class="uc-tie">⚖️ โหวตใหม่ เฉพาะ ' + esc((v.candidates || []).map(id => id === playerId ? 'คุณ' : nameOf(id)).join(' / ')) + '</p>';
@@ -715,7 +807,7 @@ $(function() {
     }
 
     const $stage = $('#ucStage');
-    $stage.html(html);
+    $stage.attr('data-phase', s.phase).html(html);
     if (!reduceMotion && prevPhase !== s.phase) $stage.children().addClass('uc-enter');
     bindCardToggle('ucWordCard', 0);
     bindCardToggle('ucPeekCard', 3000);
@@ -895,6 +987,7 @@ $(function() {
     renderSeats();
     renderClues();
     renderFeed();
+    syncSheets();
     tickTimer();
     playFx();
     pingNeed();
@@ -1037,6 +1130,41 @@ $(function() {
       confirmButtonText: 'จบเกม', cancelButtonText: 'ยกเลิก', background: '#151d2a', color: '#fff', confirmButtonColor: '#e2493b'
     }).then(r => { if (r.isConfirmed) socket.emit('endTableSession', { roomId: roomId }); });
   });
+
+  // ---------- มือถือ: จอเดียวจบ — แผ่นล่าง (คำของฉัน / วง·คำใบ้·บันทึก) + ปุ่มแชทในแถบบน ----------
+  function isCompact() { return window.matchMedia('(max-width: 640px)').matches; }
+  function canPeekWord() {
+    const self = state.self || {};
+    return self.alive !== false && !!state.self && ['clue', 'vote', 'elimination', 'mrwhite'].indexOf(state.phase) >= 0;
+  }
+  function setSheet(which) {
+    if (which === 'word' && !canPeekWord()) which = null;
+    $('#ucInfo').toggleClass('is-open', which === 'info');
+    $('#ucWordSheet').toggleClass('is-open', which === 'word');
+    $('#ucSheetBackdrop').toggleClass('is-open', !!which);
+    $('#ucInfoOpen').attr('aria-expanded', which === 'info' ? 'true' : 'false');
+    $('#ucWordOpen').attr('aria-expanded', which === 'word' ? 'true' : 'false');
+    $('#ucWordSheetBody').html(which === 'word' ? wordCardHtml({ id: 'ucSheetCard', open: true }) : '');
+  }
+  function syncSheets() {
+    const peek = canPeekWord();
+    $('#ucWordOpen').toggleClass('is-hidden', !peek);
+    if (!peek && $('#ucWordSheet').hasClass('is-open')) setSheet(null);
+  }
+  $('#ucWordOpen').on('click', function() { setSheet($('#ucWordSheet').hasClass('is-open') ? null : 'word'); });
+  $('#ucInfoOpen').on('click', function() { setSheet($('#ucInfo').hasClass('is-open') ? null : 'info'); });
+  $(document).on('click', '.uc-sheet-close, #ucSheetBackdrop', function() { setSheet(null); });
+  $('#ucInfoEnd').on('click', function() { setSheet(null); $('#ucEndGameBtn').trigger('click'); });
+  $(document).on('keydown', function(e) { if (e.key === 'Escape') setSheet(null); });
+  const chatAnchor = document.createComment('chat-toggle');
+  const chatToggle = document.getElementById('toggleChat');
+  chatToggle.parentNode.insertBefore(chatAnchor, chatToggle);
+  function placeChatToggle() {
+    if (isCompact()) document.querySelector('.uc-tools').appendChild(chatToggle);
+    else chatAnchor.parentNode.insertBefore(chatToggle, chatAnchor.nextSibling);
+  }
+  placeChatToggle();
+  window.matchMedia('(max-width: 640px)').addEventListener('change', function() { placeChatToggle(); if (!isCompact()) setSheet(null); });
 
   function setSidebarOpen(open) {
     if (open && $('#chatBox').is(':visible')) $('#closeChat').trigger('click');

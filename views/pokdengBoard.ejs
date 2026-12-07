@@ -358,6 +358,36 @@
     .pd-actions { margin-top: 6px; }
     .pd-btn--big { min-height: 48px; font-size: 1.05rem; }
   }
+  /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง =====
+     แถบบนแถวเดียว (ออก · ปุ่มไอคอน · แชท) → แถบ "ตอนนี้" (บอกรอบด้วย) → โต๊ะ (กินที่เหลือ เลื่อนในตัวได้) → ผลรอบ → แถบล่าง (ไพ่ + ปุ่ม)
+     ประวัติการเล่นอยู่ในแผงผู้เล่น (👥) · จบโต๊ะ: เลื่อนในกรอบกระดาน ไม่ใช่ทั้งหน้า */
+  @media (max-width: 640px) {
+    html.pd-active, html.pd-active body.content, html.pd-active .container-fluid { height: 100dvh; overflow: hidden !important; }
+    .pd { height: 100dvh; display: flex; flex-direction: column; padding: 6px 12px calc(var(--pd-dock-h, 200px) + 6px); }
+    .pd > * { flex: none; }
+    .pd.is-finished { padding-bottom: 12px; overflow-y: auto; }
+    .pd-top { flex-wrap: nowrap; align-items: center; gap: 6px; padding: 0 0 6px; }
+    .pd-top > :first-child { display: none; }
+    .pd-tools { display: contents; }
+    .pd-tools > * { flex: none; }
+    .pd-tools > #pdExitBtn { margin-right: auto; }
+    .pd-tools .pd-pill { min-width: 44px; justify-content: center; padding: 0 10px; }
+    #pdRankBtn, #pdRotateBtn, #pdSidebarBtn, #pdEndBtn { font-size: 0; gap: 0; }
+    #pdRankBtn::before { content: '🃏'; font-size: 1.05rem; }
+    #pdRotateBtn::before { content: '👑'; font-size: 1.05rem; }
+    #pdRotateBtn[aria-pressed="true"]::before { content: '🔄'; }
+    #pdSidebarBtn::before { content: '👥'; font-size: 1.05rem; }
+    #pdEndBtn::before { content: '⏹'; font-size: 1.05rem; }
+    .pd-top .chat-toggle { position: relative !important; inset: auto !important; top: auto !important; flex: none; min-height: 44px; min-width: 44px; margin: 0; padding: 0 12px; box-shadow: none; }
+    .pd-now { padding-top: 7px; padding-bottom: 9px; }
+    .pd-table { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin-top: 6px; padding: 10px 10px 12px; display: flex; flex-direction: column; justify-content: center; }
+    .pd-table > * { flex: none; }
+    .pd-dealer { padding-top: 2px; }
+    .pd-center { margin: 4px 0 8px; }
+    .pd-results { flex: 0 1 auto; min-height: 0; max-height: 34%; overflow-y: auto; margin-top: 6px; padding: 8px 12px; }
+    .pd-dock { max-height: 60dvh; }
+    .pd-sidebar .pd-history { margin: 0 0 16px; }
+  }
   @media (prefers-reduced-motion: reduce) {
     .pd-card.is-dealing, .pd-outcome.is-pop, .pd-pokburst, .pd-banner.is-on { animation-duration: 0.01ms !important; animation-delay: 0ms !important; }
     .pd-card-inner, .pd-fly, .pd-seat, .pd-btn, .pd-chipbtn img { transition: none !important; }
@@ -378,11 +408,11 @@
     </div>
     <div class="pd-tools">
       <button type="button" id="pdExitBtn" class="pd-pill pd-pill--exit" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">🚪 ออก</button>
-      <button type="button" id="pdRankBtn" class="pd-pill">อันดับไพ่</button>
+      <button type="button" id="pdRankBtn" class="pd-pill" aria-label="อันดับไพ่" title="อันดับไพ่">อันดับไพ่</button>
       <button type="button" id="pdHowBtn" class="pd-pill" data-control-icon="help" aria-label="วิธีเล่น" title="วิธีเล่น">วิธีเล่น</button>
       <button type="button" id="pdRotateBtn" class="pd-pill <%= room.admin ? '' : 'is-static' %>" aria-pressed="false">เจ้ามือ: คงที่</button>
-      <button type="button" id="pdSidebarBtn" class="pd-pill" aria-expanded="false" aria-controls="playerSidebar">ผู้เล่น</button>
-      <button type="button" id="pdEndBtn" class="pd-pill pd-pill--danger"<%= room.admin ? '' : ' hidden' %>>จบเกม</button>
+      <button type="button" id="pdSidebarBtn" class="pd-pill" aria-expanded="false" aria-controls="playerSidebar" aria-label="ผู้เล่นและประวัติ">ผู้เล่น</button>
+      <button type="button" id="pdEndBtn" class="pd-pill pd-pill--danger" aria-label="จบเกม"<%= room.admin ? '' : ' hidden' %>>จบเกม</button>
     </div>
   </div>
 
@@ -1324,6 +1354,11 @@ $(function() {
     if (open) document.getElementById('closeSidebarBtn').focus();
   }
   $('#pdSidebarBtn').on('click', function() { setSidebarOpen(!$('#playerSidebar').hasClass('open')); });
+  // มือถือ: กระดานพอดีจอเดียว — ประวัติการเล่นย้ายเข้าแผงผู้เล่น (ปุ่ม 👥) · ปุ่มแชทย้ายเข้าแถบบนแถวเดียว
+  if (window.matchMedia('(max-width: 640px)').matches) {
+    $('.pd-history').attr('open', true).insertBefore('#leaveRoomBtn');
+    $('#toggleChat').appendTo('.pd-top');
+  }
   $('#closeSidebarBtn, #sidebarOverlay').on('click', function() { setSidebarOpen(false); });
   $(document).on('keydown', function(e) { if (e.key === 'Escape' && $('#playerSidebar').hasClass('open')) setSidebarOpen(false); });
   // ออกจากห้อง: บอกผลที่ตามมาตามจังหวะของมือนี้

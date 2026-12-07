@@ -114,7 +114,21 @@ async function settle(players) {
         await delay(120);
     }
 }
-async function shot(p, name) { await p.page.screenshot({ path: path.join(SHOTS, name + '.png'), timeout: 60000 }); }
+/** จอเดียวจบ (มือถือ ≤640px): หน้าไม่เลื่อนขึ้นลง และปุ่มหลักอยู่ในจอทั้งปุ่ม */
+async function shot(p, name) {
+    const fit = await p.page.evaluate(() => {
+        if (innerWidth > 640) return [];
+        const out = [];
+        const over = document.scrollingElement.scrollHeight - innerHeight;
+        if (over > 1) out.push('หน้าเลื่อนได้ ' + over + 'px');
+        const btn = ['.st-sheet.is-open #stBuildBtn', '.st-sheet.is-open #stTakeBtn', '.st-sheet.is-open .st-sell', '#stRollBtn', '#stOpenDecision', '#stSkipPick', '#stOpenSell']
+            .map(q => document.querySelector(q)).find(e => e && e.getBoundingClientRect().height > 0);
+        if (btn) { const r = btn.getBoundingClientRect(); if (r.top < -1 || r.bottom > innerHeight + 1) out.push('ปุ่มหลักหลุดจอ ' + btn.id); }
+        return out;
+    });
+    assert(!fit.length, `${p.label} ${name} จอเดียวจบ: ${fit.join(' | ')}`);
+    await p.page.screenshot({ path: path.join(SHOTS, name + '.png'), timeout: 60000 });
+}
 
 async function layoutProblems(page) {
     return page.evaluate(() => {

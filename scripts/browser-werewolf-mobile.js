@@ -47,7 +47,45 @@ async function validateSessions(sessions, phase) {
         assert(metrics.role.length > 0, `${session.client.label}: missing role strip in ${phase}`);
         assert(metrics.actionText.length > 0, `${session.client.label}: missing current-action guidance in ${phase}`);
         assert(metrics.brokenImages.length === 0, `${session.client.label}: broken images in ${phase}: ${metrics.brokenImages.join(', ')}`);
+        await assertOneScreen(session, `${phase}/${session.client.label}`);
     }
+}
+
+
+// จอเดียวจบ: หน้า (และกระดาน .ww-page) ไม่เลื่อน · แถบทำงาน + ปุ่มอยู่ในจอครบ · ปุ่มแชทไม่ลอยทับ
+async function fitMetrics(page) {
+    return page.evaluate(() => {
+        const shell = document.getElementById('werewolfShell');
+        const inView = el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight + 1 && r.left >= 0 && r.right <= window.innerWidth + 1; };
+        const bar = document.querySelector('#mobileHint .hint-bar');
+        const buttons = Array.from(document.querySelectorAll('#mobileHint button.hint-btn'));
+        const fab = document.getElementById('chatFab');
+        return {
+            docScroll: document.scrollingElement.scrollHeight - window.innerHeight,
+            shellScroll: shell ? shell.scrollHeight - shell.clientHeight : 0,
+            hintInView: !!bar && inView(bar),
+            buttonsInView: buttons.every(inView),
+            smallButtons: buttons.filter(b => b.getBoundingClientRect().height < 44).map(b => b.textContent.trim()),
+            fabInTopbar: !!fab && !!fab.closest('.ww-topbar'),
+            debug: {
+                vh: window.innerHeight,
+                bar: bar && (r => [Math.round(r.top), Math.round(r.bottom)])(bar.getBoundingClientRect()),
+                hint: (h => h && (r => [Math.round(r.top), Math.round(r.bottom), h.scrollHeight, h.clientHeight])(h.getBoundingClientRect()))(document.getElementById('mobileHint')),
+                buttons: buttons.map(b => b.textContent.trim().slice(0, 20) + '@' + Math.round(b.getBoundingClientRect().bottom))
+            }
+        };
+    });
+}
+
+async function assertOneScreen(session, label) {
+    const fit = await fitMetrics(session.page);
+    assert(fit.docScroll <= 1, `${label}: page scrolls on mobile (${fit.docScroll}px)`);
+    assert(fit.shellScroll <= 1, `${label}: board scrolls on mobile (${fit.shellScroll}px)`);
+    assert(fit.hintInView, `${label}: action bar not fully on screen ${JSON.stringify(fit.debug)}`);
+    assert(fit.buttonsInView, `${label}: an action button is off screen`);
+    assert(fit.smallButtons.length === 0, `${label}: buttons under 44px: ${fit.smallButtons.join(', ')}`);
+    assert(fit.fabInTopbar, `${label}: chat button should sit in the top bar`);
+    return fit;
 }
 
 async function emitForAlive(clients, eventName, roomId, extraPayload = {}) {
@@ -286,12 +324,33 @@ async function main() {
         const stillHidden = await mayorSession.page.$('#mobileHint .btn-reveal');
         assert(stillHidden, 'cancelled mayor confirm must not reveal the mayor');
 
+        // แผ่นซ้อน: บทของฉัน (แตะชื่อบทในแถบทำงาน) และแชท (ปุ่มบนแถบบน) — เปิด/ปิดได้ หน้าไม่เลื่อน
+        await mayorSession.page.click('#mobileHint .hint-role');
+        await mayorSession.page.waitForSelector('.swal2-popup', { timeout: 5000 });
+        await delay(400);
+        await mayorSession.page.screenshot({ path: require('path').join(artifactDir, 'sheet-role-mayor.png') });
+        await mayorSession.page.click('.swal2-confirm');
+        await mayorSession.page.waitForSelector('.swal2-popup', { state: 'detached', timeout: 5000 }).catch(() => {});
+        await mayorSession.page.click('#chatFab');
+        await mayorSession.page.waitForSelector('#chatOverlay.open', { timeout: 5000 });
+        await delay(500);
+        await mayorSession.page.screenshot({ path: require('path').join(artifactDir, 'sheet-chat-mayor.png') });
+        await mayorSession.page.click('#chatOverlayClose');
+        await delay(500);
+        await assertOneScreen(mayorSession, 'day-discussion/after-sheets');
+
         await emitForAlive(clients, 'werewolf_skipDiscussion', roomId);
         console.log('3. wait for day vote');
         await Promise.all(sessions.map(session => waitUiPhase(session, 'day-vote')));
         await delay(3000);
         await validateSessions(sessions, 'day-vote');
         screenshots.push(...await screenshotPhase(sessions, 'werewolf', 'day-vote', artifactDir));
+        // จอเล็ก 360×740 ก็ต้องจบในจอเดียว
+        await sessions[0].page.setViewportSize({ width: 360, height: 740 });
+        await delay(500);
+        await assertOneScreen(sessions[0], 'day-vote/360x740');
+        await sessions[0].page.screenshot({ path: require('path').join(artifactDir, 'day-vote-360.png') });
+        await sessions[0].page.setViewportSize({ width: 390, height: 844 });
 
         const wolfClient = clients.find(client => client.label === 'werewolf');
         assert(wolfClient, 'werewolf role was not assigned');

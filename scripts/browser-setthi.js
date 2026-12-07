@@ -169,7 +169,25 @@ async function clickIf(p, sel) {
         return false;
     }
 }
+/** จอเดียวจบ (มือถือ ≤640px): หน้าไม่เลื่อนขึ้นลง และปุ่มหลักของจังหวะนี้อยู่ในจอทั้งปุ่ม */
+async function oneScreenProblems(page) {
+    return page.evaluate(() => {
+        if (innerWidth > 640) return [];
+        const out = [];
+        const over = document.scrollingElement.scrollHeight - innerHeight;
+        if (over > 1) out.push('หน้าเลื่อนได้ ' + over + 'px');
+        const sel = ['.st-sheet.is-open #stBuildBtn', '.st-sheet.is-open #stTakeBtn', '.st-sheet.is-open #stNoTakeBtn', '.st-sheet.is-open .st-sell', '#stRollBtn', '#stOpenDecision', '#stSkipPick', '#stOpenSell']
+            .map(q => document.querySelector(q)).find(e => e && e.getBoundingClientRect().height > 0);
+        if (sel) {
+            const r = sel.getBoundingClientRect();
+            if (r.top < -1 || r.bottom > innerHeight + 1) out.push('ปุ่มหลักหลุดจอ ' + (sel.id || sel.className) + ' ' + Math.round(r.top) + '–' + Math.round(r.bottom));
+        }
+        return out;
+    });
+}
 async function shot(p, name) {
+    const fit = await oneScreenProblems(p.page);
+    assert(!fit.length, `${p.label} ${name} จอเดียวจบ: ${fit.join(' | ')}`);
     await p.page.screenshot({ path: path.join(SHOTS, name + '.png'), timeout: 60000 });
 }
 

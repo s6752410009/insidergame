@@ -10,7 +10,7 @@
     overflow-x: clip;
     margin: 0 !important;
     padding: 0 !important;
-    background: #071318 !important;
+    background: #111318 !important;
   }
 
   /* เจาะจงแบนเนอร์ของ layout — เดิม selector กว้างไปจนกิน <div class="sf-topbar"> ของกระดานเอง */
@@ -39,21 +39,21 @@
   }
 
   :root {
-    --sf-bg: #071318;
-    --sf-panel: rgba(12, 28, 34, 0.92);
-    --sf-line: rgba(94, 234, 212, 0.14);
-    --sf-teal: #5eead4;
+    --sf-bg: #111318;
+    --sf-panel: rgba(29, 32, 38, 0.96);
+    --sf-line: rgba(255, 255, 255, 0.10);
+    --sf-accent: #ef5350;
     --sf-amber: #fbbf24;
     --sf-red: #f87171;
-    --sf-text: #ecfdf5;
+    --sf-text: #f3f4f6;
     --sf-muted: #94a3b8;
   }
 
   body.content {
     background:
-      radial-gradient(circle at 12% 8%, rgba(20, 184, 166, 0.18), transparent 24%),
+      radial-gradient(circle at 12% 8%, rgba(229, 57, 53, 0.10), transparent 24%),
       radial-gradient(circle at 88% 0%, rgba(251, 191, 36, 0.1), transparent 20%),
-      linear-gradient(180deg, #071318 0%, #0b1f24 100%);
+      linear-gradient(180deg, #111318 0%, #171a21 100%);
   }
 
   .sf-connection {
@@ -94,11 +94,11 @@
     flex-wrap: wrap;
     padding: 20px 22px;
     border-bottom: 1px solid var(--sf-line);
-    background: linear-gradient(135deg, rgba(20, 184, 166, 0.12), rgba(7, 19, 24, 0.9));
+    background: linear-gradient(180deg, #23262e, #1d2026);
   }
 
   .sf-kicker {
-    color: var(--sf-teal);
+    color: var(--sf-accent);
     font-size: 0.8rem;
     font-weight: 700;
     letter-spacing: 0.14em;
@@ -150,7 +150,7 @@
   .sf-accuse { text-align: center; }
   .sf-accuse-head { font-size: 0.86rem; font-weight: 700; color: var(--sf-amber); letter-spacing: 0.04em; }
   .sf-accuse-who { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 10px 0 6px; font-size: 1.15rem; overflow-wrap: anywhere; }
-  .sf-accuse-count { color: var(--sf-teal); font-weight: 700; margin-bottom: 10px; }
+  .sf-accuse-count { color: var(--sf-accent); font-weight: 700; margin-bottom: 10px; }
   .sf-yn { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .sf-yn .ui-btn { min-height: 56px; font-size: 1.05rem; }
   .sf-accuse-btn { width: 100%; margin-top: 10px; border-color: rgba(251, 191, 36, 0.55) !important; color: #fde68a !important; }
@@ -160,9 +160,9 @@
   .sf-points-row span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .sf-points-row .sf-plus { color: #6ee7b7; font-weight: 700; flex: none; }
   .sf-points-row .sf-total { color: var(--sf-amber); font-weight: 700; flex: none; min-width: 3.2em; text-align: right; }
-  .sf-points-title { margin: 14px 0 0; font-weight: 700; color: var(--sf-teal); }
+  .sf-points-title { margin: 14px 0 0; font-weight: 700; color: var(--sf-accent); }
   .sf-match-win { margin: 10px auto 0; padding: 10px 12px; border-radius: 14px; background: rgba(251, 191, 36, 0.12); color: #fde68a; font-weight: 700; max-width: 360px; }
-  .sf-phase { color: var(--sf-teal); }
+  .sf-phase { color: var(--sf-accent); }
 
   /* แถบ "ตอนนี้" ติดบนจอ: เฟส + เวลาเหลือเห็นตลอด ไม่ต้องเลื่อนหา (สายลับมีรายชื่อสถานที่ยาว) */
   .sf-now-bar {
@@ -174,7 +174,7 @@
     align-items: center;
     padding: 12px 22px;
     border-bottom: 1px solid var(--sf-line);
-    background: #0b1d22;
+    background: #1d2026;
   }
   .sf-now-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .sf-now-timer {
@@ -190,7 +190,7 @@
 
   .sf-now-label {
     white-space: nowrap;
-    color: var(--sf-teal);
+    color: var(--sf-accent);
     font-size: 0.78rem;
     font-weight: 700;
     letter-spacing: 0.12em;
@@ -200,6 +200,10 @@
   .sf-now-copy { color: var(--sf-text); font-size: 1rem; }
   .sf-grid { padding: 18px 22px 24px; }
   .sf-main { display: flex; flex-direction: column; }
+  .sf-main.is-playing .sf-card-stage { order: -1; }
+  .sf-pool-details { margin-top: 10px; }
+  .sf-pool-details > summary { min-height: 44px; display: flex; align-items: center; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--sf-line); color: var(--sf-text); font-size: 0.9rem; cursor: pointer; list-style: none; }
+  .sf-pool-details > summary::-webkit-details-marker { display: none; }
   /* ช่วงโหวต/เฉลย: เอาการ์ดที่ต้องกดขึ้นก่อนการ์ดบท */
   .sf-main.stage-first .sf-card-stage { order: -1; }
 
@@ -222,7 +226,7 @@
   .sf-card-title {
     font-size: 1.05rem;
     font-weight: 700;
-    color: var(--sf-teal);
+    color: var(--sf-accent);
   }
 
   .sf-timer {
@@ -235,12 +239,12 @@
     text-align: center;
     padding: 18px 12px;
     border-radius: 18px;
-    background: linear-gradient(145deg, rgba(20, 184, 166, 0.12), rgba(0, 0, 0, 0.2));
+    background: #262a33;
     border: 1px solid var(--sf-line);
   }
 
   .sf-role-card.spy {
-    background: linear-gradient(145deg, rgba(248, 113, 113, 0.12), rgba(0, 0, 0, 0.2));
+    background: #262a33;
     border-color: rgba(248, 113, 113, 0.28);
   }
 
@@ -312,8 +316,8 @@
   }
 
   .sf-vote-btn:hover:not(:disabled) {
-    border-color: rgba(94, 234, 212, 0.4);
-    background: rgba(94, 234, 212, 0.08);
+    border-color: rgba(239, 83, 80, 0.4);
+    background: rgba(239, 83, 80, 0.08);
   }
 
   .sf-vote-btn:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -321,14 +325,23 @@
   .sf-vote-btn .sf-tag { margin-left: auto; flex: none; font-size: 0.8rem; color: var(--sf-muted); }
 
   .sf-turn { text-align: center; margin-bottom: 14px; }
-  .sf-turn-label { font-size: 0.8rem; font-weight: 700; color: var(--sf-teal); letter-spacing: 0.08em; }
+  .sf-turn-label { font-size: 0.8rem; font-weight: 700; color: var(--sf-accent); letter-spacing: 0.08em; }
   .sf-turn-name { font-family: 'Chakra Petch', 'Bai Jamjuree', sans-serif; font-size: 1.35rem; font-weight: 700; color: var(--sf-text); overflow-wrap: anywhere; }
   .sf-turn.is-me .sf-turn-name { color: var(--sf-amber); }
   .sf-turn-sub { color: var(--sf-muted); font-size: 0.92rem; margin-top: 4px; line-height: 1.45; }
   .sf-section-label { font-size: 0.82rem; color: var(--sf-muted); margin: 12px 0 8px; }
+  /* คำถามตัวอย่าง — แตะเพื่อเน้นไว้อ่านออกเสียง */
+  .sf-prompts { margin: 14px 0 4px; padding: 12px; border-radius: 14px; background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.28); }
+  .sf-prompts-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .sf-prompts-head span { font-size: 0.9rem; font-weight: 700; color: var(--sf-amber); }
+  .sf-prompt-shuffle { min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid rgba(251, 191, 36, 0.4); background: transparent; color: var(--sf-amber); font: inherit; font-size: 0.88rem; cursor: pointer; }
+  .sf-prompt-list { display: grid; gap: 8px; }
+  .sf-prompt { min-height: 48px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--sf-line); background: rgba(17, 19, 24, 0.6); color: var(--sf-text); font: inherit; font-size: 1rem; text-align: left; cursor: pointer; }
+  .sf-prompt.is-picked { border-color: var(--sf-amber); background: rgba(251, 191, 36, 0.16); font-weight: 700; }
+  .sf-answer-hint { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: rgba(239, 83, 80, 0.08); color: var(--sf-accent); font-size: 0.9rem; }
   .sf-ready { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--sf-line); text-align: center; }
   .sf-ready .ui-btn { width: 100%; }
-  .sf-ready .ui-btn.is-on { background: rgba(94, 234, 212, 0.18); border-color: rgba(94, 234, 212, 0.55); }
+  .sf-ready .ui-btn.is-on { background: rgba(239, 83, 80, 0.18); border-color: rgba(239, 83, 80, 0.55); }
   .sf-ready-note { color: var(--sf-muted); font-size: 0.86rem; margin-top: 6px; }
   .sf-host-row { margin-top: 10px; }
   .sf-host-row .ui-btn { width: 100%; }
@@ -384,15 +397,15 @@
   #returnToLobbyModal .sf-modal-card p { margin: 0; }
   #returnToLobbyModal .sf-countdown { font-size: 1.2rem; }
   .sf-vote-btn.selected {
-    border-color: rgba(94, 234, 212, 0.55);
-    background: rgba(94, 234, 212, 0.14);
+    border-color: rgba(239, 83, 80, 0.55);
+    background: rgba(239, 83, 80, 0.14);
   }
 
   .sf-vote-btn.voted-flag::after {
     content: '✓ โหวตแล้ว';
     margin-left: auto;
     font-size: 0.82rem;
-    color: var(--sf-teal);
+    color: var(--sf-accent);
   }
 
   .sf-result { text-align: center; padding: 12px 0; }
@@ -429,7 +442,7 @@
     cursor: pointer;
   }
 
-  .sf-btn-primary { background: linear-gradient(135deg, #14b8a6, #0f766e); color: #fff; }
+  .sf-btn-primary { background: linear-gradient(135deg, #e53935, #b71c1c); color: #fff; }
   .sf-btn-alt { background: rgba(255, 255, 255, 0.08); color: #fff; }
   .sf-btn-outline {
     background: transparent;
@@ -468,23 +481,23 @@
 
   /* แชทกลาง (chatPanel.css) แต่งสีให้เข้ากับธีม Spyfall */
   .chat-box {
-    --chat-accent: #14b8a6;
-    --chat-accent-dark: #0f766e;
-    --chat-surface: linear-gradient(135deg, #0f172a 0%, #0b1f24 100%);
-    --chat-border: rgba(94, 234, 212, 0.22);
+    --chat-accent: #e53935;
+    --chat-accent-dark: #b71c1c;
+    --chat-surface: linear-gradient(135deg, #0f172a 0%, #171a21 100%);
+    --chat-border: rgba(239, 83, 80, 0.22);
     --chat-bubble: #1e293b;
     font-family: 'Bai Jamjuree', sans-serif;
   }
 
   .chat-toggle {
-    --chat-toggle-bg: linear-gradient(135deg, #14b8a6, #0f766e);
+    --chat-toggle-bg: linear-gradient(135deg, #e53935, #b71c1c);
     border-radius: 999px;
     padding: 12px 18px;
-    box-shadow: 0 8px 24px rgba(20, 184, 166, 0.35);
+    box-shadow: 0 8px 24px rgba(229, 57, 53, 0.35);
   }
 
   .btn-chat-send {
-    --chat-send-bg: linear-gradient(135deg, #14b8a6, #0f766e);
+    --chat-send-bg: linear-gradient(135deg, #e53935, #b71c1c);
     --chat-send-color: #fff;
   }
 
@@ -550,7 +563,69 @@
     .sf-location-pool .sf-location-pill { width: auto; font-size: 0.72rem; padding: 6px 2px; }
     .sf-location-pill .game-icon { width: 34px; height: 34px; }
     .sf-top-meta .sf-chip { font-size: 0.82rem; }
+    /* มือถือ: หัวจอแถวเดียว — ข้อมูลที่ซ้ำกับแถบ "ตอนนี้" ซ่อนไว้ */
+    .sf-subtitle, .sf-kicker { display: none; }
+    .sf-title { font-size: 1.15rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sf-top-meta #phaseChip, .sf-top-meta #sfPlayerCountChip, .sf-top-meta .sf-chip-id { display: none; }
+
+    /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง ===== */
+    html.sf-active, html.sf-active body.content { height: 100dvh; overflow: hidden; }
+    .sf-page { margin: 0; padding: 0; max-width: none; height: 100dvh; }
+    .sf-shell { height: 100dvh; display: flex; flex-direction: column; border: 0; border-radius: 0; box-shadow: none; }
+    .sf-topbar { flex: none; padding: 8px 10px; flex-wrap: nowrap; }
+    .sf-brand { display: none; }
+    .sf-top-meta { width: 100%; flex-wrap: nowrap; justify-content: flex-start; gap: 6px; }
+    .sf-top-meta .sf-chip { padding: 6px 10px; min-height: 44px; white-space: nowrap; }
+    .sf-top-meta #sfRoundChip { margin-right: auto; }
+    .sf-top-meta #sfSidebarBtn { font-size: 0; gap: 0; min-width: 44px; justify-content: center; }
+    .sf-top-meta #sfSidebarBtn i { font-size: 1rem; }
+    .sf-top-meta #sfEndGameBtn { display: none !important; }
+    .sf-now-bar { flex: none; position: static; padding: 8px 12px; }
+    .sf-now-copy { font-size: 0.95rem; }
+    .sf-grid { flex: 1; min-height: 0; padding: 10px; display: flex; }
+    .sf-main { flex: 1; min-height: 0; }
+    .sf-card { margin-bottom: 0; padding: 12px; }
+    .sf-card-history { display: none; }
+    /* ช่วงดูบท: การ์ดบทเต็มจอ · ช่วงเล่น: กระดานเต็มจอ บทเปิดจากปุ่ม 🎭 */
+    .sf-main:not(.is-playing) .sf-card-stage { display: none; }
+    .sf-main:not(.is-playing) .sf-card-role { flex: 1; min-height: 0; overflow: auto; }
+    .sf-main.is-playing .sf-card-role { display: none; }
+    .sf-main.is-playing.role-open .sf-card-role { display: block; position: fixed; left: 0; right: 0; bottom: 0; max-height: 88dvh; overflow: auto; z-index: 9001; border-radius: 20px 20px 0 0; background: #1d2026; box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.5); }
+    .sf-card-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .sf-card-stage > .sf-card-header { display: none; }
+    #mainStage { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+    #mainStage > * { flex: none; min-width: 0; max-width: 100%; }
+    .sf-turn { margin-bottom: 8px; }
+    .sf-turn-label { display: none; }
+    .sf-turn-name { font-size: 1.15rem; }
+    .sf-turn-sub { font-size: 0.85rem; margin-top: 2px; }
+    .sf-answer-hint { margin-top: 6px; padding: 6px 10px; font-size: 0.85rem; }
+    .sf-prompts { margin: 8px 0 0; padding: 8px; }
+    .sf-prompts-head { margin-bottom: 6px; }
+    .sf-prompts-head span { font-size: 0.85rem; }
+    .sf-prompt-list { gap: 6px; }
+    .sf-prompt { min-height: 44px; padding: 8px 12px; font-size: 0.95rem; }
+    .sf-section-label { margin: 8px 0 6px; font-size: 0.8rem; }
+    /* รายชื่อ 2 คอลัมน์: รูป | ชื่อ / ป้าย */
+    .sf-vote-grid { grid-template-columns: 1fr 1fr; gap: 6px; }
+    .sf-vote-btn { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; padding: 6px 8px; min-height: 52px; border-radius: 12px; font-size: 0.9rem; }
+    .sf-vote-btn > :first-child { grid-row: span 2; }
+    .sf-vote-btn strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+    .sf-vote-btn .sf-tag { margin-left: 0; font-size: 0.72rem; }
+    /* ปุ่มหลักติดล่างจอ */
+    .sf-ready { margin-top: auto; padding-top: 8px; }
+    .sf-ready-note { display: none; }
+    .sf-ready .ui-btn { min-height: 48px; margin-top: 6px !important; }
+    .sf-host-row { margin-top: 6px; }
   }
+  .sf-role-close { display: none; }
+  .sf-main.role-open .sf-role-close { display: inline-flex; }
+  .sf-role-backdrop { display: none; }
+  .sf-role-backdrop.is-open { display: block; position: fixed; inset: 0; z-index: 9000; background: rgba(0, 0, 0, 0.6); }
+  .sf-role-open { display: none; }
+  @media (min-width: 641px) { .sf-role-open { display: none !important; } }
+  /* ปุ่มแชทอยู่ในแถบบน ไม่ลอยทับปุ่มยืนยัน */
+  .sf-top-meta .chat-toggle { position: relative !important; inset: auto !important; min-height: 44px; min-width: 44px; margin: 0; padding: 0 12px; box-shadow: none; }
 </style>
 
 <div id="connectionStatus" class="sf-connection">กำลัง reconnect...</div>
@@ -566,7 +641,8 @@
       <div class="sf-top-meta">
         <button type="button" id="sfExitBtn" class="sf-chip sf-chip-btn sf-chip-exit" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">🚪 ออก</button>
         <span id="sfRoundChip" class="sf-chip sf-round-chip" style="display:none;"></span>
-        <span class="sf-chip">🆔 <%= room.roomId %></span>
+        <button type="button" id="sfRoleOpen" class="sf-chip sf-chip-btn sf-role-open" aria-expanded="false" aria-controls="sfRoleCard">🎭 บท</button>
+        <span class="sf-chip sf-chip-id">🆔 <%= room.roomId %></span>
         <span class="sf-chip" id="sfPlayerCountChip">👥 <%= room.playerCount %>/<%= room.maxPlayers %></span>
         <span id="phaseChip" class="sf-chip sf-phase">🎭 รอเริ่ม</span>
         <button type="button" id="sfHowToOpen" class="sf-chip sf-chip-btn" data-control-icon="help" aria-label="วิธีเล่น" title="วิธีเล่น">📖 วิธีเล่น</button>
@@ -586,10 +662,11 @@
 
     <div class="sf-grid">
       <main class="sf-main" id="sfMain">
-        <section class="sf-card sf-card-role">
+        <section class="sf-card sf-card-role" id="sfRoleCard">
           <div class="sf-card-header">
             <div class="sf-card-title">🎭 บทของคุณ</div>
             <button type="button" id="sfHideRoleBtn" class="sf-chip sf-chip-btn sf-role-hide" aria-pressed="false">🙈 ซ่อนบท</button>
+            <button type="button" id="sfRoleClose" class="sf-chip sf-chip-btn sf-role-close" aria-label="ปิด">✕</button>
           </div>
           <div id="rolePanel" class="sf-role-panel"></div>
         </section>
@@ -626,6 +703,7 @@
   </div>
 </div>
 <div id="sidebarOverlay" class="sf-sidebar-overlay"></div>
+<div id="sfRoleBackdrop" class="sf-role-backdrop"></div>
 
 <div id="chatBox" class="chat-box" aria-hidden="true" style="display:none;">
   <div class="chat-header">
@@ -685,6 +763,7 @@
 
 <%- contentFor('script') %>
 <script src="/js/gameIcon.js"></script>
+<script src="/js/spyfallQuestions.js"></script>
 <script src="/js/chatPanel.js"></script>
 <script>
 $(function() {
@@ -724,7 +803,7 @@ $(function() {
       avatar: (player && player.avatar) || '👤',
       avatarFrame: player && player.avatarFrame,
       avatarImage: player && player.avatarImage,
-      color: (player && player.color) || '#5eead4',
+      color: (player && player.color) || '#ef5350',
       playerName: player && (player.displayName || player.name || player.playerName)
     };
     if (typeof window.renderPlayerAvatar === 'function') {
@@ -815,11 +894,12 @@ $(function() {
         '<div class="sf-role-icon">' + gameIconHtml({ id: 'spy', image: roleInfo.image, icon: roleInfo.icon || '🕶️', alt: 'สายลับ' }, { className: 'game-icon' }) + '</div>' +
         '<div class="sf-role-name">' + escapeHtml(roleInfo.title || 'สายลับ') + '</div>' +
         '<p class="sf-role-summary">' + escapeHtml(roleInfo.summary || 'คุณไม่รู้สถานที่ — ฟังคำถามให้ดีแล้วเดาให้เนียน') + '</p>' +
-        (pool.length ? '<div class="sf-location-pool-label" style="font-size:0.8rem;color:#94a3b8;margin-top:8px;">📋 สถานที่ที่เป็นไปได้ — แตะเพื่อขีดฆ่าที่ตัดทิ้งแล้ว (เห็นคนเดียว)</div>' +
+        (pool.length ? '<details class="sf-pool-details"' + (sfPoolOpen ? ' open' : '') + '><summary>📋 สถานที่ที่เป็นไปได้ ' + pool.length + ' แห่ง — แตะเพื่อ' + (sfPoolOpen ? 'ซ่อน' : 'เปิดดู') + '</summary>' +
+          '<div class="sf-location-pool-label" style="font-size:0.8rem;color:#94a3b8;margin-top:8px;">แตะเพื่อขีดฆ่าที่ตัดทิ้งแล้ว (เห็นคนเดียว)</div>' +
           '<div class="sf-location-pool">' + pool.map(function(loc) {
           const out = readStruck().indexOf(loc.id) !== -1;
           return '<button type="button" class="sf-location-pill' + (out ? ' is-out' : '') + '" data-loc-id="' + escapeHtml(loc.id) + '" aria-pressed="' + out + '">' + gameIconHtml({ id: loc.id, image: loc.image, icon: loc.icon, alt: loc.name }, { className: 'game-icon' }) + escapeHtml(loc.name) + '</button>';
-        }).join('') + '</div>' : '') +
+        }).join('') + '</div></details>' : '') +
         (state.canGuessLocation && pool.length
           ? '<div style="margin-top:12px;text-align:center;"><button type="button" id="sfGuessLocationBtn" class="ui-btn ui-btn--primary">🎯 ทายสถานที่</button>' +
             '<div style="font-size:0.8rem;color:#94a3b8;margin-top:6px;">หยุดเวลาทายได้ครั้งเดียว ตอนเวลายังเดิน — ถูกชนะ ผิดแพ้</div></div>'
@@ -862,6 +942,40 @@ $(function() {
     return ({ reveal: '🎭 จำบทของคุณ', discussion: '🎤 ถาม–ตอบ', accuse: '🛑 กล่าวหา', final: '⏰ ไล่กล่าวหา', vote: '🗳️ โหวตจับสายลับ', finished: '🏁 เฉลย' })[phase] || '🎮 ตาเล่น';
   }
 
+  // ตารางสถานที่ของสายลับพับไว้ (ไม่บังส่วนถาม–ตอบ) — จำว่าเปิด/ปิดข้าม re-render
+  let sfPoolOpen = false;
+  document.addEventListener('toggle', function(e) {
+    if (e.target && e.target.classList && e.target.classList.contains('sf-pool-details')) {
+      sfPoolOpen = e.target.open;
+      const sum = e.target.querySelector('summary');
+      if (sum) sum.textContent = sum.textContent.replace(/แตะเพื่อ(ซ่อน|เปิดดู)$/, 'แตะเพื่อ' + (sfPoolOpen ? 'ซ่อน' : 'เปิดดู'));
+    }
+  }, true);
+
+  // คำถามตัวอย่าง: คงชุดเดิมไว้ตลอดตาเดียวกัน (state อัปเดตบ่อย) เปลี่ยนเมื่อขึ้นตาใหม่หรือกดสุ่ม
+  let sfPrompts = { key: null, list: [], picked: -1 };
+  function renderPrompts(turn) {
+    const key = (turn.askerId || '') + '|' + (turn.lastAskerId || '');
+    if (sfPrompts.key !== key && window.spyfallQuestions) sfPrompts = { key: key, list: window.spyfallQuestions.pick(3), picked: -1 };
+    if (!sfPrompts.list.length) return '';
+    return '<div class="sf-prompts"><div class="sf-prompts-head"><span>ไม่รู้จะถามอะไร? ลองถามว่า…</span>' +
+      '<button type="button" id="sfPromptShuffle" class="sf-prompt-shuffle" aria-label="สุ่มคำถามชุดใหม่">🔄 สุ่มใหม่</button></div>' +
+      '<div class="sf-prompt-list">' + sfPrompts.list.map(function(q, i) {
+        return '<button type="button" class="sf-prompt' + (i === sfPrompts.picked ? ' is-picked' : '') + '" data-prompt="' + i + '" aria-pressed="' + (i === sfPrompts.picked) + '">“' + escapeHtml(q) + '”</button>';
+      }).join('') + '</div></div>';
+  }
+  $(document).on('click', '#sfPromptShuffle', function() {
+    if (!window.spyfallQuestions) return;
+    sfPrompts.list = window.spyfallQuestions.pick(3, sfPrompts.list);
+    sfPrompts.picked = -1;
+    $(this).closest('.sf-prompts').replaceWith(renderPrompts({ askerId: sfPrompts.key.split('|')[0], lastAskerId: sfPrompts.key.split('|')[1] }));
+  });
+  $(document).on('click', '.sf-prompt', function() {
+    sfPrompts.picked = Number($(this).data('prompt'));
+    $('.sf-prompt').removeClass('is-picked').attr('aria-pressed', 'false');
+    $(this).addClass('is-picked').attr('aria-pressed', 'true');
+  });
+
   function renderDiscussion(state, tip) {
     const turn = state.turn || {};
     const self = state.self || {};
@@ -874,10 +988,14 @@ $(function() {
       '<div class="sf-turn-name">' + (turn.isMyTurn ? '🎤 ตาคุณถาม!' : (askerName ? '🎤 ' + escapeHtml(askerName) : '🎤 ใครก็ได้เริ่มถาม')) + '</div>' +
       '<div class="sf-turn-sub">' +
         (turn.isMyTurn
-          ? (turn.lastAskerName ? 'ตอบคำถามของ ' + escapeHtml(turn.lastAskerName) + ' ก่อน แล้ว' : '') + 'เลือก 1 คนด้านล่าง แล้วถามเขา (พูดหรือพิมพ์แชทก็ได้)' +
+          ? (turn.lastAskerName ? 'ตอบคำถามของ ' + escapeHtml(turn.lastAskerName) + ' ก่อน แล้ว' : '') + 'เลือก 1 คนด้านล่าง แล้วถามเขาออกเสียงในวง' +
             (turn.lastAskerName ? ' · ห้ามถามกลับ ' + escapeHtml(turn.lastAskerName) : '')
           : (askerName ? 'รอ ' + escapeHtml(askerName) + ' เลือกคนที่จะถาม · คนที่ถูกถามจะได้ถามต่อ' : escapeHtml(tip))) +
-      '</div></div>';
+      '</div>' +
+      (turn.isMyTurn && turn.lastAskerName ? '<div class="sf-answer-hint">💬 ตอบกลาง ๆ อย่าเฉลยสถานที่ตรง ๆ — สายลับฟังอยู่</div>' : '') +
+      '</div>';
+
+    if (turn.isMyTurn) html += renderPrompts(turn);
 
     if (canPick) {
       const allPlayers = (state.players || []);
@@ -997,7 +1115,7 @@ $(function() {
     let html = '<p class="sf-role-summary" style="text-align:center;margin:0 0 6px;">' +
       (selfVoted ? 'ส่งโหวตแล้ว — รอคนอื่น ครบเมื่อไหร่เฉลยทันที' : 'แตะเลือก 1 คนที่คิดว่าเป็นสายลับ แล้วกดยืนยัน') + '</p>';
     if (total > 0) {
-      html += '<p style="text-align:center;margin:0 0 12px;color:var(--sf-teal);font-weight:600;">ลงคะแนนแล้ว ' + submitted + ' / ' + total + ' คน</p>';
+      html += '<p style="text-align:center;margin:0 0 12px;color:var(--sf-accent);font-weight:600;">ลงคะแนนแล้ว ' + submitted + ' / ' + total + ' คน</p>';
     }
     html += '<div class="sf-vote-grid">';
     players.forEach(function(player) {
@@ -1006,7 +1124,7 @@ $(function() {
       html += '<button type="button" class="sf-vote-btn sf-vote-pick' + (isMyPick || isPending ? ' selected' : '') + '" data-target-id="' + escapeHtml(player.playerId) + '" aria-pressed="' + (isMyPick || isPending ? 'true' : 'false') + '" ' + (selfVoted ? 'disabled' : '') + '>' +
         playerAvatarHtml(player, 38) +
         '<strong style="color:' + escapeHtml(player.color || '#fff') + '">' + escapeHtml(player.name) + '</strong>' +
-        (isMyPick ? '<span class="sf-tag" style="color:var(--sf-teal);">✓ คุณโหวตคนนี้</span>'
+        (isMyPick ? '<span class="sf-tag" style="color:var(--sf-accent);">✓ คุณโหวตคนนี้</span>'
           : (isPending ? '<span class="sf-tag" style="color:var(--sf-amber);">เลือกอยู่</span>'
           : (player.hasVoted ? '<span class="sf-tag">ลงคะแนนแล้ว</span>' : ''))) +
       '</button>';
@@ -1105,7 +1223,12 @@ $(function() {
     const $stage = $('#mainStage');
     const tip = (state.phaseTips && state.phaseTips[state.phase]) || '';
     $('#sfStageTitle').text(stageTitle(state.phase));
+    // ช่วงเล่น: ส่วน "ตาเล่น" ขึ้นก่อนการ์ดบท (บทเปิดดูได้ แต่ไม่ต้องเลื่อนผ่าน)
+    $('#sfMain').toggleClass('is-playing', ['discussion', 'accuse', 'final', 'vote', 'finished'].indexOf(state.phase) !== -1);
     $('#sfMain').toggleClass('stage-first', ['vote', 'finished', 'accuse', 'final'].indexOf(state.phase) !== -1);
+    const playing = ['discussion', 'accuse', 'final', 'vote', 'finished'].indexOf(state.phase) !== -1;
+    $('#sfRoleOpen').toggle(playing).text(state.self && state.self.isSpy && state.canGuessLocation ? '🕶️ บท · ทาย' : '🎭 บท');
+    if (!playing) setRoleSheet(false);
 
     if (state.phase === 'accuse' && state.accusation) {
       $stage.html(renderAccusation(state));
@@ -1168,8 +1291,19 @@ $(function() {
   function renderRoundChip(state) {
     const m = state && state.match;
     if (!m) { $('#sfRoundChip').hide(); return; }
-    $('#sfRoundChip').text('รอบ ' + m.round + '/' + m.totalRounds + (m.dealerName ? ' · เจ้ามือ ' + m.dealerName : '')).show();
+    const compact = window.matchMedia('(max-width: 640px)').matches;
+    $('#sfRoundChip').text('รอบ ' + m.round + '/' + m.totalRounds + (m.dealerName && !compact ? ' · เจ้ามือ ' + m.dealerName : '')).show();
   }
+
+  // มือถือ: บทเป็นแผ่นเลื่อนขึ้นจากล่าง เปิดจากปุ่ม 🎭 — จอเล่นพอดีจอเดียว ไม่ต้องเลื่อน
+  function setRoleSheet(open) {
+    $('#sfMain').toggleClass('role-open', open);
+    $('#sfRoleBackdrop').toggleClass('is-open', open);
+    $('#sfRoleOpen').attr('aria-expanded', open ? 'true' : 'false');
+  }
+  $('#sfRoleOpen').on('click', function() { setRoleSheet(!$('#sfMain').hasClass('role-open')); });
+  $('#sfRoleClose, #sfRoleBackdrop').on('click', function() { setRoleSheet(false); });
+  $('#toggleChat').appendTo('.sf-top-meta');
 
   function renderState(state) {
     if (leaving) return;
@@ -1502,7 +1636,7 @@ $(function() {
       lines: (currentState.players || []).map(function(p) {
         return (p.name || '-') + (p.playerId === w.spyPlayerId ? ' · สายลับ' : '');
       }),
-      accent: '#14b8a6',
+      accent: '#e53935',
       fileName: 'spyfall-result'
     });
   });

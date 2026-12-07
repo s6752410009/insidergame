@@ -408,6 +408,57 @@
     /* เผื่อที่ให้คำใบ้ (~100px) อยู่ในจอพร้อมหน้าปัด — 390px สูง ได้หน้าปัดกว้าง ~300px ใกล้เคียงแนวตั้ง */
     .wl-dial-wrap { max-width: min(560px, calc((100vh - var(--wl-dock-h, 120px) - 120px) * 1.87)); }
   }
+
+  /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง =====
+     แถบบนแถวเดียว (ปุ่ม 44px + แชท) · แถบ "ตอนนี้" · เวที (การ์ด/คำใบ้/หน้าปัด) กินพื้นที่ที่เหลือ หน้าปัดย่อให้พอดี
+     แผงปุ่ม (ส่งคำใบ้/ล็อก/รอบต่อไป) ติดล่างจอ · คะแนน+บันทึกเกม = แผ่นเลื่อนขึ้นจากล่าง (ปุ่ม 📜) */
+  .wl-sheet-head, .wl-sheet-open { display: none; }
+  .wl-sheet-backdrop { display: none; }
+  @media (max-width: 640px) {
+    html.wl-active, html.wl-active body.content, html.wl-active .container-fluid { height: 100dvh; overflow: hidden !important; }
+    .wl { height: 100dvh; display: flex; flex-direction: column; padding: 4px 10px calc(var(--wl-dock-h, 0px) + 6px); overflow: hidden; }
+    .wl > * { flex: none; }
+    .wl-top { padding: 2px 0 6px; flex-wrap: nowrap; }
+    .wl-top > :first-child { display: none; }
+    .wl-tools { width: 100%; flex-wrap: nowrap; gap: 4px; }
+    .wl-tools #wlExitBtn { margin-right: auto; }
+    .wl-tools .wl-pill { padding: 0 10px; font-size: 0.8rem; min-width: 44px; justify-content: center; }
+    #wlSidebarBtn, #wlEndBtn { font-size: 0; gap: 0; }
+    #wlSidebarBtn::before { content: '👥'; font-size: 1rem; }
+    #wlEndBtn::before { content: '⏹'; font-size: 1rem; }
+    .wl-sheet-open { display: inline-flex; }
+    .wl-tools .chat-toggle { position: relative !important; inset: auto !important; top: auto !important; z-index: auto !important; min-height: 44px; min-width: 44px; margin: 0; padding: 0 10px; box-shadow: none; font-size: 0.8rem; flex: none; }
+    .wl-now { padding: 6px 12px 8px; border-radius: 12px; }
+    .wl-now-copy { font-size: 0.95rem; }
+    .wl-now-sec { font-size: 1.3rem; }
+    .wl-now-hint { display: none; }
+    /* เวที = พื้นที่ที่เหลือ · หน้าปัดย่อตามความสูง (fitDial) */
+    .wl-stage { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-top: 6px; padding: 8px 10px; border-radius: 18px; display: flex; flex-direction: column; }
+    .wl-stage > * { flex: none; }
+    .wl-teams { margin: 0 0 6px; }
+    .wl-options { gap: 6px; }
+    .wl-option { min-height: 48px; padding: 6px 10px; }
+    .wl-spectrum { min-height: 44px; margin-top: 4px; }
+    .wl-end { padding: 4px 10px; font-size: 0.92rem; }
+    .wl-clue { margin: 6px 0 0; }
+    .wl-clue-text { padding: 4px 14px; font-size: clamp(1.2rem, 5.6vw, 1.6rem); }
+    .wl-dial-wrap { margin-top: 4px; }
+    .wl-dial-note { margin-top: 2px; font-size: 0.76rem; }
+    .wl-locks { margin-top: 4px; gap: 4px; }
+    .wl-results { margin-top: 6px; }
+    .wl-row { padding: 5px 0; }
+    .wl-dock { padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); max-height: 46dvh; }
+    .wl-btn--big { min-height: 52px; }
+    .wl-nudge { min-height: 52px; }
+    .wl.is-finished { overflow-y: auto; padding-bottom: 16px; }
+    .wl.is-finished .wl-stage { flex: none; overflow: visible; }
+    /* คะแนน + บันทึกเกม = แผ่นล่าง */
+    .wl-sheet { display: none; }
+    .wl.sheet-open .wl-sheet { display: block; position: fixed; left: 0; right: 0; bottom: 0; max-height: 88dvh; overflow-y: auto; z-index: 9001; padding: 12px 14px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0; background: var(--wl-bg); border-top: 1px solid var(--wl-line); box-shadow: 0 -12px 40px oklch(0 0 0 / 0.5); }
+    .wl-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--wl-display); }
+    .wl-sheet .wl-board { margin-top: 8px; }
+    .wl-sheet-backdrop.is-open { display: block; position: fixed; inset: 0; z-index: 9000; background: oklch(0 0 0 / 0.6); }
+  }
   @media (prefers-reduced-motion: reduce) {
     .wl-shutter, .wl-bands, .wl-needle, .wl-tick-lit, .wl-option, .wl-btn, .wl-sidebar { transition: none !important; }
     .wl-beam.is-idle, .wl-beam.is-sweep, .wl-needle-wobble.is-clunk, .wl-pin.is-drop, .wl-option.is-in, .wl-lock.is-pulse,
@@ -431,6 +482,7 @@
       <button type="button" id="wlSidebarBtn" class="wl-pill" aria-expanded="false" aria-controls="playerSidebar">ผู้เล่น</button>
       <button type="button" id="wlSkipBtn" class="wl-pill" hidden>ข้ามตานี้</button>
       <button type="button" id="wlEndBtn" class="wl-pill wl-pill--danger" <%= room.admin ? '' : 'hidden' %>>จบเกม</button>
+      <button type="button" id="wlSheetBtn" class="wl-pill wl-sheet-open" aria-label="คะแนนและบันทึกเกม" aria-expanded="false" aria-controls="wlSheet">📜</button>
     </div>
   </div>
 
@@ -510,15 +562,19 @@
     <div id="wlFinal"></div>
   </section>
 
+  <div id="wlSheet" class="wl-sheet">
+  <div class="wl-sheet-head"><b>📜 คะแนน · บันทึกเกม</b><button type="button" id="wlSheetClose" class="wl-pill" aria-label="ปิด">✕</button></div>
   <section id="wlBoard" class="wl-board" aria-label="คะแนน"></section>
 
   <details class="wl-history">
     <summary>บันทึกเกม</summary>
     <div id="wlFeed" class="wl-feed"></div>
   </details>
+  </div>
 
   <div id="wlDock" class="wl-dock"></div>
 </div>
+<div id="wlSheetBackdrop" class="wl-sheet-backdrop"></div>
 
 <aside id="playerSidebar" class="wl-sidebar" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="wlPlayerTitle">
   <h4 id="wlPlayerTitle">ผู้เล่นในห้อง</h4>
@@ -1416,6 +1472,19 @@ $(function() {
     const dock = document.getElementById('wlDock');
     const h = dock && !dock.classList.contains('is-static') && dock.innerHTML ? Math.round(dock.getBoundingClientRect().height) : 0;
     document.documentElement.style.setProperty('--wl-dock-h', h + 'px');
+    fitDial();
+  }
+  // มือถือ: ย่อหน้าปัดให้เวทีพอดีความสูงที่เหลือ (การ์ด/คำใบ้/ชิปล็อกไม่ถูกดันตกจอ) · จอกว้างไม่แตะ
+  function fitDial() {
+    const wrap = document.getElementById('wlDialWrap');
+    const stage = wrap && wrap.closest('.wl-stage');
+    if (!wrap || !stage) return;
+    wrap.style.maxWidth = '';
+    if (!window.matchMedia('(max-width: 640px)').matches || document.getElementById('wlRoot').classList.contains('is-finished')) return;
+    const over = stage.scrollHeight - stage.clientHeight;
+    if (over <= 0) return;
+    const h = wrap.getBoundingClientRect().height - over - 2;
+    wrap.style.maxWidth = Math.max(170, Math.floor(h * 400 / 214)) + 'px';
   }
   if (window.ResizeObserver) new ResizeObserver(syncDockHeight).observe(document.getElementById('wlDock'));
   // iOS: คีย์บอร์ดไม่ย่อ layout viewport — dock ที่ fixed ล่างจอจะจมใต้คีย์บอร์ด ยกขึ้นตาม visualViewport
@@ -1750,6 +1819,25 @@ $(function() {
     if (open) document.getElementById('closeSidebarBtn').focus();
   }
   $('#wlSidebarBtn').on('click', function() { setSidebarOpen(!$('#playerSidebar').hasClass('open')); });
+
+  // มือถือ: คะแนน + บันทึกเกม เป็นแผ่นล่างจากปุ่ม 📜 · ปุ่มแชทอยู่ในแถบบน (จอกว้างคงแบบเดิม)
+  function setSheetOpen(open) {
+    $('#wlRoot').toggleClass('sheet-open', open);
+    $('#wlSheetBackdrop').toggleClass('is-open', open);
+    $('#wlSheetBtn').attr('aria-expanded', open ? 'true' : 'false');
+  }
+  $('#wlSheetBtn').on('click', function() { setSheetOpen(!$('#wlRoot').hasClass('sheet-open')); });
+  $('#wlSheetClose, #wlSheetBackdrop').on('click', function() { setSheetOpen(false); });
+  const phoneMq = window.matchMedia('(max-width: 640px)');
+  function placeChatToggle() {
+    if (phoneMq.matches) $('#toggleChat').appendTo('.wl-tools');
+    else $('#toggleChat').insertAfter('#chatBox');
+    fitDial();
+  }
+  placeChatToggle();
+  if (phoneMq.addEventListener) phoneMq.addEventListener('change', placeChatToggle); else if (phoneMq.addListener) phoneMq.addListener(placeChatToggle);
+  window.addEventListener('resize', function() { requestAnimationFrame(fitDial); });
+  if (window.ResizeObserver) { const ro = new ResizeObserver(function() { requestAnimationFrame(fitDial); }); ['wlTeams', 'wlOptions', 'wlClue', 'wlLocks', 'wlResults', 'wlSpectrum'].forEach(function(id) { const el = document.getElementById(id); if (el) ro.observe(el); }); }
   $('#closeSidebarBtn, #sidebarOverlay').on('click', function() { setSidebarOpen(false); });
   $(document).on('keydown', function(e) { if (e.key === 'Escape' && $('#playerSidebar').hasClass('open')) setSidebarOpen(false); });
   // ออกจากห้อง: บอกผลตามจังหวะเกม แล้วไป /rooms — กดแล้วห้ามมีอะไรดึงกลับเข้าเกม

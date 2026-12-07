@@ -82,7 +82,7 @@ async function layoutProblems(page, rootSel) {
             const c = chat.getBoundingClientRect();
             root.querySelectorAll('button, input').forEach(b => {
                 const r = b.getBoundingClientRect();
-                if (!r.width || b.closest('[hidden]')) return;
+                if (!r.width || b === chat || b.closest('[hidden]')) return; // มือถือ: ปุ่มแชทอยู่ในแถบบน
                 if (r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top) problems.push('chat covers ' + (b.id || b.className));
             });
         }

@@ -277,6 +277,55 @@ async function thirdCardStreet(browser, baseUrl, thirdCard) {
     }
 }
 
+// โป๊กเกอร์ห้าใบ โต๊ะเต็ม 10 คน มือถือแนวตั้ง 390×844: ทุกช่วงหน้าไม่เลื่อน และปุ่มหลักอยู่ในจอ (จอเดียวจบ)
+async function portraitFullTable(browser, baseUrl) {
+    const socket = await connect(baseUrl);
+    const playerId = randomUUID();
+    let context;
+    try {
+        socket.emit('initPlayer', playerId);
+        await delay(250);
+        const created = await ack(socket, 'createRoom', { playerId, name: 'Poker full portrait', gameMode: 'poker5', maxPlayers: 10, pokerAnte: 300, pokerTableType: 'fun' });
+        assert(created?.success, 'สร้างห้องโต๊ะเต็มไม่ได้: ' + JSON.stringify(created));
+        const roomId = created.roomId;
+        socket.emit('setRoom', { roomId, playerId });
+        assert((await ack(socket, 'poker_addBots', { roomId, count: 9 }))?.success, 'เพิ่มบอท 9 คนไม่ได้');
+        assert((await ack(socket, 'startGameFromLobby', { roomId }))?.success, 'เริ่มเกมโต๊ะเต็มไม่ได้');
+        socket.close();
+        context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+        await context.addInitScript(() => {
+            try { sessionStorage.setItem('insiderPromoSeen', '1'); localStorage.setItem('ig-firstplay-poker5', '1'); localStorage.removeItem('pkBetMoreOpen'); } catch (error) { /* ignore */ }
+        });
+        const page = await context.newPage();
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.goto(`${baseUrl}/game/${roomId}?playerId=${playerId}`, { waitUntil: 'networkidle' });
+        const oneScreen = async (phase, primary) => {
+            const fit = await page.evaluate(selector => {
+                const node = document.querySelector(selector);
+                const rect = node && node.getBoundingClientRect();
+                return { scroll: document.scrollingElement.scrollHeight - innerHeight, inView: !!rect && rect.width > 0 && rect.top >= 0 && rect.bottom <= innerHeight };
+            }, primary);
+            assert(fit.scroll <= 1, `โต๊ะเต็ม ${phase}: หน้าต้องไม่เลื่อน (เกิน ${fit.scroll}px)`);
+            assert(fit.inView, `โต๊ะเต็ม ${phase}: ปุ่มหลัก ${primary} ต้องอยู่ในจอ`);
+            if (SHOT_DIR) await page.screenshot({ path: path.join(SHOT_DIR, `poker5-full-${phase}.png`) });
+        };
+        await assertOwnCardsVisible(page, 5, 'โต๊ะเต็ม ช่วงเลือก');
+        await oneScreen('select', '#pkSelectBtn');
+        await page.click('#pkSelectBtn');
+        await page.waitForSelector('#pkBetMoreToggle', { timeout: 45000 });
+        await oneScreen('bet', '[data-pk-bet="fold"]');
+        await page.click('#pkBetMoreToggle');
+        await page.waitForSelector('#pkMorePanel:not([hidden])');
+        await oneScreen('bet-more', '#pkMorePanel [data-pk-bet]');
+        assert(errors.length === 0, 'มี JavaScript error: ' + errors.join(' | '));
+        console.log('10. โต๊ะเต็ม 10 คน แนวตั้ง: เลือก/ลงชิป/เปิดแผงสู้ หน้าไม่เลื่อน ปุ่มอยู่ในจอ ✓');
+    } finally {
+        try { socket.close(); } catch {}
+        if (context) await context.close();
+    }
+}
+
 (async () => {
     const server = await spawnServer();
     const socket = await connect(server.baseUrl);
@@ -330,6 +379,7 @@ async function thirdCardStreet(browser, baseUrl, thirdCard) {
         await portraitPapercuts(browser, server.baseUrl);
         await thirdCardStreet(browser, server.baseUrl, 'down');
         await thirdCardStreet(browser, server.baseUrl, 'up');
+        await portraitFullTable(browser, server.baseUrl);
         console.log('\n✅ Poker UI regression ผ่าน');
     } finally {
         try { socket.close(); } catch {}

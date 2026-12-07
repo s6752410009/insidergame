@@ -338,6 +338,79 @@
     .av-seats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
     .av-quest-token { width: 70px; }
   }
+
+  /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง =====
+     แถบบนแถวเดียว (ปุ่ม 44px + แชท) · แถบ "ตอนนี้" · กระดานภารกิจ+โต๊ะแบบกะทัดรัด · แผงทำงานกินพื้นที่ที่เหลือ ปุ่มหลักติดล่าง
+     สรุปภารกิจ/บันทึกเกม = แผ่นเลื่อนขึ้นจากล่าง (ปุ่ม 📜) · ช่วงดูบท: การ์ดบทเต็มพื้นที่ */
+  .av-logsheet-head, .av-log-open { display: none; }
+  .av-logsheet-backdrop { display: none; }
+  @media (max-width: 640px) {
+    html.av-active, html.av-active body.content, html.av-active .container-fluid { height: 100dvh; overflow: hidden !important; }
+    .av { height: 100dvh; display: flex; flex-direction: column; padding: 6px 10px calc(8px + env(safe-area-inset-bottom, 0px)); overflow: hidden; }
+    .av-top { flex: none; padding: 0 0 6px; gap: 6px; }
+    .av-brand { display: none; }
+    .av-top-actions { width: 100%; gap: 6px; }
+    .av-top-actions #avExitBtn { margin-right: auto; }
+    .av-log-open { display: inline-flex; }
+    .av-top-actions .chat-toggle { position: relative !important; inset: auto !important; z-index: auto !important; min-height: 44px; min-width: 44px; height: 44px; margin: 0; padding: 0 12px; border-radius: 12px; box-shadow: none; font-size: 0.88rem; }
+    .av-status { flex: none; position: static; padding: 6px 12px; gap: 2px 8px; box-shadow: none; }
+    .av-now { font-size: 0.95rem; }
+    .av-timer-hint { display: none; }
+    .av-board { flex: none; margin-top: 6px; padding: 8px; border-radius: 16px; }
+    .av-track { gap: 4px; }
+    .av-quest-token { width: 42px; }
+    .av-quest-size { font-size: 1.05rem; }
+    .av-quest-unit { bottom: 4px; font-size: 0.55rem; }
+    .av-quest-label { font-size: 0.66rem; }
+    .av-rejects { margin-top: 4px; font-size: 0.74rem; }
+    .av-pip { width: 11px; height: 11px; }
+    .av-lastline { display: none; }
+    .av-rolesline { margin-top: 2px; font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+    /* โต๊ะ: 5 คอลัมน์ ที่นั่งเตี้ย แตะได้ ≥44px */
+    .av-seats { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
+    .av-seat { min-height: 60px; padding: 8px 2px 4px; gap: 1px; border-radius: 10px; }
+    .av-seat > .player-avatar { width: 30px !important; height: 30px !important; font-size: 15px !important; }
+    .av-seat-name { font-size: 0.74rem; }
+    .av-seat-tag { font-size: 0.62rem; }
+    .av-seat-crown { width: 22px; height: 22px; top: -7px; }
+    .av-seat-badge { top: 3px; right: 3px; width: 18px; height: 18px; }
+    .av-seat-dot { top: 5px; left: 5px; }
+    .av-seat-role { width: 34px; height: 48px; }
+    /* แผงทำงาน = พื้นที่ที่เหลือ · ปุ่มหลักติดล่าง · ยาวมากเลื่อนในกรอบตัวเอง */
+    .av-action { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-top: 6px; padding: 10px 12px; border-radius: 16px; display: flex; flex-direction: column; }
+    .av-action > * { flex: none; }
+    .av-action h2 { font-size: 1rem; margin-bottom: 4px; }
+    .av-action h2.av-prompt { font-size: 1.05rem; }
+    .av-rule { margin-bottom: 6px; padding: 6px 10px; font-size: 0.8rem; }
+    .av-desk-only { display: none; }
+    /* ช่วงเลือกคน (หัวหน้า/มือสังหาร/ทะเลสาบ): ปุ่มชื่อเต็มอยู่ติดปุ่มยืนยันแทนที่นั่งบนโต๊ะ — ไม่ซ้ำกันสองที่ */
+    .av:has(#avAction .av-pickgrid) .av-seats { display: none; }
+    .av-pickgrid { gap: 6px; margin: 6px 0; }
+    .av-pick { min-height: 46px; padding: 4px 10px; }
+    .av-hint { margin-top: auto; padding-top: 6px; }
+    #avTeamBtn, #avStabBtn, #avLadyBtn { margin-top: 6px !important; }
+    #avStabBtn, #avLadyBtn { margin-top: auto !important; }
+    .av-action .av-team-list { margin: 4px 0 6px; }
+    .av-choices { gap: 8px; margin-top: auto; }
+    .av-choice { padding: 8px 6px; gap: 4px; }
+    .av-choice--token img { width: 56px; height: 56px; }
+    .av-choice--card img { width: min(84px, 24vw); }
+    .av-choice + .av-muted, .av-choices + .av-muted { display: none; }
+    .av-progress { flex: none; }
+    /* ช่วงดูบท: การ์ดบทอยู่บนแผงทำงาน ปุ่มพร้อมติดล่าง */
+    .av[data-phase="night"] .av-action { justify-content: flex-start; }
+    .av[data-phase="night"] .av-action > .av-stack { margin-top: auto !important; padding-top: 10px; }
+    .av-role { gap: 8px; }
+    .av-rolecard { width: 128px; }
+    .av-role-blurb { margin-bottom: 6px; font-size: 0.86rem; }
+    /* สรุปภารกิจ/บันทึก = แผ่นล่าง */
+    .av-logsheet { display: none; }
+    .av.log-open .av-logsheet { display: block; position: fixed; left: 0; right: 0; bottom: 0; max-height: 88dvh; overflow-y: auto; z-index: 9001; padding: 12px 14px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0; background: var(--av-surface); border-top: 1px solid var(--av-line); box-shadow: 0 -12px 40px rgb(0 0 0 / 0.5); }
+    .av-logsheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--display); }
+    .av-logsheet .av-log { margin-top: 8px; }
+    .av-logsheet .av-log-list { max-height: none; }
+    .av-logsheet-backdrop.is-open { display: block; position: fixed; inset: 0; z-index: 9000; background: rgb(0 0 0 / 0.6); }
+  }
   @media (prefers-reduced-motion: reduce) {
     .av-rolecard-inner, .av-coin-inner, .av-qcard-inner, .av-quest-token, .av-verdict, .av-progress > span, .av-sidebar { transition: none !important; }
     .av-rolecard.is-deal, button.av-seat.is-pickable, .av-overlay.is-on { animation: none !important; }
@@ -356,6 +429,7 @@
     <div class="av-top-actions">
       <button type="button" id="avExitBtn" class="av-chip av-chip--exit" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">🚪 ออก</button>
       <button type="button" id="avRoleBtn" class="av-chip" aria-label="ดูบทของฉัน">บทของฉัน</button>
+      <button type="button" id="avLogBtn" class="av-chip av-log-open" aria-label="สรุปภารกิจและบันทึกเกม" aria-expanded="false" aria-controls="avLogSheet">📜</button>
       <button type="button" id="avHowBtn" class="av-chip" aria-label="วิธีเล่น" data-control-icon="help" title="วิธีเล่น">?<span class="av-chip-label">วิธีเล่น</span></button>
       <button type="button" id="avPlayersBtn" class="av-chip" aria-label="ผู้เล่น" aria-expanded="false" aria-controls="playerSidebar">☰</button>
     </div>
@@ -383,6 +457,8 @@
 
   <section id="avAction" class="av-action"></section>
 
+  <div id="avLogSheet" class="av-logsheet">
+  <div class="av-logsheet-head"><b>📜 สรุปภารกิจ · บันทึกเกม</b><button type="button" id="avLogClose" class="av-chip" aria-label="ปิด">✕</button></div>
   <details class="av-log" id="avRecapWrap" hidden>
     <summary id="avRecapSummary">สรุปภารกิจ</summary>
     <ul id="avRecap" class="av-recap"></ul>
@@ -392,7 +468,9 @@
     <summary>บันทึกเกม</summary>
     <ul id="avLog" class="av-log-list"></ul>
   </details>
+  </div>
 </main>
+<div id="avLogBackdrop" class="av-logsheet-backdrop"></div>
 
 <div id="avOverlay" class="av-overlay" role="dialog" aria-modal="true" aria-labelledby="avOverlayTitle">
   <div class="av-sheet" id="avSheet"></div>
@@ -827,7 +905,7 @@ $(function() {
         const need = q.size - picks.length;
         html = '<h2 class="av-prompt">ตาคุณ: เลือก ' + q.size + ' คนออกภารกิจ ' + q.number + '</h2>' +
           '<p class="av-rule">ส่งแล้วทุกคนโหวต · <b>เห็นด้วยเกินครึ่ง</b> = ทีมนี้ออกภารกิจ · ไม่ผ่าน = หัวหน้าคนถัดไป' +
-            (q.failsNeeded > 1 ? ' · ภารกิจนี้ต้องล้ม 2 ใบถึงจะล้ม' : '') + '<br>เลือกตัวเองได้ · แตะชื่อด้านล่างหรือบนโต๊ะ</p>' +
+            (q.failsNeeded > 1 ? ' · ภารกิจนี้ต้องล้ม 2 ใบถึงจะล้ม' : '') + '<br>เลือกตัวเองได้ · แตะชื่อด้านล่าง<span class="av-desk-only">หรือบนโต๊ะ</span></p>' +
           pickGridHtml(S.players.filter(function(p) { return !p.left; }).map(function(p) { return p.playerId; }), {
             label: 'เลือกคนเข้าทีม',
             isOn: function(id) { return picks.indexOf(id) >= 0; },
@@ -1068,6 +1146,24 @@ $(function() {
     openOverlay('role', html);
   }
   $('#avRoleBtn').on('click', showRoleSheet);
+  // มือถือ: สรุปภารกิจ + บันทึกเกม เป็นแผ่นเลื่อนขึ้นจากล่าง — กระดานจบในจอเดียว
+  function setLogSheet(open) {
+    $('#avRoot').toggleClass('log-open', open);
+    $('#avLogBackdrop').toggleClass('is-open', open);
+    $('#avLogBtn').attr('aria-expanded', open ? 'true' : 'false');
+  }
+  $('#avLogBtn').on('click', function() { setLogSheet(!$('#avRoot').hasClass('log-open')); });
+  $('#avLogClose, #avLogBackdrop').on('click', function() { setLogSheet(false); });
+  // มือถือ: ปุ่มแชทอยู่ในแถบบน ไม่ลอยทับปุ่มหลักล่างจอ · จอกว้างคงปุ่มลอยเดิม
+  (function placeChatToggle() {
+    const mq = window.matchMedia('(max-width: 640px)');
+    function place() {
+      if (mq.matches) $('#toggleChat').appendTo('.av-top-actions');
+      else $('#toggleChat').insertAfter('#chatBox');
+    }
+    place();
+    if (mq.addEventListener) mq.addEventListener('change', place); else if (mq.addListener) mq.addListener(place);
+  })();
 
   function showVoteReveal(event) {
     const lv = S.lastVote;
@@ -1180,6 +1276,7 @@ $(function() {
     if (overlayKind === 'role' && S.phase === 'finished') closeOverlay();
     // คนที่ไม่ได้นั่งโต๊ะไม่มีบท — ซ่อนปุ่มที่กดแล้วไม่เกิดอะไร
     $('#avRoleBtn').toggle(!!(S.self && S.self.role));
+    $('#avRoot').attr('data-phase', S.phase);
     renderStatus();
     renderTrack();
     renderSeats();

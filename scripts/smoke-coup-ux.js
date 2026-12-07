@@ -140,7 +140,8 @@ const stateOf = page => page.evaluate(() => window.__state);
         await p1.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
         await delay(300);
         const barTop = await p1.evaluate(() => document.getElementById('cpNowBar').getBoundingClientRect().top);
-        assert(Math.abs(barTop) < 2, `แถบตอนนี้ต้องติดขอบบนจอ (top=${barTop})`);
+        // มือถือจอเดียวจบ: หน้าไม่เลื่อนแล้ว แถบอยู่ใต้แถบปุ่มบนเสมอ · จอที่เลื่อนได้ แถบติดขอบบน
+        assert(barTop >= 0 && barTop < 120, `แถบตอนนี้ต้องอยู่บนจอเสมอ (top=${barTop})`);
         const lastLine = await p1.textContent('#cpNowLast');
         assert(/ล่าสุด/.test(lastLine) && /เก็บภาษี/.test(lastLine), 'แถบบนต้องบอกเหตุการณ์ล่าสุด: ' + lastLine);
         console.log('3. แถบ "ตอนนี้" ติดขอบบน + บรรทัดล่าสุด ✓');

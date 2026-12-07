@@ -50,9 +50,17 @@ async function checkLayout(session, label) {
             seatMinW: seats.reduce((m, el) => Math.min(m, el.getBoundingClientRect().width), 999),
             seatMinH: seats.reduce((m, el) => Math.min(m, el.getBoundingClientRect().height), 999),
             wide,
-            broken: Array.from(document.images).filter(img => img.complete && img.naturalWidth === 0).map(img => img.src)
+            broken: Array.from(document.images).filter(img => img.complete && img.naturalWidth === 0).map(img => img.src),
+            // จอเดียวจบ: หน้า/กระดานไม่เลื่อน และแถบทำงานอยู่ในจอครบ
+            docScroll: document.scrollingElement.scrollHeight - window.innerHeight,
+            shellScroll: (el => el ? el.scrollHeight - el.clientHeight : 0)(document.getElementById('werewolfShell')),
+            hintInView: (el => { if (!el) return false; const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight + 1; })(document.querySelector('#mobileHint .hint-bar'))
         };
     });
+    if (metrics.vw <= 640) {
+        assert(metrics.docScroll <= 1 && metrics.shellScroll <= 1, `${label}: page must not scroll on a phone (doc ${metrics.docScroll}, board ${metrics.shellScroll})`);
+        assert(metrics.hintInView, `${label}: action bar must be fully on screen`);
+    }
     assert(metrics.docW <= metrics.vw + 2, `${label}: horizontal overflow ${metrics.docW}/${metrics.vw} (${metrics.wide.join(' | ')})`);
     assert(metrics.seats === N, `${label}: expected ${N} seats, saw ${metrics.seats}`);
     assert(metrics.seatMinW >= 44 && metrics.seatMinH >= 44, `${label}: seats too small to tap (${metrics.seatMinW}x${metrics.seatMinH})`);

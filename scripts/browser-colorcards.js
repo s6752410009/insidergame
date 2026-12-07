@@ -78,6 +78,25 @@ async function layoutProblems(page) {
     });
 }
 
+/** จอเดียวจบ (มือถือ): หน้าไม่เลื่อนขึ้นลง + ปุ่ม/ส่วนหลักอยู่ในจอครบ ไม่โดนอะไรทับ */
+async function oneScreen(page, label, selectors) {
+    const fit = await page.evaluate(sels => {
+        const out = { scroll: document.scrollingElement.scrollHeight - window.innerHeight, bad: [] };
+        sels.forEach(sel => {
+            const el = [...document.querySelectorAll(sel)].find(x => x.offsetParent !== null || getComputedStyle(x).position === 'fixed');
+            if (!el) { out.bad.push(sel + ' (ไม่มี)'); return; }
+            const r = el.getBoundingClientRect();
+            if (!(r.height > 0 && r.top >= -0.5 && r.bottom <= window.innerHeight + 0.5)) { out.bad.push(`${sel} top=${Math.round(r.top)} bottom=${Math.round(r.bottom)}`); return; }
+            const hit = document.elementFromPoint(Math.min(window.innerWidth - 2, Math.max(1, r.left + r.width / 2)), r.top + r.height / 2);
+            if (!hit || !(el === hit || el.contains(hit) || hit.contains(el))) out.bad.push(`${sel} โดนทับโดย ${hit && (hit.id || hit.className)}`);
+        });
+        return out;
+    }, selectors);
+    if (fit.scroll > 1 || fit.bad.length) await page.screenshot({ path: path.join(SHOTS, 'FAIL-' + label.replace(/[^\w\u0E00-\u0E7F]+/g, '_') + '.png') });
+    assert(fit.scroll <= 1, `${label}: หน้าเลื่อนขึ้นลงได้ (เกินจอ ${fit.scroll}px)`);
+    assert(!fit.bad.length, `${label}: ไม่อยู่ในจอ/โดนทับ → ${fit.bad.join(' | ')}`);
+}
+
 async function openPlayer(browser, base, id, viewport, label, roomId) {
     const context = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: viewport.width < 600, isMobile: viewport.width < 600 });
     await context.addInitScript(() => {
@@ -283,6 +302,8 @@ async function act(p, mode, opts = {}) {
         await delay(300);
 
         // หน้าห้องรอ (ห้องแยก — ออกจากหน้าห้องรอ = ออกจากห้อง): ตั้งค่า/ปุ่มบอทต้องโชว์ ไม่ error
+        // CC_SKIP_LOBBY=1 ข้ามส่วนห้องรอ (ไฟล์ห้องรอรวมทุกเกม) — ทดสอบเฉพาะกระดาน
+        if (!process.env.CC_SKIP_LOBBY) {
         const lobbyHost = randomUUID();
         const ls = await conn(base);
         ls.emit('initPlayer', lobbyHost);
@@ -331,6 +352,7 @@ async function act(p, mode, opts = {}) {
         assert(!lobbyErrors.length, 'หน้ารายชื่อห้องมี error: ' + lobbyErrors.join(' | '));
         await lobbyCtx.close();
         console.log('1. ห้องรอ: ตั้งค่า/สวิตช์ลงหลายใบ/เพิ่มบอท/วิธีเล่น · ฟอร์มสร้างห้องมีช่องลงหลายใบ · หน้ารายชื่อห้องไม่มี error ✓');
+        }
 
         const st = await ack(sockets[0], 'startGameFromLobby', { roomId });
         assert(st?.success, 'เริ่มเกมไม่ได้ ' + JSON.stringify(st));
@@ -351,6 +373,8 @@ async function act(p, mode, opts = {}) {
         await turnP.page.screenshot({ path: path.join(SHOTS, 'start-myturn-390.png') });
         const watcher = players.find(p => p !== turnP);
         await watcher.page.screenshot({ path: path.join(SHOTS, 'start-waiting-390.png') });
+        // จอเดียวจบ: มือ + กองทิ้ง + กองจั่ว + ปุ่มออก อยู่ในจอเดียว ไม่เลื่อนขึ้นลง
+        for (const p of players) await oneScreen(p.page, `${p.label} เริ่มเกม`, ['#ccHand', '#ccPile', '#ccDeck', '#ccExitBtn']);
         for (const p of players) {
             const probs = await layoutProblems(p.page);
             assert(!probs.length, `${p.label} layout: ${probs.join(' | ')}`);
@@ -408,6 +432,7 @@ async function act(p, mode, opts = {}) {
         assert(/ล่าสุด/.test(await players[0].page.locator('#ccNowLast').textContent()), 'แถบสถานะบอกว่าเกิดอะไรล่าสุด');
         const bigTurn = await (async () => { for (const p of players) if (await isMyTurn(p.page)) return p; return players[0]; })();
         await bigTurn.page.screenshot({ path: path.join(SHOTS, 'bighand-myturn-390.png') });
+        for (const p of players) await oneScreen(p.page, `${p.label} มือใหญ่`, ['#ccHand', '#ccPile', '#ccDeck']);
         // ไพ่ที่ลงได้ถูกเลื่อนออกนอกจอ → ป้าย "ลงได้" ที่ขอบ แตะแล้วเลื่อนไปหา
         if (await isMyTurn(bigTurn.page) && !(await bigTurn.page.locator('#ccPassBtn').isVisible())) {
             // เลื่อนมือไปสุดขวา → ถ้าใบที่ลงได้ใบแรกหลุดจอซ้าย ต้องมีป้าย "‹ ลงได้" (หรือกลับกัน)
@@ -480,6 +505,7 @@ async function act(p, mode, opts = {}) {
         assert((await mpage.locator('#ccPlayBtn').textContent()).trim() === 'ลง 3 ใบ', 'ปุ่ม "ลง 3 ใบ"');
         assert(/ลง 3 ใบ · บนสุด/.test(await mpage.locator('#ccHint').textContent()), 'คำใบ้บอกจำนวน + สีบนสุด');
         await mpage.screenshot({ path: path.join(SHOTS, 'multi-selected-390.png') });
+        await oneScreen(mpage, 'เลือกลงหลายใบ', ['#ccPlayBtn', '#ccHand', '#ccPile']);
         const mProbs = await layoutProblems(mpage);
         assert(!mProbs.length, 'เลือกหลายใบ layout: ' + mProbs.join(' | '));
         // แตะใบที่ 2 ซ้ำ = เอาออก · แตะอีกที = ต่อท้าย (ลำดับใหม่ ใบแรก → ใบที่ 3 → ใบที่ 2)
@@ -524,6 +550,7 @@ async function act(p, mode, opts = {}) {
             for (const p of players) {
                 if (!catchShot && await p.page.locator('#ccCatchBtn').isVisible().catch(() => false)) {
                     await p.page.screenshot({ path: path.join(SHOTS, 'catch-390.png') });
+                    await oneScreen(p.page, 'จับเหลือใบเดียว', ['#ccCatchBtn']);
                     catchShot = true;
                 }
                 const hand = await handCount(p.page);
@@ -535,6 +562,7 @@ async function act(p, mode, opts = {}) {
                     onPicker: pickerShot ? null : async page => {
                         await delay(250);
                         await page.screenshot({ path: path.join(SHOTS, 'picker-390.png') });
+                        await oneScreen(page, 'เลือกสี', ['#ccPickerGrid button.is-best']);
                         pickerShot = true;
                         // ชีตเลือกสีบังปุ่มเหลือใบเดียว → ต้องมีปุ่มเดียวกันในชีตเมื่อกดได้
                         const callInSheet = await page.locator('#ccPickerCall').isVisible();
@@ -573,7 +601,9 @@ async function act(p, mode, opts = {}) {
             assert(await players[0].page.locator('#ccNextBtn').isVisible(), 'หัวห้องเห็นปุ่มเริ่มรอบต่อไป');
             const exitRound = await exitVisible(players[1].page, '#ccSheetExitBtn');
             assert(exitRound.ok, 'จบรอบ: ปุ่มออกเห็นในชีตสรุป — ' + exitRound.why);
+            await oneScreen(players[0].page, 'จบรอบ (หัวห้อง)', ['#ccNextBtn']);
             for (const p of players.slice(1)) {
+                await oneScreen(p.page, `${p.label} จบรอบ`, ['#ccReadyBtn']);
                 assert(await p.page.locator('#ccReadyBtn').isVisible(), `${p.label} เห็นปุ่มพร้อมรอบต่อไป`);
                 await p.page.locator('#ccReadyBtn').click();
             }
@@ -597,6 +627,7 @@ async function act(p, mode, opts = {}) {
             assert(!probs.length, `${p.label} (สรุป) layout: ${probs.join(' | ')}`);
         }
         await players[0].page.screenshot({ path: path.join(SHOTS, 'finished-390.png') });
+        await oneScreen(players[0].page, 'จบเกม', ['#ccBackBtn']);
         const exitFin = await exitVisible(players[0].page, '#ccSheetExitBtn');
         assert(exitFin.ok, 'จบเกม: ปุ่มออกเห็นในชีตสรุป — ' + exitFin.why);
         const winnerTitle = await players[0].page.locator('#ccSheetTitle').textContent();

@@ -459,6 +459,38 @@
     .cc-hand { padding: 20px 16px 6px; min-height: calc(var(--ch) + 28px); }
     .cc-hand-more { min-height: 20px; padding: 0 8px; }
   }
+  /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง =====
+     แถบบนแถวเดียว (ออก · รอบ · ปุ่มไอคอน · แชท) → แถบ "ตอนนี้" → คู่แข่ง → โต๊ะ (กินที่เหลือ) → มือ (dock ติดล่าง)
+     บันทึกเกมอยู่ในแผงผู้เล่น (👥) */
+  @media (max-width: 640px) {
+    html.cc-active, html.cc-active body.content, html.cc-active .container-fluid { height: 100dvh; overflow: hidden !important; }
+    .cc { height: 100dvh; display: flex; flex-direction: column; padding: 6px 12px calc(var(--dock-h) + 6px); }
+    .cc > * { flex: none; }
+    .cc-top { flex-wrap: nowrap; align-items: center; gap: 6px; padding: 0 0 6px; }
+    .cc-tools { display: contents; }
+    .cc-top > :first-child { order: 1; flex: 1 1 auto; min-width: 0; padding-right: 0; }
+    .cc-tools > * { order: 2; flex: none; }
+    .cc-tools > #ccExitBtn { order: 0; }
+    .cc-title { display: none; }
+    .cc-kicker { font-size: 0; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #ccRoundNo { display: block; font-size: 0.8rem; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cc-tools .cc-pill { min-width: 44px; justify-content: center; padding: 0 10px; }
+    #ccSidebarBtn, #ccEndBtn { font-size: 0; gap: 0; }
+    #ccSidebarBtn::before { content: '👥'; font-size: 1.05rem; }
+    #ccEndBtn::before { content: '⏹'; font-size: 1.05rem; }
+    .cc-top .chat-toggle { order: 3; position: relative !important; inset: auto !important; top: auto !important; flex: none; min-height: 44px; min-width: 44px; margin: 0; padding: 0 12px; box-shadow: none; }
+    .cc-now { padding: 7px 12px 9px; }
+    .cc-opps { margin-top: 6px; }
+    /* คนเยอะ (5 คนขึ้นไป) ซ่อนรูป ให้โต๊ะยังพอดีจอ */
+    .cc-opps:has(.cc-opp:nth-child(5)) .cc-opp-av { display: none; }
+    .cc-opps:has(.cc-opp:nth-child(5)) .cc-opp { padding: 8px 4px 4px; }
+    .cc-flow { margin-top: 2px; }
+    .cc-table { flex: 1 1 auto; min-height: 0; margin-top: 4px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: center; }
+    .cc-center { min-height: 0; }
+    .cc-state { margin-top: 8px; }
+    .cc-sidebar .cc-history { margin: 0 0 16px; }
+    .cc-sidebar .cc-feed { max-height: 45dvh; }
+  }
   @media (prefers-reduced-motion: reduce) {
     .cc-ring svg, .cc-flow-arrows i, .cc-deck.is-can::after, .cc-btn--call { animation: none !important; }
     .cc-pop, .cc-banner.is-on, .cc-yourturn.is-on, .cc-catch.is-on, .cc-ring.is-flip, .cc-glow.is-flash, .cc-picker-card, .cc-sheet-card { animation-duration: 0.01ms !important; }
@@ -481,9 +513,9 @@
       <button type="button" id="ccExitBtn" class="cc-pill cc-pill--exit" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">🚪 ออก</button>
       <button type="button" id="ccHowBtn" class="cc-pill" data-control-icon="help" aria-label="วิธีเล่น" title="วิธีเล่น">วิธีเล่น</button>
       <button type="button" id="ccSoundBtn" class="cc-pill" aria-pressed="true" data-control-icon="sound" aria-label="เสียงเกม" title="เสียงเกม">เสียง: เปิด</button>
-      <button type="button" id="ccSidebarBtn" class="cc-pill" aria-expanded="false" aria-controls="playerSidebar">ผู้เล่น</button>
+      <button type="button" id="ccSidebarBtn" class="cc-pill" aria-expanded="false" aria-controls="playerSidebar" aria-label="ผู้เล่นและบันทึกเกม">ผู้เล่น</button>
       <% if (room.admin) { %>
-      <button type="button" id="ccEndBtn" class="cc-pill cc-pill--danger">จบเกม</button>
+      <button type="button" id="ccEndBtn" class="cc-pill cc-pill--danger" aria-label="จบเกม">จบเกม</button>
       <% } %>
     </div>
   </div>
@@ -1658,6 +1690,11 @@ $(function() {
     if (open) document.getElementById('closeSidebarBtn').focus();
   }
   $('#ccSidebarBtn').on('click', function() { setSidebarOpen(!$('#playerSidebar').hasClass('open')); });
+  // มือถือ: กระดานพอดีจอเดียว — บันทึกเกมย้ายเข้าแผงผู้เล่น (ปุ่ม 👥) · ปุ่มแชทย้ายเข้าแถบบนแถวเดียว
+  if (window.matchMedia('(max-width: 640px)').matches) {
+    $('.cc-history').attr('open', true).insertBefore('#leaveRoomBtn');
+    $('#toggleChat').appendTo('.cc-top');
+  }
   $('#closeSidebarBtn, #sidebarOverlay').on('click', function() { setSidebarOpen(false); });
   $(document).on('keydown', function(e) {
     if (e.key !== 'Escape') return;

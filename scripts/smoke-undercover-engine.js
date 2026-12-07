@@ -475,7 +475,24 @@ function gameWithMrWhiteVotedOut(guessCorrect) {
     }
 }
 {
-    // คนออฟไลน์เกิน grace ถูกข้ามตาพูด และไม่ต้องรอโหวต
+    // เล่นออนไลน์: คนออฟไลน์เกิน grace ถูกข้ามตาพูด และไม่ต้องรอโหวต
+    const room = started(6, { tableMode: 'remote' });
+    readyAll(room);
+    const order = room.gameState.speakerOrder;
+    const target = room.players.find(p => p.playerId === order[1]);
+    target.socketId = null;
+    target.disconnectedAt = new Date(Date.now() - 60000).toISOString();
+    const T = () => ({ ...S(room), text: 'ใบ้อ้อม' });
+    engine.submitClueDone(room, speaker(room), T());
+    assert(speaker(room) === order[2], 'เล่นออนไลน์: คนออฟไลน์ต้องถูกข้ามตาพูด');
+    let guard = 0;
+    while (room.gameState.phase === 'clue' && guard++ < 20) engine.submitClueDone(room, speaker(room), T());
+    const voters = alive(room).filter(p => p.playerId !== target.playerId);
+    voters.forEach((p, i) => engine.submitVote(room, p.playerId, voters[(i + 1) % voters.length].playerId === p.playerId ? voters[0].playerId : target.playerId, S(room)));
+    assert(room.gameState.phase !== 'vote', 'ทุกคนที่ออนไลน์โหวตครบแล้วต้องสรุปผลทันที');
+}
+{
+    // เล่นต่อหน้า: ดูคำแล้วปิดจอ (socket หลุดนาน) ยังเป็นคนพูดในวง — ไม่ข้ามตา
     const room = started(6);
     readyAll(room);
     const order = room.gameState.speakerOrder;
@@ -483,11 +500,7 @@ function gameWithMrWhiteVotedOut(guessCorrect) {
     target.socketId = null;
     target.disconnectedAt = new Date(Date.now() - 60000).toISOString();
     engine.submitClueDone(room, speaker(room), S(room));
-    assert(speaker(room) === order[2], 'คนออฟไลน์ต้องถูกข้ามตาพูด');
-    speakAll(room);
-    const voters = alive(room).filter(p => p.playerId !== target.playerId);
-    voters.forEach((p, i) => engine.submitVote(room, p.playerId, voters[(i + 1) % voters.length].playerId === p.playerId ? voters[0].playerId : target.playerId, S(room)));
-    assert(room.gameState.phase !== 'vote', 'ทุกคนที่ออนไลน์โหวตครบแล้วต้องสรุปผลทันที');
+    assert(speaker(room) === order[1], 'เล่นต่อหน้า: คนที่ปิดจอยังได้ตาพูด');
 }
 {
     // รีเฟรชหน้าสั้น ๆ ยังไม่ถูกข้าม

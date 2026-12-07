@@ -23,6 +23,12 @@
     const audio = new global.SlaveAudio(soundLabel);
     let receiptKey = '', announcementTimer, exchangeTimer;
     $('slExchangeClose').onclick = () => { $('slExchangeNotice').hidden = true; };
+    // มือถือ: กระดานพอดีจอเดียว — กติกา/บันทึก/ไพ่ที่แลก ย้ายจากใต้โต๊ะไปแผ่นล่าง เปิดจากปุ่ม ? บนแถบ
+    if (global.matchMedia && global.matchMedia('(max-width: 640px)').matches) {
+      const under = document.querySelector('.sl-under-table');
+      if (under) { $('slInfoBody').appendChild(under); under.querySelector('details:not([id])')?.setAttribute('open', ''); }
+    }
+    $('slInfo').onclick = () => { if (!$('slInfoDialog').open) $('slInfoDialog').showModal(); };
     function roundFeedback(previous) {
       if (previous && state.matchComplete && !previous.matchComplete) {
         const winners = (state.matchStandings || []).filter(row => row.place === 1);

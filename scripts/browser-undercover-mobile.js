@@ -20,14 +20,15 @@ let checks = 0;
 function assert(c, m) { if (!c) throw new Error(m); checks += 1; }
 
 async function getPort() {
-    const preferred = Number(process.env.UNDERCOVER_MOBILE_PORT) || 8452;
+    // ไม่ล็อกพอร์ต 8452 — เซิร์ฟเวอร์ค้างจากรอบก่อนฟังที่ :: ทำให้ bind 127.0.0.1 ผ่านแต่แอปเปิดไม่ขึ้น
+    const preferred = Number(process.env.UNDERCOVER_MOBILE_PORT) || 0;
     return new Promise(res => {
         const s = require('net').createServer();
         s.once('error', () => {
             const t = require('net').createServer();
             t.listen(0, '127.0.0.1', () => { const { port } = t.address(); t.close(() => res(port)); });
         });
-        s.listen(preferred, '127.0.0.1', () => s.close(() => res(preferred)));
+        s.listen(preferred, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); });
     });
 }
 function bootServer(port) {
@@ -62,6 +63,16 @@ async function waitFor(fn, ms, label) {
 
 // ERR_SOCKET_NOT_CONNECTED = socket.io polling ที่ค้างตอนปิด socket บอท/สลับ transport — socket.io ต่อใหม่เอง ไม่ใช่บั๊กหน้าเว็บ
 const IGNORE = /favicon|manifest|service-worker|autoplay|play\(\) failed|AudioContext|\.mp3|vibrate|googleapis|gstatic|ERR_SOCKET_NOT_CONNECTED/i;
+
+function fitCheck() {
+    const inView = el => { const r = el.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight + 1; };
+    const primary = ['#ucReadyBtn', '#ucClueDoneBtn', '#ucVoteConfirm', '#ucGuessBtn', '#ucContinueBtn', '#ucSkipBtn', '#ucBackLobbyBtn']
+        .map(sel => document.querySelector(sel)).filter(Boolean);
+    return {
+        scroll: document.scrollingElement.scrollHeight - window.innerHeight,
+        hidden: primary.filter(el => !inView(el)).map(el => '#' + el.id)
+    };
+}
 
 async function layoutProblems(page) {
     return page.evaluate(() => {
@@ -181,6 +192,16 @@ async function layoutProblems(page) {
             for (const v of viewers) {
                 assert(await v.page.isVisible('#ucExitBtn'), `${label}/${v.tag}: ปุ่ม 🚪 ออก ต้องเห็นทุกเฟส`);
                 assert(await v.page.isVisible('#ucSoundBtn'), `${label}/${v.tag}: ปุ่มเปิดปิดเสียงต้องเห็นทุกเฟส`);
+                // จอเดียวจบ: หน้าไม่เลื่อนขึ้นลง และปุ่มหลักของเฟสอยู่ในจอทั้งปุ่ม (390×844 และจอเล็ก 360×740)
+                await v.page.setViewportSize({ width: 360, height: 740 });
+                await delay(120);
+                const small = await v.page.evaluate(fitCheck);
+                await v.page.setViewportSize({ width: 390, height: 844 });
+                await delay(120);
+                assert(small.scroll <= 1 && small.hidden.length === 0, `${label}/${v.tag}: 360×740 ต้องพอดีจอ (เกิน ${small.scroll}px · ${small.hidden.join(', ')})`);
+                const fit = await v.page.evaluate(fitCheck);
+                assert(fit.scroll <= 1, `${label}/${v.tag}: หน้าต้องไม่เลื่อนขึ้นลงบนมือถือ (เกิน ${fit.scroll}px)`);
+                assert(fit.hidden.length === 0, `${label}/${v.tag}: ปุ่มหลักต้องอยู่ในจอ ${fit.hidden.join(', ')}`);
                 const problems = await layoutProblems(v.page);
                 assert(problems.length === 0, `${label}/${v.tag}: layout ${problems.join(' | ')}`);
                 assert(v.errors.length === 0, `${label}/${v.tag}: ${v.errors.join(' | ')}`);
@@ -274,6 +295,26 @@ async function layoutProblems(page) {
         const civTarget = liveBots().find(b => roleOf(b) === 'civilian' && b !== host) || liveBots().find(b => roleOf(b) === 'civilian');
         for (const v of viewers) await pageVote(v.page, civTarget.id);
         await snap('05-vote-picked');
+        // มือถือ: ลืมคำ → 🃏 เปิดแผ่นล่าง · 📋 วง/คำใบ้/บันทึก เป็นแผ่นล่าง
+        {
+            const p0 = viewers.find(v => v.bot !== mw) || viewers[0];
+            await p0.page.click('#ucWordOpen');
+            await p0.page.waitForSelector('#ucWordSheet.is-open #ucSheetCard');
+            const sheetWord = await p0.page.textContent('#ucSheetCard .uc-word');
+            assert(sheetWord && sheetWord.trim() === view(p0.bot).self.word, `${p0.tag}: แผ่น 🃏 ต้องโชว์คำของตัวเอง`);
+            await p0.page.screenshot({ path: path.join(SHOT_DIR, '05a-word-sheet-' + p0.tag + '-390.png') });
+            await p0.page.click('#ucWordSheet .uc-sheet-close');
+            assert(!(await p0.page.isVisible('#ucWordSheet')), 'แผ่นคำต้องปิดได้');
+            await p0.page.click('#ucInfoOpen');
+            await p0.page.waitForSelector('#ucInfo.is-open .uc-seat');
+            const seatCount = await p0.page.$$eval('#ucInfo .uc-seat', els => els.length);
+            assert(seatCount === 6, 'แผ่น 📋 ต้องมีผู้เล่นครบ 6 คน: ' + seatCount);
+            const closeBox = await p0.page.$eval('#ucInfo .uc-sheet-close', el => { const r = el.getBoundingClientRect(); return { h: r.height, top: r.top }; });
+            assert(closeBox.h >= 44 && closeBox.top >= 0, 'ปุ่มปิดแผ่นต้องกดง่ายและอยู่ในจอ');
+            await p0.page.screenshot({ path: path.join(SHOT_DIR, '05b-info-sheet-' + p0.tag + '-390.png') });
+            await p0.page.click('#ucSheetBackdrop', { position: { x: 20, y: 20 } });
+            assert(!(await p0.page.isVisible('#ucInfo')), 'แตะพื้นหลังต้องปิดแผ่น');
+        }
         for (const v of viewers) await v.page.click('#ucVoteConfirm');
         await delay(400);
         await snap('06-vote-waiting');

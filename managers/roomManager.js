@@ -553,18 +553,26 @@ function applySmokeFastMs(ms) {
     return ms;
 }
 
+// ระหว่างเกม: คนเล่นต่อหน้าดูบท/คำแล้วคว่ำมือถือ (จอดับ = socket หลุด) เป็นเรื่องปกติ
+// กันที่นั่งและห้องไว้นาน ๆ ไม่งั้นทั้งวงโดนเตะ/เกมรีเซ็ตกลางตา (ไม่ย่อด้วย SMOKE_FAST_CLEANUP)
+const IN_GAME_OFFLINE_HOLD_MS = Number(process.env.IN_GAME_OFFLINE_HOLD_MS) || 30 * 60 * 1000;
+
+function withInGameHold(room, ms) {
+    return isRoomGameInProgress(room) ? Math.max(ms, IN_GAME_OFFLINE_HOLD_MS) : ms;
+}
+
 function getOfflineGraceMs(room) {
     const base = normalizeTableMode(room?.settings?.tableMode) === 'remote'
         ? 10 * 60 * 1000
         : 2 * 60 * 1000;
-    return applySmokeFastMs(base);
+    return withInGameHold(room, applySmokeFastMs(base));
 }
 
 function getAbandonGraceMs(room) {
     const base = normalizeTableMode(room?.settings?.tableMode) === 'remote'
         ? 5 * 60 * 1000
         : 3 * 60 * 1000;
-    return applySmokeFastMs(base);
+    return withInGameHold(room, applySmokeFastMs(base));
 }
 
 function getDisconnectRemoveMs(room) {
@@ -581,7 +589,7 @@ function getDisconnectRemoveMs(room) {
             removeMs = Math.max(removeMs, protectMs - ageMs);
         }
     }
-    return removeMs;
+    return withInGameHold(room, removeMs);
 }
 
 // เวลาที่ห้อง "ว่าง" (ไม่มีใครออนไลน์) แล้วยังไม่ได้เริ่มเกม ก่อนจะถูกเก็บกวาด

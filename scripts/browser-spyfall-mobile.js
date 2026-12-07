@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const path = require('path');
 const { chromium } = require('playwright');
 const {
     assert,
@@ -140,7 +141,33 @@ async function main() {
         const blockedBack = await targetSession.page.evaluate(id => !!document.querySelector(`.sf-ask-btn[data-target-id="${id}"]`)?.disabled, askerSession.client.playerId);
         assert(blockedBack, 'cannot ask back the player who just asked you');
 
-        console.log('2d. spy: strike out a location + tap-to-pick guess grid');
+        console.log('2c2. answerer sees the answer hint + 3 suggested questions, reshuffle swaps them');
+        assert(await targetSession.page.locator('.sf-answer-hint').isVisible(), 'answerer gets the answer-vaguely hint');
+        assert(await targetSession.page.locator('.sf-prompt').count() === 3, 'asker sees 3 suggested questions');
+        const before = await targetSession.page.$$eval('.sf-prompt', els => els.map(e => e.textContent).join('|'));
+        await targetSession.page.click('#sfPromptShuffle');
+        const after = await targetSession.page.$$eval('.sf-prompt', els => els.map(e => e.textContent).join('|'));
+        assert(before !== after, 'reshuffle gives a new set');
+        await targetSession.page.click('.sf-prompt >> nth=1');
+        assert(await targetSession.page.$eval('.sf-prompt:nth-child(2)', el => el.classList.contains('is-picked')), 'tapping a question highlights it');
+        // จอเดียวจบ: หน้าไม่เลื่อน และปุ่มพร้อมโหวตอยู่ในจอ (ทุกคน)
+        for (const session of sessions) {
+            const fit = await session.page.evaluate(() => ({
+                scroll: document.scrollingElement.scrollHeight - window.innerHeight,
+                ready: (() => { const b = document.getElementById('sfReadyVoteBtn'); if (!b) return false; const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; })(),
+                roleHidden: getComputedStyle(document.querySelector('.sf-card-role')).display === 'none'
+            }));
+            assert(fit.scroll <= 1, `discussion page must not scroll on mobile (overflow ${fit.scroll}px)`);
+            assert(fit.ready, 'ready button visible without scrolling');
+            assert(fit.roleHidden, 'role card folds into the 🎭 sheet during play');
+        }
+        await targetSession.page.screenshot({ path: path.join(artifactDir, 'discussion-prompts.png'), fullPage: false });
+
+        console.log('2d. spy: location grid starts folded, open it, strike out a location + tap-to-pick guess grid');
+        await spySession.page.click('#sfRoleOpen');
+        await spySession.page.waitForSelector('.sf-card-role', { state: 'visible' });
+        assert(!(await spySession.page.locator('.sf-location-pool').isVisible()), 'spy location grid starts folded');
+        await spySession.page.click('.sf-pool-details > summary');
         await spySession.page.click('.sf-location-pool .sf-location-pill >> nth=0');
         assert(await spySession.page.evaluate(() => document.querySelector('.sf-location-pool .sf-location-pill').classList.contains('is-out')), 'tapping a location should strike it out');
         await spySession.page.click('#sfGuessLocationBtn');
@@ -151,6 +178,8 @@ async function main() {
         assert(tileHeight >= 48, `guess tiles must be thumb-sized, got ${tileHeight}`);
         await spySession.page.click('.swal2-cancel');
         await delay(300);
+        await spySession.page.click('#sfRoleClose');
+        assert(!(await spySession.page.locator('.sf-card-role').isVisible()), 'role sheet closes');
 
         console.log('2e. ready-to-vote: a majority (3 of 4) skips the rest of the discussion');
         for (const session of sessions.slice(0, 3)) {

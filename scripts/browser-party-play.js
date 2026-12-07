@@ -16,6 +16,21 @@ const delay = ms => new Promise(r => setTimeout(r, ms));
 const ack = (s, e, d) => new Promise((ok, no) => s.timeout(12000).emit(e, d, (err, res) => err ? no(err) : ok(res)));
 let child, output = '', checks = 0;
 const ok = (c, m) => { assert.ok(c, m); checks += 1; };
+// จอเดียวจบ: บนมือถือหน้าไม่เลื่อนขึ้นลง และปุ่มเล่น (ตัวเลือกโหวต / ข้อต่อไป / กลับห้องรอ) อยู่ในจอทั้งปุ่ม — เช็ก 390×844 และ 360×740
+async function fitsOneScreen(page, label) {
+    const probe = () => page.evaluate(() => {
+        const inView = el => { const r = el.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 1; };
+        const primary = Array.from(document.querySelectorAll('[data-vote], #ptNextBtn, #ptBackBtn'));
+        return { scroll: document.scrollingElement.scrollHeight - innerHeight, hidden: primary.filter(el => !inView(el)).map(el => el.id || el.dataset.vote) };
+    });
+    for (const size of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(size);
+        await delay(120);
+        const fit = await probe();
+        ok(fit.scroll <= 1, `${label} ${size.width}×${size.height}: page must not scroll vertically (overflow ${fit.scroll}px)`);
+        ok(fit.hidden.length === 0, `${label} ${size.width}×${size.height}: play controls must be on screen: ${fit.hidden.join(', ')}`);
+    }
+}
 async function main() {
     const port = await new Promise(r => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
     const base = 'http://127.0.0.1:' + port;
@@ -42,6 +57,12 @@ async function main() {
     sock.disconnect();
     await delay(800);
     await pages[0].screenshot({ path: path.join(SHOTS, '01-lobby-host.png') });
+    ok(await pages[1].locator('#btnPartyHowTo').isVisible(), 'lobby has a visible how-to button');
+    await pages[1].click('#btnPartyHowTo');
+    await pages[1].waitForSelector('.swal2-popup');
+    ok((await pages[1].textContent('.swal2-popup')).includes('ใครน่าจะ'), 'lobby guide explains the game');
+    await pages[1].screenshot({ path: path.join(SHOTS, '01b-lobby-guide.png') });
+    await pages[1].click('.swal2-confirm');
     // หัวห้องเปลี่ยนระดับในห้องรอ
     await pages[0].click('.party-opt[data-party-value="spicy"]').catch(() => {});
     const host = io(base, { transports: ['websocket'], forceNew: true });
@@ -52,6 +73,13 @@ async function main() {
     for (const page of pages) await page.waitForURL(/\/game\//, { timeout: 15000 });
     for (const page of pages) await page.waitForSelector('.pt-question', { timeout: 15000 });
     await pages[1].screenshot({ path: path.join(SHOTS, '02-question-mobile.png') });
+    for (const i of [1, 2, 3]) await fitsOneScreen(pages[i], `p${i} question (tip open)`);
+    ok(await pages[1].locator('#ptTip').isVisible(), 'first-time tip shows on the board');
+    await pages[1].click('#ptTipClose');
+    ok(!(await pages[1].locator('#ptTip').isVisible()), 'tip can be closed');
+    await pages[1].reload();
+    await pages[1].waitForSelector('.pt-question');
+    ok(!(await pages[1].locator('#ptTip').isVisible()), 'closed tip stays closed');
     await pages[0].screenshot({ path: path.join(SHOTS, '02-question-desktop.png') });
     ok(await pages[1].locator('[data-vote]').count() === 3, 'mobile voter sees the 3 other players, not self');
     ok(await pages[1].getByRole('button', { name: 'ออกจากเกม' }).count() === 1, 'exit control present');
@@ -69,6 +97,14 @@ async function main() {
     ok(hit.includes('โดน') && /ดื่ม/.test(hit), 'reveal shows who got hit and the penalty');
     ok(await pages[2].locator('.pt-bar').count() >= 1, 'vote counts shown');
     await pages[1].screenshot({ path: path.join(SHOTS, '03-reveal-mobile.png') });
+    for (const i of [1, 2, 3]) await fitsOneScreen(pages[i], `p${i} reveal`);
+    // มือถือ: 📋 โดนบ่อยสุด + บันทึกวง เป็นแผ่นล่าง
+    await pages[1].click('#ptInfoBtn');
+    await pages[1].waitForSelector('#ptInfo.is-open #ptTallyCard');
+    ok(await pages[1].locator('#ptTally > div').count() >= 1, 'info sheet shows the hit tally');
+    await pages[1].screenshot({ path: path.join(SHOTS, '03b-info-sheet-mobile.png') });
+    await pages[1].click('#ptInfoClose');
+    ok(!(await pages[1].locator('#ptInfo').isVisible()), 'info sheet closes');
     await pages[0].screenshot({ path: path.join(SHOTS, '03-reveal-desktop.png') });
     // คนมาสายเข้าระหว่างเปิดผล
     const late = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
@@ -83,10 +119,14 @@ async function main() {
     await pages[3].click('#ptNextBtn');
     for (const page of [...pages, late]) await page.waitForSelector('[data-vote="yes"]', { timeout: 10000 });
     ok(true, 'late joiner plays the next round');
+    for (const [i, page] of [pages[1], pages[2], pages[3], late].entries()) await fitsOneScreen(page, `m${i} never question`);
+    await late.screenshot({ path: path.join(SHOTS, '04a-never-question-late.png') });
     for (const [i, page] of [...pages, late].entries()) await page.click(`[data-vote="${i % 2 ? 'yes' : 'no'}"]`);
     for (const page of pages) await page.waitForSelector('.pt-hit-label', { timeout: 10000 });
     ok((await pages[0].textContent('.pt-hit-label')).includes('เคย'), 'never reveal lists who has');
     await late.screenshot({ path: path.join(SHOTS, '04-never-reveal-late.png') });
+    await late.waitForSelector('.pt-hit-label', { timeout: 10000 });
+    for (const [i, page] of [pages[1], pages[2], pages[3], late].entries()) await fitsOneScreen(page, `m${i} never reveal`);
     // ไพ่
     await pages[0].click('#ptMenuBtn');
     await pages[0].selectOption('#ptKind', 'cards');
@@ -96,6 +136,7 @@ async function main() {
     for (const page of pages) await page.waitForSelector('.pt-playing', { timeout: 10000 });
     ok((await pages[1].textContent('.pt-rule h2')).length > 1, 'card rule shown');
     await pages[1].screenshot({ path: path.join(SHOTS, '05-card-mobile.png') });
+    for (const i of [1, 2, 3]) await fitsOneScreen(pages[i], `p${i} card`);
     await pages[1].click('#ptNextBtn');
     await delay(800);
     for (const [i, page] of pages.entries()) {
@@ -110,6 +151,7 @@ async function main() {
     await pages[0].click('.swal2-confirm');
     for (const page of pages.slice(1)) await page.waitForSelector('#ptBackBtn, .pt-chip:has-text("จบวง")', { timeout: 10000 });
     await pages[1].screenshot({ path: path.join(SHOTS, '06-finished-mobile.png') });
+    for (const i of [1, 2, 3]) await fitsOneScreen(pages[i], `p${i} finished`);
     ok(errors.length === 0, 'no page errors: ' + errors.join(' | '));
     await browser.close();
     console.log(`PASS party browser play: ${checks} checks · screenshots ${SHOTS}`);

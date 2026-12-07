@@ -167,7 +167,7 @@ const { createWorldChatService } = require('./managers/worldChatService');
 const { createWorldChatHub } = require('./managers/worldChatSocket');
 
 const ROOM_OFFLINE_GRACE_MS = 10 * 60 * 1000;
-const ROOM_SWEEP_INTERVAL_MS = 60 * 1000;
+const ROOM_SWEEP_INTERVAL_MS = Number(process.env.ROOM_SWEEP_INTERVAL_MS) || 60 * 1000;
 const WEREWOLF_PHASE_TRANSITION_DELAY_MS = 2600;
 const WEREWOLF_MORNING_RECAP_BUFFER_MS = 14000;
 
@@ -6765,7 +6765,7 @@ app.get('/admin/observe/:roomId', function(req, res) {
     const room = roomManager.getRoom(req.params.roomId);
     if (!room) return res.status(404).send('ไม่พบห้อง');
     res.set('Cache-Control', 'no-store');
-    res.render('adminObserver.ejs', { roomId:room.roomId, roomName:room.name });
+    res.render('adminObserver.ejs', { roomId:room.roomId, roomName:room.name, gameMode:room.settings?.gameMode || 'insider' });
 });
 
 app.get('/admin', function(req, res) {

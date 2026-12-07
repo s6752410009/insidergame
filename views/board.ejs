@@ -5,7 +5,7 @@
     เริ่มเกมแล้ว <strong class="player-name-accent" data-player-color="<%= playerInfo.color %>"><%= player.name %></strong> !
 </div>
 <!-- Room Info - แยกบรรทัด -->
-<div style="text-align: center; margin-top: 5px; margin-bottom: 10px;">
+<div class="ins-roominfo" style="text-align: center; margin-top: 5px; margin-bottom: 10px;">
     <div style="padding: 12px 20px; background: linear-gradient(135deg, #2d2d2d 0%, #1a1a1a 100%); border: 2px solid #444; border-radius: 10px; display: inline-block; color: #fff; font-family: 'Rajdhani', sans-serif;">
         <strong style="color: #f39c12;">🎮 ห้อง:</strong> <%= room.name %> (ID: <%= room.roomId %>) | 
         <strong style="color: #3498db;">👥 ผู้เล่น:</strong> <%= room.playerCount %>/<%= room.maxPlayers %>
@@ -2238,10 +2238,66 @@ body.gm-role #chatBox .gm-quick-reply .gm-quick-label { font-size: 13px !importa
 @media (prefers-reduced-motion: reduce) {
     .ins-rolechip__btn, .ui-btn.ins-cta { transition: none !important; }
 }
+
+/* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง ===== */
+@media (max-width: 640px) {
+    html.ins-board, html.ins-board body.content { height: 100dvh; overflow: hidden; }
+    /* โลโก้เว็บ / ทักทาย / ข้อมูลห้อง ซ้ำกับห้องรอ — ซ่อน ให้เฟสเกมได้ที่เต็ม */
+    html.ins-board .app-header, html.ins-board .player, html.ins-board .ins-roominfo, html.ins-board #music-controls { display: none !important; }
+    html.ins-board .container-fluid { height: 100dvh; min-height: 0 !important; margin: 0 !important; padding: 0 10px !important; display: flex; flex-direction: column; overflow: hidden; }
+    html.ins-board .container-fluid > .row { flex: 1; min-height: 0; margin: 0 !important; }
+    html.ins-board .col-lg-12 { height: 100%; display: flex; flex-direction: column; overflow: hidden; padding: 0 !important; }
+    html.ins-board .col-lg-12 > * { flex: none; }
+    /* footer มีแต่ modal แบบ fixed — ไม่ให้กินความสูงหน้า */
+    html.ins-board footer.footer { position: fixed !important; left: 0; right: 0; bottom: 0; height: 0 !important; min-height: 0 !important; max-height: none !important; padding: 0 !important; margin: 0 !important; border: 0 !important; overflow: visible !important; background: none !important; box-shadow: none !important; }
+
+    /* หัวจอแถวเดียว: 🚪 ออก | 🎭 บท · 👥 ผู้เล่น · 💬 แชท (ปุ่มลอยย้ายขึ้นมา ไม่ทับปุ่มหลัก) */
+    html.ins-board .ins-exitbar { align-items: center; gap: 6px; padding: 8px 0 10px; }
+    html.ins-board .ins-exitbar .ins-rolechip { margin: 0 0 0 auto; padding: 0; max-width: none; }
+    html.ins-board .ins-exitbar .ins-rolechip__btn { padding: 0 12px; font-size: 0.88rem; white-space: nowrap; }
+    html.ins-board .ins-exitbar #toggleSidebarBtn, html.ins-board .ins-exitbar .chat-toggle {
+        position: relative !important; inset: auto !important; top: auto !important; left: auto !important; bottom: auto !important; right: auto !important; z-index: auto !important;
+        width: 44px !important; height: 44px !important; min-width: 44px; padding: 0 !important; margin: 0 !important; border-radius: 999px !important;
+        justify-content: center; box-shadow: none !important; transform: none;
+    }
+    html.ins-board .ins-exitbar #toggleSidebarBtn { font-size: 0 !important; background: var(--ins-surface, #2b2d3a) !important; border: 1px solid var(--ins-line, #444) !important; }
+    html.ins-board .ins-exitbar #toggleSidebarBtn i { font-size: 1rem; margin: 0; }
+    html.ins-board .ins-exitbar .ins-rolechip[hidden] + #toggleSidebarBtn { margin-left: auto !important; }
+    /* แผ่นบท: เลื่อนขึ้นจากล่าง (ปิดเองใน 6 วิ หรือแตะที่อื่น) */
+    html.ins-board #insRolePanel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9001; border-radius: 20px 20px 0 0; padding: 18px 16px calc(22px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.6); }
+    html.ins-board #insRolePanel .ins-rolechip__role strong { font-size: 1.5rem; }
+    html.ins-board #insRolePanel .ins-rolechip__word strong { font-size: 1.5rem; }
+
+    /* กล่องเฟสที่ว่าง (#reset/#reveal) ไม่ต้องกินระยะขอบ 20px */
+    html.ins-board .col-lg-12 > #reset, html.ins-board .col-lg-12 > #reveal { margin: 0; }
+    html.ins-board #reset .role, html.ins-board #word { margin: 8px 0; }
+    /* ปุ่มลอยย้ายไปหัวจอแล้ว — ไม่ต้องเว้นที่ท้ายเฟส */
+    html.ins-board #countdown, html.ins-board #voteForm, html.ins-board .ins-phase { padding-bottom: 8px; }
+    html.ins-board #countdown, html.ins-board .ins-phase { padding-top: 8px; }
+
+    /* ชี้ตัว: หัวกระชับ · รายชื่อเลื่อนในกล่อง · ปุ่มยืนยันอยู่ในจอเสมอ */
+    html.ins-board #voteForm { min-height: 0; flex: 0 1 auto; display: flex; flex-direction: column; }
+    html.ins-board #vote2 { width: 100% !important; margin: 4px 0 !important; padding: 12px !important; box-sizing: border-box; }
+    html.ins-board #vote2 .vote2-header { margin-bottom: 8px !important; }
+    html.ins-board #vote2 .vote2-header > div:first-child { display: none !important; }
+    html.ins-board #vote2 .vote2-header > div:last-child { text-align: center !important; }
+    html.ins-board #vote2 #vote2Title { font-size: 1.1rem !important; }
+    html.ins-board #vote2 #vote2GmNote { margin-bottom: 8px; padding: 6px 10px; }
+    html.ins-board #vote2 .vote2-choices { max-height: calc(100dvh - 380px); overflow-y: auto; margin-bottom: 8px !important; gap: 8px !important; }
+    html.ins-board #vote2 .vote2-selection-info { margin-top: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
+    html.ins-board #vote2 .selection-counter, html.ins-board #vote2 #vote2SelectedNames { display: none !important; }
+    html.ins-board #vote2 #confirmVote2Btn { margin-top: 0 !important; }
+    html.ins-board #vote2 #vote2LiveBoard { margin-top: 8px !important; padding: 8px 10px !important; }
+    html.ins-board #vote2 #vote2LiveFeedList { display: none !important; }
+    /* ผลเกม: เลื่อนในกล่องผลได้ ปุ่มกลับห้องติดล่างกล่อง */
+    html.ins-board #vote2Result { width: 100% !important; margin: 4px 0 8px !important; padding: 14px !important; box-sizing: border-box; max-height: calc(100dvh - 72px); overflow-y: auto; }
+    html.ins-board #vote2Result .ins-end-actions { position: sticky; bottom: -14px; z-index: 1; margin: 10px -14px 0; padding: 10px 14px 14px; background: #19203a; }
+}
 </style>
 <script src="/js/roomExit.js"></script>
 <script>
 $(function() {
+    document.documentElement.classList.add('ins-board');
     var socket = window.appSocket || io();
     var insExit = null; // ปุ่ม 🚪 ออก — ตั้งค่าด้านล่าง
     function leavingNow() { return !!(insExit && insExit.isLeaving()); }
@@ -2353,6 +2409,29 @@ $(function() {
     $('#insRoleToggle').on('click', function() {
         setRolePanelOpen($('#insRolePanel').prop('hidden'));
     });
+    // มือถือ: จอเดียวจบ — ปุ่มบท/ผู้เล่น/แชท ย้ายขึ้นแถบบนแถวเดียวกับปุ่มออก (ไม่ลอยทับปุ่มหลัก) · แผ่นบทปิดเมื่อแตะที่อื่น
+    (function() {
+        var mq = window.matchMedia('(max-width: 640px)');
+        var homes = ['insRoleChip', 'toggleSidebarBtn', 'toggleChat'].map(function(id) {
+            var node = document.getElementById(id);
+            var anchor = document.createComment(id);
+            node.parentNode.insertBefore(anchor, node);
+            return { node: node, anchor: anchor };
+        });
+        function place() {
+            var bar = document.querySelector('.ins-exitbar');
+            homes.forEach(function(h) {
+                if (mq.matches) bar.appendChild(h.node);
+                else h.anchor.parentNode.insertBefore(h.node, h.anchor.nextSibling);
+            });
+        }
+        place();
+        if (mq.addEventListener) mq.addEventListener('change', place);
+        $(document).on('click', function(e) {
+            if (!mq.matches || $('#insRolePanel').prop('hidden')) return;
+            if (!$(e.target).closest('#insRoleChip').length) setRolePanelOpen(false);
+        });
+    })();
     applyRoleUi();
 
     $('.player-name-accent').each(function() {

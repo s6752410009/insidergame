@@ -141,6 +141,23 @@ const text = (p, sel) => p.page.$eval(sel, el => el.textContent.trim()).catch(()
             for (const p of who) {
                 const problems = await layoutProblems(p.page);
                 assert(problems.length === 0, `${label}/${p.tag}: layout ${problems.join(' | ')}`);
+                // จอเดียวจบ (เฉพาะกระดาน ไม่ใช่ห้องรอ): หน้าไม่เลื่อนขึ้นลง · ปุ่มใน #pdActions + ไพ่ในมือ + ปุ่มออก อยู่ในจอครบ ไม่โดนทับ
+                const onBoard = /\/game\//.test(p.page.url());
+                const fit = !onBoard ? { scroll: 0, bad: [] } : await p.page.evaluate(() => {
+                    const out = { scroll: document.scrollingElement.scrollHeight - window.innerHeight, bad: [] };
+                    const els = [...document.querySelectorAll('#pdActions button, #pdMeCards .pd-card, #pdExitBtn')].filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+                    els.forEach(el => {
+                        const r = el.getBoundingClientRect();
+                        const tag = el.id || el.className;
+                        if (!(r.top >= -0.5 && r.bottom <= window.innerHeight + 0.5)) { out.bad.push(`${tag} top=${Math.round(r.top)} bottom=${Math.round(r.bottom)}`); return; }
+                        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 20));
+                        if (el.tagName === 'BUTTON' && !(hit && (hit === el || el.contains(hit)))) out.bad.push(`${tag} โดนทับโดย ${hit && (hit.id || hit.className)}`);
+                    });
+                    return out;
+                });
+                if (fit.scroll > 1 || fit.bad.length) await p.page.screenshot({ path: path.join(SHOT_DIR, `FAIL-${label}-${p.tag}.png`) });
+                assert(fit.scroll <= 1, `${label}/${p.tag}: หน้าเลื่อนขึ้นลงได้ (เกินจอ ${fit.scroll}px)`);
+                assert(!fit.bad.length, `${label}/${p.tag}: ไม่อยู่ในจอ/โดนทับ → ${fit.bad.join(' | ')}`);
                 assert(p.errors.length === 0, `${label}/${p.tag}: ${p.errors.join(' | ')}`);
                 await p.page.screenshot({ path: path.join(SHOT_DIR, `${label}-${p.tag}.png`) });
             }
@@ -199,7 +216,8 @@ const text = (p, sel) => p.page.$eval(sel, el => el.textContent.trim()).catch(()
             const ph = await phaseOf(p1);
             if (ph === 'result') return true;
             if (await has(p1, '#pdDrawBtn')) {
-                const hint = await text(p1, '#pdActions .pd-hint');
+                // คำแนะนำเฉพาะสถานการณ์ (ต่ำกว่า 4 / สองเด้ง) อยู่ใต้ปุ่ม · ปกติอยู่ในแถบ "ตอนนี้"
+                const hint = (await text(p1, '#pdActions .pd-hint')) + ' ' + (await text(p1, '#pdNowCopy'));
                 assert(/จั่ว|อยู่|เสี่ยง/.test(hint), 'มีคำแนะนำจั่ว/อยู่: ' + hint);
                 assert(/แต้ม|ป๊อก|บอด|เซียน|ตอง|เรียง/.test(await text(p1, '.pd-me-label')), 'เห็นแต้มมือตัวเองตอนตัดสินใจ');
                 if (!sawP1Draw) await snap('20-draw', [p1]);
@@ -207,7 +225,8 @@ const text = (p, sel) => p.page.$eval(sel, el => el.textContent.trim()).catch(()
                 await p1.page.tap('#pdStayBtn');
             }
             if (await has(host, '#pdDrawBtn')) {
-                assert(/เปิดวัด \d+ ขา/.test(await text(host, '#pdActions .pd-hint')), 'เจ้ามือเห็นว่าจะเปิดวัดกี่ขา');
+                // ข้อความปัจจุบันอยู่ในแถบ "ตอนนี้": "ตาคุณ (เจ้ามือ) — จั่วหรืออยู่ แล้วเปิดวัดทุกคน"
+                assert(/เปิดวัด/.test(await text(host, '#pdNowCopy')), 'เจ้ามือเห็นว่าจั่ว/อยู่แล้วจะเปิดวัด');
                 if (!sawDealer) await snap('21-dealer', [host]);
                 sawDealer = true;
                 await host.page.tap('#pdStayBtn');
@@ -231,7 +250,7 @@ const text = (p, sel) => p.page.$eval(sel, el => el.textContent.trim()).catch(()
         // แตะออกแล้วกด "อยู่ต่อ" = ยังอยู่โต๊ะเดิม
         await p1.page.tap('#pdExitBtn');
         await p1.page.waitForSelector('.swal2-popup .pd-exit-list', { timeout: 5000 });
-        assert(/โต๊ะเล่นต่อโดยไม่มีคุณ/.test(await text(p1, '.pd-exit-list')), 'ยืนยันออกบอกว่าโต๊ะเล่นต่อ');
+        assert(/(โต๊ะ|เกม)เล่นต่อโดยไม่มีคุณ/.test(await text(p1, '.pd-exit-list')), 'ยืนยันออกบอกว่าโต๊ะเล่นต่อ');
         await p1.page.click('.swal2-cancel');
         await delay(500);
         assert(/\/game\//.test(p1.page.url()) && (await phaseOf(p1)) === 'result', 'กดอยู่ต่อ ยังอยู่โต๊ะ');
@@ -250,7 +269,7 @@ const text = (p, sel) => p.page.$eval(sel, el => el.textContent.trim()).catch(()
         console.log('4. สรุปผล: เหตุผล + เด้ง · ปุ่มพร้อม 1/2 · แบบเจ้ามือล็อกหลังแจกมือแรก ✓');
 
         // ---------- มือ 2: p1 เป็นเจ้ามือ (หมุนจากหัวห้อง)
-        await waitFor(async () => (await phaseOf(p1)) === 'bet' && /มือที่ 2/.test(await text(p1, '#pdHandNo')), 15000, 'มือ 2');
+        await waitFor(async () => (await phaseOf(p1)) === 'bet' && /(มือ|รอบ)ที่ 2/.test(await text(p1, '#pdHandNo')), 15000, 'มือ 2');
         assert(/คุณเป็นเจ้ามือ/.test(await text(p1, '#pdNowCopy')), 'หมุนแล้ว p1 เป็นเจ้ามือ และหน้าจอบอกชัด');
         assert(!(await has(host, '[data-set="last"]')), 'มือก่อนเป็นเจ้ามือ (ไม่เคยลง) ไม่มีปุ่มเท่าเดิม');
         await host.page.tap('[data-set="min"]');
@@ -263,7 +282,7 @@ const text = (p, sel) => p.page.$eval(sel, el => el.textContent.trim()).catch(()
             return false;
         }, 60000, 'มือ 2 สรุปผล');
         await delay(900);
-        assert(/มือหน้า: .+ เป็นเจ้ามือ|มือหน้า: คุณเป็นเจ้ามือ/.test(await text(p1, '.pd-next-dealer')), 'หมุนเจ้ามือ: บอกล่วงหน้าว่าใครเจ้ามือมือหน้า');
+        assert(/(มือ|รอบ)หน้า: .+ เป็นเจ้ามือ|(มือ|รอบ)หน้า: คุณเป็นเจ้ามือ/.test(await text(p1, '.pd-next-dealer')), 'หมุนเจ้ามือ: บอกล่วงหน้าว่าใครเจ้ามือมือหน้า');
         assert(/กินขา \d+ · จ่ายขา \d+/.test(await text(p1, '#pdWhy')), 'เจ้ามือเห็นสรุป กิน/จ่าย กี่ขา');
         await snap('40-result-rotate');
         console.log('5. มือ 2: p1 เป็นเจ้ามือ · บอกเจ้ามือมือหน้า ✓');
@@ -296,6 +315,8 @@ const text = (p, sel) => p.page.$eval(sel, el => el.textContent.trim()).catch(()
         await host.page.tap('#pdBackBtn');
         await host.page.waitForURL(/\/room\//, { timeout: 15000 });
         await waitFor(async () => has(host, '#pdLobbyMaxBet'), 10000, 'ตัวเลือกกติกาในห้องรอ');
+        // ตั้งค่าห้องอยู่ในกล่องพับ "ตั้งค่า" ของห้องรอ — เปิดก่อน
+        await host.page.evaluate(() => { const d = document.getElementById('lobbySettings'); if (d) d.open = true; });
         assert(await p1.page.$eval('#pdLobbyMaxBet', el => el.disabled).catch(() => false), 'คนอื่นแก้กติกาห้องไม่ได้');
         await host.page.selectOption('#pdLobbyMaxBet', '100');
         await waitFor(async () => (await host.page.$eval('#pdLobbyMaxBet', el => el.value).catch(() => '')) === '100', 5000, 'อั้น 100');
@@ -331,7 +352,7 @@ const text = (p, sel) => p.page.$eval(sel, el => el.textContent.trim()).catch(()
             if (hn !== lastHand) lastHand = hn;
             if (await has(p1, '#pdSitInBtn')) {
                 if (!sawSitOut) {
-                    assert(/พักโต๊ะ/.test(await text(p1, '#pdNowCopy')), 'บอกว่าพักโต๊ะอยู่');
+                    assert(/พัก(โต๊ะ|เล่น)/.test(await text(p1, '#pdNowCopy')), 'บอกว่าพักเล่นอยู่');
                     await snap('61-sitout', [p1]);
                 }
                 sawSitOut = true;
@@ -394,7 +415,7 @@ const text = (p, sel) => p.page.$eval(sel, el => el.textContent.trim()).catch(()
         await p1.page.tap('#pdExitBtn');
         await p1.page.waitForSelector('.swal2-popup .pd-exit-list', { timeout: 5000 });
         const exitText = await text(p1, '.pd-exit-list');
-        assert(/มือนี้คุณลง 10 แล้ว/.test(exitText) && /ยังวัดกับเจ้ามือ/.test(exitText) && /โต๊ะเล่นต่อโดยไม่มีคุณ/.test(exitText), 'บอกผลของการออกกลางมือ: ' + exitText);
+        assert(/(มือ|รอบ)นี้คุณลง 10 แล้ว/.test(exitText) && /ยังวัดกับเจ้ามือ/.test(exitText) && /(โต๊ะ|เกม)เล่นต่อโดยไม่มีคุณ/.test(exitText), 'บอกผลของการออกกลางมือ: ' + exitText);
         assert(/ออกจากห้อง/.test(await text(p1, '.swal2-confirm')) && /อยู่ต่อ/.test(await text(p1, '.swal2-cancel')), 'ปุ่ม ออกจากห้อง / อยู่ต่อ');
         await delay(500); // รอ popup เฟดเข้าเต็มก่อนถ่ายภาพ
         await p1.page.screenshot({ path: path.join(SHOT_DIR, '70-exit-confirm-p1.png') });
@@ -402,7 +423,7 @@ const text = (p, sel) => p.page.$eval(sel, el => el.textContent.trim()).catch(()
         const before = await rosterCount();
         await p1.page.click('.swal2-confirm');
         await p1.page.waitForURL(/\/rooms/, { timeout: 8000 });
-        await waitFor(async () => /ออกจากโต๊ะ/.test(await text(host, '#pdFeed')), 8000, 'บันทึกโต๊ะบอกว่า p1 ออก');
+        await waitFor(async () => /ออกจาก(โต๊ะ|ห้อง)/.test(await text(host, '#pdFeed')), 8000, 'บันทึกโต๊ะบอกว่า p1 ออก');
         await delay(15000);
         assert(/\/rooms/.test(p1.page.url()) && !/\/game\/|\/room\//.test(p1.page.url()), 'ออกแล้ว 15 วิ ยังอยู่หน้ารวมห้อง: ' + p1.page.url());
         await p1.page.screenshot({ path: path.join(SHOT_DIR, '71-after-exit-p1.png') });

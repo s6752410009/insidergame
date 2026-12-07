@@ -390,6 +390,56 @@
     .cn-team-pill { padding: 6px 8px; gap: 6px; }
     .cn-team-pill .num { font-size: 1.6rem; }
   }
+
+  /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง =====
+     แถบบนแถวเดียว (ปุ่ม 44px + แชท) · คะแนน · แถบ "ตอนนี้" · คำใบ้ · กระดาน 5×5 ยืดเต็มพื้นที่ที่เหลือ · แผงปุ่มติดล่าง
+     คำใบ้ที่ผ่านมา/ทีม/บันทึก = แผ่นเลื่อนขึ้นจากล่าง (ปุ่ม 📜) */
+  .cn-side-head, .cn-side-open { display: none; }
+  .cn-side-backdrop { display: none; }
+  @media (max-width: 640px) {
+    html.cn-active, html.cn-active body.content, html.cn-active .container-fluid { height: 100dvh; min-height: 0; overflow: hidden !important; }
+    .cn { height: 100dvh; display: flex; flex-direction: column; padding: 0 10px; overflow: hidden; }
+    .cn-head { flex: none; }
+    .cn-top { display: none; }
+    .cn-tools { flex-wrap: nowrap; margin: 0; padding: 6px 0; gap: 6px; }
+    .cn-tools #cnLeaveBtn { margin-right: auto; }
+    .cn-tools .cn-pill { padding: 0 10px; font-size: 0.82rem; }
+    .cn-side-open { display: inline-flex; }
+    .cn-tools .chat-toggle { position: relative !important; inset: auto !important; top: auto !important; z-index: auto !important; min-height: 44px; min-width: 44px; margin: 0; padding: 0 12px; box-shadow: none; font-size: 0.82rem; flex: none; }
+    .cn-layout { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    .cn-main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    .cn-main > * { flex: none; }
+    .cn-team-pill { padding: 4px 10px; gap: 8px; border-radius: 12px; }
+    .cn-team-pill .num { font-size: 1.45rem; }
+    .cn-team-pill .name { font-size: 0.84rem; }
+    .cn-now { margin-top: 6px; padding: 6px 10px; gap: 0 10px; border-radius: 12px; }
+    .cn-now-title { font-size: 1rem; }
+    .cn-now-sub { font-size: 0.8rem; line-height: 1.3; }
+    .cn-timer, .cn-timer svg { width: 42px; height: 42px; }
+    .cn-timer-num { font-size: 0.88rem; }
+    .cn-clue { margin-top: 6px; padding: 4px 10px; gap: 8px; }
+    .cn-clue-word { font-size: 1.2rem; }
+    .cn-clue-num { min-width: 32px; height: 32px; font-size: 1.1rem; }
+    .cn-legend { margin-top: 6px; gap: 2px 8px; font-size: 0.72rem; }
+    .cn-legend .sw { width: 12px; height: 12px; }
+    .cn-result { margin-top: 6px; padding: 10px; }
+    .cn-result h2 { font-size: 1.3rem; }
+    /* กระดาน 5×5 ยืดเต็มพื้นที่ที่เหลือ (การ์ดสูงตามจอ ไม่ล้น) */
+    .cn-main > .cn-boardwrap { flex: 1 1 auto; min-height: 0; margin-top: 6px; padding: 6px; display: flex; }
+    .cn-board { flex: 1; min-height: 0; grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 4px; }
+    .cn-card { aspect-ratio: auto; height: auto; min-height: 0; max-height: 96px; }
+    /* แผงปุ่ม: อยู่ท้ายคอลัมน์ ไม่ลอยทับกระดาน */
+    .cn-dock { position: static; flex: none; margin: 6px -10px 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); max-height: 46dvh; box-shadow: 0 -8px 20px oklch(0 0 0 / 0.35); }
+    .cn-dock-inner { gap: 6px; }
+    .cn-clueform { gap: 6px; }
+    .cn-input { min-height: 46px; }
+    .cn-hint { font-size: 0.74rem; }
+    /* คำใบ้ที่ผ่านมา/ทีม/บันทึก = แผ่นล่าง */
+    .cn-side { display: none; }
+    .cn.side-open .cn-side { display: grid; position: fixed; left: 0; right: 0; bottom: 0; margin: 0; max-height: 88dvh; overflow-y: auto; z-index: 9001; padding: 12px 12px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0; background: var(--cn-bg); border-top: 1px solid var(--cn-line); box-shadow: 0 -12px 40px oklch(0 0 0 / 0.5); }
+    .cn-side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--cn-display); }
+    .cn-side-backdrop.is-open { display: block; position: fixed; inset: 0; z-index: 9000; background: oklch(0 0 0 / 0.6); }
+  }
   @media (prefers-reduced-motion: reduce) {
     .cn-card-inner, .cn-front, .cn-team-pill, .cn-boardwrap, .cn-btn, .cn-timer .bar { transition: none !important; }
     .cn-card.is-new .cn-card-inner, .cn-clue.is-pop { animation: none !important; }
@@ -416,6 +466,7 @@
     <button type="button" id="cnHowBtn" class="cn-pill" data-control-icon="help" aria-label="วิธีเล่น" title="วิธีเล่น">วิธีเล่น</button>
     <button type="button" id="cnSkipBtn" class="cn-pill" hidden>ข้ามเทิร์น</button>
     <button type="button" id="cnEndBtn" class="cn-pill is-danger"<%= room.admin ? '' : ' hidden' %>>จบเกม</button>
+    <button type="button" id="cnSideBtn" class="cn-pill cn-side-open" aria-label="คำใบ้ที่ผ่านมา ทีม และบันทึกเกม" aria-expanded="false">📜</button>
   </div>
   </div>
 
@@ -438,7 +489,8 @@
         <div id="cnBoard" class="cn-board" aria-label="กระดาน 25 คำ"></div>
       </div>
     </div>
-    <aside class="cn-side">
+    <aside class="cn-side" id="cnSide">
+      <div class="cn-side-head"><b>📜 คำใบ้ · ทีม · บันทึก</b><button type="button" id="cnSideClose" class="cn-pill" aria-label="ปิด">✕</button></div>
       <section class="cn-panel">
         <h2>คำใบ้ที่ผ่านมา</h2>
         <div id="cnLog" class="cn-log"></div>
@@ -457,6 +509,7 @@
 
   <div id="cnDock" class="cn-dock"><div id="cnDockInner" class="cn-dock-inner"></div></div>
 </div>
+<div id="cnSideBackdrop" class="cn-side-backdrop"></div>
 
 <div id="chatBox" class="chat-box" role="dialog" aria-modal="true" aria-labelledby="cnChatTitle" aria-hidden="true" style="display:none;">
   <div class="chat-header">
@@ -951,6 +1004,27 @@ $(function() {
     document.documentElement.style.setProperty('--cn-dock-h', (fixed ? Math.round(dock.getBoundingClientRect().height) : 0) + 'px');
   }
   if (window.ResizeObserver) new ResizeObserver(syncDockHeight).observe(document.getElementById('cnDock'));
+
+  // มือถือ: คำใบ้ที่ผ่านมา/ทีม/บันทึก เป็นแผ่นล่างจากปุ่ม 📜 · ปุ่มแชทอยู่ในแถบบน (จอกว้างคงแบบเดิม)
+  function setSideSheet(open) {
+    $('#cnRoot').toggleClass('side-open', open);
+    $('#cnSideBackdrop').toggleClass('is-open', open);
+    $('#cnSideBtn').attr('aria-expanded', open ? 'true' : 'false');
+  }
+  $('#cnSideBtn').on('click', function() { setSideSheet(!$('#cnRoot').hasClass('side-open')); });
+  $('#cnSideClose, #cnSideBackdrop').on('click', function() { setSideSheet(false); });
+  // การ์ดสูงตามพื้นที่ที่เหลือ (แผงปุ่มสูง/เตี้ยตามเฟส) — ย่อฟอนต์คำใหม่เมื่อการ์ดเปลี่ยนขนาด
+  if (window.ResizeObserver) new ResizeObserver(function() { fitWords(); }).observe(document.getElementById('cnBoard'));
+  (function placeChatToggle() {
+    const mq = window.matchMedia('(max-width: 640px)');
+    function place() {
+      if (mq.matches) $('#toggleChat').appendTo('.cn-tools');
+      else $('#toggleChat').insertAfter('#chatBox');
+      syncDockHeight();
+    }
+    place();
+    if (mq.addEventListener) mq.addEventListener('change', place); else if (mq.addListener) mq.addListener(place);
+  })();
 
   // หัวห้องเปลี่ยนกลางเกมได้ — ปุ่มจบเกม/ข้ามเทิร์นตาม S.isHost ไม่ใช่ค่าตอนโหลดหน้า
   function renderHostTools() {

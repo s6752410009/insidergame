@@ -240,7 +240,8 @@ async function waitFor(pred, message, ms = 8000) {
         // เอาออกแล้วใส่ใหม่จากโต๊ะได้
         await L.click(`#avAction button[data-pick="${team1[2]}"]`);
         assert(await L.$eval('#avTeamBtn', b => b.disabled), 'เอาออกแล้วต้องกดส่งไม่ได้');
-        await L.click(`#avSeats button.av-seat[data-seat="${team1[2]}"]`);
+        // มือถือ: ช่วงเลือกทีมโต๊ะซ่อน (ปุ่มชื่อแทน) — ยังกดผ่านที่นั่งได้เมื่อแสดง (จอกว้าง)
+        await L.$eval(`#avSeats button.av-seat[data-seat="${team1[2]}"]`, b => b.click());
         assert(!(await L.$eval('#avTeamBtn', b => b.disabled)), 'แตะบนโต๊ะต้องใช้ได้เหมือนกัน');
         await L.evaluate(() => document.getElementById('avAction').scrollIntoView({ block: 'start' }));
         await shot(L, 'leader-picking-10p');

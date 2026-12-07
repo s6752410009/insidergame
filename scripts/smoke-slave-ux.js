@@ -387,7 +387,11 @@ async function browserChecks() {
     ok(await p.locator('#slHand .just-received').count() === 2, 'new cards are marked in the hand');
     ok(await p.locator('#slExchangeCards .received .sl-card').first().evaluate(el => getComputedStyle(el).animationName) === 'none', 'receipt respects reduced motion');
     await p.locator('#slExchangeClose').click();
-    ok(await p.locator('#slExchangeNotice').isHidden() && await p.locator('#slExchangeDetails').isVisible(), 'receipt closes without blocking play and remains available below table');
+    // มือถือ (≤640px) จอเดียวจบ: ไพ่ที่แลกย้ายไปอยู่ในแผ่นกติกา/บันทึก (ปุ่ม ?) แทนใต้โต๊ะ
+    const receiptKept = width <= 640
+      ? await p.locator('#slInfoDialog #slExchangeDetails').evaluate(el => !el.hidden).catch(() => false)
+      : await p.locator('#slExchangeDetails').isVisible();
+    ok(await p.locator('#slExchangeNotice').isHidden() && receiptKept, 'receipt closes without blocking play and remains available below table (phone: in the ? sheet)');
     await p.locator('#slDebug').click(); await p.locator('#slPeekHands').check(); await p.locator('#slDebugFold').click();
     const shrinking = clone(opening); shrinking.step = 8;
     shrinking.seats[1].count = 1; shrinking.seats[2].count = 0; shrinking.seats[2].place = 1; shrinking.seats[3].count = 7;

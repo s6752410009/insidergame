@@ -156,7 +156,8 @@ async function brokenImages(page) {
             assert(finished, 'เกม Coup ต้องจบเองภายใน 4 นาที');
             console.log('4. จบเกม: ประกาศผู้ชนะ ✓');
         } else {
-            await page.waitForSelector('#mobilePhaseLabel', { timeout: 20000 });
+            // มือถือ: ป้ายเฟสบนแถบบนซ่อนไว้ (แถบ "ตอนนี้" บอกแทน) — รอแค่ให้กระดานโหลด
+            await page.waitForSelector('#mobilePhaseLabel', { state: 'attached', timeout: 20000 });
             await page.screenshot({ path: path.join(SHOTS, 'werewolf-board-night-390.png') });
             const text = await page.evaluate(() => document.body.innerText);
             assert((text.match(/บอท/g) || []).length >= wanted, 'กระดานต้องมีชื่อบอท');

@@ -26,7 +26,7 @@ async function getFreePort() {
 }
 function bootServer(port) {
     const child = spawn(process.execPath, [path.join(__dirname, '..', 'app.js')], {
-        cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe']
+        cwd: path.join(__dirname, '..'), env: { AVALON_NIGHT_MS: '90000', ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe']
     });
     let logs = '';
     return new Promise((res, rej) => {
@@ -127,6 +127,23 @@ async function layoutProblems(page) {
             await delay(250);
             const problems = await layoutProblems(p.page);
             assert(problems.length === 0, `${name} (${p.role}): ${problems.join(' | ')}`);
+            // จอเดียวจบ (มือถือ): หน้าไม่เลื่อน + ปุ่มหลักของเฟสอยู่ในจอครบ (ยกเว้นหน้าจบเกม)
+            const fit = await p.page.evaluate(() => {
+                const vh = window.innerHeight;
+                const btns = Array.from(document.querySelectorAll('#avReadyBtn, #avTeamBtn, #avStabBtn, [data-vote], [data-card]'))
+                    .filter(b => b.offsetParent !== null && !b.closest('#avOverlay'));
+                return {
+                    phone: window.innerWidth <= 640,
+                    scroll: document.scrollingElement.scrollHeight - vh,
+                    off: btns.filter(b => { const r = b.getBoundingClientRect(); return r.top < 0 || r.bottom > vh + 1; }).map(b => b.id || b.dataset.vote || b.dataset.card),
+                    small: btns.filter(b => b.getBoundingClientRect().height < 44).map(b => b.id || b.dataset.vote || b.dataset.card)
+                };
+            });
+            if (fit.phone && name !== 'finished') {
+                assert(fit.scroll <= 1, `${name} (${p.role}): หน้าเลื่อนขึ้นลงบนมือถือ (${fit.scroll}px)`);
+                assert(fit.off.length === 0, `${name} (${p.role}): ปุ่มหลักหลุดจอ ${fit.off.join(',')}`);
+                assert(fit.small.length === 0, `${name} (${p.role}): ปุ่มเล็กกว่า 44px ${fit.small.join(',')}`);
+            }
             const file = path.join(OUT, `${String(shots.length + 1).padStart(2, '0')}-${name}-${p.role}.png`);
             await p.page.screenshot({ path: file, fullPage: full });
             shots.push(file);
@@ -169,9 +186,9 @@ async function layoutProblems(page) {
             const leaderPage = pageById(st.leaderId);
             if (round === 1) await both('team-wait');
             if (leaderPage) {
-                await waitFor(async () => (await leaderPage.page.$$('button.av-seat')).length > 0, 'leader seats');
+                await waitFor(async () => (await leaderPage.page.$$('#avAction button[data-pick]')).length > 0, 'leader pick grid');
                 for (const id of team) {
-                    await leaderPage.page.click(`button.av-seat[data-seat="${id}"]`);
+                    await leaderPage.page.click(`#avAction button[data-pick="${id}"]`);
                     await delay(120);
                 }
                 if (!sawLeaderUi) { await shot(leaderPage, 'team-leader-picking', { full: true }); sawLeaderUi = true; }
@@ -184,6 +201,12 @@ async function layoutProblems(page) {
             await waitFor(() => any().phase === 'vote', 'vote');
             await delay(300);
             if (round === 1) await both('vote');
+            if (round === 1) {
+                // จอเล็ก 360×740 ก็ต้องจบในจอเดียว
+                await goodP.page.setViewportSize({ width: 360, height: 740 });
+                await shot(goodP, 'vote-360');
+                await goodP.page.setViewportSize({ width: 390, height: 844 });
+            }
             for (const p of pagePlayers) await p.page.click('[data-vote="approve"]');
             await delay(200);
             if (round === 1) await shot(goodP, 'vote-waiting');
@@ -227,7 +250,7 @@ async function layoutProblems(page) {
         const assassinPage = pageById(assassinId);
         const target = players.find(p => p.team === 'good' && p.role !== 'merlin');
         if (assassinPage) {
-            await assassinPage.page.click(`button.av-seat[data-seat="${target.id}"]`);
+            await assassinPage.page.click(`#avAction button[data-pick="${target.id}"]`);
             await shot(assassinPage, 'assassin-aiming');
             await assassinPage.page.click('#avStabBtn');
             await assassinPage.page.click('.swal2-confirm');
@@ -241,6 +264,13 @@ async function layoutProblems(page) {
         for (const p of pagePlayers) await p.page.click('#avOverlay [data-close]').catch(() => {});
         await delay(300);
         await both('finished', { full: true });
+        // มือถือ: สรุปภารกิจ/บันทึกเกม เป็นแผ่นล่างจากปุ่ม 📜 — เปิดแล้วหน้าไม่เลื่อน ปิดได้
+        await goodP.page.click('#avLogBtn');
+        await goodP.page.waitForSelector('#avLogSheet', { state: 'visible' });
+        await delay(300);
+        await shot(goodP, 'log-sheet');
+        await goodP.page.click('#avLogClose');
+        assert(!(await goodP.page.isVisible('#avLogSheet')), 'ปิดแผ่นบันทึกแล้วต้องหายไป');
         for (const p of pagePlayers) {
             const text = await p.page.textContent('#avAction');
             assert(/ฝ่ายดีชนะ/.test(text), 'หน้าจบต้องประกาศฝ่ายชนะ');

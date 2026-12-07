@@ -736,6 +736,52 @@
     .player-grid.grid-dense { grid-template-columns: repeat(10, minmax(0, 1fr)); }
   }
 
+
+  /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง =====
+     แถบบนแถวเดียว (ปุ่ม 44px) · แถบ "ตอนนี้" บรรทัดเดียว · ที่นั่งกินพื้นที่ที่เหลือ · ปุ่มทำงานติดล่างจอ
+     บทของฉัน/คู่มือบท/แชท เปิดเป็นแผ่นซ้อน (ไม่อยู่บนกระดาน) */
+  @media (max-width: 640px) {
+    .ww-page { overflow: hidden; }
+    .ww-topbar { flex: none; padding: 6px 8px; gap: 6px; }
+    .ww-topbar-info { display: none; }
+    .ww-topbar-actions { width: 100%; gap: 6px; }
+    .ww-topbar-actions .ww-leave-btn { order: -1; margin-right: auto; }
+    .ww-topbar-btn { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; font-size: 0.85rem; }
+    .ww-topbar-actions .chat-fab { position: relative; inset: auto; width: 44px; height: 44px; border-radius: 8px; font-size: 1.1rem; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); box-shadow: none; z-index: auto; display: inline-flex !important; flex-shrink: 0; }
+    /* แถบ "ตอนนี้" บรรทัดเดียว: เฟส · เวลา · สรุปสั้น */
+    .phase-hud { flex: none; padding: 6px 12px; gap: 8px; }
+    .phase-hud-main { gap: 8px; }
+    .phase-hud-title { font-size: 0.95rem; }
+    .phase-hud-timer-box { flex: 1; min-width: 0; gap: 6px; justify-content: flex-end; }
+    .phase-hud-timer-label { display: none; }
+    .phase-hud-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 0.8rem; }
+    /* ที่นั่ง = พื้นที่เล่น กินความสูงที่เหลือ (โต๊ะใหญ่มากค่อยเลื่อนในกรอบนี้ ไม่ใช่ทั้งหน้า) */
+    .ww-mobile-players { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 6px 8px 0; display: flex; flex-direction: column; }
+    .ww-mobile-players > .player-grid { flex: none; }
+    .player-grid.grid-dense .player-row { padding: 12px 2px 4px; min-height: 56px; }
+    .player-grid.grid-dense .player-avatar-stage { width: 32px; height: 32px; }
+    /* แถบบทในเกม: แถวเดียว เฉพาะบทที่มี · แตะเปิดคู่มือบท */
+    .ww-mobile-players > .role-strip { flex: none; margin-top: auto; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 6px 0 2px; min-height: 44px; max-height: 84px; overflow: hidden; }
+    .ww-mobile-players > .role-strip .role-strip-item.is-inactive { display: none; }
+    .ww-mobile-players > .role-strip .role-strip-item { width: 34px; height: 34px; border-radius: 10px; }
+    .ww-mobile-players > .role-strip .role-strip-item .game-icon,
+    .ww-mobile-players > .role-strip .role-strip-item img.game-icon { width: 24px; height: 24px; }
+    .ww-mobile-players > .role-strip .role-strip-caption { display: none; }
+    /* แถบทำงาน: ติดล่างจอ ปุ่มแตะง่าย ≥44px · ข้อความยาวเลื่อนในกรอบตัวเอง */
+    .ww-mobile-hint { flex: none; max-height: 42%; overflow-y: auto; overscroll-behavior: contain; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); }
+    .hint-bar { gap: 6px; padding: 8px 10px; }
+    .hint-btn { min-height: 44px; padding: 6px 12px; font-size: 0.88rem; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+    .hint-role { min-height: 32px; display: inline-flex; align-items: center; }
+    .hint-text { font-size: 0.85rem; }
+    .hint-dup-meta { display: none; }
+    /* ข่าวเมื่อคืน: 2 บรรทัดพอ แตะเพื่อดูเต็ม · ปุ่มโหวตเรียงคู่กัน ไม่ต่อกันลงล่าง */
+    .hint-news { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; padding: 4px 8px; }
+    .hint-news.is-open { display: block; }
+    .hint-vote > .hint-btn { flex: 1 1 calc(50% - 6px); min-width: 0; white-space: normal; line-height: 1.2; }
+    .hint-lastcall { padding: 6px 8px; font-size: 0.85rem; }
+    .ww-mobile-winner { flex: none; }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .target-card,
     .target-card::before,
@@ -3606,7 +3652,7 @@
           btnsHtml += '<span class="hint-text" style="color:#bfdbfe;">⛪ มอบพรแล้ว</span>';
         }
         var focusClass2 = (disc.canSkip || disc.canRevealMayor || disc.canReveal || disc.canClericBless) ? ' hint-focus' : '';
-        var discText = amDead ? '💬 ช่วงประชุม' : '💬 คุยกันได้เลย · พร้อมโหวต ' + skipCount + '/' + skipNeeded + ' (ครบ = เปิดโหวตทันที)';
+        var discText = amDead ? '💬 ช่วงประชุม' : '💬 คุยกันได้เลย · พร้อมโหวต ' + skipCount + '/' + skipNeeded + '<span class="hint-dup-meta"> (ครบ = เปิดโหวตทันที)</span>';
         $hint.html('<div class="hint-bar hint-discussion' + focusClass2 + '">' + rolePill + '<span class="hint-text">' + discText + '</span>' + btnsHtml + newsHtml + notesHtml + '</div>');
         return;
       }
@@ -3668,7 +3714,7 @@
         var lastCallHtml = currentState.voteClosesAt
           ? '<div class="hint-lastcall" data-testid="ww-last-call" role="status">⏳ ทุกคนโหวตครบแล้ว — ปิดโหวตใน <span class="ww-lastcall-count">' + lastCallSecondsLeft() + '</span>… ' + (dayActions.canVote ? 'เปลี่ยนใจได้ตอนนี้' : 'รอนับผล') + '</div>'
           : '';
-        $hint.html('<div class="hint-bar hint-vote' + focusClass3 + '">' + lastCallHtml + rolePill + '<span class="hint-text">🗳️ คะแนนนำ ' + leadingVoteWeight + '/' + voteThreshold + ' • ลงแล้ว ' + submittedVoteWeight + '/' + totalVoteWeight + ' เสียง · ครบทุกคน = ปิดโหวตใน 4 วิ</span>' + vBtns + seerTagVote + oracleTagVote + newsHtml + notesHtml + '</div>');
+        $hint.html('<div class="hint-bar hint-vote' + focusClass3 + '">' + lastCallHtml + rolePill + '<span class="hint-text">🗳️ คะแนนนำ ' + leadingVoteWeight + '/' + voteThreshold + ' • ลงแล้ว ' + submittedVoteWeight + '/' + totalVoteWeight + ' เสียง<span class="hint-dup-meta"> · ครบทุกคน = ปิดโหวตใน 4 วิ</span></span>' + vBtns + seerTagVote + oracleTagVote + newsHtml + notesHtml + '</div>');
         return;
       }
 
@@ -5946,6 +5992,17 @@
     }
 
     $('#chatFab').on('click', openChatOverlay);
+    // มือถือ: ปุ่มแชทอยู่ในแถบบน ไม่ลอยทับปุ่มทำงานล่างจอ · จอกว้างคงปุ่มลอยเดิม
+    (function placeChatFab() {
+      var mq = window.matchMedia('(max-width: 640px)');
+      function place() {
+        if (mq.matches) $('#chatFab').appendTo('.ww-topbar-actions');
+        else $('#chatFab').insertAfter('#chatOverlay');
+      }
+      place();
+      if (mq.addEventListener) mq.addEventListener('change', place); else if (mq.addListener) mq.addListener(place);
+    })();
+    $(document).on('click', '.hint-news', function() { $(this).toggleClass('is-open'); });
     $('#chatOverlayClose').on('click', closeChatOverlay);
     $('#chatOverlayBg').on('click', closeChatOverlay);
 
