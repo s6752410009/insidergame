@@ -227,7 +227,20 @@ const worldChatStateSchema = new mongoose.Schema({
 }, { timestamps: true, minimize: false });
 const WorldChatState = mongoose.model('WorldChatState', worldChatStateSchema);
 
+// คลังคดี ปริศนาฆาตกรรม (AI + seed) — ดู managers/mysteryCaseManager.js
+const mysteryCaseSchema = new mongoose.Schema({
+    caseId: { type: String, required: true, unique: true, index: true },
+    source: { type: String, default: 'ai' },
+    status: { type: String, default: 'verified', index: true },
+    case: { type: mongoose.Schema.Types.Mixed, default: {} },
+    checks: { type: mongoose.Schema.Types.Mixed, default: {} },
+    plays: { type: Number, default: 0 },
+    reporters: { type: [String], default: [] }
+}, { timestamps: true, minimize: false });
+const MysteryCase = mongoose.model('MysteryCase', mysteryCaseSchema);
+
 module.exports = {
+    MysteryCase,
     WorldChatState,
     ActivityArchive,
     ActivityDaily,

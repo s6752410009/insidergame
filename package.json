@@ -43,6 +43,7 @@
     "smoke:undercover": "node scripts/smoke-undercover-engine.js && node scripts/smoke-undercover-rules.js",
     "smoke:party": "node scripts/smoke-party-engine.js",
     "smoke:mystery:cases": "node scripts/smoke-mystery-cases.js",
+    "smoke:mystery:pool": "node scripts/smoke-mystery-pool.js",
     "smoke:mystery": "node scripts/smoke-mystery-engine.js",
     "smoke:party:play": "node scripts/browser-party-play.js",
     "smoke:undercover:audit": "node scripts/smoke-undercover-audit.js",
