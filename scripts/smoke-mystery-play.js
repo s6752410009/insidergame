@@ -24,8 +24,8 @@ async function getPort() {
         s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); });
     });
 }
-function bootServer(port) {
-    const env = { ...process.env, PORT: String(port), ALLOW_LEGACY_SOCKET_IDENTITY: '1' };
+function bootServer(port, extraEnv = {}) {
+    const env = { ...process.env, PORT: String(port), ALLOW_LEGACY_SOCKET_IDENTITY: '1', ...extraEnv };
     delete env.GROQ_API_KEY;
     delete env.MYSTERY_AI_REFILL;
     delete env.MONGODB_URI;
@@ -310,6 +310,85 @@ async function scenarioEight(base) {
     console.log('  ✓ 8 คน: พยาน 3 คน โหวตผิดคน ฆาตกรรอด สถิติถูก');
 }
 
+async function readyAndNarrate(players) {
+    const step = cur(players).step;
+    for (const p of players) assert((await ack(p.socket, 'mystery_ready', { step })).success, 'กดพร้อมไม่ได้');
+    await waitStep(players, step, 'reveal → narrate');
+    assert(cur(players).phase === 'narrate', 'อยู่ช่วงเล่าบท 1');
+}
+function statsOf(id) { return statsRows().find(r => r.playerId === id); }
+
+/** ฆาตกรกดออกจากห้องกลางเกม → ฝ่ายผู้บริสุทธิ์ชนะ (killer-left) + บันทึกสถิติรวมคนที่ออก */
+async function scenarioKillerLeaves(base) {
+    const { roomId, host, players } = await setupRoom(base, 4);
+    await startGame(roomId, host, players);
+    await readyAndNarrate(players);
+    const killer = players.find(p => p.state.me.kind === 'killer');
+    const rest = players.filter(p => p !== killer);
+    const left = await ack(killer.socket, 'leaveRoom', { roomId, playerId: killer.id });
+    assert(left.success, 'ออกจากห้องไม่ได้');
+    await waitFor(() => rest.every(p => p.state.status === 'finished'), 8000, 'เกมจบเมื่อฆาตกรออก');
+    const r = rest[0].state.result;
+    assert(r.reason === 'killer-left' && r.caught === true, 'ฆาตกรออก = killer-left ฝ่ายถูกชนะ ' + JSON.stringify(r));
+    assert(rest[0].state.reveal.characters.some(c => c.isKiller && c.playerId === killer.id), 'เฉลยยังผูกฆาตกรกับคนที่ออก');
+    await waitFor(() => players.every(p => statsOf(p.id)?.modeStats?.mystery?.games === 1), 8000, 'สถิติ killer-left');
+    assert(statsOf(killer.id).modeStats.mystery.losses === 1, 'ฆาตกรที่ออกได้แพ้');
+    rest.forEach(p => assert(statsOf(p.id).modeStats.mystery.wins === 1, 'ผู้บริสุทธิ์ชนะ'));
+    players.forEach(p => p.socket.disconnect());
+    console.log('  ✓ ฆาตกรกดออกกลางเกม: killer-left สถิติถูก');
+}
+
+/** ผู้บริสุทธิ์ 3 คนออกทีละคน → ที่นั่งยังอยู่ (ออกแล้ว) · เหลือ 1 คน = abandoned ไม่บันทึกสถิติ */
+async function scenarioAbandoned(base) {
+    const { roomId, host, players } = await setupRoom(base, 4);
+    await startGame(roomId, host, players);
+    await readyAndNarrate(players);
+    const killer = players.find(p => p.state.me.kind === 'killer');
+    const leavers = players.filter(p => p !== killer);
+    for (let i = 0; i < leavers.length; i += 1) {
+        const p = leavers[i];
+        assert((await ack(p.socket, 'leaveRoom', { roomId, playerId: p.id })).success, 'ออกไม่ได้');
+        if (i === 0) {
+            await waitFor(() => killer.state.players.some(x => x.playerId === p.id && x.present === false), 8000, 'คนออกยังอยู่ในรายชื่อแบบออกแล้ว');
+            assert(killer.state.status === 'playing', 'ออก 1 คน เกมยังเดินต่อ');
+            const back = await ack(p.socket, 'joinRoom', { roomId, playerId: p.id });
+            assert(back.success === false, 'คนที่ออกแล้วกลับเข้าเกมเดิมกลางคันไม่ได้ ' + JSON.stringify(back));
+        }
+    }
+    await waitFor(() => killer.state.status === 'finished', 8000, 'เกมจบเมื่อเหลือคนเดียว');
+    assert(killer.state.result.reason === 'abandoned', 'เหลือ 1 คน = abandoned ได้ ' + killer.state.result.reason);
+    await delay(600);
+    players.forEach(p => assert(!(statsOf(p.id)?.modeStats?.mystery?.games), 'abandoned ไม่นับสถิติ'));
+    players.forEach(p => p.socket.disconnect());
+    console.log('  ✓ ออก 3 ใน 4: abandoned ไม่นับสถิติ');
+}
+
+/** ฆาตกรจอดับเกินเวลากันที่นั่ง → เซิร์ฟเวอร์ลบออก → engine.handlePlayerLeft เจอที่นั่ง → killer-left */
+async function scenarioHoldExpiry() {
+    const port = await getPort();
+    const server = await bootServer(port, { IN_GAME_OFFLINE_HOLD_MS: '3000', SMOKE_FAST_CLEANUP: '1' });
+    const base = `http://127.0.0.1:${port}`;
+    try {
+        const { roomId, host, players } = await setupRoom(base, 4);
+        await startGame(roomId, host, players);
+        await readyAndNarrate(players);
+        const killer = players.find(p => p.state.me.kind === 'killer');
+        const rest = players.filter(p => p !== killer);
+        killer.socket.disconnect();
+        await delay(1000);
+        assert(rest[0].state.status === 'playing', 'จอดับสั้น ๆ เกมยังเล่นต่อ');
+        await waitFor(() => rest.every(p => p.state.status === 'finished'), 25000, 'หมดเวลากันที่นั่ง → เกมจบ');
+        assert(rest[0].state.result.reason === 'killer-left', 'หมดเวลากันที่นั่งของฆาตกร = killer-left ได้ ' + rest[0].state.result.reason);
+        rest.forEach(p => p.socket.disconnect());
+        console.log('  ✓ ฆาตกรจอดับเกินเวลากันที่นั่ง: killer-left');
+    } catch (error) {
+        console.error(server.logs().split('\n').slice(-40).join('\n'));
+        throw error;
+    } finally {
+        server.kill('SIGKILL');
+    }
+}
+
 (async () => {
     const port = await getPort();
     const server = await bootServer(port);
@@ -317,6 +396,9 @@ async function scenarioEight(base) {
     try {
         await scenarioFour(base);
         await scenarioEight(base);
+        await scenarioKillerLeaves(base);
+        await scenarioAbandoned(base);
+        await scenarioHoldExpiry();
         console.log(`MYSTERY_PLAY OK (${checks} checks)`);
     } catch (error) {
         console.error('❌', error.message);

@@ -502,6 +502,9 @@ module.exports = {
     maxPlayers: MAX_PLAYERS,
     allowsLateJoin: false,
     finishedReturnMs: FINISHED_RETURN_MS,
+    // roomManager.leaveRoom เก็บที่นั่งไว้ให้ handlePlayerLeft ทำเครื่องหมาย left (ฆาตกรออก = จบ · คนเหลือไม่พอ = abandoned)
+    // ไม่เก็บ rejoinableGamePlayers → คนที่ออกกลับเข้าเกมเดิมไม่ได้ (ตรงกับความหมาย left ของ engine)
+    keepSeatOnLeave: true,
     MODE, REVEAL_MS, NARRATE_MS, VOTE_MS, DEFAULT_DISCUSS_MINUTES, MIN_DISCUSS_MINUTES, MAX_DISCUSS_MINUTES,
     createInitialState, createPlayerState, resetRoomGame,
     startGame, markReady, finishNarration, voteSkip, submitVote, shareClue, configure, endGame,

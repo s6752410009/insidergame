@@ -179,7 +179,7 @@ module.exports = function createMysteryRuntime(getDeps) {
             chatColor: '#ef5350',
             logMessage: `🔎 ปริศนาฆาตกรรม จบ — ${reasonText} · ฆาตกร ${who}${title ? ` · ${title}` : ''}`,
             logType: 'success',
-            meta: { winnerName: null, playerCount: (state.players || []).length, caseId: result.caseId || null, caught: result.caught === true, reason: result.reason || null }
+            meta: { winnerName: null, playerCount: (state.players || []).filter(p => p.characterId).length, caseId: result.caseId || null, caught: result.caught === true, reason: result.reason || null }
         };
     }
 
