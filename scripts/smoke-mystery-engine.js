@@ -27,7 +27,7 @@ function start(n, opts = {}) {
     e.startGame(room, manor, { now: T0, random: opts.random });
     return room;
 }
-const here = room => everyone(room).filter(id => room.players.some(p => p.playerId === id));
+const here = room => room.gameState.players.filter(p => p.characterId && room.players.some(r => r.playerId === p.playerId)).map(p => p.playerId);
 function allReady(room, now = T0) { here(room).forEach(id => e.markReady(room, id, ctx(room), { now })); }
 function narrateDone(room, now = T0) { const s = room.gameState; e.finishNarration(room, s.narratorId, ctx(room), { now }); }
 function skipAll(room, now = T0) { here(room).forEach(id => { if (room.gameState.phase === 'discuss') e.voteSkip(room, id, ctx(room), { now }); }); }
@@ -124,12 +124,82 @@ for (let seed = 1; seed <= 10; seed += 1) {
     ok(room.gameState.phase === 'discuss', '2 of 4 does not end discussion');
     e.voteSkip(room, c, ctx(room), { now: T0 });
     ok(room.gameState.phase === 'narrate' && room.gameState.chapter === 2, '3 of 4 ends discussion');
-    // offline players do not count in the denominator
+    // locked phones still count in the denominator (majority over every seat that has not left)
     const room2 = start(4);
     allReady(room2); narrateDone(room2);
     room2.players[3].socketId = null;
     e.voteSkip(room2, 'p0', ctx(room2), { now: T0 }); e.voteSkip(room2, 'p1', ctx(room2), { now: T0 });
-    ok(room2.gameState.phase === 'narrate', '2 of 3 connected ends discussion');
+    ok(room2.gameState.phase === 'discuss', '2 of 4 with one phone locked does not end discussion');
+    e.voteSkip(room2, 'p2', ctx(room2), { now: T0 });
+    ok(room2.gameState.phase === 'narrate' && room2.gameState.chapter === 2, '3 of 4 (one locked) ends discussion');
+    // one tap + three locked phones must not jump ahead on a presence refresh
+    const room3 = start(4);
+    allReady(room3); narrateDone(room3);
+    e.voteSkip(room3, 'p0', ctx(room3), { now: T0 });
+    room3.players.slice(1).forEach(p => { p.socketId = null; });
+    ok(e.refreshPresence(room3, { now: T0 }) === false && room3.gameState.phase === 'discuss', '1 skip + 3 locked phones: discussion continues');
+    e.autoResolvePhase(room3, { now: T0 + 5 * 60000 });
+    ok(room3.gameState.phase === 'narrate' && room3.gameState.chapter === 2, 'discussion timer still ends the phase');
+    // a seat that left does drop out of the denominator
+    const room4 = start(4, { random: seeded(6) });
+    allReady(room4); narrateDone(room4);
+    const leaver = suspects(room4)[0].playerId;
+    room4.players = room4.players.filter(p => p.playerId !== leaver);
+    e.handlePlayerLeft(room4, leaver, { now: T0 });
+    const stay = everyone(room4).filter(id => id !== leaver);
+    e.voteSkip(room4, stay[0], ctx(room4), { now: T0 });
+    ok(room4.gameState.phase === 'discuss', '1 of 3 remaining does not end discussion');
+    e.voteSkip(room4, stay[1], ctx(room4), { now: T0 });
+    ok(room4.gameState.phase === 'narrate', '2 of 3 remaining (one left) ends discussion');
+}
+
+// members offline at start are kept as non-seat viewers (no /room <-> /game redirect loop)
+{
+    const room = mkRoom(5);
+    room.players[4].socketId = null;
+    e.startGame(room, manor, { now: T0, random: seeded(12) });
+    const gs = room.gameState.players;
+    ok(gs.length === 5 && gs.filter(p => p.characterId).length === 4, 'offline member kept in gameState.players without a seat');
+    const viewer = gs.find(p => p.playerId === 'p4');
+    ok(viewer && viewer.characterId === null && viewer.kind === null && viewer.left === false, 'offline member is a non-seat entry');
+    ok(!room.gameState.narratorOrder.includes('p4'), 'non-seat never narrates');
+    const v = e.buildClientState(room, 'p4');
+    ok(v.me === null && v.voteOptions.length === 0 && v.players.length === 4 && !v.players.some(p => p.playerId === 'p4'), 'non-seat sees the board as a viewer');
+    assert.throws(() => e.markReady(room, 'p4', ctx(room), { now: T0 }), /ไม่ได้อยู่ในเกม/); checks += 1;
+    room.players[4].socketId = 's4';
+    toVote(room);
+    ok(room.gameState.phase === 'vote', 'seats reach vote; viewer does not block ready/skip');
+    ['p0', 'p1', 'p2', 'p3'].forEach(id => e.submitVote(room, id, e.buildClientState(room, id).voteOptions[0].id, ctx(room), { now: T0 }));
+    ok(room.gameState.status === 'finished', 'viewer does not block the vote tally');
+    ok(e.buildClientState(room, 'p4').reveal, 'viewer sees the reveal');
+}
+
+// character display order is shuffled once at start and used for every list
+{
+    const caseOrder = manor.characters.map(c => c.id);
+    let differs = 0;
+    for (let seed = 1; seed <= 10; seed += 1) {
+        const room = start(5, { random: seeded(seed) });
+        const order = room.gameState.characterOrder;
+        ok(Array.isArray(order) && order.length === caseOrder.length && [...order].sort().join() === [...caseOrder].sort().join(), 'characterOrder is a permutation (seed ' + seed + ')');
+        if (order.join() !== caseOrder.join()) differs += 1;
+        const a = e.buildClientState(room, 'p0').characters.map(c => c.id);
+        const b = e.buildClientState(room, 'p1').characters.map(c => c.id);
+        ok(a.join() === order.join() && b.join() === order.join(), 'client character list follows the stored order and is stable');
+        toVote(room);
+        const me = room.gameState.players.find(p => p.playerId === 'p2');
+        const opts = e.buildClientState(room, 'p2').voteOptions.map(o => o.id);
+        ok(opts.join() === order.filter(id => id !== me.characterId).join(), 'vote options follow the stored order');
+        ok(e.buildClientState(room, 'p2').voteOptions.map(o => o.id).join() === opts.join(), 'vote options stable across calls');
+    }
+    ok(differs >= 5, 'display order is actually shuffled (' + differs + '/10 differ from case order)');
+    const killerLast = caseOrder[caseOrder.length - 1] === manor.solution.killerId;
+    let killerLastCount = 0;
+    for (let seed = 1; seed <= 20; seed += 1) {
+        const o = start(4, { random: seeded(seed) }).gameState.characterOrder;
+        if (o[o.length - 1] === manor.solution.killerId) killerLastCount += 1;
+    }
+    ok(killerLastCount < 20, 'killer is not always listed last (case order killer-last=' + killerLast + ')');
 }
 
 // discuss timer expiry
@@ -453,6 +523,30 @@ function playVotes(n, pick) {
     ok(view.me === null && view.voteOptions.length === 0, 'late joiner has no card');
     ok(!view.players.some(p => p.playerId === 'late'), 'late joiner is not listed as a seat');
     ok(e.buildClientState(room, 'p1').players.length === 4, 'seats unchanged for players');
+}
+
+// a seat that left cannot report the case; rejoining after the finish adds a harmless duplicate entry
+{
+    const createRuntime = require('../games/mysteryRuntime');
+    const reports = [];
+    const runtime = createRuntime(() => ({ caseManager: { report: (caseId, playerId) => { reports.push([caseId, playerId]); return { status: 'verified' }; } } }));
+    const room = start(5, { random: seeded(13) });
+    allReady(room); narrateDone(room);
+    const gone = suspects(room)[0].playerId;
+    room.players = room.players.filter(p => p.playerId !== gone);
+    e.handlePlayerLeft(room, gone, { now: T0 });
+    e.endGame(room, 'p0');
+    assert.throws(() => runtime.reportCase(room, gone), /ไม่ได้เล่นคดีนี้/); checks += 1;
+    // roomManager.joinRoom pushes a fresh entry when the leaver comes back during "finished"
+    room.players.push({ playerId: gone, playerName: 'Back', socketId: 'sback' });
+    room.gameState.players.push(e.createPlayerState({ playerId: gone, playerName: 'Back' }));
+    assert.throws(() => runtime.reportCase(room, gone), /ไม่ได้เล่นคดีนี้/); checks += 1;
+    ok(reports.length === 0, 'left seat never reaches caseManager.report');
+    const view = e.buildClientState(room, gone);
+    ok(view.me === null && view.players.filter(p => p.playerId === gone).length === 1, 'rejoined leaver: no card, listed once');
+    const stay = suspects(room).find(p => p.playerId !== gone).playerId;
+    runtime.reportCase(room, stay);
+    ok(reports.length === 1 && reports[0][1] === stay, 'a seat that stayed can still report');
 }
 
 // back to lobby: resetRoomGame keeps every room member in gameState.players (GET /room needs it), carries step + minutes

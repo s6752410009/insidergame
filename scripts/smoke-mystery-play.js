@@ -350,8 +350,33 @@ async function scenarioKillerLeaves(base) {
     await waitFor(() => players.every(p => statsOf(p.id)?.modeStats?.mystery?.games === 1), 8000, 'สถิติ killer-left');
     assert(statsOf(killer.id).modeStats.mystery.losses === 1, 'ฆาตกรที่ออกได้แพ้');
     rest.forEach(p => assert(statsOf(p.id).modeStats.mystery.wins === 1, 'ผู้บริสุทธิ์ชนะ'));
+    // คนที่ออกกลางเกมกลับเข้าห้องตอนจบเกม → รายงานคดีไม่ได้ (ที่นั่งเดิม left)
+    const back = await ack(killer.socket, 'joinRoom', { roomId, playerId: killer.id });
+    assert(back.success, 'คนที่ออกกลับเข้าห้องหลังจบเกมได้ ' + JSON.stringify(back));
+    killer.socket.emit('setRoom', { roomId, playerId: killer.id });
+    await delay(300);
+    const leftRep = await ack(killer.socket, 'mystery_report', {});
+    assert(leftRep.success === false && /ไม่ได้เล่นคดีนี้/.test(leftRep.error || ''), 'คนที่ออกกลางเกมรายงานคดีไม่ได้ ' + JSON.stringify(leftRep));
     players.forEach(p => p.socket.disconnect());
     console.log('  ✓ ฆาตกรกดออกกลางเกม: killer-left สถิติถูก');
+}
+
+/** สมาชิกที่จอดับตอนหัวห้องกดเริ่ม: ได้ดูอย่างเดียว · /room กับ /game ไม่เด้งวนกัน */
+async function scenarioOfflineAtStart(base) {
+    const { roomId, host, players } = await setupRoom(base, 5);
+    const sleeper = players[4];
+    const seated = players.slice(0, 4);
+    sleeper.socket.disconnect();
+    await delay(500);
+    await startGame(roomId, host, seated);
+    assert(host.state.players.length === 4 && !host.state.players.some(p => p.playerId === sleeper.id), 'เริ่มด้วย 4 ที่นั่งออนไลน์ คนจอดับไม่ได้ที่นั่ง');
+    const game = await fetch(`${base}/game/${roomId}?playerId=${encodeURIComponent(sleeper.id)}`, { redirect: 'manual' });
+    const html = await game.text();
+    assert(game.status === 200 && html.includes('mystery-board'), `คนจอดับตอนเริ่มเปิดหน้าเกมได้ (ได้ ${game.status} ${game.headers.get('location') || ''})`);
+    const lobby = await fetch(`${base}/room/${roomId}?playerId=${encodeURIComponent(sleeper.id)}`, { redirect: 'manual' });
+    assert(lobby.status === 302 && /\/game\//.test(lobby.headers.get('location') || ''), 'หน้า /room ส่งไป /game (ไม่วน) ' + lobby.status);
+    seated.forEach(p => p.socket.disconnect());
+    console.log('  ✓ จอดับตอนเริ่ม: ได้ดูอย่างเดียว ไม่เด้งวน');
 }
 
 /** ผู้บริสุทธิ์ 3 คนออกทีละคน → ที่นั่งยังอยู่ (ออกแล้ว) · เหลือ 1 คน = abandoned ไม่บันทึกสถิติ */
@@ -413,6 +438,7 @@ async function scenarioHoldExpiry() {
         await scenarioFour(base);
         await scenarioEight(base);
         await scenarioKillerLeaves(base);
+        await scenarioOfflineAtStart(base);
         await scenarioAbandoned(base);
         await scenarioHoldExpiry();
         console.log(`MYSTERY_PLAY OK (${checks} checks)`);

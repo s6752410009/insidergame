@@ -21,6 +21,8 @@ let saveTimer = null;
 let useDatabase = false;
 let Model = null;
 let persistBlocked = false;
+// โหลดจาก Mongo ไม่สำเร็จตอนบูต: seed ในหน่วยความจำไม่มี plays/reporters จริง — ห้ามเขียนทับของใน DB
+let dbLoadFailed = false;
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const currentFile = () => process.env.MYSTERY_CASES_FILE || dataFile('mysteryCases.json');
@@ -78,7 +80,7 @@ function persistFileNow() {
 async function persistDbNow() {
     const ids = Array.from(dirty);
     dirty.clear();
-    const ops = ids.filter(id => records.has(id)).map(id => {
+    const ops = ids.filter(id => records.has(id) && !(dbLoadFailed && records.get(id).source === 'seed')).map(id => {
         const r = records.get(id);
         return {
             updateOne: {
@@ -147,12 +149,19 @@ async function init() {
     } catch (error) {
         useDatabase = false;
     }
+    dbLoadFailed = false;
     if (useDatabase) {
-        (await Model.find({}).lean()).forEach(doc => {
-            const r = normalize({ ...doc, caseId: doc.caseId });
-            if (r) records.set(r.caseId, r);
-        });
-        console.log(`✅ MysteryCaseManager using MongoDB (${records.size} case(s))`);
+        try {
+            (await Model.find({}).lean()).forEach(doc => {
+                const r = normalize({ ...doc, caseId: doc.caseId });
+                if (r) records.set(r.caseId, r);
+            });
+            console.log(`✅ MysteryCaseManager using MongoDB (${records.size} case(s))`);
+        } catch (error) {
+            // โหลดไม่ได้ก็ยังต้องมีคดี seed ให้เล่น · useDatabase คงไว้ให้คดีใหม่/รายงานบันทึกลง Mongo
+            dbLoadFailed = true;
+            console.error('[mystery] db load failed — using seed cases only:', error.message);
+        }
     } else {
         loadFromFile();
         console.log('📁 MysteryCaseManager using JSON file');
@@ -190,8 +199,11 @@ function onDrawn(listener) {
     if (typeof listener === 'function') listeners.push(listener);
 }
 
+// seed ไม่หลุดจากคลังแม้โดนรายงานครบ (AI refill ปิดอยู่ = seed คือทั้งคลัง) — สถานะ reported ไว้ให้แอดมินเห็น
+const isDrawable = r => r.status === 'verified' || (r.source === 'seed' && r.status === 'reported');
+
 function drawCase(playerIds = []) {
-    const pool = Array.from(records.values()).filter(r => r.status === 'verified').map(r => r.case);
+    const pool = Array.from(records.values()).filter(isDrawable).map(r => r.case);
     const chosen = contentMemory.pick(MODE, pool, playerIds, { idOf: c => c.id });
     if (!chosen) return null;
     contentMemory.remember(MODE, chosen.id, playerIds);

@@ -63,6 +63,7 @@ mentioned in the story. With 6–8 players the extra players are witnesses.
    public clues for the chapter appear on all phones. Each player also gets that chapter's private
    clue (if any), to share or keep. Discussion timer runs (default 5 min, room setting 3–8 min).
    Players can tap "พร้อมไปต่อ" and a majority ends discussion early (like Werewolf skip).
+   The majority counts every seat that has not left, locked phones included; the timer covers absent players.
 3. **Vote:** after chapter 3, each player secretly votes for one character. Two-step select then
    confirm, like Spyfall.
 4. **Reveal:** the result, the killer's identity, and the **solution story** that explains which
@@ -139,7 +140,7 @@ Failed cases are stored as `rejected` with the reason, for tuning prompts.
 ### Drawing a case
 At game start: pick a verified case none of the seated players has played (contentMemory mode
 `mystery`), preferring fewer plays. Else the least-recently-seen one. Seed cases are in the same
-selection. Cases with 3+ distinct-player reports become `reported` and leave the pool.
+selection. Cases with 3+ distinct-player reports become `reported`; AI cases then leave the pool, seed cases stay drawable (they are the whole pool while AI refill is off) and keep the `reported` status for the admin.
 
 ## Integration (follows existing games)
 - `games/mysteryEngine.js` with the engine interface used by partyEngine/spyfallEngine

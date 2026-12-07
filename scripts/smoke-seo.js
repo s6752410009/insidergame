@@ -99,6 +99,13 @@ const toLocal = (url, baseUrl) => url.replace(PUBLIC_BASE, baseUrl);
 
 async function checkHttp(baseUrl) {
     const games = listSeoGames();
+    // llms.txt: จำนวนเกมในบรรทัดสรุปต้องตรงกับรายการใน seoContent
+    const llms = fs.readFileSync(path.join(__dirname, '..', 'public', 'llms.txt'), 'utf8');
+    const multi = games.filter(g => !g.solo).length;
+    const solo = games.filter(g => g.solo).length;
+    const claimed = llms.match(/(\d+) multiplayer games[^\n]*plus (\d+) single-player games/);
+    check(claimed && Number(claimed[1]) === multi && Number(claimed[2]) === solo,
+        `llms.txt claims ${claimed ? claimed[1] + '+' + claimed[2] : '?'} games, seoContent has ${multi}+${solo}`);
     const titles = new Map();
     const descriptions = new Map();
     const internalLinks = new Set();

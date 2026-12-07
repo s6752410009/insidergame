@@ -52,6 +52,7 @@ function createInitialState() {
         phaseEndsAt: null,
         discussMinutes: DEFAULT_DISCUSS_MINUTES,
         narratorOrder: [],
+        characterOrder: [],
         narrated: [],
         narratorId: null,
         revealNarratorId: null,
@@ -97,7 +98,6 @@ const isOnline = (room, id) => !!(roomEntry(room, id) && roomEntry(room, id).soc
 // ที่นั่งในเกม = มีตัวละคร (คนที่เข้าห้องหลังเกมจบ roomManager ใส่ไว้ใน gameState.players โดยไม่มีตัวละคร)
 const isSeat = p => !!(p && p.characterId);
 const active = room => (room.gameState.players || []).filter(p => isSeat(p) && !p.left && roomEntry(room, p.playerId));
-const connected = room => active(room).filter(p => isOnline(room, p.playerId));
 const characterOf = (state, characterId) => state.case.characters.find(c => c.id === characterId)
     || state.case.witnesses.find(w => w.id === characterId) || null;
 
@@ -217,8 +217,9 @@ function allReady(room) {
     const list = active(room);
     return list.length > 0 && list.every(p => room.gameState.ready[p.playerId]);
 }
+// จอล็อกนับเป็นคนที่ยังไม่พร้อม (ตัวหารคือที่นั่งที่ยังไม่ออก) — คนหายไปจริง ๆ รอหมดเวลาคุยแทน
 function skipMajority(room) {
-    const list = connected(room);
+    const list = active(room);
     const yes = list.filter(p => room.gameState.skips[p.playerId]).length;
     return list.length > 0 && yes * 2 > list.length;
 }
@@ -252,6 +253,10 @@ function startGame(room, caseObj, env = null) {
     state.phase = 'reveal';
     state.chapter = 0;
     state.narratorOrder = shuffle(state.players.map(p => p.playerId), env);
+    // ลำดับแสดงตัวละคร: สุ่มครั้งเดียวต่อเกม (ลำดับในไฟล์คดีมักวางฆาตกรไว้ท้าย)
+    state.characterOrder = shuffle(caseObj.characters.map(c => c.id), env);
+    // สมาชิกที่จอดับตอนเริ่ม: ใส่ไว้แบบไม่มีที่นั่ง (ดูอย่างเดียว) — /room กับ /game ต้องเจอ entry ไม่งั้นเด้งวนกัน
+    (room.players || []).filter(p => !p.socketId).forEach(p => state.players.push(createPlayerState(p)));
     state.phaseEndsAt = now(env) + REVEAL_MS;
     room.gameState = state;
     bumpStep(room);
@@ -290,10 +295,17 @@ function voteSkip(room, playerId, context = null, env = null) {
     return room.gameState;
 }
 
+/** ตัวละครตามลำดับแสดงที่สุ่มไว้ตอนเริ่ม (state เก่าที่ไม่มีลำดับ = ลำดับในคดี) */
+function orderedCharacters(state, list = state.case.characters) {
+    const order = Array.isArray(state.characterOrder) ? state.characterOrder : [];
+    const rank = id => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
+    return list.map((c, i) => [c, i]).sort((a, b) => (rank(a[0].id) - rank(b[0].id)) || (a[1] - b[1])).map(([c]) => c);
+}
+
 function voteOptions(room, playerId) {
     const state = room.gameState;
     const self = getPlayer(room, playerId);
-    return state.case.characters
+    return orderedCharacters(state)
         .filter(c => !self || c.id !== self.characterId)
         .map(({ id, name, role }) => ({ id, name, role }));
 }
@@ -450,7 +462,7 @@ function buildReveal(room) {
         killerId: c.solution.killerId,
         explanation: c.solution.explanation,
         keyClues: c.solution.keyClueIds.map(id => clueIndex[id]).filter(Boolean),
-        characters: c.characters.map(ch => {
+        characters: orderedCharacters(state).map(ch => {
             const owner = state.players.find(p => p.characterId === ch.id);
             return { id: ch.id, name: ch.name, role: ch.role, secret: ch.secret, motive: ch.motive, isKiller: !!ch.isKiller, playerId: owner ? owner.playerId : null, playerName: owner ? owner.name : null };
         })
@@ -481,7 +493,7 @@ function buildClientState(room, viewerId) {
         case: { id: state.case.id, title: state.case.title, setting: state.case.setting, era: state.case.era, tone: state.case.tone, victim: state.case.victim, intro: pub.intro },
         chapterText: state.phase === 'narrate' || state.phase === 'discuss'
             ? { index: state.chapter, narration: state.case.chapters[state.chapter - 1].narration } : null,
-        characters: pub.characters.map(c => ({ ...c, seated: seatedChars.has(c.id) })),
+        characters: orderedCharacters(state, pub.characters).map(c => ({ ...c, seated: seatedChars.has(c.id) })),
         witnesses: pub.witnesses.map(w => ({ ...w, seated: seatedChars.has(w.id) })),
         clues: pub.clues,
         sharedClues: state.sharedClues.slice(),

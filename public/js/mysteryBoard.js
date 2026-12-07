@@ -197,8 +197,9 @@ $(function() {
   function viewDiscuss() {
     const me = S.me;
     const self = byPlayer(playerId);
-    const online = present().filter(p => p.online);
-    const skipN = online.filter(p => p.skip).length;
+    // ตัวหารเดียวกับเซิร์ฟเวอร์: ทุกที่นั่งที่ยังไม่ออก (จอล็อกก็นับ)
+    const seats = present();
+    const skipN = seats.filter(p => p.skip).length;
     const skipped = !!(self && self.skip);
     const fresh = (S.clues || []).filter(c => c.chapter === S.chapter);
     const mine = me ? (me.privateClues || []).filter(c => !isShared(c.id)) : [];
@@ -218,7 +219,7 @@ $(function() {
     let dock = '';
     if (me && !ghost) {
       dock = '<button type="button" id="mySkipBtn" class="my-btn"' + (skipped ? ' disabled' : '') + '>' +
-        (skipped ? 'รอคนอื่น' : 'พร้อมไปต่อ') + ' (' + skipN + '/' + online.length + ')</button>';
+        (skipped ? 'รอคนอื่น' : 'พร้อมไปต่อ') + ' (' + skipN + '/' + seats.length + ')</button>';
     }
     return {
       chip: '📖 บท ' + S.chapter + '/' + TOTAL_CHAPTERS,

@@ -119,7 +119,7 @@ async function setViewport(sessions, width, height) {
 const latest = client => client.states[client.states.length - 1];
 
 /** ห้องใหม่ count คน → เริ่มเกม → เปิดหน้าเกมมือถือทุกคน (label ตามบทบาท) */
-async function setupGame(server, browser, count, clients, sessions) {
+async function setupGame(server, browser, count, clients, sessions, { sleeper = null } = {}) {
     for (let i = 0; i < count; i += 1) {
         const client = attachStateEvent(createClient(server.baseUrl, `seat-${i + 1}`, 'mystery_state'), 'mystery_state');
         await connectClient(client);
@@ -136,6 +136,14 @@ async function setupGame(server, browser, count, clients, sessions) {
         const joined = await emitAck(client.socket, 'joinRoom', { roomId, playerId: client.playerId });
         assert(joined?.success, `${client.label} join failed: ${joined?.error || 'unknown'}`);
         bindRoom(client, roomId, 'mystery_requestState');
+    }
+    if (sleeper) {
+        // สมาชิกที่จอดับตอนหัวห้องกดเริ่ม → ได้ดูอย่างเดียว
+        await connectClient(sleeper);
+        const joined = await emitAck(sleeper.socket, 'joinRoom', { roomId, playerId: sleeper.playerId });
+        assert(joined?.success, `sleeper join failed: ${joined?.error || 'unknown'}`);
+        sleeper.socket.disconnect();
+        await delay(400);
     }
     const started = await emitAck(admin.socket, 'startGameFromLobby', { roomId }, 30000);
     assert(started?.success, `start failed: ${started?.error || 'unknown'}`);
@@ -415,34 +423,56 @@ async function main() {
         // ปิดวง 4 คน (เก็บ errors ไว้ตรวจตอนท้าย)
         await closeSessions(sessions);
         clients.forEach(client => client.socket.disconnect());
-        const roomId6 = await setupGame(server, browser, 6, clients6, sessions6);
-        const witnesses = sessions6.filter(x => x.client.kind === 'witness');
+        const sleeper = attachStateEvent(createClient(server.baseUrl, 'viewer', 'mystery_state'), 'mystery_state');
+        const roomId6 = await setupGame(server, browser, 6, clients6, sessions6, { sleeper });
+        // จอดับตอนเริ่ม → เปิดหน้าเกมได้ (ไม่เด้ง /room ↔ /game วน) เป็นผู้ชม ไม่มีการ์ด ไม่มีปุ่ม
+        const viewerSession = await createMobilePage(browser, server.baseUrl, roomId6, sleeper, ROOT_SELECTOR);
+        sessions6.push(viewerSession);
+        await waitUiPhase(viewerSession, 'reveal');
+        const viewerUi = await viewerSession.page.evaluate(() => ({
+            now: (document.getElementById('myNowText') || {}).textContent || '',
+            card: !!document.getElementById('myPeek'),
+            ready: !!document.getElementById('myReadyBtn'),
+            title: (document.querySelector('.my-case-title') || {}).textContent || '',
+            junk: (document.getElementById('myRoot').textContent.match(/undefined|NaN|\[object/) || [])[0] || ''
+        }));
+        assert(/ดูอย่างเดียว/.test(viewerUi.now), `viewer now bar says ดูอย่างเดียว: ${viewerUi.now}`);
+        assert(!viewerUi.card && !viewerUi.ready, 'viewer has no character card and no ready button');
+        assert(viewerUi.title.length > 2, 'viewer sees the case title');
+        assert(!viewerUi.junk, `viewer board shows "${viewerUi.junk}"`);
+        await shoot(viewerSession, 'viewer-reveal', artifactDir);
+        checks += 4;
+        const players6 = sessions6.filter(x => x !== viewerSession);
+        const witnesses = players6.filter(x => x.client.kind === 'witness');
         assert(witnesses.length >= 1, `6 players include a witness (${clients6.map(c => c.label).join(',')})`);
-        await phaseCheck(sessions6, 'reveal', 'reveal', artifactDir, () => '#myReadyBtn');
+        await phaseCheck(players6, 'reveal', 'reveal', artifactDir, () => '#myReadyBtn');
         for (const w of witnesses) {
             const card = await w.page.evaluate(() => ({ name: (document.querySelector('.my-char-name') || {}).textContent || '', secret: (document.querySelector('.my-secret') || {}).textContent || '' }));
             assert(card.name.length > 1 && /พยาน/.test(card.secret), `${w.client.label}: witness card renders (${card.name} / ${card.secret.slice(0, 40)})`);
             checks += 1;
         }
-        for (const session of sessions6) { await session.page.click('#myReadyBtn'); await delay(150); }
+        for (const session of players6) { await session.page.click('#myReadyBtn'); await delay(150); }
         for (let chapter = 1; chapter <= 3; chapter += 1) {
             const cur = await waitState(clients6[0], roomId6, x => x.phase === 'narrate' && x.chapter === chapter, 30000);
-            const narrator = sessions6.find(x => x.client.playerId === cur.narratorId);
+            const narrator = players6.find(x => x.client.playerId === cur.narratorId);
             await waitUiPhase(narrator, 'narrate', chapter);
             await narrator.page.click('#myNarratedBtn');
             if (chapter === 1) {
-                await phaseCheck(sessions6, 'discuss', 'discuss-ch1', artifactDir, () => '#mySkipBtn', 1);
+                await phaseCheck(players6, 'discuss', 'discuss-ch1', artifactDir, () => '#mySkipBtn', 1);
                 for (const w of witnesses) {
                     const clue = await w.page.evaluate(() => (document.querySelector('#myMain .my-clue.is-private') || {}).textContent || '');
                     assert(clue.length > 10, `${w.client.label}: witness private clue shown`);
                     checks += 1;
                 }
             } else {
-                for (const session of sessions6) await waitUiPhase(session, 'discuss', chapter);
+                for (const session of players6) await waitUiPhase(session, 'discuss', chapter);
             }
-            for (const session of sessions6.slice(0, 4)) { await session.page.click('#mySkipBtn'); await delay(150); }
+            for (const session of players6.slice(0, 4)) { await session.page.click('#mySkipBtn'); await delay(150); }
         }
-        await phaseCheck(sessions6, 'vote', 'vote', artifactDir, () => '#myVoteBtn');
+        await phaseCheck(players6, 'vote', 'vote', artifactDir, () => '#myVoteBtn');
+        await waitUiPhase(viewerSession, 'vote');
+        assert(!(await viewerSession.page.$('.my-vote-tile')), 'viewer gets no vote tiles');
+        checks += 1;
         for (const w of witnesses) {
             const tiles = await w.page.evaluate(() => document.querySelectorAll('.my-vote-tile').length);
             assert(tiles === 5, `${w.client.label}: witness can vote for all 5 characters (got ${tiles})`);

@@ -1,6 +1,7 @@
 /**
  * ปริศนาฆาตกรรม — ส่วนที่ผูกกับ socket/timer/คลังคดี/สถิติ (engine ล้วนอยู่ที่ games/mysteryEngine.js)
- * จอดับ/หลุดไม่ทำให้เกมจบ — จบเฉพาะเมื่อ app.js เรียก handleLeft หลังกันที่นั่ง 30 นาที
+ * จอดับ/หลุดไม่ทำให้เกมจบ — จบเฉพาะเมื่อ app.js เรียก handleLeft หลังหมดเวลากันที่นั่ง
+ * (ระหว่างเกมกัน 30 นาที · ห้องรอ/หลังจบเกมสั้นกว่านั้น ตาม roomManager.getOfflineGraceMs)
  */
 const engine = require('./mysteryEngine');
 const contentMemory = require('../managers/contentMemory');
@@ -153,11 +154,12 @@ module.exports = function createMysteryRuntime(getDeps) {
         engine.startGame(room, caseObj);
     }
 
-    /** รายงาน "คดีนี้ไขไม่ได้" — หลังจบเกม และเฉพาะคนที่นั่งเล่นเกมนั้น */
+    /** รายงาน "คดีนี้ไขไม่ได้" — หลังจบเกม และเฉพาะคนที่นั่งเล่นจนจบ (ที่นั่งที่ออกไปแล้วรายงานไม่ได้) */
     function reportCase(room, playerId) {
         const state = room.gameState;
         if (!state || state.mode !== MODE || state.status !== 'finished' || !state.result) throw new Error('รายงานคดีได้หลังจบเกมเท่านั้น');
-        if (!(state.players || []).some(p => p.playerId === playerId && p.characterId)) throw new Error('คุณไม่ได้เล่นคดีนี้');
+        // คนที่ออกแล้วกลับเข้าห้องตอนจบเกม: roomManager เพิ่ม entry ใหม่ (ไม่มีตัวละคร) — ที่นั่งเดิมยังเป็น left จึงยังรายงานไม่ได้
+        if (!(state.players || []).some(p => p.playerId === playerId && p.characterId && !p.left)) throw new Error('คุณไม่ได้เล่นคดีนี้');
         return deps().caseManager.report(state.result.caseId, playerId);
     }
 
