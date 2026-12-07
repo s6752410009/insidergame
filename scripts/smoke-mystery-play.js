@@ -266,6 +266,22 @@ async function scenarioFour(base) {
         if (p === killer) assert(h.caughtAsKiller === true, 'บันทึกว่าฆาตกรโดนจับ');
         else assert(h.votedKiller === true, 'บันทึกว่าโหวตถูก');
     });
+    // กลับห้องรอหลังจบเกม → สมาชิกเปิด /room ได้ (ไม่โดนเด้ง game_state_error) → เล่นเกมที่ 2 ได้คดีใหม่
+    assert((await ack(late.socket, 'leaveRoom', { roomId, playerId: late.id })).success, 'คนมาทีหลังออกจากห้อง');
+    const firstCaseId = end.result.caseId;
+    const back = await ack(host.socket, 'returnFinishedToLobby', { roomId });
+    assert(back.success, 'หัวห้องพากลับห้องรอได้ ' + JSON.stringify(back));
+    await waitFor(() => { requestAll(players, roomId); return players.every(p => p.state.status === 'waiting'); }, 8000, 'ทุกคนกลับห้องรอ');
+    for (const p of players) {
+        const lobby = await fetch(`${base}/room/${roomId}?playerId=${encodeURIComponent(p.id)}`, { redirect: 'manual' });
+        assert(lobby.status === 200, `สมาชิกเปิดห้องรอได้ (ได้ ${lobby.status} ${lobby.headers.get('location') || ''})`);
+    }
+    assert(host.state.discussMinutes === 5, 'เวลาคุยที่ตั้งไว้ยังอยู่หลังกลับห้องรอ');
+    await startGame(roomId, host, players);
+    assert(host.state.phase === 'reveal' && host.state.players.length === 4, 'เกมที่ 2 เริ่มด้วย 4 คนเดิม');
+    assert(host.state.case.id !== firstCaseId, `เกมที่ 2 ได้คดีใหม่ (${firstCaseId} → ${host.state.case.id})`);
+    assert((await ack(host.socket, 'mystery_end', {})).success, 'หัวห้องจบเกมที่ 2 ได้');
+    await waitFor(() => players.every(p => p.state.status === 'finished'), 8000, 'เกมที่ 2 จบ');
     [...players, late].forEach(p => p.socket.disconnect());
     console.log('  ✓ 4 คน: เล่นครบ 3 บท จับฆาตกรได้ รายงานคดี สถิติถูก');
 }

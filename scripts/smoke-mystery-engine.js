@@ -455,4 +455,15 @@ function playVotes(n, pick) {
     ok(e.buildClientState(room, 'p1').players.length === 4, 'seats unchanged for players');
 }
 
+// back to lobby: resetRoomGame keeps every room member in gameState.players (GET /room needs it), carries step + minutes
+{
+    const room = start(4, { settings: { mysteryDiscussMinutes: 6 } });
+    e.endGame(room, 'p0');
+    const before = room.gameState.step;
+    room.gameState = e.resetRoomGame(room);
+    ok(room.gameState.players.length === 4 && room.gameState.players.every(p => p.characterId === null), 'members listed without characters');
+    ok(room.gameState.step === before + 1 && room.gameState.discussMinutes === 6 && room.gameState.status === 'waiting', 'step and minutes carried over');
+    ok(e.buildClientState(room, 'p1').players.length === 4, 'lobby view lists members');
+}
+
 console.log(`MYSTERY_ENGINE OK (${checks} checks)`);

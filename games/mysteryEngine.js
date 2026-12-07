@@ -81,6 +81,8 @@ function createPlayerState(player) {
 
 function resetRoomGame(room) {
     const state = createInitialState();
+    // สมาชิกห้องต้องมี entry ใน gameState.players (หน้า /room ใช้เช็ค) — แบบเดียวกับ engine อื่น; ยังไม่มีตัวละคร = ไม่ใช่ที่นั่ง
+    state.players = ((room && room.players) || []).map(createPlayerState);
     const minutes = room && room.settings && room.settings.mysteryDiscussMinutes;
     if (minutes !== undefined) state.discussMinutes = clampMinutes(minutes);
     const prev = room && room.gameState && room.gameState.mode === MODE ? room.gameState : null;
