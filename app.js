@@ -122,6 +122,8 @@ const pokdengRuntime = require('./games/pokdengRuntime')(() => ({ io, roomManage
 const codenamesRuntime = require('./games/codenamesRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
 const wavelengthRuntime = require('./games/wavelengthRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
 const partyRuntime = require('./games/partyRuntime')(() => ({ io, roomManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
+const mysteryCaseManager = require('./managers/mysteryCaseManager');
+const mysteryRuntime = require('./games/mysteryRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby, caseManager: mysteryCaseManager }));
 const drawguessRuntime = require('./games/drawguessRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby, filterText: text => gameSettingsManager.filterProfanity(text) }));
 const slaveDebug = require('./games/slaveDebug');
 const slaveRuntime = require('./games/slaveRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, logGameStartFromRoom }));
@@ -756,6 +758,7 @@ function isFinishedTableReturnMode(gameMode) {
     if (gameMode === 'codenames') return true;
     if (gameMode === 'wavelength') return true;
     if (gameMode === 'party') return true;
+    if (gameMode === 'mystery') return true;
     if (gameMode === 'drawguess') return true;
     if (gameMode === 'colorcards') return true;
     if (gameMode === 'setthi') return true;
@@ -794,6 +797,7 @@ function returnFinishedGameToLobby(roomId) {
     codenamesRuntime.clearTimers(roomId);
     wavelengthRuntime.clearTimers(roomId);
     partyRuntime.clearTimers(roomId);
+    mysteryRuntime.clearTimers(roomId);
     drawguessRuntime.clearTimers(roomId);
     colorcardsRuntime.clearTimers(roomId);
     slaveRuntime.clearTimers(roomId);
@@ -1434,6 +1438,7 @@ function clearAllRoomTimers(roomId) {
     codenamesRuntime.clearTimers(roomId);
     wavelengthRuntime.clearTimers(roomId);
     partyRuntime.clearTimers(roomId);
+    mysteryRuntime.clearTimers(roomId);
     drawguessRuntime.clearTimers(roomId);
     colorcardsRuntime.clearTimers(roomId);
     slaveRuntime.clearTimers(roomId);
@@ -1646,6 +1651,7 @@ const GAME_MODE_LOG_STYLES = {
     pokdeng: { label: 'ป๊อกเด้ง', emoji: '🎴', badgeBg: 'rgba(245,200,107,0.2)', badgeColor: '#fde68a' },
     wavelength: { label: 'คลื่นความคิด', emoji: '📡', badgeBg: 'rgba(94,234,212,0.18)', badgeColor: '#99f6e4' },
     party: { label: 'ใครน่าจะ…', emoji: '🫵', badgeBg: 'rgba(239,83,80,0.2)', badgeColor: '#fecaca' },
+    mystery: { label: 'ปริศนาฆาตกรรม', emoji: '🔎', badgeBg: 'rgba(239,83,80,0.2)', badgeColor: '#fecaca' },
     colorcards: { label: 'ไพ่ทิ้งสี', emoji: '🃏', badgeBg: 'rgba(56,189,248,0.2)', badgeColor: '#bae6fd' }
 };
 GAME_MODE_LOG_STYLES.codenames = { label: 'สายลับคำใบ้', emoji: '🕵️', badgeBg: 'rgba(96,165,250,0.2)', badgeColor: '#bfdbfe' };
@@ -1796,6 +1802,9 @@ function buildGameEndNotification(room) {
     }
     if (mode === 'party') {
         return partyRuntime.gameEndNotification(room);
+    }
+    if (mode === 'mystery') {
+        return mysteryRuntime.gameEndNotification(room);
     }
 
     if (mode === 'drawguess') {
@@ -4223,6 +4232,8 @@ function broadcastGameStateForRoom(room) {
         codenamesRuntime.emitRoomState(room);
     } else if (room.settings.gameMode === 'party') {
         partyRuntime.emitRoomState(room);
+    } else if (room.settings.gameMode === 'mystery') {
+        mysteryRuntime.emitRoomState(room);
     } else if (room.settings.gameMode === 'wavelength') {
         wavelengthRuntime.emitRoomState(room);
     } else if (room.settings.gameMode === 'drawguess') {
@@ -4417,6 +4428,13 @@ function handleMidGamePlayerRemoval(room, playerId) {
                 partyRuntime.handleLeft(room, playerId);
             } catch (error) {
                 reportGameError(room, '[party] handlePlayerLeft failed', error);
+            }
+        }
+        if (room.settings.gameMode === 'mystery') {
+            try {
+                mysteryRuntime.handleLeft(room, playerId);
+            } catch (error) {
+                reportGameError(room, '[mystery] handlePlayerLeft failed', error);
             }
         }
         if (room.settings.gameMode === 'wavelength') {
@@ -4821,6 +4839,9 @@ function recoverGamePhaseTimers() {
         if (room.settings.gameMode === 'party') {
             partyRuntime.recover(room);
         }
+        if (room.settings.gameMode === 'mystery') {
+            mysteryRuntime.recover(room);
+        }
         if (room.settings.gameMode === 'wavelength') {
             wavelengthRuntime.recover(room);
         }
@@ -4913,6 +4934,9 @@ function runRoomCleanupSweep() {
         if (room.settings.gameMode === 'party' && roomManager.isRoomGameInProgress(room)) {
             partyRuntime.forceResolve(room);
         }
+        if (room.settings.gameMode === 'mystery' && roomManager.isRoomGameInProgress(room)) {
+            mysteryRuntime.forceResolve(room);
+        }
         if (room.settings.gameMode === 'wavelength' && roomManager.isRoomGameInProgress(room)) {
             wavelengthRuntime.forceResolve(room);
         }
@@ -4936,6 +4960,7 @@ function runRoomCleanupSweep() {
         codenamesRuntime.clearTimers(candidate.roomId);
         wavelengthRuntime.clearTimers(candidate.roomId);
         partyRuntime.clearTimers(candidate.roomId);
+        mysteryRuntime.clearTimers(candidate.roomId);
         colorcardsRuntime.clearTimers(candidate.roomId);
         slaveRuntime.clearTimers(candidate.roomId);
         setthiRuntime.clearTimers(candidate.roomId);
@@ -6116,7 +6141,7 @@ app.get('/how-to-play', function(req, res) {
     // จำนวนผู้เล่นของแต่ละเกม อ่านจาก engine ตรง ๆ หน้าวิธีเล่นจะได้ไม่ค้างตัวเลขเก่า
     const gameLimits = {};
     ['insider', 'werewolf', 'spyfall', 'undercover', 'avalon', 'blackmarket', 'coup', 'liar', 'poker5', 'poker4',
-        'pokdeng', 'colorcards', 'codenames', 'wavelength', 'drawguess', 'setthi', 'slave', 'party'].forEach(id => {
+        'pokdeng', 'colorcards', 'codenames', 'wavelength', 'drawguess', 'setthi', 'slave', 'party', 'mystery'].forEach(id => {
         const engine = getGameEngine(id);
         if (engine && engine.minPlayers) gameLimits[id] = { min: engine.minPlayers, max: engine.maxPlayers };
     });
@@ -6339,6 +6364,25 @@ function renderGameBoard(res, room, playerId, playerInRoom, gameStatePlayer, { s
                 isSiteAdmin: !spectator && isSiteAdminPlayer(playerId)
             },
             codenamesState: codenamesRuntime.buildPayload(room, playerId),
+            chatHistory: Array.isArray(room.chatHistory) ? room.chatHistory : []
+        });
+    }
+
+    if (room.settings.gameMode === 'mystery') {
+        return res.render('mysteryBoard.ejs', {
+            player: gameStatePlayer,
+            playerInfo: playerInRoom,
+            room: {
+                roomId: room.roomId,
+                name: room.name,
+                playerCount: room.players.filter(p => p.socketId).length,
+                maxPlayers: room.settings.maxPlayers,
+                locked: room.settings.locked,
+                admin: !spectator && room.admin === playerId,
+                isSiteAdmin: !spectator && isSiteAdminPlayer(playerId),
+                settings: room.settings
+            },
+            mysteryState: mysteryRuntime.buildPayload(room, playerId),
             chatHistory: Array.isArray(room.chatHistory) ? room.chatHistory : []
         });
     }
@@ -7200,6 +7244,10 @@ function syncGameStateToSocket(room, socketId, playerId, { spectator = false } =
         colorcardsRuntime.emitState(room, socketId, playerId);
     } else if (room.settings.gameMode === 'setthi') {
         setthiRuntime.emitState(room, socketId, playerId);
+    } else if (room.settings.gameMode === 'mystery') {
+        // คนเปิดจอกลับมา: ได้ state ของตัวเอง + ทั้งห้องเห็นว่าออนไลน์ (ผู้เล่ากลับมาทัน = เล่าต่อ)
+        if (spectator) mysteryRuntime.emitState(room, socketId, playerId);
+        else mysteryRuntime.handlePresence(room, socketId, playerId);
     } else if (gameStatePlayer && gameStatePlayer.role) {
         if (room.settings.gameMode === 'werewolf') {
             emitWerewolfState(room, socketId, playerId);
@@ -7526,6 +7574,8 @@ io.sockets.on('connection', function(socket) {
             codenamesRuntime.emitState(refreshedRoom, socket.id, playerId);
         } else if (refreshedRoom?.settings?.gameMode === 'party') {
             partyRuntime.handlePresence(refreshedRoom);
+        } else if (refreshedRoom?.settings?.gameMode === 'mystery') {
+            mysteryRuntime.handlePresence(refreshedRoom, socket.id, playerId);
         } else if (refreshedRoom?.settings?.gameMode === 'wavelength') {
             wavelengthRuntime.handlePresence(refreshedRoom);
         } else if (refreshedRoom?.settings?.gameMode === 'drawguess') {
@@ -7569,6 +7619,7 @@ io.sockets.on('connection', function(socket) {
             codenamesRuntime.clearTimers(roomId);
             wavelengthRuntime.clearTimers(roomId);
     partyRuntime.clearTimers(roomId);
+    mysteryRuntime.clearTimers(roomId);
             drawguessRuntime.clearTimers(roomId);
             colorcardsRuntime.clearTimers(roomId);
             slaveRuntime.clearTimers(roomId);
@@ -7637,6 +7688,8 @@ io.sockets.on('connection', function(socket) {
                 codenamesRuntime.emitRoomState(refreshedRoom);
             } else if (refreshedRoom.settings.gameMode === 'party') {
                 partyRuntime.emitRoomState(refreshedRoom);
+            } else if (refreshedRoom.settings.gameMode === 'mystery') {
+                mysteryRuntime.emitRoomState(refreshedRoom);
             } else if (refreshedRoom.settings.gameMode === 'wavelength') {
                 wavelengthRuntime.emitRoomState(refreshedRoom);
             } else if (refreshedRoom.settings.gameMode === 'drawguess') {
@@ -10918,6 +10971,53 @@ io.sockets.on('connection', function(socket) {
     });
     // ===== END PARTY =====
 
+    // ===== MYSTERY (ปริศนาฆาตกรรม) =====
+    // การ์ด/เบาะแสส่วนตัว/โหวต ส่งเฉพาะเจ้าของ · ทุกคำสั่งในเกมเช็ค step กันกดจากจอเก่า
+    safeOn(socket, 'mystery_requestState', function(data) {
+        const room = getSocketRoom(socket, 'mystery');
+        if (!room || (data?.roomId && data.roomId !== room.roomId)) return;
+        mysteryRuntime.emitState(room, socket.id, socket.playerId);
+    });
+    function handleMysteryCommand(socket, callback, run) {
+        const done = typeof callback === 'function' ? callback : function() {};
+        const room = getSocketRoom(socket, 'mystery');
+        if (!room) return done({ success: false, error: 'ไม่พบห้องเกมนี้' });
+        try {
+            const result = run(room, socket.playerId);
+            mysteryRuntime.emitRoomState(room);
+            done({ success: true, ...(result && result.reply ? result.reply : {}) });
+        } catch (error) {
+            done({ success: false, error: error.message || 'ทำรายการไม่สำเร็จ' });
+        }
+    }
+    const mysteryContext = data => ({ step: data?.step });
+    const mysteryId = value => (typeof value === 'string' ? value.slice(0, 80) : null);
+    safeOn(socket, 'mystery_ready', function(data, callback) {
+        handleMysteryCommand(socket, callback, (room, playerId) => { mysteryRuntime.engine.markReady(room, playerId, mysteryContext(data)); });
+    });
+    safeOn(socket, 'mystery_narrated', function(data, callback) {
+        handleMysteryCommand(socket, callback, (room, playerId) => { mysteryRuntime.engine.finishNarration(room, playerId, mysteryContext(data)); });
+    });
+    safeOn(socket, 'mystery_skip', function(data, callback) {
+        handleMysteryCommand(socket, callback, (room, playerId) => { mysteryRuntime.engine.voteSkip(room, playerId, mysteryContext(data)); });
+    });
+    safeOn(socket, 'mystery_vote', function(data, callback) {
+        handleMysteryCommand(socket, callback, (room, playerId) => { mysteryRuntime.engine.submitVote(room, playerId, mysteryId(data?.characterId), mysteryContext(data)); });
+    });
+    safeOn(socket, 'mystery_share', function(data, callback) {
+        handleMysteryCommand(socket, callback, (room, playerId) => { mysteryRuntime.engine.shareClue(room, playerId, mysteryId(data?.clueId), mysteryContext(data)); });
+    });
+    safeOn(socket, 'mystery_report', function(data, callback) {
+        handleMysteryCommand(socket, callback, (room, playerId) => ({ reply: mysteryRuntime.reportCase(room, playerId) }));
+    });
+    safeOn(socket, 'mystery_configure', function(data, callback) {
+        handleMysteryCommand(socket, callback, (room, playerId) => { mysteryRuntime.engine.configure(room, playerId, { discussMinutes: data?.discussMinutes }); });
+    });
+    safeOn(socket, 'mystery_end', function(data, callback) {
+        handleMysteryCommand(socket, callback, (room, playerId) => { mysteryRuntime.engine.endGame(room, playerId); });
+    });
+    // ===== END MYSTERY =====
+
     // ===== DRAWGUESS (วาดแล้วทาย) =====
 
     safeOn(socket, 'drawguess_requestState', function(data) {
@@ -11847,6 +11947,20 @@ io.sockets.on('connection', function(socket) {
                     return;
                 }
 
+                if (currentRoom.settings.gameMode === 'mystery') {
+                    mysteryRuntime.startGame(currentRoom);
+                    currentRoom.chatHistory = (currentRoom.chatHistory || []).filter(entry => entry.playerName !== 'System');
+                    io.to(roomId).emit('gameStarting', { roomId: roomId });
+                    currentOnlinePlayers.forEach(p => {
+                        if (p.socketId) io.to(p.socketId).emit('gameStarting', { roomId: roomId });
+                    });
+                    sendChatMessageToRoom(io, roomId, 'System', `เปิดคดี "${currentRoom.gameState.case.title}" — ดูการ์ดตัวละครของคุณ แล้วกดพร้อม`, '#ef5350');
+                    logGameStartFromRoom(currentRoom);
+                    mysteryRuntime.emitRoomState(currentRoom);
+                    currentRoom.gameStarting = false;
+                    return;
+                }
+
                 if (currentRoom.settings.gameMode === 'wavelength') {
                     wavelengthRuntime.startGame(currentRoom);
                     currentRoom.chatHistory = (currentRoom.chatHistory || []).filter(entry => entry.playerName !== 'System');
@@ -12516,6 +12630,7 @@ io.sockets.on('connection', function(socket) {
                 advanceBlackMarketAfterDisconnect(updatedRoom);
                 if (updatedRoom.settings?.gameMode === 'wavelength') wavelengthRuntime.handlePresence(updatedRoom);
                 if (updatedRoom.settings?.gameMode === 'party') partyRuntime.handlePresence(updatedRoom);
+                if (updatedRoom.settings?.gameMode === 'mystery') mysteryRuntime.handlePresence(updatedRoom);
                 if (updatedRoom.settings?.gameMode === 'coup') scheduleCoupOfflineCheck(roomId, COUP_OFFLINE_GRACE_MS + 50);
 
                 // ตั้ง timeout ก่อนส่งข้อความ "หลุดการเชื่อมต่อ" และลบผู้เล่นออกจากห้อง
@@ -12612,7 +12727,7 @@ async function flushAndExit(signal) {
     try {
         await Promise.race([
             // ห้องด้วย — เดิมเซฟแค่ตามรอบ sweep รีสตาร์ตกลางเกมแล้วกู้ state เก่า (เช่น Insider ยังอยู่ช่วงเปิดคำ)
-            Promise.all([walletManager.persistNow(), soloStats.persistNow(), setthiGold.persistNow(), contentMemory.persistNow(), roomManager.flushPersistRooms(), serverLogStore.flush(), activityArchive.flush(), worldChatStore.persistNow()]),
+            Promise.all([walletManager.persistNow(), soloStats.persistNow(), setthiGold.persistNow(), contentMemory.persistNow(), mysteryCaseManager.persistNow(), roomManager.flushPersistRooms(), serverLogStore.flush(), activityArchive.flush(), worldChatStore.persistNow()]),
             new Promise(resolve => setTimeout(resolve, 5000))
         ]);
     } catch (error) {
@@ -12628,6 +12743,25 @@ process.on('exit', () => {
     worldChatStore.flushSyncOnExit();
 });
 process.on('SIGINT', () => flushAndExit('SIGINT'));
+
+// ปริศนาฆาตกรรม: คลังคดี (seed + คดี AI) · เติมคดีด้วย Groq เฉพาะเมื่อเปิด MYSTERY_AI_REFILL=1 และมีคีย์
+let mysteryRefill = null;
+async function initMysteryCases() {
+    try {
+        await mysteryCaseManager.init();
+    } catch (error) {
+        console.error('[mystery] case pool init failed:', error.message);
+        return;
+    }
+    if (mysteryRefill || !process.env.GROQ_API_KEY || process.env.MYSTERY_AI_REFILL !== '1') return;
+    try {
+        const { createGroqClient, startRefill } = require('./games/mystery/generator');
+        mysteryRefill = startRefill({ client: createGroqClient(process.env.GROQ_API_KEY), pool: mysteryCaseManager });
+        console.log('[mystery] AI case refill started');
+    } catch (error) {
+        console.error('[mystery] AI case refill failed to start:', error.message);
+    }
+}
 
 async function initializeActivityArchive() {
     try {
@@ -12703,6 +12837,7 @@ async function startServer() {
             try { await worldChatStore.init({ useDatabase: false }); } catch (error) { console.error('[worldChat] init failed:', error.message); }
         }
     } finally {
+        await initMysteryCases();
         resolveCoreManagersReady();
     }
 

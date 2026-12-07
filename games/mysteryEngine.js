@@ -20,6 +20,8 @@ const VOTE_MS = 90000;
 const DEFAULT_DISCUSS_MINUTES = 5;
 const MIN_DISCUSS_MINUTES = 3;
 const MAX_DISCUSS_MINUTES = 8;
+// หน้าเฉลยต้องมีเวลาอ่าน + กดรายงานคดี (app.js อ่าน engine.finishedReturnMs แบบสายลับคำใบ้)
+const FINISHED_RETURN_MS = 3 * 60 * 1000;
 
 const now = env => (env && typeof env.now === 'number' ? env.now : Date.now());
 const random = env => (env && typeof env.random === 'function' ? env.random() : Math.random());
@@ -496,6 +498,7 @@ module.exports = {
     minPlayers: MIN_PLAYERS,
     maxPlayers: MAX_PLAYERS,
     allowsLateJoin: false,
+    finishedReturnMs: FINISHED_RETURN_MS,
     MODE, REVEAL_MS, NARRATE_MS, VOTE_MS, DEFAULT_DISCUSS_MINUTES, MIN_DISCUSS_MINUTES, MAX_DISCUSS_MINUTES,
     createInitialState, createPlayerState, resetRoomGame,
     startGame, markReady, finishNarration, voteSkip, submitVote, shareClue, configure, endGame,

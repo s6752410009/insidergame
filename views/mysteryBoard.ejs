@@ -1,0 +1,9 @@
+<%- contentFor('content') %>
+<%# ปริศนาฆาตกรรม — หน้าชั่วคราว (Task 5) ให้เซิร์ฟเวอร์ render หน้าเกมได้ · กระดานจริงอยู่ใน Task 6 %>
+<div id="mystery-board" data-room-id="<%= room.roomId %>" style="max-width:640px;margin:24px auto;padding:16px;text-align:left">
+  <h1 style="font-size:1.2rem;margin:0 0 8px">ปริศนาฆาตกรรม</h1>
+  <p id="mystery-phase" style="margin:0">
+    <%= mysteryState && mysteryState.case ? mysteryState.case.title : 'กำลังโหลดคดี…' %>
+  </p>
+  <p style="margin:12px 0 0"><a href="/room/<%= encodeURIComponent(room.roomId) %>">กลับห้อง</a></p>
+</div>

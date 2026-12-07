@@ -295,6 +295,7 @@ const FINISHED_GAME_STATUSES = new Set([
     'codenames_finished',
     'wavelength_finished',
     'party_finished',
+    'mystery_finished',
     'drawguess_finished',
     'colorcards_finished',
     'slave_finished',
@@ -336,6 +337,8 @@ ROOM_NAME_MODE_HINTS['วาดแล้วทาย'] = 'drawguess';
 ROOM_NAME_MODE_HINTS['วงวาดแล้วทาย'] = 'drawguess';
 ROOM_NAME_MODE_HINTS['เศรษฐี'] = 'setthi';
 ROOM_NAME_MODE_HINTS['วงเศรษฐี'] = 'setthi';
+ROOM_NAME_MODE_HINTS['ปริศนาฆาตกรรม'] = 'mystery';
+ROOM_NAME_MODE_HINTS['วงปริศนาฆาตกรรม'] = 'mystery';
 
 /**
  * วาดแล้วทาย: รอบ 2/3/4 · เวลาวาด 60/80/100 วิ · หมวดคำ (mixed หรือหมวดเดียว)
@@ -353,6 +356,14 @@ function sanitizePartySetting(key, value) {
     if (key === 'partyKind') return engine.clampKind(value);
     if (key === 'partyLevel') return engine.clampLevel(value);
     return engine.clampPenalty(value);
+}
+
+// ปริศนาฆาตกรรม: เวลาคุยต่อบท 3–8 นาที (ค่าเริ่ม 5)
+function sanitizeMysteryDiscussMinutes(value) {
+    const engine = getGameEngine('mystery');
+    const n = Math.round(Number(value));
+    if (value === null || value === undefined || value === '' || !Number.isFinite(n)) return engine.DEFAULT_DISCUSS_MINUTES;
+    return Math.min(engine.MAX_DISCUSS_MINUTES, Math.max(engine.MIN_DISCUSS_MINUTES, n));
 }
 
 function sanitizeDrawGuessSettings(source) {
@@ -757,6 +768,7 @@ function createRoom(roomData, creatorPlayerId) {
             partyKind: gameMode === 'party' ? sanitizePartySetting('partyKind', normalizedRoomData.partyKind) : undefined,
             partyLevel: gameMode === 'party' ? sanitizePartySetting('partyLevel', normalizedRoomData.partyLevel) : undefined,
             partyPenalty: gameMode === 'party' ? sanitizePartySetting('partyPenalty', normalizedRoomData.partyPenalty) : undefined,
+            mysteryDiscussMinutes: gameMode === 'mystery' ? sanitizeMysteryDiscussMinutes(normalizedRoomData.mysteryDiscussMinutes) : undefined,
             ...(gameMode === 'drawguess' ? sanitizeDrawGuessSettings(normalizedRoomData) : {}),
             colorcardsTurnSeconds: gameMode !== 'colorcards' ? undefined
                 : ([15, 20, 30].includes(Number(normalizedRoomData.colorcardsTurnSeconds)) ? Number(normalizedRoomData.colorcardsTurnSeconds) : 20),
@@ -778,6 +790,8 @@ function createRoom(roomData, creatorPlayerId) {
         createdAt: new Date().toISOString()
     };
 
+    // ปริศนาฆาตกรรม: state ห้องรอต้องเห็นเวลาคุยที่ตั้งตอนสร้างห้อง
+    if (gameMode === 'mystery') room.gameState = gameEngine.resetRoomGame(room);
     rooms.set(roomId, room);
     
     // เพิ่มผู้สร้างเป็นผู้เล่นคนแรก
@@ -1235,6 +1249,10 @@ function updateRoom(roomId, adminPlayerId, updates) {
     ['partyKind', 'partyLevel', 'partyPenalty'].forEach(key => {
         if (updates[key] !== undefined && room.settings.gameMode === 'party' && !isRoomGameInProgress(room)) room.settings[key] = sanitizePartySetting(key, updates[key]);
     });
+    if (updates.mysteryDiscussMinutes !== undefined && room.settings.gameMode === 'mystery' && !isRoomGameInProgress(room)) {
+        room.settings.mysteryDiscussMinutes = sanitizeMysteryDiscussMinutes(updates.mysteryDiscussMinutes);
+        if (room.gameState && room.gameState.mode === 'mystery') room.gameState.discussMinutes = room.settings.mysteryDiscussMinutes;
+    }
     if (room.settings.gameMode === 'drawguess'
         && DRAWGUESS_SETTING_KEYS.some(key => updates[key] !== undefined)) {
         Object.assign(room.settings, sanitizeDrawGuessSettings({ ...room.settings, ...updates }));

@@ -34,6 +34,7 @@ ENGINES.drawguess = drawguessEngine;
 ENGINES.setthi = setthiEngine;
 ENGINES.slave = require('./slaveEngine');
 ENGINES.party = require('./partyEngine');
+ENGINES.mystery = require('./mysteryEngine');
 
 function isPokerMode(gameMode) {
     return gameMode === 'poker5' || gameMode === 'poker4';
@@ -125,6 +126,12 @@ function normalizeGameMode(gameMode) {
         sethi: 'setthi',
         เศรษฐี: 'setthi',
         เกมเศรษฐี: 'setthi'
+    });
+    Object.assign(aliases, {
+        mystery: 'mystery',
+        murder: 'mystery',
+        murdermystery: 'mystery',
+        ปริศนาฆาตกรรม: 'mystery'
     });
 
     return ENGINES[aliases[compactMode]] ? aliases[compactMode] : 'insider';

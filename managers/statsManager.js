@@ -114,6 +114,7 @@ GAME_MODES.push('drawguess');
 GAME_MODES.push('colorcards');
 GAME_MODES.push('setthi');
 GAME_MODES.push('slave');
+GAME_MODES.push('mystery');
 
 function createDefaultModeStats() {
     return {
@@ -133,7 +134,8 @@ function createDefaultModeStats() {
         drawguess: { games: 0, wins: 0, losses: 0 },
         colorcards: { games: 0, wins: 0, losses: 0 },
         setthi: { games: 0, wins: 0, losses: 0 },
-        slave: { games: 0, wins: 0, losses: 0 }
+        slave: { games: 0, wins: 0, losses: 0 },
+        mystery: { games: 0, wins: 0, losses: 0 }
     };
 }
 
@@ -482,6 +484,10 @@ function recordGameEnd(roomId, gameResult) {
 
     if (gameResult?.mode === 'slave') {
         return recordSlaveRoundEnd(roomId, gameResult);
+    }
+
+    if (gameResult?.mode === 'mystery') {
+        return recordMysteryGameEnd(roomId, gameResult);
     }
 
     return recordInsiderGameEnd(roomId, gameResult);
@@ -909,6 +915,64 @@ function recordColorCardsGameEnd(roomId, gameResult) {
                 ? `${winner.name || 'ไม่ทราบ'} ถึง ${target} แต้มก่อน · ${rounds || 1} รอบ`
                 : `${winner.name || 'ไม่ทราบ'} ทิ้งหมดมือก่อน`
         });
+        if (stat.gameHistory.length > MAX_GAME_HISTORY) {
+            stat.gameHistory = stat.gameHistory.slice(0, MAX_GAME_HISTORY);
+        }
+    });
+
+    saveStats();
+}
+
+/**
+ * ปริศนาฆาตกรรม: ฝ่ายผู้บริสุทธิ์ (ผู้ต้องสงสัย + พยาน) ชนะเมื่อจับฆาตกรได้ ฆาตกรชนะเมื่อรอด
+ * players: [{ playerId, name, kind: killer|suspect|witness, votedKiller }]
+ */
+function recordMysteryGameEnd(roomId, gameResult) {
+    const { players, roomName, caught, caseTitle } = gameResult;
+    if (typeof caught !== 'boolean' || !Array.isArray(players) || players.length === 0) {
+        console.warn('Invalid mystery game result data');
+        return;
+    }
+
+    const gameTimestamp = new Date().toISOString();
+    const roleLabels = { killer: 'ฆาตกร', suspect: 'ผู้ต้องสงสัย', witness: 'พยาน' };
+    players.forEach(player => {
+        if (!player || !player.playerId || !roleLabels[player.kind] || isBotPlayerId(player.playerId)) return;
+        const stat = initializeStats(player.playerId, player.name);
+        if (!stat) return;
+        if (!stat.modeStats.mystery) stat.modeStats.mystery = { games: 0, wins: 0, losses: 0 };
+        const isKiller = player.kind === 'killer';
+        const playerWon = isKiller ? !caught : caught;
+
+        stat.totalGames += 1;
+        stat.modeStats.mystery.games += 1;
+        if (playerWon) {
+            stat.wins += 1;
+            stat.modeStats.mystery.wins += 1;
+            if (isKiller) stat.winByRole.winAsTraitor += 1;
+            else stat.winByRole.winAsCitizen += 1;
+        } else {
+            stat.losses += 1;
+            stat.modeStats.mystery.losses += 1;
+        }
+        if (isKiller) stat.roleStats.traitorCount += 1;
+        else stat.roleStats.citizenCount += 1;
+
+        stat.lastPlayedAt = gameTimestamp;
+        const entry = {
+            mode: 'mystery',
+            date: gameTimestamp,
+            roomId,
+            roomName: roomName || 'ไม่ทราบ',
+            role: roleLabels[player.kind],
+            won: playerWon,
+            caseTitle: caseTitle || 'ไม่ทราบ',
+            killerCaught: caught,
+            playerCount: players.length
+        };
+        if (isKiller) entry.caughtAsKiller = caught;
+        else entry.votedKiller = player.votedKiller === true;
+        stat.gameHistory.unshift(entry);
         if (stat.gameHistory.length > MAX_GAME_HISTORY) {
             stat.gameHistory = stat.gameHistory.slice(0, MAX_GAME_HISTORY);
         }

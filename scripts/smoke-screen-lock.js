@@ -76,17 +76,19 @@ async function runMode(base, mode, stateEvent, requestEvent) {
     assert(started?.success, mode + ': เริ่มเกมไม่ได้ ' + JSON.stringify(started));
     // หน้ากระดานเปิดแล้วขอ state เหมือนของจริง — รอจนทุกคนอยู่ในเกมจริงก่อนปิดจอ
     const live = players.map(() => null);
+    let lastStep = -1;
     players.forEach((p, i) => {
-        p.socket.on(stateEvent, s => { live[i] = s && s.phase; });
+        p.socket.on(stateEvent, s => { live[i] = s && s.phase; if (s && typeof s.step === 'number') lastStep = Math.max(lastStep, s.step); });
         p.socket.emit('setRoom', { roomId, playerId: p.id });
         p.socket.emit(requestEvent, { roomId, playerId: p.id });
     });
     const until = Date.now() + 15000;
-    while (Date.now() < until && !live.every(ph => ph && !['lobby', 'finished'].includes(ph))) {
+    while (Date.now() < until && !live.every(ph => ph && !['lobby', 'waiting', 'finished'].includes(ph))) {
         await delay(200);
         players.forEach(p => p.socket.emit(requestEvent, { roomId, playerId: p.id }));
     }
-    assert(live.every(ph => ph && !['lobby', 'finished'].includes(ph)), mode + ': เกมไม่เริ่มจริง ' + JSON.stringify(live));
+    assert(live.every(ph => ph && !['lobby', 'waiting', 'finished'].includes(ph)), mode + ': เกมไม่เริ่มจริง ' + JSON.stringify(live));
+    const stepBefore = lastStep;
 
     // ปิดจอทั้งวง
     players.forEach(p => p.socket.disconnect());
@@ -109,9 +111,11 @@ async function runMode(base, mode, stateEvent, requestEvent) {
     back.forEach((b, i) => {
         assert(!b.seen.kicked, `${mode}: คน ${i + 1} โดนเตะหลังเปิดจอ`);
         assert(!b.seen.lobby, `${mode}: คน ${i + 1} โดนส่งกลับห้องรอ (เกมถูกรีเซ็ต)`);
-        assert(b.seen.state && b.seen.state.phase && !['lobby', 'finished'].includes(b.seen.state.phase),
+        assert(b.seen.state && b.seen.state.phase && !['lobby', 'waiting', 'finished'].includes(b.seen.state.phase),
             `${mode}: คน ${i + 1} ไม่ได้ state เกมที่ยังเล่นอยู่ (ได้ ${b.seen.state && b.seen.state.phase})`);
     });
+    // เฟสเดิมหรือเดินหน้าไปแล้ว (step ไม่ถอยหลัง = ไม่ถูกรีเซ็ต)
+    if (stepBefore >= 0) back.forEach((b, i) => assert(typeof b.seen.state.step === 'number' && b.seen.state.step >= stepBefore, `${mode}: คน ${i + 1} step ถอยหลัง ${b.seen.state.step} < ${stepBefore}`));
     const seats = (back[0].seen.state.players || []).length;
     assert(seats === 4, `${mode}: ผู้เล่นในเกมเหลือ ${seats}/4`);
     back.forEach(b => b.socket.disconnect());
@@ -125,6 +129,7 @@ async function main() {
     try {
         await runMode(base, 'undercover', 'undercoverState', 'undercover_requestState');
         await runMode(base, 'spyfall', 'spyfallState', 'spyfall_requestState');
+        await runMode(base, 'mystery', 'mystery_state', 'mystery_requestState');
         console.log(`SCREEN_LOCK OK (${checks} checks)`);
     } catch (error) {
         console.error('❌', error.message);
