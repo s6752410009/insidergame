@@ -253,7 +253,6 @@
     roomId: <%- JSON.stringify(String(room.roomId)) %>,
     playerId: <%- JSON.stringify(String(player.playerId || '')) %>,
     playerName: <%- JSON.stringify(String(player.name || player.playerName || '')).replace(/</g, '\\u003c') %>,
-    isHost: <%- room.admin ? 'true' : 'false' %>,
     state: <%- JSON.stringify(typeof mysteryState !== 'undefined' && mysteryState ? mysteryState : null).replace(/</g, '\\u003c') %>,
     chatHistory: <%- JSON.stringify(typeof chatHistory !== 'undefined' && Array.isArray(chatHistory) ? chatHistory : []).replace(/</g, '\\u003c') %>
   };

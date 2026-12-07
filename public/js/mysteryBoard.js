@@ -61,16 +61,23 @@ $(function() {
     pending = on;
     document.getElementById('myRoot').classList.toggle('is-pending', on);
   }
+  // แต่ละคำสั่งมี token ของตัวเอง — ตัวจับเวลา 6 วิ / คำตอบช้าของคำสั่งเก่า ห้ามปลดล็อกคำสั่งใหม่
+  let sendToken = 0;
+  let sendTimer = null;
   function send(ev, payload, onDone) {
     if (pending || ghost || !S) return;
+    const token = ++sendToken;
     setPending(true);
+    clearTimeout(sendTimer);
+    sendTimer = setTimeout(function() { if (token === sendToken && pending) { setPending(false); render(S); } }, 6000);
     socket.emit(ev, Object.assign({ roomId: roomId, step: S.step }, payload || {}), function(res) {
+      if (token !== sendToken) return;
+      clearTimeout(sendTimer);
       setPending(false);
       if (res && !res.success) { toast(res.error); socket.emit('mystery_requestState', { roomId: roomId }); }
       if (typeof onDone === 'function') onDone(res || {});
       render(S);
     });
-    setTimeout(function() { if (pending) { setPending(false); render(S); } }, 6000);
   }
 
   // ---------- ชิ้นส่วน ----------

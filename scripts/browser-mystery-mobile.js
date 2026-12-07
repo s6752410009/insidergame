@@ -118,55 +118,95 @@ async function setViewport(sessions, width, height) {
 
 const latest = client => client.states[client.states.length - 1];
 
+/** ห้องใหม่ count คน → เริ่มเกม → เปิดหน้าเกมมือถือทุกคน (label ตามบทบาท) */
+async function setupGame(server, browser, count, clients, sessions) {
+    for (let i = 0; i < count; i += 1) {
+        const client = attachStateEvent(createClient(server.baseUrl, `seat-${i + 1}`, 'mystery_state'), 'mystery_state');
+        await connectClient(client);
+        clients.push(client);
+    }
+    const [admin, ...guests] = clients;
+    const created = await emitAck(admin.socket, 'createRoom', {
+        playerId: admin.playerId, name: `Mystery Mobile E2E ${count}p ${Date.now()}`, gameMode: 'mystery', maxPlayers: 8
+    });
+    assert(created?.success && created.roomId, `create room failed: ${created?.error || 'unknown'}`);
+    const roomId = created.roomId;
+    bindRoom(admin, roomId, 'mystery_requestState');
+    for (const client of guests) {
+        const joined = await emitAck(client.socket, 'joinRoom', { roomId, playerId: client.playerId });
+        assert(joined?.success, `${client.label} join failed: ${joined?.error || 'unknown'}`);
+        bindRoom(client, roomId, 'mystery_requestState');
+    }
+    const started = await emitAck(admin.socket, 'startGameFromLobby', { roomId }, 30000);
+    assert(started?.success, `start failed: ${started?.error || 'unknown'}`);
+    await delay(400);
+    clients.forEach(client => bindRoom(client, roomId, 'mystery_requestState'));
+
+    const revealStates = await Promise.all(clients.map(c => waitState(c, roomId, st => st.phase === 'reveal' && st.me, 30000)));
+    const counters = {};
+    revealStates.forEach((state, i) => {
+        const kind = state.me.kind;
+        counters[kind] = (counters[kind] || 0) + 1;
+        clients[i].label = kind === 'killer' ? 'killer' : `${kind}-${counters[kind]}`;
+        if (count > 4) clients[i].label = `${count}p-${clients[i].label}`;
+        clients[i].characterId = state.me.characterId;
+        clients[i].kind = kind;
+    });
+    assert(revealStates.filter(st => st.me.kind === 'killer').length === 1, 'exactly one killer');
+    for (const client of clients) sessions.push(await createMobilePage(browser, server.baseUrl, roomId, client, ROOT_SELECTOR));
+    return roomId;
+}
+
+/** กติกาจอเดียวที่ 360×740 บนจอเดียว (ย่อแล้วคืนขนาด) */
+async function check360(session, name, primarySelector, artifactDir) {
+    await session.page.setViewportSize({ width: 360, height: 740 });
+    await delay(250);
+    await assertOneScreen(session, `${name}-360`, primarySelector);
+    await shoot(session, `${name}-360`, artifactDir);
+    await session.page.setViewportSize({ width: 390, height: 844 });
+    await delay(150);
+}
+
+/** รอให้จอกลับมาที่ช่วงดูการ์ด (หน้าโหลดใหม่ระหว่างทางได้) */
+async function waitFreshReveal(session, minStep) {
+    const until = Date.now() + 40000;
+    while (Date.now() < until) {
+        try {
+            const ok = await session.page.evaluate(() => {
+                const root = document.getElementById('myRoot');
+                const btn = document.getElementById('myReadyBtn');
+                return !!root && root.dataset.phase === 'reveal' && !!btn && !btn.disabled && /\(0\//.test(btn.textContent);
+            });
+            const st = latest(session.client);
+            if (ok && st && st.phase === 'reveal' && st.step > minStep) return st;
+        } catch (error) { /* หน้ากำลังโหลดใหม่ */ }
+        await delay(250);
+    }
+    throw new Error(`${session.client.label}: board did not return to reveal after เล่นอีก`);
+}
+
 async function main() {
     const dataSnapshot = snapshotDataFiles();
     const artifactDir = createArtifactDir('mystery');
     const clients = [];
     const sessions = [];
+    const clients6 = [];
+    const sessions6 = [];
     let server;
     let browser;
 
     try {
         server = await spawnServer({ MONGO_URL: '', MONGODB_URI: '', GROQ_API_KEY: '', MYSTERY_AI_REFILL: '' });
         browser = await chromium.launch({ headless: true });
-
-        for (let i = 0; i < 4; i += 1) {
-            const client = attachStateEvent(createClient(server.baseUrl, `seat-${i + 1}`, 'mystery_state'), 'mystery_state');
-            await connectClient(client);
-            clients.push(client);
-        }
-        const [admin, ...guests] = clients;
-        const created = await emitAck(admin.socket, 'createRoom', {
-            playerId: admin.playerId, name: `Mystery Mobile E2E ${Date.now()}`, gameMode: 'mystery', maxPlayers: 8
-        });
-        assert(created?.success && created.roomId, `create room failed: ${created?.error || 'unknown'}`);
-        const roomId = created.roomId;
-        bindRoom(admin, roomId, 'mystery_requestState');
-        for (const client of guests) {
-            const joined = await emitAck(client.socket, 'joinRoom', { roomId, playerId: client.playerId });
-            assert(joined?.success, `${client.label} join failed: ${joined?.error || 'unknown'}`);
-            bindRoom(client, roomId, 'mystery_requestState');
-        }
-        const started = await emitAck(admin.socket, 'startGameFromLobby', { roomId }, 30000);
-        assert(started?.success, `start failed: ${started?.error || 'unknown'}`);
-        await delay(400);
-        clients.forEach(client => bindRoom(client, roomId, 'mystery_requestState'));
-
-        const revealStates = await Promise.all(clients.map(c => waitState(c, roomId, s => s.phase === 'reveal' && s.me, 30000)));
-        let suspectNo = 0;
-        revealStates.forEach((state, i) => {
-            clients[i].label = state.me.kind === 'killer' ? 'killer' : `${state.me.kind}-${++suspectNo}`;
-            clients[i].characterId = state.me.characterId;
-        });
-        assert(revealStates.filter(s => s.me.kind === 'killer').length === 1, 'exactly one killer');
+        const roomId = await setupGame(server, browser, 4, clients, sessions);
         const killerCharId = clients.find(c => c.label === 'killer').characterId;
 
-        for (const client of clients) sessions.push(await createMobilePage(browser, server.baseUrl, roomId, client, ROOT_SELECTOR));
         const byPlayer = id => sessions.find(s => s.client.playerId === id);
         const killerSession = sessions.find(s => s.client.label === 'killer');
 
         console.log('1. reveal: case + my card, hold to view the secret, ready pinned bottom');
         await phaseCheck(sessions, 'reveal', 'reveal', artifactDir, () => '#myReadyBtn');
+        await check360(killerSession, 'reveal', '#myReadyBtn', artifactDir);
         for (const session of sessions) {
             const info = await session.page.evaluate(() => ({
                 title: (document.querySelector('.my-case-title') || {}).textContent || '',
@@ -213,6 +253,10 @@ async function main() {
             assert(narrator, 'narrator session found');
             await phaseCheck(sessions, 'narrate', `narrate-ch${chapter}`, artifactDir,
                 session => (session === narrator ? '#myNarratedBtn' : '#myTakeoverBtn'), chapter);
+            if (chapter === 1) {
+                await check360(narrator, 'narrate', '#myNarratedBtn', artifactDir);
+                await check360(sessions.find(x => x !== narrator), 'narrate', '#myTakeoverBtn', artifactDir);
+            }
             const big = await narrator.page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.my-narration')).fontSize));
             assert(big >= 20, `narrator text must be large (got ${big}px)`);
             const listen = await sessions.find(x => x !== narrator).page.evaluate(() => document.getElementById('myNowText').textContent);
@@ -233,6 +277,11 @@ async function main() {
 
             console.log(`3.${chapter} discuss: clues, share my private clue, ready to move on`);
             await phaseCheck(sessions, 'discuss', `discuss-ch${chapter}`, artifactDir, () => '#mySkipBtn', chapter);
+            if (chapter === 1) {
+                const withClue = [];
+                for (const session of sessions) if (await session.page.$('#myMain .my-share-btn')) withClue.push(session);
+                await check360(withClue[0] || sessions[0], 'discuss', '#mySkipBtn', artifactDir);
+            }
             const skipText = await sessions[0].page.evaluate(() => document.getElementById('mySkipBtn').textContent);
             assert(/พร้อมไปต่อ \(0\/4\)/.test(skipText), `skip button shows count: ${skipText}`);
             const publicCount = await sessions[0].page.evaluate(() => document.querySelectorAll('#myMain .my-clue.is-public').length);
@@ -347,16 +396,70 @@ async function main() {
         await shoot(reporter, 'finished-reported', artifactDir);
         checks += 2;
 
-        const pageErrors = sessions.flatMap(session => session.errors.map(e => `${session.client.label}: ${e}`)
+        console.log('6. เล่นอีก: host restarts from the result screen, every board returns to reveal');
+        const host = sessions[0];
+        const finishedStep = latest(host.client).step;
+        assert(await host.page.$('#myAgainBtn'), 'host sees เล่นอีก');
+        assert(!(await sessions[1].page.$('#myAgainBtn')), 'only the host sees เล่นอีก');
+        await host.page.click('#myAgainBtn');
+        for (const session of sessions) {
+            const st = await waitFreshReveal(session, finishedStep);
+            assert(st.chapter === 0 && st.sharedClues.length === 0 && st.myVote === null && !st.result, `${session.client.label}: new game starts clean`);
+            assert(st.me && st.me.characterId, `${session.client.label}: has a new character card`);
+            await assertOneScreen(session, 'again-reveal', '#myReadyBtn');
+            checks += 2;
+        }
+        await shoot(host, 'again-reveal', artifactDir);
+
+        console.log('7. 6 players: witnesses get a card + private clue, 5 vote options');
+        // ปิดวง 4 คน (เก็บ errors ไว้ตรวจตอนท้าย)
+        await closeSessions(sessions);
+        clients.forEach(client => client.socket.disconnect());
+        const roomId6 = await setupGame(server, browser, 6, clients6, sessions6);
+        const witnesses = sessions6.filter(x => x.client.kind === 'witness');
+        assert(witnesses.length >= 1, `6 players include a witness (${clients6.map(c => c.label).join(',')})`);
+        await phaseCheck(sessions6, 'reveal', 'reveal', artifactDir, () => '#myReadyBtn');
+        for (const w of witnesses) {
+            const card = await w.page.evaluate(() => ({ name: (document.querySelector('.my-char-name') || {}).textContent || '', secret: (document.querySelector('.my-secret') || {}).textContent || '' }));
+            assert(card.name.length > 1 && /พยาน/.test(card.secret), `${w.client.label}: witness card renders (${card.name} / ${card.secret.slice(0, 40)})`);
+            checks += 1;
+        }
+        for (const session of sessions6) { await session.page.click('#myReadyBtn'); await delay(150); }
+        for (let chapter = 1; chapter <= 3; chapter += 1) {
+            const cur = await waitState(clients6[0], roomId6, x => x.phase === 'narrate' && x.chapter === chapter, 30000);
+            const narrator = sessions6.find(x => x.client.playerId === cur.narratorId);
+            await waitUiPhase(narrator, 'narrate', chapter);
+            await narrator.page.click('#myNarratedBtn');
+            if (chapter === 1) {
+                await phaseCheck(sessions6, 'discuss', 'discuss-ch1', artifactDir, () => '#mySkipBtn', 1);
+                for (const w of witnesses) {
+                    const clue = await w.page.evaluate(() => (document.querySelector('#myMain .my-clue.is-private') || {}).textContent || '');
+                    assert(clue.length > 10, `${w.client.label}: witness private clue shown`);
+                    checks += 1;
+                }
+            } else {
+                for (const session of sessions6) await waitUiPhase(session, 'discuss', chapter);
+            }
+            for (const session of sessions6.slice(0, 4)) { await session.page.click('#mySkipBtn'); await delay(150); }
+        }
+        await phaseCheck(sessions6, 'vote', 'vote', artifactDir, () => '#myVoteBtn');
+        for (const w of witnesses) {
+            const tiles = await w.page.evaluate(() => document.querySelectorAll('.my-vote-tile').length);
+            assert(tiles === 5, `${w.client.label}: witness can vote for all 5 characters (got ${tiles})`);
+            checks += 1;
+        }
+        await check360(witnesses[0], 'vote', '#myVoteBtn', artifactDir);
+
+        const pageErrors = sessions.concat(sessions6).flatMap(session => session.errors.map(e => `${session.client.label}: ${e}`)
             .filter(e => !/Failed to load resource|Blocked attempt to show a 'beforeunload'|ERR_INTERNET_DISCONNECTED|net::/i.test(e)));
         assert(pageErrors.length === 0, `browser errors: ${pageErrors.join(' | ')}`);
         checks += 1;
 
-        console.log('MYSTERY_MOBILE_E2E ' + JSON.stringify({ roomId, roles: clients.map(c => c.label), checks, screenshots: screenshots.length, sharedTotal }));
+        console.log('MYSTERY_MOBILE_E2E ' + JSON.stringify({ roomId, roles6: clients6.map(c => c.label), checks, screenshots: screenshots.length, sharedTotal }));
         console.log('SCREENSHOTS ' + artifactDir);
     } finally {
-        clients.forEach(client => client.socket.disconnect());
-        await closeSessions(sessions);
+        clients.concat(clients6).forEach(client => client.socket.disconnect());
+        await closeSessions(sessions.concat(sessions6));
         if (browser) await browser.close();
         await stopServer(server);
         restoreDataFiles(dataSnapshot);
