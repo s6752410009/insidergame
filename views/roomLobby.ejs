@@ -815,6 +815,13 @@
   .wl-laps button[aria-pressed="true"] { background: #5eead4; color: #0b1a2a; border-color: transparent; }
   .wl-laps button:disabled { cursor: default; opacity: 0.85; }
   .wl-laps .wl-mode-btn { flex: 1 1 0; min-width: 0; padding: 0 8px; white-space: nowrap; }
+  .my-minutes button { border-color: rgba(245, 200, 107, 0.35); background: #1a1626; color: #fde6b0; }
+  .my-minutes button[aria-pressed="true"] { background: #e53935; color: #fff; border-color: transparent; box-shadow: 0 4px 12px rgba(229, 57, 53, 0.35); }
+  #btnMysteryHowTo {
+    padding: 10px 14px; min-height: 44px; border-radius: 14px;
+    border: 1px solid rgba(245, 200, 107, 0.45); background: rgba(229, 57, 53, 0.16); color: #fde6b0;
+    font-weight: 700; font-size: 0.95em; cursor: pointer; flex: 0 0 auto; white-space: nowrap;
+  }
 
   #btnDrawGuessHowTo {
     padding: 10px 14px; min-height: 44px; border-radius: 14px;
@@ -1532,6 +1539,7 @@
         <button type="button" id="btnLiarHowTo" class="<%= room.gameMode === 'liar' ? '' : 'is-hidden' %>">📖 วิธีเล่น</button>
         <button type="button" id="btnPokDengHowTo" class="<%= room.gameMode === 'pokdeng' ? '' : 'is-hidden' %>">📖 วิธีเล่น</button>
         <button type="button" id="btnCodenamesHowTo" class="<%= room.gameMode === 'codenames' ? '' : 'is-hidden' %>">📖 วิธีเล่น</button>
+        <button type="button" id="btnMysteryHowTo" class="<%= room.gameMode === 'mystery' ? '' : 'is-hidden' %>">📖 วิธีเล่น</button>
         <button type="button" id="btnPartyHowTo" class="<%= room.gameMode === 'party' ? '' : 'is-hidden' %>">📖 วิธีเล่น</button>
         <button type="button" id="btnWavelengthHowTo" class="<%= room.gameMode === 'wavelength' ? '' : 'is-hidden' %>">📖 วิธีเล่น</button>
         <button type="button" id="btnDrawGuessHowTo" class="<%= room.gameMode === 'drawguess' ? '' : 'is-hidden' %>">📖 วิธีเล่น</button>
@@ -1830,6 +1838,15 @@
         waitingText: 'รอผู้เล่นอย่างน้อย 2 คน (ใส่บอทได้)',
         roundLabel: 'เวลาคิดต่อตา:'
       },
+      mystery: {
+        minPlayers: 4,
+        maxPlayers: 8,
+        label: 'ปริศนาฆาตกรรม',
+        startLabel: '🔎 เปิดคดี',
+        readyText: 'พร้อมแล้ว เปิดคดีได้เลย',
+        waitingText: 'รอผู้เล่นอย่างน้อย 4 คนก่อนเปิดคดี',
+        roundLabel: 'เวลาคุยต่อบท:'
+      },
       party: {
         minPlayers: 3,
         maxPlayers: 20,
@@ -2054,6 +2071,9 @@
       if (compactMode === 'codenames' || compactMode === 'สายลับคำใบ้') {
         return 'codenames';
       }
+      if (compactMode === 'mystery' || compactMode === 'ปริศนาฆาตกรรม') {
+        return 'mystery';
+      }
       if (compactMode === 'party' || compactMode === 'ใครน่าจะ' || compactMode === 'ใครน่าจะ…') {
         return 'party';
       }
@@ -2086,6 +2106,9 @@
       }
       if (compact === 'สายลับคำใบ้' || compact === 'วงสายลับคำใบ้') {
         return 'codenames';
+      }
+      if (compact === 'วงปริศนาฆาตกรรม') {
+        return 'mystery';
       }
       if (compact === 'วงใครน่าจะ') {
         return 'party';
@@ -2162,6 +2185,9 @@
       if (normalizedMode === 'party') {
         return { background: '#3a1018', color: '#fecaca' };
       }
+      if (normalizedMode === 'mystery') {
+        return { background: '#1a1020', color: '#f5c86b' };
+      }
       if (normalizedMode === 'wavelength') {
         return { background: '#10233a', color: '#99f6e4' };
       }
@@ -2232,6 +2258,9 @@
       }
       if (normalizedMode === 'party') {
         return { kicker: '🫵 วงใครน่าจะ…', pills: [] };
+      }
+      if (normalizedMode === 'mystery') {
+        return { kicker: '🔎 วงปริศนาฆาตกรรม', pills: [] };
       }
       if (normalizedMode === 'wavelength') {
         return { kicker: '📡 ห้องคลื่นความคิด', pills: [] };
@@ -2341,6 +2370,7 @@
       setElementHidden('#btnCodenamesHowTo', resolvedMode !== 'codenames');
       setElementHidden('#btnWavelengthHowTo', resolvedMode !== 'wavelength');
       setElementHidden('#btnPartyHowTo', resolvedMode !== 'party');
+      setElementHidden('#btnMysteryHowTo', resolvedMode !== 'mystery');
       setElementHidden('#btnPokDengAddBots', !(isAdmin && resolvedMode === 'pokdeng'));
       setElementHidden('#btnDrawGuessHowTo', resolvedMode !== 'drawguess');
       setElementHidden('#btnSlaveBots', !(isAdmin && resolvedMode === 'slave'));
@@ -2504,6 +2534,19 @@
             '<div class="st-lo" id="stLobbyLoadout"></div>'
           ].join('');
           setthiLoadout.render(stSkillsOn);
+        } else if (resolvedMode === 'mystery') {
+          const myMinutes = Math.min(8, Math.max(3, Math.round(Number(settings && settings.mysteryDiscussMinutes)) || 5));
+          lobbySpotlight.style.display = 'block';
+          lobbySpotlight.innerHTML = [
+            '<div class="lobby-spotlight-pill" style="background:rgba(229,57,53,0.2); color:#fde6b0;">🔎 ปริศนาฆาตกรรม · 4–8 คน · 3 บท 20–30 นาที</div>',
+            '<div style="margin-top:10px; color:#e5e7eb; font-size:0.9em; font-weight:700;">⏱ เวลาคุยต่อบท (นาที)</div>',
+            '<div class="wl-laps my-minutes" role="group" aria-label="เวลาคุยต่อบท">',
+            [3, 4, 5, 6, 7, 8].map(function(m) {
+              return '<button type="button" class="wl-mode-btn my-minutes-opt" data-my-minutes="' + m + '" aria-pressed="' + (m === myMinutes ? 'true' : 'false') + '"' + (isAdmin ? '' : ' disabled') + ' aria-label="' + m + ' นาที">' + m + '</button>';
+            }).join(''),
+            '</div>',
+            '<p style="margin:8px 0 0; color:#cbd5e1; font-size:0.88em; line-height:1.45;">ทุกคนได้ตัวละครกับความลับ ผลัดกันอ่านคดี · ฆาตกรนั่งอยู่ในวง · จบบท 3 โหวตลับ</p>'
+          ].join('');
         } else if (resolvedMode === 'party') {
           const pick = function(key, value, label) {
             const on = settings && settings[key] ? settings[key] === value : (value === 'mostlikely' || value === 'normal' || value === 'drink');
@@ -3783,7 +3826,33 @@
       });
     });
 
-    $(document).on('click', '.wl-mode-btn:not(.party-opt)', function() {
+    $(document).on('click', '.my-minutes-opt', function() {
+      if (!isAdmin || this.getAttribute('aria-pressed') === 'true') return;
+      $('.my-minutes-opt').prop('disabled', true);
+      socket.emit('updateRoom', { mysteryDiscussMinutes: Number(this.getAttribute('data-my-minutes')) }, function(res) {
+        $('.my-minutes-opt').prop('disabled', false);
+        if (!res || !res.success) Swal.fire({ icon: 'error', title: (res && res.error) || 'ตั้งค่าไม่สำเร็จ', background: '#1e1e1e', color: '#fff' });
+      });
+    });
+
+    $('#btnMysteryHowTo').on('click', function() {
+      Swal.fire({
+        title: '🔎 ปริศนาฆาตกรรม เล่นยังไง',
+        html: '<div style="text-align:left; line-height:1.65;">' +
+          '<p><strong>นั่งวงเดียวกัน มือถือคนละเครื่อง</strong> ระบบคุมเกมเอง ทุกคนได้เล่น ไม่มีใครต้องเป็นคนดำเนินเกม</p>' +
+          '<p>1. 🃏 <strong>ดูการ์ด</strong> ทุกคนได้ตัวละคร ข้อแก้ตัว และความลับที่ทำให้ดูน่าสงสัย · ฆาตกรมี 1 คน · คนที่ 6–8 เป็นพยานที่ถือเบาะแสลับ</p>' +
+          '<p>2. 📖 <strong>อ่านคดี</strong> แต่ละบทระบบเลือกคนอ่านให้วงฟัง (ผลัดกัน ทุกจอก็มีข้อความ) อ่านจบแล้วเบาะแสกลางเปิด บางคนได้เบาะแสลับ จะกด “เปิดให้ทุกคน” หรือเก็บไว้ก็ได้</p>' +
+          '<p>3. 💬 <strong>คุยกัน</strong> ตามเวลาที่หัวห้องตั้ง (3–8 นาที) · เสียงข้างมากกด “พร้อมไปต่อ” ข้ามได้ · มี 3 บท</p>' +
+          '<p>4. 🗳️ <strong>โหวตลับ</strong> เลือกว่าใครคือฆาตกร คนได้เสียงมากสุดคนเดียวเป็นฆาตกร = ฝ่ายสืบชนะ · เสมอหรือโหวตผิด = ฆาตกรรอด</p>' +
+          '<p>จบแล้วเฉลยว่าเบาะแสไหนชี้ตัวฆาตกร · คดีไหนไขไม่ได้กด “คดีนี้ไขไม่ได้”</p></div>',
+        background: '#1d2026',
+        color: '#fff',
+        confirmButtonColor: '#c62828',
+        confirmButtonText: 'เข้าใจแล้ว'
+      });
+    });
+
+    $(document).on('click', '.wl-mode-btn:not(.party-opt):not(.my-minutes-opt)', function() {
       if (!isAdmin || this.getAttribute('aria-pressed') === 'true') return;
       const mode = this.getAttribute('data-wl-mode');
       $('.wl-mode-btn').prop('disabled', true);

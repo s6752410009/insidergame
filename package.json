@@ -1,6 +1,6 @@
 {
   "name": "concept-boardgame",
-  "version": "6.10.0",
+  "version": "6.11.0",
   "dependencies": {
     "body-parser": "^1.20.4",
     "compression": "^1.8.1",
@@ -48,6 +48,7 @@
     "smoke:mystery:play": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/smoke-mystery-play.js",
     "smoke:mystery:mobile": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/browser-mystery-mobile.js",
     "smoke:mystery": "node scripts/smoke-mystery-engine.js",
+    "build:mystery:cover": "node scripts/build-mystery-cover.js",
     "smoke:party:play": "node scripts/browser-party-play.js",
     "smoke:undercover:audit": "node scripts/smoke-undercover-audit.js",
     "smoke:undercover:rules": "node scripts/smoke-undercover-rules.js",

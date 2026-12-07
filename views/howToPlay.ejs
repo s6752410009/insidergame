@@ -12,6 +12,7 @@
     { id: 'undercover', game: 'undercover', ico: '🫥', label: 'คำใครไม่เหมือน', blurb: 'ใบ้คนละคำ หาคนที่ได้คำต่าง', group: 'talk' },
     { id: 'avalon', game: 'avalon', ico: '🏰', label: 'อวาลอน', blurb: 'ทำภารกิจ ฝ่ายร้ายแฝงตัวบ่อนทำลาย', group: 'talk' },
     { id: 'blackmarket', game: 'blackmarket', ico: '🎩', label: 'Black Market', blurb: 'ต่อรอง บลัฟ หักหลัง ในตลาดมืด', group: 'talk' },
+    { id: 'mystery', game: 'mystery', ico: '🔎', label: 'ปริศนาฆาตกรรม', blurb: 'ฟังคดี 3 บท แล้วโหวตหาฆาตกรในวง', group: 'talk' },
     { id: 'party', game: 'party', ico: '🫵', label: 'ใครน่าจะ…', blurb: 'วงเพื่อนโหวตลับ ใครโดนเยอะสุด', group: 'talk' },
     { id: 'coup', game: 'coup', ico: '👑', label: 'Coup', blurb: 'อ้างการ์ดที่ไม่มีก็ได้ ใครท้าก็ลุ้น', group: 'cards' },
     { id: 'liar', game: 'liar', ico: '🃏', label: 'ไพ่โกหก', blurb: 'ลงไพ่คว่ำ โดนจับต้องลั่นไก', group: 'cards' },
@@ -515,6 +516,46 @@
         <li><i>⏱</i><span>เวลาแต่ละยกตามห้องตั้ง แบ่งเป็นตลาดราว 4 ส่วน ลงมือราว 6 ส่วน · หัวห้องกด 🤖 เติมบอทเพื่อทดสอบได้ (ถึง 4 คน)</span></li>
       </ul>
       <%- guideNav('blackmarket') %>
+    </article>
+
+    <article class="guide-card hp-game mode-mystery" id="mystery">
+      <%- guideHead('mystery', ['⏱ 20–30 นาที', '📖 3 บท', '📱 มือถือคนละเครื่อง']) %>
+      <h2>ฆาตกรนั่งอยู่ในวงนี้</h2>
+      <p>ทุกคนได้ตัวละครในคดี พร้อมข้อแก้ตัวและ<strong>ความลับที่ทำให้ดูน่าสงสัย</strong> หนึ่งในนั้นคือฆาตกร ระบบคุมเกมเองทั้งหมด ไม่ต้องมีคนดำเนินเกม ทุกคนได้เล่น</p>
+      <h3 class="guide-sub">การ์ดที่แต่ละคนเห็น</h3>
+      <div class="hp-cards" style="--hp-card-max: 235px">
+        <figure class="hp-card" tabindex="0" role="button" aria-label="ดูการ์ดฆาตกรขนาดใหญ่">
+          <div class="hp-card-art" style="--hp-art: 4 / 3; display:grid; place-items:center; padding:14px; background:linear-gradient(160deg,#1a1d2e,#12141f); color:#f3f4f6; text-align:center; font-weight:700; line-height:1.35">
+            <div><div style="color:#ff8a80; font-size:.8em">🔪 คุณคือฆาตกร</div><div style="font-size:1.15em; margin-top:6px">รัตนา</div><div style="margin-top:8px; display:inline-block; padding:3px 10px; border-radius:12px; background:rgba(255,255,255,.08); color:#e5e7eb; font-size:.78em; font-weight:600; white-space:nowrap">อ้างว่าอยู่ห้องสมุด</div></div>
+          </div>
+          <figcaption><b>🔪 ฆาตกร</b><span class="hp-does">มี 1 คน รู้ตัวว่าทำ มีข้อแก้ตัวให้ปกป้อง</span><span class="hp-when">แก้ตัวให้เนียน ชี้ไปที่ความลับของคนอื่น</span></figcaption>
+        </figure>
+        <figure class="hp-card" tabindex="0" role="button" aria-label="ดูการ์ดผู้ต้องสงสัยขนาดใหญ่">
+          <div class="hp-card-art" style="--hp-art: 4 / 3; display:grid; place-items:center; padding:14px; background:linear-gradient(160deg,#1a1d2e,#12141f); color:#f3f4f6; text-align:center; font-weight:700; line-height:1.35">
+            <div><div style="color:#f5c86b; font-size:.8em">🎭 ผู้ต้องสงสัย</div><div style="font-size:1.15em; margin-top:6px">หมอวิทย์</div><div style="margin-top:8px; display:inline-block; padding:3px 10px; border-radius:12px; background:rgba(255,255,255,.08); color:#e5e7eb; font-size:.78em; font-weight:600; white-space:nowrap">🔒 ยืมเงินผู้ตาย</div></div>
+          </div>
+          <figcaption><b>🎭 ผู้ต้องสงสัย</b><span class="hp-does">บริสุทธิ์ แต่มีความลับที่ทำให้ดูผิด</span><span class="hp-when">บอกความลับตอนจำเป็น ช่วยวงหาตัวจริง</span></figcaption>
+        </figure>
+        <figure class="hp-card" tabindex="0" role="button" aria-label="ดูการ์ดพยานขนาดใหญ่">
+          <div class="hp-card-art" style="--hp-art: 4 / 3; display:grid; place-items:center; padding:14px; background:linear-gradient(160deg,#1a1d2e,#12141f); color:#f3f4f6; text-align:center; font-weight:700; line-height:1.35">
+            <div><div style="color:#bfdbfe; font-size:.8em">👁️ พยาน</div><div style="font-size:1.15em; margin-top:6px">คนขับรถ</div><div style="margin-top:8px; display:inline-block; padding:3px 10px; border-radius:12px; background:rgba(255,255,255,.08); color:#e5e7eb; font-size:.78em; font-weight:600; white-space:nowrap">🔍 เบาะแสลับ</div></div>
+          </div>
+          <figcaption><b>👁️ พยาน</b><span class="hp-does">มีเมื่อเล่น 6–8 คน อยู่ฝ่ายบริสุทธิ์</span><span class="hp-when">เลือกจังหวะเปิดเบาะแสให้วงเห็น</span></figcaption>
+        </figure>
+      </div>
+      <h3 class="guide-sub">หนึ่งเกมเล่นยังไง</h3>
+      <ol class="hp-steps">
+        <li><strong>🃏 ดูการ์ด</strong> จำตัวละครกับคำให้การของตัวเอง กดค้างดูความลับ (อย่าให้คนข้าง ๆ เห็น) แล้วกดพร้อม</li>
+        <li><strong>📖 อ่านคดี</strong> แต่ละบทระบบเลือกคนอ่านเรื่องให้วงฟัง ผลัดกันจนทุกคนได้อ่าน (ทุกจอก็มีข้อความ) คนอ่านไม่อยู่ ใครก็กด “อ่านแทน” ได้</li>
+        <li><strong>🔍 เบาะแส</strong> อ่านจบแล้วเบาะแสกลางเปิดให้ทุกคน บางคนได้เบาะแสลับ กด “เปิดให้ทุกคน” หรือเก็บไว้ก็ได้</li>
+        <li><strong>💬 คุยกัน</strong> บทละ 3–8 นาทีตามที่หัวห้องตั้ง · เสียงข้างมากกด “พร้อมไปต่อ” ข้ามเวลาที่เหลือได้ · มีทั้งหมด 3 บท</li>
+        <li><strong>🗳️ โหวตลับ</strong> เลือกตัวละครที่คิดว่าเป็นฆาตกร แล้วกดยืนยัน (90 วิ)</li>
+      </ol>
+      <ul class="hp-points">
+        <li><i>🏆</i><span>คนได้เสียงมากสุด<strong>คนเดียว</strong>เป็นฆาตกร = ฝ่ายบริสุทธิ์ชนะ · เสมอหรือโหวตผิด = ฆาตกรชนะ</span></li>
+        <li><i>📜</i><span>จบแล้วเฉลยว่าเบาะแสไหนชี้ตัวฆาตกร · คดีไหนไขไม่ได้กด “คดีนี้ไขไม่ได้” · ระบบเลือกคดีที่วงยังไม่เคยเล่นก่อน</span></li>
+      </ul>
+      <%- guideNav('mystery') %>
     </article>
 
     <article class="guide-card hp-game mode-party" id="party">
