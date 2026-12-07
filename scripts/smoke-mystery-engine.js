@@ -269,14 +269,68 @@ function playVotes(n, pick) {
     ok(room2.gameState.result.caught === true && room2.gameState.result.reason === 'killer-left', 'killer left: innocents win');
     ok(e.buildClientState(room2, 'p0').reveal.killerId === manor.solution.killerId, 'killer revealed');
 }
-// abandoned
+// locked phones never end the game; leaving does
 {
     const room = start(4);
     allReady(room); narrateDone(room);
-    ['p1', 'p2', 'p3'].forEach(id => { room.players.find(p => p.playerId === id).socketId = null; });
-    ok(e.refreshPresence(room, { now: T0 }) === true, 'refreshPresence reports change');
-    ok(room.gameState.status === 'finished' && room.gameState.result.reason === 'abandoned' && room.gameState.result.caught === false, 'fewer than 2 connected: abandoned');
-    ok(e.buildClientState(room, 'p0').reveal.killerId === manor.solution.killerId, 'abandoned game reveals killer');
+    room.players.forEach(p => { p.socketId = null; });
+    ok(e.refreshPresence(room, { now: T0 }) === false && room.gameState.status === 'playing', 'all phones offline: game keeps playing');
+    e.autoResolvePhase(room, { now: T0 + 5 * 60000 });
+    ok(room.gameState.phase === 'narrate' && room.gameState.chapter === 2, 'timers still advance with everyone offline');
+    const room2 = start(4);
+    allReady(room2); narrateDone(room2);
+    const kp = killerPlayer(room2);
+    const goners = everyone(room2).filter(id => id !== kp.playerId).slice(0, 3);
+    goners.slice(0, 2).forEach(id => { room2.players = room2.players.filter(p => p.playerId !== id); e.handlePlayerLeft(room2, id, { now: T0 }); });
+    ok(room2.gameState.status === 'playing', '2 of 4 left: still playing');
+    room2.players = room2.players.filter(p => p.playerId !== goners[2]);
+    e.handlePlayerLeft(room2, goners[2], { now: T0 });
+    ok(room2.gameState.status === 'finished' && room2.gameState.result.reason === 'abandoned' && room2.gameState.result.caught === false, '3 of 4 left: abandoned');
+    ok(e.buildClientState(room2, kp.playerId).reveal.killerId === manor.solution.killerId, 'abandoned game reveals killer');
+}
+// handlePlayerLeft twice is a no-op
+{
+    const room = start(5);
+    allReady(room); narrateDone(room);
+    const gone = suspects(room)[0].playerId;
+    room.players = room.players.filter(p => p.playerId !== gone);
+    e.handlePlayerLeft(room, gone, { now: T0 });
+    const step = room.gameState.step;
+    e.handlePlayerLeft(room, gone, { now: T0 });
+    ok(room.gameState.step === step && room.gameState.status === 'playing', 'second handlePlayerLeft is a no-op');
+}
+// narrator rules
+{
+    const room = mkRoom(4);
+    const order = [];
+    // find who would narrate chapter 1, take them offline before the game moves on
+    e.startGame(room, manor, { now: T0, random: seeded(4) });
+    const first = room.gameState.narratorOrder[0];
+    ok(room.gameState.narrated.length === 0 && room.gameState.phase === 'reveal', 'no narrator before reveal ends');
+    room.players.find(p => p.playerId === first).socketId = null;
+    allReady(room);
+    ok(room.gameState.narratorId !== first && room.gameState.narratorId === room.gameState.narratorOrder[1], 'offline seated player skipped as narrator');
+    // everyone back online; offline-skipped player is still available later
+    room.players.forEach((p, i) => { p.socketId = 's' + i; });
+    const seen = [room.gameState.narratorId];
+    narrateDone(room); skipAll(room);
+    seen.push(room.gameState.narratorId); narrateDone(room); skipAll(room);
+    seen.push(room.gameState.narratorId);
+    ok(new Set(seen).size === 3 && seen.includes(first) === true, 'skipped player narrates later; no repeats: ' + seen.join());
+    // wrap only after everyone narrated: 5th narrator slot would repeat, so walk a fresh 4-player game through finishing + wrap
+    const r2 = start(4, { random: seeded(8) });
+    allReady(r2);
+    const used = new Set();
+    for (let c = 1; c <= 3; c += 1) { ok(!used.has(r2.gameState.narratorId), 'no repeat before wrap'); used.add(r2.gameState.narratorId); narrateDone(r2); skipAll(r2); }
+    ok(used.size === 3 && r2.gameState.narrated.length === 3, 'three distinct narrators, none wrapped yet');
+    // narrator leaves mid-narrate
+    const r3 = start(5, { random: seeded(2) });
+    allReady(r3, T0);
+    const old = r3.gameState.narratorId;
+    r3.players = r3.players.filter(p => p.playerId !== old);
+    e.handlePlayerLeft(r3, old, { now: T0 + 20000 });
+    ok(r3.gameState.phase === 'narrate' && r3.gameState.narratorId && r3.gameState.narratorId !== old, 'new narrator claimed when narrator leaves');
+    ok(e.nextDeadline(r3) === T0 + 20000 + 60000, 'replacement narrator gets a fresh 60s');
 }
 
 // vote options
@@ -322,12 +376,14 @@ function playVotes(n, pick) {
     ok(room.gameState.discussMinutes === 8, 'clamp to 8');
     e.configure(room, 'p0', { discussMinutes: 2 });
     ok(room.gameState.discussMinutes === 3, 'clamp to 3');
+    e.configure(room, 'p0', { discussMinutes: 'abc' });
+    ok(room.gameState.discussMinutes === 3, 'non-numeric keeps current setting');
     assert.throws(() => e.configure(room, 'p1', { discussMinutes: 5 }), /หัวห้อง/); checks += 1;
     e.configure(room, 'p0', { discussMinutes: 4 });
     e.startGame(room, manor, { now: T0 });
     allReady(room); narrateDone(room);
     ok(e.nextDeadline(room) === T0 + 4 * 60000, 'configured discuss minutes used');
-    assert.throws(() => e.configure(room, 'p0', { discussMinutes: 6 }), /ระหว่าง|เริ่ม/); checks += 1;
+    assert.throws(() => e.configure(room, 'p0', { discussMinutes: 6 }), { message: 'เปลี่ยนได้ก่อนเริ่มหรือหลังจบเกมเท่านั้น' }); checks += 1;
     const room2 = mkRoom(4);
     e.startGame(room2, manor, { now: T0 });
     ok(room2.gameState.discussMinutes === 5, 'default 5 minutes');

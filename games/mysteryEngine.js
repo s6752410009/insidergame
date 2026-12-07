@@ -23,9 +23,9 @@ const MAX_DISCUSS_MINUTES = 8;
 
 const now = env => (env && typeof env.now === 'number' ? env.now : Date.now());
 const random = env => (env && typeof env.random === 'function' ? env.random() : Math.random());
-const clampMinutes = value => {
+const clampMinutes = (value, current = DEFAULT_DISCUSS_MINUTES) => {
     const n = Math.round(Number(value));
-    if (!Number.isFinite(n)) return DEFAULT_DISCUSS_MINUTES;
+    if (value === null || value === '' || !Number.isFinite(n)) return current;
     return Math.min(MAX_DISCUSS_MINUTES, Math.max(MIN_DISCUSS_MINUTES, n));
 };
 
@@ -325,8 +325,8 @@ function configure(room, playerId, options = {}) {
     if (room.admin !== playerId) throw new Error('หัวห้องเท่านั้นที่เปลี่ยนได้');
     const state = room.gameState && room.gameState.mode === MODE ? room.gameState : null;
     if (!state) throw new Error('เกมยังไม่พร้อม');
-    if (state.status === 'playing') throw new Error('เปลี่ยนได้ก่อนเริ่มหรือระหว่างเกมเท่านั้น');
-    if (options.discussMinutes !== undefined) state.discussMinutes = clampMinutes(options.discussMinutes);
+    if (state.status === 'playing') throw new Error('เปลี่ยนได้ก่อนเริ่มหรือหลังจบเกมเท่านั้น');
+    if (options.discussMinutes !== undefined) state.discussMinutes = clampMinutes(options.discussMinutes, state.discussMinutes);
     room.settings = { ...(room.settings || {}), mysteryDiscussMinutes: state.discussMinutes };
     return state;
 }
@@ -360,9 +360,10 @@ function autoResolvePhase(room, env = null) {
 function settle(room, env) {
     const state = room.gameState;
     const before = state.step;
-    if (connected(room).length < 2) { finishGame(room, 'abandoned', env, false); return true; }
+    // ล็อกจอ/หลุดไม่ทำให้เกมจบ (เล่นต่อหน้า) — จบเฉพาะเมื่อคนที่ยังไม่ออกเหลือน้อยกว่า 2
+    if (active(room).length < 2) { finishGame(room, 'abandoned', env, false); return true; }
     if (state.phase === 'reveal' && allReady(room)) enterNarrate(room, 1, env);
-    else if (state.phase === 'narrate' && !active(room).some(p => p.playerId === state.narratorId)) claimNarrator(room, pickNarrator(room, env));
+    else if (state.phase === 'narrate' && !active(room).some(p => p.playerId === state.narratorId)) { claimNarrator(room, pickNarrator(room, env)); state.phaseEndsAt = now(env) + NARRATE_MS; }
     else if (state.phase === 'discuss' && skipMajority(room)) advanceFromDiscuss(room, env);
     else if (state.phase === 'vote' && votersDone(room)) finishGame(room, 'vote', env);
     return state.step !== before;
@@ -378,7 +379,7 @@ function handlePlayerLeft(room, playerId, env = null) {
     const state = room.gameState;
     if (!state || state.mode !== MODE || state.status !== 'playing') return state;
     const player = getPlayer(room, playerId);
-    if (!player) return state;
+    if (!player || player.left) return state;
     player.left = true;
     delete state.votes[playerId];
     delete state.skips[playerId];
@@ -463,7 +464,7 @@ function buildClientState(room, viewerId) {
         isHost: room.admin === viewerId,
         players: (state.players || []).filter(p => roomEntry(room, p.playerId) || p.left).map(p => playerView(room, p, viewerId))
     };
-    if (!state.case) return { ...base, case: null, characters: [], witnesses: [], clues: [], sharedClues: [], voteOptions: [], myVote: null, me: null, narratorId: null, revealNarratorId: null, result: null, reveal: null };
+    if (!state.case) return { ...base, case: null, characters: [], witnesses: [], clues: [], sharedClues: [], voteOptions: [], myVote: null, me: null, narratorId: null, revealNarratorId: null, result: null, reveal: null, finishReason: state.finishReason };
     const self = getPlayer(room, viewerId);
     const pub = publicView(state.case, { upToChapter: state.openedChapters });
     const seatedChars = new Set(state.players.map(p => p.characterId));
