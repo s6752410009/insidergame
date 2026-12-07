@@ -1,9 +1,263 @@
 <%- contentFor('content') %>
-<%# ปริศนาฆาตกรรม — หน้าชั่วคราว (Task 5) ให้เซิร์ฟเวอร์ render หน้าเกมได้ · กระดานจริงอยู่ใน Task 6 %>
-<div id="mystery-board" data-room-id="<%= room.roomId %>" style="max-width:640px;margin:24px auto;padding:16px;text-align:left">
-  <h1 style="font-size:1.2rem;margin:0 0 8px">ปริศนาฆาตกรรม</h1>
-  <p id="mystery-phase" style="margin:0">
-    <%= mysteryState && mysteryState.case ? mysteryState.case.title : 'กำลังโหลดคดี…' %>
-  </p>
-  <p style="margin:12px 0 0"><a href="/room/<%= encodeURIComponent(room.roomId) %>">กลับห้อง</a></p>
+<link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/chatPanel.css">
+<style>
+  /* ปริศนาฆาตกรรม — โครงสีตาม Material Design 3 dark theme color roles (m3.material.io/styles/color/roles, Apache-2.0):
+     พื้นเทาเย็น · การ์ดยกระดับ · สีหลักแดงสีเดียว · ทองเฉพาะ "ตาคุณ"/เวลา · การ์ดหลักฐานสีเทาอ่อนเย็น */
+  html.my-active, html.my-active body.content { margin: 0 !important; padding: 0 !important; overflow-x: hidden; background: #121418 !important; background-image: none !important; }
+  html.my-active .container-fluid > header, html.my-active .footer, html.my-active #music-controls { display: none !important; }
+  html.my-active .container-fluid { padding: 0 !important; margin: 0 !important; max-width: none !important; background: #121418 !important; }
+  html.my-active .container-fluid > .row { margin: 0 !important; }
+  html.my-active .col-lg-12 { padding: 0 !important; }
+  html.my-active, html.my-active body.content { height: 100dvh; overflow: hidden; }
+
+  .my, .my-sheet, .chat-box { --bg:#121418; --card:#1d2026; --card2:#272a31; --card3:#31353d; --line:#343842; --ink:#f3f4f6; --dim:#a7adb8;
+    --red:#e53935; --red-deep:#c62828; --red-hi:#ef5350; --red-soft:rgba(239,83,80,.16); --on-red-soft:#ffcdd2; --gold:#ffd66b; --gold-soft:rgba(255,214,107,.14);
+    --paper:#eef1f5; --paper-ink:#1b1e24; --paper-dim:#4a5160; --focus:#90caf9; }
+  .my { position: relative; height: 100dvh; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; overflow: hidden;
+    color: var(--ink); font-family: var(--ui-font, 'Bai Jamjuree', 'Prompt', system-ui, sans-serif); text-align: left; box-sizing: border-box; }
+  .my *, .my-sheet * { box-sizing: border-box; }
+  .my button, .my-sheet button { font-family: inherit; }
+  .my button:focus-visible, .my-sheet button:focus-visible, .my summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+  /* แถบบน: ปุ่มไอคอน 44px แถวเดียว */
+  .my-top { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 10px; padding-top: calc(8px + env(safe-area-inset-top)); }
+  .my-icon { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border-radius: 22px;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 1.15rem; line-height: 1; cursor: pointer; }
+  .my-icon:active { background: var(--card2); }
+  .my-chip { flex: 0 1 auto; min-width: 0; margin-right: auto; padding: 6px 12px; border-radius: 14px; background: var(--red-soft); color: var(--on-red-soft);
+    font-size: .85rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .my-badge { position: absolute; top: -2px; right: -2px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--red); color: #fff;
+    font-size: .8rem; font-weight: 700; line-height: 20px; text-align: center; }
+  html.my-active .my-top .chat-toggle { position: relative !important; inset: auto !important; bottom: auto !important; right: auto !important; z-index: auto !important;
+    margin: 0; border-radius: 22px; border: 1px solid var(--line); background: var(--card); color: var(--ink); box-shadow: none; }
+
+  /* แถบ "ตอนนี้": ทำอะไร + เวลา */
+  .my-now { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 10px; padding: 10px 14px; min-height: 44px; border-radius: 14px; background: var(--card);
+    box-shadow: 0 1px 2px rgba(0,0,0,.35); }
+  .my-now.is-mine { background: linear-gradient(90deg, rgba(255,214,107,.16), var(--card) 70%); box-shadow: inset 3px 0 0 var(--gold), 0 1px 2px rgba(0,0,0,.35); }
+  #myNowText { flex: 1; min-width: 0; font-size: 1rem; font-weight: 700; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .my-timer { flex: none; font-variant-numeric: tabular-nums; font-size: 1.05rem; font-weight: 700; color: var(--gold); }
+  .my-timer.is-low { color: var(--red-hi); }
+  .my-timer:empty { display: none; }
+
+  /* พื้นที่เล่น = ที่เหลือ เลื่อนในกล่องเอง · ปุ่มหลักติดล่าง */
+  .my-main { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 10px 6px; display: flex; flex-direction: column; gap: 10px; }
+  .my-main > * { flex: none; }
+  .my-dock { flex: none; padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid rgba(255,255,255,.04); background: var(--bg); }
+  .my-dock:empty { display: none; }
+  .my-dock-row { display: flex; gap: 8px; }
+  .my-dock-row > * { flex: 1; min-width: 0; }
+  .my-dock-row + .my-dock-row { margin-top: 8px; }
+
+  .my-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; padding: 0 16px; border-radius: 26px; border: 0;
+    background: var(--red); color: #fff; font-size: 1.08rem; font-weight: 700; cursor: pointer; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    box-shadow: 0 2px 6px rgba(229,57,53,.35); }
+  .my-btn:active { background: var(--red-deep); }
+  .my-btn:disabled { background: var(--card3); color: var(--dim); box-shadow: none; cursor: default; }
+  .my-btn.is-ghost { background: transparent; border: 1px solid var(--line); color: var(--ink); box-shadow: none; }
+  .my-btn.is-ghost:active { background: var(--card2); }
+  .my-btn.is-quiet { min-height: 44px; background: transparent; color: var(--dim); font-size: .9rem; font-weight: 600; box-shadow: none; }
+  .my-btn.is-confirm { background: var(--red-deep); box-shadow: 0 0 0 2px var(--gold) inset; }
+  .my.is-pending .my-main button, .my.is-pending .my-dock button { pointer-events: none; opacity: .72; }
+  .my-btn.is-small { width: auto; flex: none; min-height: 44px; padding: 0 16px; font-size: .95rem; }
+
+  .my-card { background: var(--card); border-radius: 16px; padding: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.22); }
+  .my-eyebrow { font-size: .8rem; font-weight: 700; letter-spacing: .08em; color: var(--red-hi); }
+  .my-h { margin: 0 0 8px; font-size: .9rem; font-weight: 700; color: var(--dim); }
+  .my-muted { color: var(--dim); font-size: .9rem; }
+
+  /* คดี */
+  .my-case-title { margin: 2px 0 0; font-size: 1.35rem; line-height: 1.3; font-weight: 700; color: var(--ink); }
+  .my-case-setting { margin: 0; font-size: .9rem; line-height: 1.45; color: var(--dim); }
+  .my-victim { display: flex; gap: 10px; align-items: center; margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--card2); }
+  .my-victim-tag { flex: none; padding: 3px 8px; border-radius: 8px; background: var(--red); color: #fff; font-size: .8rem; font-weight: 700; }
+  .my-victim b { display: block; font-size: 1rem; }
+  .my-victim p { margin: 2px 0 0; font-size: .88rem; line-height: 1.45; color: var(--dim); }
+  .my-prose { margin: 0; font-size: 1rem; line-height: 1.65; color: var(--ink); white-space: pre-line; }
+
+  /* การ์ดตัวละคร + กดค้างดูความลับ */
+  .my-char { position: relative; padding: 0; overflow: hidden; }
+  .my-char-head { display: flex; align-items: center; gap: 12px; padding: 14px 14px 10px; }
+  .my-initial { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; background: var(--card3);
+    color: var(--ink); font-size: 1.3rem; font-weight: 700; }
+  .my-initial.is-red { background: var(--red); color: #fff; }
+  .my-char-name { font-size: 1.25rem; font-weight: 700; line-height: 1.25; }
+  .my-char-role { font-size: .9rem; color: var(--dim); }
+  .my-char-bio { margin: 0; padding: 0 14px 12px; font-size: .95rem; line-height: 1.5; color: var(--ink); }
+  .my-peek { display: block; width: 100%; min-height: 56px; margin: 0; padding: 12px 14px; border: 0; border-top: 1px solid var(--line); background: var(--card2);
+    color: var(--ink); text-align: left; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  .my-peek-cover { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; font-size: 1rem; font-weight: 700; color: var(--gold); }
+  .my-secret { display: none; }
+  .my-peek.is-peek { background: #2b2f37; }
+  .my-peek.is-peek .my-peek-cover { display: none; }
+  .my-peek.is-peek .my-secret { display: block; }
+  .my-kind { display: inline-block; margin-bottom: 8px; padding: 4px 10px; border-radius: 10px; background: var(--card3); font-size: .9rem; font-weight: 700; }
+  .my-kind.is-killer { background: var(--red); color: #fff; }
+  .my-fact { display: block; margin: 6px 0 0; font-size: .95rem; line-height: 1.5; }
+  .my-fact b { color: var(--on-red-soft); font-weight: 700; }
+
+  /* เล่าเรื่อง — หัวใจของเกม: ตัวใหญ่อ่านออกเสียงได้ */
+  .my-main.is-reading { overflow: hidden; }
+  .my-reader-head { display: flex; align-items: center; gap: 10px; }
+  .my-reader-head .player-avatar { flex: none; }
+  .my-reader-head b { font-size: 1.05rem; }
+  .my-narration { flex: 1 1 auto !important; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 18px 18px 22px; border-radius: 16px; background: var(--card);
+    box-shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.22); font-size: 1.12rem; line-height: 1.75; color: #e8eaee; white-space: pre-line; }
+  .my-narration.is-reader { font-size: 1.38rem; line-height: 1.8; color: #fff; box-shadow: inset 0 3px 0 var(--gold), 0 4px 14px rgba(0,0,0,.25); }
+
+  /* หลักฐาน: การ์ดเทาอ่อนเย็น ตัวเข้ม */
+  .my-clue { position: relative; padding: 12px 14px 12px 16px; border-radius: 12px; background: var(--paper); color: var(--paper-ink); box-shadow: 0 1px 2px rgba(0,0,0,.35);
+    font-size: 1rem; line-height: 1.55; }
+  .my-clue::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 4px; border-radius: 0 4px 4px 0; background: var(--red); }
+  .my-clue-meta { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: .8rem; font-weight: 700; color: var(--paper-dim); }
+  .my-clue-meta .my-tag { padding: 2px 8px; border-radius: 8px; background: #dde2ea; color: var(--paper-ink); }
+  .my-clue.is-shared .my-tag { background: var(--red); color: #fff; }
+  .my-clue.is-private { background: #fff; box-shadow: 0 0 0 2px var(--gold), 0 2px 8px rgba(0,0,0,.35); }
+  .my-clue.is-private::before { background: #f0b400; }
+  .my-clue.is-private .my-tag { background: #ffe9a8; color: #1b1e24; }
+  .my-clue.is-key { box-shadow: 0 0 0 2px var(--gold), 0 2px 8px rgba(0,0,0,.35); }
+  .my-clue .my-btn { margin-top: 10px; min-height: 44px; font-size: .98rem; background: transparent; border: 1.5px solid #1b1e24; color: #1b1e24; box-shadow: none; }
+  .my-clue .my-btn.is-confirm { background: var(--red); border-color: var(--red); color: #fff; box-shadow: 0 2px 6px rgba(229,57,53,.35); }
+  .my-list { display: flex; flex-direction: column; gap: 8px; }
+  .my-section-title { display: flex; align-items: center; gap: 8px; margin: 4px 2px 0; font-size: .9rem; font-weight: 700; color: var(--dim); }
+  .my-section-title span { padding: 1px 8px; border-radius: 8px; background: var(--card2); color: var(--ink); font-size: .8rem; }
+  .my-reread > summary { display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; background: var(--card); color: var(--dim); font-weight: 700; cursor: pointer; list-style: none; }
+  .my-reread > summary::-webkit-details-marker { display: none; }
+  .my-reread > summary::after { content: '▾'; margin-left: auto; }
+  .my-reread[open] > summary::after { content: '▴'; }
+  .my-reread .my-prose { padding: 12px 14px 4px; font-size: 1.02rem; }
+
+  /* โหวต: 2 คอลัมน์ */
+  .my-vote-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+  .my-vote-tile { display: grid; grid-template-columns: auto minmax(0,1fr); grid-template-rows: auto auto auto; column-gap: 10px; row-gap: 2px; align-content: center; align-items: start;
+    min-height: 96px; padding: 12px 10px; border-radius: 14px; border: 2px solid transparent; background: var(--card); color: var(--ink); text-align: left; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.4); }
+  .my-vote-tile .my-initial { grid-row: 1 / span 3; align-self: center; width: 44px; height: 44px; font-size: 1.1rem; }
+  .my-vote-tile b, .my-vote-tile small { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+  .my-vote-tile b { font-size: 1rem; line-height: 1.3; }
+  .my-vote-tile small { font-size: .8rem; color: var(--dim); line-height: 1.35; }
+  .my-vote-tile small.my-seat { display: block; white-space: nowrap; text-overflow: ellipsis; overflow-wrap: normal; color: var(--ink); opacity: .8; }
+  .my-vote-tile[aria-pressed="true"] { border-color: var(--red-hi); background: #2a1f22; }
+  .my-vote-tile[aria-pressed="true"] .my-initial { background: var(--red); color: #fff; }
+  .my-vote-tile.is-voted::after { content: '✓ โหวตแล้ว'; grid-column: 2; margin-top: 2px; font-size: .8rem; font-weight: 700; color: var(--gold); }
+  .my-progress { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .9rem; color: var(--dim); }
+  .my-progress .player-avatar { opacity: .35; }
+  .my-progress .is-done .player-avatar { opacity: 1; }
+
+  /* เฉลย */
+  .my-main.is-finished { overflow: hidden; }
+  .my-result { padding: 14px 16px; border-radius: 16px; text-align: center; background: var(--card); box-shadow: inset 0 3px 0 var(--gold), 0 4px 14px rgba(0,0,0,.25); }
+  .my-result.is-escaped { background: linear-gradient(160deg, #3a1a1c, var(--card)); box-shadow: inset 0 3px 0 var(--red-hi), 0 4px 14px rgba(0,0,0,.25); }
+  .my-result-title { margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.25; }
+  .my-result-sub { margin: 4px 0 0; font-size: .95rem; color: var(--dim); }
+  .my-result-sub b { color: var(--gold); }
+  .my-killer-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+  .my-killer-card .my-initial { width: 52px; height: 52px; }
+  .my-killer-card .my-char-name { font-size: 1.15rem; }
+  .my-solution-scroll { flex: 1 1 auto !important; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 10px;
+    padding: 14px; border-radius: 16px; background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.4); }
+  .my-solution-scroll > * { flex: none; }
+  .my-solution-scroll.is-reader .my-prose { font-size: 1.25rem; line-height: 1.75; }
+  .my-roster { display: flex; flex-direction: column; gap: 8px; }
+  .my-roster-row { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 10px; align-items: start; padding: 10px; border-radius: 12px; background: var(--card2); }
+  .my-roster-row .my-initial { width: 40px; height: 40px; font-size: 1rem; }
+  .my-roster-row b { display: block; font-size: .98rem; }
+  .my-roster-row small { display: block; font-size: .85rem; color: var(--dim); line-height: 1.45; }
+  .my-roster-row .my-votes { font-size: .85rem; font-weight: 700; color: var(--gold); white-space: nowrap; }
+
+  .my-empty { margin: auto; padding: 24px; text-align: center; color: var(--dim); font-size: 1rem; }
+
+  /* แผ่นล่าง (ตัวละครของฉัน / เบาะแส) */
+  .my-sheet { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 9001; max-width: 760px; max-height: 88dvh; margin: 0 auto; overflow-y: auto; overscroll-behavior: contain;
+    padding: 0 12px calc(16px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: var(--bg); color: var(--ink); box-shadow: 0 -12px 40px rgba(0,0,0,.55);
+    font-family: var(--ui-font, 'Bai Jamjuree', 'Prompt', system-ui, sans-serif); text-align: left; }
+  .my-sheet.is-open { display: block; }
+  .my-sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0 10px; background: var(--bg); }
+  .my-sheet-head b { font-size: 1.1rem; }
+  .my-sheet-body { display: flex; flex-direction: column; gap: 10px; }
+  .my-backdrop { display: none; position: fixed; inset: 0; z-index: 9000; background: rgba(0,0,0,.6); }
+  .my-backdrop.is-open { display: block; }
+  .my-people { display: flex; flex-direction: column; gap: 8px; }
+  .my-person { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--card); }
+  .my-person .my-initial { width: 40px; height: 40px; font-size: 1rem; }
+  .my-person b { font-size: .98rem; }
+  .my-person small { display: block; font-size: .85rem; line-height: 1.45; color: var(--dim); }
+  .my-person em { font-style: normal; color: var(--gold); font-weight: 700; font-size: .85rem; }
+
+  .my-conn { display: none; position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 10001; padding: 8px 16px; border-radius: 999px; background: #ffd66b;
+    color: #111; font-weight: 700; font-size: .9rem; }
+
+  .chat-box { --chat-accent: #e53935; --chat-accent-dark: #c62828; --chat-surface: #1d2026; --chat-border: #343842; --chat-bubble: #272a31; }
+  .btn-chat-send { --chat-send-bg: #e53935; --chat-send-color: #fff; }
+
+  @media (min-width: 641px) {
+    .my-top { padding: 14px 16px 10px; }
+    .my-now { margin: 0 16px; }
+    .my-main { padding: 14px 16px 8px; }
+    .my-dock { padding: 10px 16px 16px; }
+    .my-case-title { font-size: 1.6rem; }
+    .my-narration.is-reader { font-size: 1.5rem; }
+    .my-vote-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  }
+  @keyframes myPop { from { transform: scale(.85); opacity: 0; } }
+  .my-pop { animation: myPop .3s cubic-bezier(.2,.9,.3,1.2); }
+  @media (prefers-reduced-motion: reduce) { .my-pop { animation: none; } }
+</style>
+
+<div id="myConn" class="my-conn">กำลังเชื่อมต่อใหม่…</div>
+<div class="my mystery-board" id="myRoot" data-phase="loading" data-room-id="<%= room.roomId %>">
+  <div class="my-top">
+    <button type="button" id="myExitBtn" class="my-icon" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">ออก</button>
+    <span id="myChip" class="my-chip">🔎 ปริศนาฆาตกรรม</span>
+    <button type="button" id="myCardOpen" class="my-icon" aria-label="ตัวละครของฉัน" aria-controls="myCardSheet" aria-expanded="false" title="ตัวละครของฉัน">🕵️</button>
+    <button type="button" id="myCluesOpen" class="my-icon" aria-label="เบาะแสทั้งหมด" aria-controls="myCluesSheet" aria-expanded="false" title="เบาะแส">🔎<span id="myClueBadge" class="my-badge" hidden></span></button>
+  </div>
+  <div class="my-now" id="myNow" aria-live="polite">
+    <span id="myNowText">กำลังโหลดคดี…</span>
+    <span id="myTimer" class="my-timer" aria-label="เวลาเหลือ"></span>
+  </div>
+  <main id="myMain" class="my-main"></main>
+  <div id="myDock" class="my-dock"></div>
+
+  <section id="myCardSheet" class="my-sheet" role="dialog" aria-modal="true" aria-labelledby="myCardTitle">
+    <div class="my-sheet-head"><b id="myCardTitle">🕵️ ตัวละครของฉัน</b><button type="button" id="myCardClose" class="my-icon" aria-label="ปิด">✕</button></div>
+    <div id="myCardBody" class="my-sheet-body"></div>
+  </section>
+  <section id="myCluesSheet" class="my-sheet" role="dialog" aria-modal="true" aria-labelledby="myCluesTitle">
+    <div class="my-sheet-head"><b id="myCluesTitle">🔎 เบาะแสและผู้ต้องสงสัย</b><button type="button" id="myCluesClose" class="my-icon" aria-label="ปิด">✕</button></div>
+    <div id="myCluesBody" class="my-sheet-body"></div>
+  </section>
+  <div id="mySheetBackdrop" class="my-backdrop"></div>
 </div>
+
+<div id="chatBox" class="chat-box" role="dialog" aria-modal="true" aria-labelledby="myChatTitle" aria-hidden="true" style="display:none;">
+  <div class="chat-header">
+    <div class="chat-title" id="myChatTitle">แชท</div>
+    <button type="button" id="closeChat" class="chat-close" aria-label="ปิดแชท">✕</button>
+  </div>
+  <div id="replyPreview" class="chat-reply-preview-bar" style="display:none;">
+    <div class="reply-content"><span class="reply-indicator">ตอบกลับ</span> <span class="reply-player-name"></span>: <span class="reply-message-content"></span></div>
+    <button type="button" class="reply-cancel-btn" aria-label="ยกเลิกการตอบกลับ">✕</button>
+  </div>
+  <div id="chatMessages" class="chat-messages" role="log" aria-live="polite"></div>
+  <div class="chat-input-wrap">
+    <textarea id="chatInput" rows="1" placeholder="พิมพ์ข้อความ..." aria-label="พิมพ์ข้อความ"></textarea>
+    <button type="button" id="sendChat" class="btn-chat-send" aria-label="ส่ง">ส่ง</button>
+  </div>
+</div>
+<button type="button" id="toggleChat" class="chat-toggle" aria-expanded="false" aria-controls="chatBox" data-control-icon="chat" aria-label="แชท" title="แชท">แชท <span id="chatUnreadDot" class="unread-dot" style="display:none;"></span></button>
+
+<%- contentFor('script') %>
+<script>
+  window.__MYSTERY__ = {
+    roomId: <%- JSON.stringify(String(room.roomId)) %>,
+    playerId: <%- JSON.stringify(String(player.playerId || '')) %>,
+    playerName: <%- JSON.stringify(String(player.name || player.playerName || '')).replace(/</g, '\\u003c') %>,
+    isHost: <%- room.admin ? 'true' : 'false' %>,
+    state: <%- JSON.stringify(typeof mysteryState !== 'undefined' && mysteryState ? mysteryState : null).replace(/</g, '\\u003c') %>,
+    chatHistory: <%- JSON.stringify(typeof chatHistory !== 'undefined' && Array.isArray(chatHistory) ? chatHistory : []).replace(/</g, '\\u003c') %>
+  };
+</script>
+<script src="/js/chatPanel.js"></script>
+<script src="/js/roomExit.js"></script>
+<script src="/js/mysteryBoard.js?v=1"></script>
