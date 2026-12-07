@@ -216,7 +216,7 @@ function freshRun(chips) {
 
 // ================= 10) โมดูลเกม (สัญญากับ games/solo) =================
 {
-    assert(game.meta.id === 'pokdengsolo' && game.meta.cover.endsWith('cover.svg'), 'meta');
+    assert(game.meta.id === 'pokdengsolo' && game.meta.cover.endsWith('cover.jpg'), 'meta');
     throws(() => game.recordResult(null, { chips: 999999 }, {}), /เซิร์ฟเวอร์/, 'POST /result ปลอมถูกปฏิเสธเสมอ');
     assert(game.summary(null) === null, 'ยังไม่เคยเล่น ไม่มีสรุป');
     assert(game.leaderboardEntry({ bestPeak: 1000, handsPlayed: 0 }) === null, 'ยังไม่เล่นสักมือ ไม่ติดอันดับ');

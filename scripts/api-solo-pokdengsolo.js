@@ -184,7 +184,7 @@ async function identity() {
         const mine = lb.find(e => e.playerId === id);
         assert(mine && mine.score === peak, 'ติดอันดับด้วยชิปสูงสุด');
         const hub = await call(j, 'GET', `${BASE}/solo`);
-        assert(hub.status === 200 && hub.text.includes('ป๊อกเด้งท้าเจ้ามือ') && hub.text.includes('/assets/games/solo/pokdengsolo/cover.svg'), 'การ์ดบนหน้า /solo');
+        assert(hub.status === 200 && hub.text.includes('ป๊อกเด้งท้าเจ้ามือ') && hub.text.includes('/assets/games/solo/pokdengsolo/cover.jpg'), 'การ์ดบนหน้า /solo');
         const page = await call(j, 'GET', `${BASE}/solo/pokdengsolo`);
         assert(page.status === 200 && page.text.includes('pdsBoot') && !/"deck"/.test(page.text), 'หน้าเกมเรนเดอร์ ไม่หลุดสำรับ');
 

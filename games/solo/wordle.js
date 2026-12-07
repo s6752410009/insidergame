@@ -164,7 +164,7 @@ module.exports = {
         emoji: '🟩',
         tagline: 'ทายคำไทย 4 ช่อง วันละคำ ใน 6 ครั้ง',
         accent: '#4fbf8a',
-        cover: '/assets/games/solo/wordle/cover.svg'
+        cover: '/assets/games/solo/wordle/cover.jpg'
     },
 
     // ผลของเกมนี้ตัดสินที่ server ตอนทาย (/guess) — ห้าม client ส่งผลเอง

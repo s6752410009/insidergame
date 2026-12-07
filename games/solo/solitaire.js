@@ -124,7 +124,7 @@ module.exports = {
         emoji: '♠️',
         tagline: 'เรียงไพ่ขึ้นช่องเก็บให้ครบ 52 ใบ แตะไพ่ให้ไปเองได้',
         accent: '#3fb58a',
-        cover: '/assets/games/solo/solitaire/cover.svg'
+        cover: '/assets/games/solo/solitaire/cover.jpg'
     },
     recordResult,
     summary,

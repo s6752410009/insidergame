@@ -49,7 +49,7 @@ module.exports = {
         emoji: '🃏',
         tagline: 'ดวลเจ้ามือบอท 1 ต่อ 1 เริ่ม 1,000 ชิป ปั้นให้สูงที่สุดก่อนหมดตัว',
         accent: '#e2574c',
-        cover: '/assets/games/solo/pokdengsolo/cover.svg'
+        cover: '/assets/games/solo/pokdengsolo/cover.jpg'
     },
 
     recordResult() {

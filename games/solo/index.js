@@ -11,7 +11,7 @@
  *       emoji: '🧩',
  *       tagline: 'ทายคำไทยวันละคำ 6 ครั้ง',
  *       accent: '#22c55e',           // สีประจำเกม
- *       cover: '/assets/games/solo/wordle/cover.svg'
+ *       cover: '/assets/games/solo/wordle/cover.jpg'
  *     },
  *     // รับผลจาก client → คืน data ใหม่ (throw Error ภาษาไทยถ้าข้อมูลไม่สมเหตุสมผล)
  *     recordResult(prevData, payload, ctx) { ... },   // ctx = { playerId, now }

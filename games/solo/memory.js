@@ -93,7 +93,7 @@ module.exports = {
         emoji: '🧠',
         tagline: 'เปิดการ์ดทีละสองใบ จำให้แม่น จับคู่ให้ครบเร็วที่สุด',
         accent: '#4fd1c5',
-        cover: '/assets/games/solo/memory/cover.svg'
+        cover: '/assets/games/solo/memory/cover.jpg'
     },
     recordResult,
     summary,

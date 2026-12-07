@@ -105,7 +105,7 @@ async function identity(base) {
         check(lb.entries.length === 1 && lb.entries[0].label === '3:05' && lb.entries[0].rank === 1, 'leaderboard lists fastest draw-1 win');
 
         const hub = await (await fetch(base + '/solo', { headers: { cookie: me.j.header() } })).text();
-        check(hub.includes('/solo/solitaire') && hub.includes('cover.svg') && hub.includes('เร็วสุด 3:05'), 'hub card shows summary');
+        check(hub.includes('/solo/solitaire') && hub.includes('cover.jpg') && hub.includes('เร็วสุด 3:05'), 'hub card shows summary');
 
         const anon = await fetch(base + '/api/solo/solitaire/result', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(win({ gameId: 'anon00001' })) });
         check(anon.status === 403, 'no identity → 403');

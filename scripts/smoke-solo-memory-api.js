@@ -158,7 +158,7 @@ function payload(level, seed, deck, extra = {}) {
         const hub = await fetch(`${base}/solo`, { headers: { Cookie: Array.from(a.jar, ([k, v]) => `${k}=${v}`).join('; ') } });
         const hubHtml = await hub.text();
         assert(hubHtml.includes('/solo/memory') && hubHtml.includes('รายวันติดกัน 1 วัน'), 'hub card with summary');
-        const cover = await fetch(`${base}/assets/games/solo/memory/cover.svg`);
+        const cover = await fetch(`${base}/assets/games/solo/memory/cover.jpg`);
         assert(cover.status === 200, 'cover served');
 
         console.log(`smoke-solo-memory-api: ${checks} checks passed`);
