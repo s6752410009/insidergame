@@ -34,3 +34,7 @@ screenshots/world-chat/
 
 # Isolated release test output (uploaded by CI)
 test-artifacts/
+
+# local git worktrees and agent scratch
+.worktrees/
+.superpowers/
