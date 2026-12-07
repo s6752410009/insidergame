@@ -26,35 +26,38 @@ const manor = seeds.find(s => s.id === 'seed-manor');
 ok(manor, 'manor seed present');
 
 // คดีเสียต้องโดนจับพร้อมบอกปัญหา
-function expectError(label, mutate, word) {
+function expectError(label, mutate, prefix) {
     const broken = clone(manor);
     mutate(broken);
     const result = S.validateCase(broken);
     ok(result.ok === false, `${label}: rejected`);
-    ok(result.errors.some(e => e.includes(word)), `${label}: error mentions "${word}" (got: ${result.errors.join(' | ')})`);
+    ok(result.errors.some(e => e.startsWith(prefix)), `${label}: error starts with "${prefix}" (got: ${result.errors.join(' | ')})`);
 }
 expectError('two killers', c => {
     c.characters.find(ch => !ch.isKiller).isKiller = true;
-}, 'killer');
+}, 'killer: expected exactly 1 ');
 expectError('four characters', c => {
     const idx = c.characters.findIndex(ch => !ch.isKiller);
     c.characters.splice(idx, 1);
-}, 'characters');
-expectError('two chapters', c => { c.chapters.pop(); }, 'chapters');
+}, 'characters: expected 5, got 4');
+expectError('two chapters', c => { c.chapters.pop(); }, 'chapters: expected 3, got 2');
 expectError('keyClue points to a private clue', c => {
     const priv = Object.values(c.chapters[0].privateClues)[0];
     c.solution.keyClueIds = [priv.id];
-}, 'keyClue');
+}, 'solution.keyClueIds: keyClue "manor-1-');
 expectError('privateClues key is nobody', c => {
     c.chapters[1].privateClues.nobody = { id: 'zz-nobody', text: 'มีคนแปลกหน้าเดินผ่าน' };
-}, 'privateClues');
-expectError('narration 701 chars', c => { c.chapters[2].narration = 'ก'.repeat(701); }, 'narration');
-expectError('title with no Thai', c => { c.title = 'The Manor Dinner'; }, 'thai');
-expectError('clue over 220 chars', c => { c.chapters[0].publicClues[0].text = 'ข'.repeat(221); }, 'clue');
-expectError('duplicate clue id', c => { c.chapters[1].publicClues[0].id = c.chapters[0].publicClues[0].id; }, 'clue');
+}, 'chapters[1].privateClues: "nobody" is not a character or witness id');
+expectError('narration 701 chars', c => { c.chapters[2].narration = 'ก'.repeat(701); }, 'chapters[2].narration: longer than 700');
+expectError('title with no Thai', c => { c.title = 'The Manor Dinner'; }, 'thai: title has no Thai script');
+expectError('clue over 220 chars', c => { c.chapters[0].publicClues[0].text = 'ข'.repeat(221); }, 'chapters[0].publicClues[0]: clue longer than 220');
+expectError('duplicate clue id', c => { c.chapters[1].publicClues[0].id = c.chapters[0].publicClues[0].id; }, 'chapters[1].publicClues[0]: duplicate clue id "manor-1a"');
 expectError('killerId mismatch', c => {
     c.solution.killerId = c.characters.find(ch => !ch.isKiller).id;
-}, 'killer');
+}, 'solution.killerId: does not match the killer');
+expectError('duplicate keyClueIds', c => {
+    c.solution.keyClueIds.push(c.solution.keyClueIds[0]);
+}, 'solution.keyClueIds: duplicate keyClue "manor-1a"');
 ok(S.validateCase(null).ok === false, 'null is rejected');
 ok(S.validateCase('nope').ok === false, 'string is rejected');
 
@@ -82,7 +85,7 @@ for (const seed of seeds) {
     const pub = new Set(S.publicView(seed).clues.map(c => c.id));
     ok(seed.solution.keyClueIds.every(id => pub.has(id)), `${seed.id} key clues are public`);
     const ch1 = new Set(S.publicView(seed, { upToChapter: 1 }).clues.map(c => c.id));
-    ok(!seed.solution.keyClueIds.every(id => ch1.has(id)), `${seed.id} chapter 1 alone is not enough`);
+    ok(!seed.solution.keyClueIds.every(id => ch1.has(id)), `${seed.id} chapter 1 public clues do not contain every key clue`);
     ok(seed.chapters.slice(1).some(ch => ch.publicClues.some(c => seed.solution.keyClueIds.includes(c.id))), `${seed.id} later chapters hold key clues`);
 }
 

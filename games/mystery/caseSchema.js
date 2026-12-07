@@ -137,7 +137,10 @@ function validateCase(obj) {
         if (!Array.isArray(sol.keyClueIds) || sol.keyClueIds.length === 0) {
             err('solution.keyClueIds: needs at least one public clue id');
         } else {
+            const seen = new Set();
             for (const id of sol.keyClueIds) {
+                if (seen.has(id)) err(`solution.keyClueIds: duplicate keyClue "${id}"`);
+                seen.add(id);
                 if (!publicClueIds.has(id)) err(`solution.keyClueIds: keyClue "${id}" is not a public clue`);
             }
         }
