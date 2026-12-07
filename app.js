@@ -4878,14 +4878,24 @@ function runRoomCleanupSweep() {
     const removedOfflinePlayers = roomManager.purgeDisconnectedPlayers(ROOM_OFFLINE_GRACE_MS);
     const affectedRoomIds = new Set();
 
+    // ทาง sweep ลบคนด้วย leaveRoom ตรงๆ — ต้องแจ้ง engine เหมือนทาง timeout
+    // (ไม่งั้นที่นั่งค้าง "ยังไม่ออก" แล้วเกมที่รอตาคนนั้นค้างตลอด เช่น สลาฟ) · broadcast ทีเดียวต่อห้องท้าย sweep
+    const notifyEngineOfRemoval = entry => {
+        const removedFromRoom = roomManager.getRoom(entry.roomId);
+        if (removedFromRoom) handleMidGamePlayerRemoval(removedFromRoom, entry.playerId);
+    };
+
     staleSocketPlayers.forEach(entry => {
         affectedRoomIds.add(entry.roomId);
         addServerLog(io, 'system', entry.roomId, `[Cleanup] ${entry.playerName} (${entry.reason})`, 'warning');
+        if (entry.reason === 'stale-socket-removed') notifyEngineOfRemoval(entry);
     });
 
     removedOfflinePlayers.forEach(entry => {
         affectedRoomIds.add(entry.roomId);
         addServerLog(io, 'system', entry.roomId, `[Cleanup] ลบ ${entry.playerName} ออกจากห้องเพราะ offline นานเกินกำหนด`, 'warning');
+        // หลังรีสตาร์ต timer ตัดคนหลุดหายไป ทางนี้จึงเป็นทางเดียวที่ลบคน
+        notifyEngineOfRemoval(entry);
     });
 
     roomManager.collectAbandonCandidates().forEach(candidate => {
@@ -4894,6 +4904,8 @@ function runRoomCleanupSweep() {
             return;
         }
 
+        // engine ห้องเดียวที่ throw ต้องไม่ทำ sweep ทั้งรอบพัง (เคยทำให้ห้องสลาฟค้างถาวร)
+        try {
         if (room.settings.gameMode === 'werewolf' && roomManager.isRoomGameInProgress(room)) {
             forceResolveStuckWerewolfRoom(room);
         }
@@ -4949,6 +4961,10 @@ function runRoomCleanupSweep() {
         }
         if (!room.settings.gameMode || room.settings.gameMode === 'insider') {
             syncInsiderPhaseTimers(room, { onlyOverdue: true });
+        }
+        } catch (error) {
+            reportGameError(room, '[sweep] force-resolve failed', error);
+            console.error('[sweep] force-resolve failed:', room.roomId, error?.message || error);
         }
 
         clearCoupPhaseTimer(candidate.roomId);

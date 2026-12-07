@@ -222,6 +222,8 @@ function autoResolvePhase(room) {
     const s=state(room);
     if(s.status!=='playing' || !s.phaseEndsAt || Date.now()<s.phaseEndsAt) return false;
     const id=s.phase==='exchange' ? s.exchanges.find(e=>!s.exchangeDone.includes(e.to))?.to : s.turnId;
+    // คนที่ถูกเก็บกวาดออกจากห้องไปแล้ว (offline นาน) แต่ engine ยังไม่รู้ → ทำเครื่องหมายออก แทนการเล่นแทนที่ throw ทุกรอบ
+    if(id && !isBotId(id) && !room.players.some(e=>e.playerId===id)) { handlePlayerLeft(room,id); return true; }
     if(id) autoAct(room,id);
     return !!id;
 }

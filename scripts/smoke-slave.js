@@ -136,4 +136,19 @@ for(let game=0;game<300;game++){
 }
 const timeout=room();E.startGame(timeout);timeout.gameState.phaseEndsAt=Date.now()-1;ok(E.autoResolvePhase(timeout),'timeout progresses');
 E.handlePlayerLeft(timeout,timeout.players[0].playerId);ok(timeout.gameState.status==='slave_finished','leave ends safely');
+// ผู้เล่นถูกเก็บกวาดออกจาก room.players (offline นาน) โดย engine ไม่รู้ → หมดเวลาต้องไม่ throw ทุกรอบ sweep
+for (const phase of ['turn','exchange']) {
+ const gone=room();gone.players=gone.players.map((p,i)=>i===1?{...p,playerId:'human_1',socketId:'s1'}:p);
+ E.startGame(gone);const s=gone.gameState;
+ if(phase==='turn'){s.phase='turn';s.turnId='human_1';}
+ else{s.phase='exchange';s.exchanges=[{from:'bot_0',to:'human_1',count:2}];s.exchangeDone=[];}
+ gone.players=gone.players.filter(p=>p.playerId!=='human_1');
+ s.phaseEndsAt=Date.now()-1;
+ let threw=null;try{E.autoResolvePhase(gone);}catch(e){threw=e;}
+ ok(!threw,'removed player on '+phase+' timeout does not throw ('+(threw&&threw.message)+')');
+ ok(s.seats.find(p=>p.playerId==='human_1').left,'removed player seat marked left on '+phase);
+ ok(gone.gameState.status==='slave_finished','game ends cleanly when removed player times out on '+phase);
+ ok(s.abandoned&&s.abandoned.reason==='player-left','cut-short match is marked abandoned (no stats) on '+phase);
+ ok(!E.autoResolvePhase(gone),'finished room no longer auto-resolves');
+}
 console.log('Slave: '+checks+' assertions passed · 300 tables / 600 rounds · bots, exchange, privacy, stale commands, persistence, timeout, leave');
