@@ -285,6 +285,22 @@ function playVotes(n, pick) {
     const fin = JSON.stringify(e.buildClientState(room, sus.playerId));
     ok(has(fin, manor.solution.explanation) && fin.includes(manor.solution.killerId), 'solution visible to everyone when finished');
     ok(e.buildClientState(room, sus.playerId).reveal.killerId === manor.solution.killerId, 'reveal.killerId');
+    // portraits reach every client-facing person object
+    const pv = e.buildClientState(room, sus.playerId);
+    const all = [...manor.characters, ...manor.witnesses];
+    const want = id => all.find(p => p.id === id).portrait;
+    ok(want(sus.characterId) && pv.me.portrait === want(sus.characterId), 'me carries portrait');
+    ok(pv.characters.length === 5 && pv.characters.every(c => c.portrait === want(c.id)), 'characters[] carry portrait');
+    ok(pv.witnesses.length === 3 && pv.witnesses.every(w => w.portrait === want(w.id)), 'witnesses[] carry portrait');
+    ok(pv.case.victim.portrait && pv.case.victim.portrait === manor.victim.portrait, 'case.victim carries portrait');
+    ok(pv.reveal.characters.length === 5 && pv.reveal.characters.every(c => c.portrait === want(c.id)), 'reveal.characters[] carry portrait');
+}
+{
+    const room = start(6, { random: seeded(3) });
+    const sus = suspects(room)[0];
+    toVote(room);
+    const vo = e.buildClientState(room, sus.playerId).voteOptions;
+    ok(vo.length > 0 && vo.every(o => o.portrait && o.portrait === manor.characters.find(c => c.id === o.id).portrait), 'voteOptions[] carry portrait');
 }
 
 // stale step

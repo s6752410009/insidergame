@@ -2,6 +2,7 @@
 /** ปริศนาฆาตกรรม: โครงคดี ตัวตรวจคดี คดีตั้งต้นทุกคดี และมุมมองสาธารณะที่ไม่หลุดความลับ */
 const assert = require('node:assert/strict');
 const S = require('../games/mystery/caseSchema');
+const { isPortraitKey } = require('../games/mystery/portraits');
 
 let checks = 0;
 const ok = (c, m) => { assert.ok(c, m); checks += 1; };
@@ -22,6 +23,15 @@ for (const seed of seeds) {
 ok(new Set(seeds.map(s => s.id)).size === seeds.length, 'seed ids unique');
 for (const tone of S.TONES) ok(seeds.some(s => s.tone === tone), `at least one ${tone} seed`);
 
+// ทุกคดีตั้งต้น: ทุกคนและเหยื่อมีรูป และ 8 คนไม่ซ้ำกัน (เหยื่อซ้ำได้)
+for (const seed of seeds) {
+    const people = [...seed.characters, ...seed.witnesses];
+    for (const p of [...people, seed.victim]) {
+        ok(isPortraitKey(p.portrait), `seed ${seed.id}: ${p.name} has a valid portrait (got ${p.portrait})`);
+    }
+    ok(new Set(people.map(p => p.portrait)).size === people.length, `seed ${seed.id}: 8 people have distinct portraits`);
+}
+
 const manor = seeds.find(s => s.id === 'seed-manor');
 ok(manor, 'manor seed present');
 
@@ -40,6 +50,14 @@ expectError('four characters', c => {
     const idx = c.characters.findIndex(ch => !ch.isKiller);
     c.characters.splice(idx, 1);
 }, 'characters: expected 5, got 4');
+expectError('unknown character portrait', c => { c.characters[0].portrait = 'nope'; }, 'characters[0].portrait: unknown portrait "nope"');
+expectError('unknown witness portrait', c => { c.witnesses[1].portrait = 'nope'; }, 'witnesses[1].portrait: unknown portrait "nope"');
+expectError('unknown victim portrait', c => { c.victim.portrait = 'nope'; }, 'victim.portrait: unknown portrait "nope"');
+{
+    const bare = clone(manor);
+    for (const p of [...bare.characters, ...bare.witnesses, bare.victim]) delete p.portrait;
+    ok(S.validateCase(bare).ok === true, 'a case without portraits is still valid');
+}
 expectError('two chapters', c => { c.chapters.pop(); }, 'chapters: expected 3, got 2');
 expectError('keyClue points to a private clue', c => {
     const priv = Object.values(c.chapters[0].privateClues)[0];
@@ -73,8 +91,8 @@ for (const ch of manor.characters) {
 const privateTexts = manor.chapters.flatMap(ch => Object.values(ch.privateClues).map(c => c.text));
 ok(privateTexts.every(t => !text.includes(t)), 'publicView hides private clue text');
 ok(view.intro === manor.intro, 'publicView keeps intro');
-ok(view.characters.length === 5 && view.characters.every(c => Object.keys(c).sort().join() === 'alibi,id,name,publicBio,role'), 'character fields');
-ok(view.witnesses.length === 3 && view.witnesses.every(w => Object.keys(w).sort().join() === 'id,name,publicBio,role'), 'witness fields');
+ok(view.characters.length === 5 && view.characters.every(c => Object.keys(c).sort().join() === 'alibi,id,name,portrait,publicBio,role'), 'character fields');
+ok(view.witnesses.length === 3 && view.witnesses.every(w => Object.keys(w).sort().join() === 'id,name,portrait,publicBio,role'), 'witness fields');
 const allPublic = manor.chapters.flatMap((ch, i) => ch.publicClues.map(c => ({ chapter: i + 1, id: c.id, text: c.text })));
 assert.deepEqual(view.clues, allPublic); checks += 1;
 ok(S.publicView(manor, { upToChapter: 1 }).clues.every(c => c.chapter === 1), 'upToChapter 1 keeps chapter 1 only');
@@ -88,5 +106,7 @@ for (const seed of seeds) {
     ok(!seed.solution.keyClueIds.every(id => ch1.has(id)), `${seed.id} chapter 1 public clues do not contain every key clue`);
     ok(seed.chapters.slice(1).some(ch => ch.publicClues.some(c => seed.solution.keyClueIds.includes(c.id))), `${seed.id} later chapters hold key clues`);
 }
+
+ok(view.characters.every((c, i) => c.portrait === manor.characters[i].portrait) && view.witnesses.every((w, i) => w.portrait === manor.witnesses[i].portrait), 'publicView passes portraits through');
 
 console.log(`MYSTERY_CASES OK (${checks} checks)`);

@@ -309,7 +309,7 @@ function voteOptions(room, playerId) {
     const self = getPlayer(room, playerId);
     return orderedCharacters(state)
         .filter(c => !self || c.id !== self.characterId)
-        .map(({ id, name, role }) => ({ id, name, role }));
+        .map(({ id, name, role, portrait }) => ({ id, name, role, portrait }));
 }
 
 function submitVote(room, playerId, characterId, context = null, env = null) {
@@ -438,7 +438,7 @@ function playerView(room, p, viewerId) {
 
 function ownCard(state, self) {
     const base = characterOf(state, self.characterId);
-    const card = { characterId: self.characterId, kind: self.kind, name: base.name, role: base.role, publicBio: base.publicBio };
+    const card = { characterId: self.characterId, kind: self.kind, name: base.name, role: base.role, publicBio: base.publicBio, portrait: base.portrait };
     if (self.kind !== 'witness') {
         card.alibi = base.alibi;
         card.secret = base.secret;
@@ -466,7 +466,7 @@ function buildReveal(room) {
         keyClues: c.solution.keyClueIds.map(id => clueIndex[id]).filter(Boolean),
         characters: orderedCharacters(state).map(ch => {
             const owner = state.players.find(p => p.characterId === ch.id);
-            return { id: ch.id, name: ch.name, role: ch.role, secret: ch.secret, motive: ch.motive, isKiller: !!ch.isKiller, playerId: owner ? owner.playerId : null, playerName: owner ? owner.name : null };
+            return { id: ch.id, name: ch.name, role: ch.role, portrait: ch.portrait, secret: ch.secret, motive: ch.motive, isKiller: !!ch.isKiller, playerId: owner ? owner.playerId : null, playerName: owner ? owner.name : null };
         })
     };
 }

@@ -2,9 +2,9 @@
  * ปริศนาฆาตกรรม: โครงข้อมูลคดี ตัวตรวจคดี มุมมองสาธารณะ และตัวโหลดคดีตั้งต้น
  *
  * คดีหนึ่งคดี (คดีที่ AI เขียนและคดีที่คนเขียนใช้โครงเดียวกัน):
- * { id, title, setting, era, tone, victim:{name,description}, intro,
- *   characters:[{id,name,role,publicBio,alibi,secret,isKiller,motive}] x5,
- *   witnesses:[{id,name,role,publicBio}] x3,
+ * { id, title, setting, era, tone, victim:{name,description,portrait?}, intro,
+ *   characters:[{id,name,role,publicBio,alibi,secret,isKiller,motive,portrait?}] x5,
+ *   witnesses:[{id,name,role,publicBio,portrait?}] x3,
  *   chapters:[{narration, publicClues:[{id,text}], privateClues:{<charOrWitnessId>:{id,text}}}] x3,
  *   solution:{killerId, explanation, keyClueIds:[publicClueId...]} }
  *
@@ -12,6 +12,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { isPortraitKey } = require('./portraits');
 
 const CHARACTER_COUNT = 5;
 const WITNESS_COUNT = 3;
@@ -37,6 +38,12 @@ function validateCase(obj) {
     if (!isObj(obj.victim) || !isStr(obj.victim.name) || !isStr(obj.victim.description)) {
         err('victim: needs name and description');
     }
+    const checkPortrait = (person, label) => {
+        if (isObj(person) && person.portrait !== undefined && !isPortraitKey(person.portrait)) {
+            err(`${label}.portrait: unknown portrait "${person.portrait}"`);
+        }
+    };
+    checkPortrait(obj.victim, 'victim');
     if (isStr(obj.intro) && obj.intro.length > NARRATION_MAX) err(`intro: longer than ${NARRATION_MAX} chars`);
 
     const thai = (label, value) => {
@@ -60,6 +67,7 @@ function validateCase(obj) {
         const label = `characters[${i}]`;
         if (!isObj(ch)) return err(`${label}: must be an object`);
         addPerson(ch.id, label);
+        checkPortrait(ch, label);
         characterIds.add(ch.id);
         for (const key of ['name', 'role', 'publicBio', 'alibi', 'secret', 'motive']) {
             if (!isStr(ch[key])) err(`${label}.${key}: must be a non-empty string`);
@@ -76,6 +84,7 @@ function validateCase(obj) {
         const label = `witnesses[${i}]`;
         if (!isObj(w)) return err(`${label}: must be an object`);
         addPerson(w.id, label);
+        checkPortrait(w, label);
         for (const key of ['name', 'role', 'publicBio']) {
             if (!isStr(w[key])) err(`${label}.${key}: must be a non-empty string`);
         }
@@ -153,8 +162,8 @@ function validateCase(obj) {
 function publicView(caseObj, { upToChapter = CHAPTER_COUNT } = {}) {
     return {
         intro: caseObj.intro,
-        characters: caseObj.characters.map(({ id, name, role, publicBio, alibi }) => ({ id, name, role, publicBio, alibi })),
-        witnesses: caseObj.witnesses.map(({ id, name, role, publicBio }) => ({ id, name, role, publicBio })),
+        characters: caseObj.characters.map(({ id, name, role, publicBio, alibi, portrait }) => ({ id, name, role, publicBio, alibi, portrait })),
+        witnesses: caseObj.witnesses.map(({ id, name, role, publicBio, portrait }) => ({ id, name, role, publicBio, portrait })),
         clues: caseObj.chapters.slice(0, Math.max(0, upToChapter)).flatMap((chapter, i) =>
             chapter.publicClues.map(({ id, text }) => ({ chapter: i + 1, id, text }))),
     };

@@ -3,6 +3,7 @@
  *
  * กติกาใน prompt นักเขียนต้องตรงกับ validateCase ใน caseSchema.js ทุกข้อ ไม่งั้นคดีจะตกตรวจ
  */
+const { PORTRAIT_KEYS } = require('./portraits');
 const { CHARACTER_COUNT, WITNESS_COUNT, CHAPTER_COUNT, NARRATION_MAX, CLUE_MAX, TONES } = require('./caseSchema');
 
 /** ฉากสมมุติ (ชื่อสถานที่ให้ AI ตั้งเอง ห้ามใช้ชื่อจริง) */
@@ -92,16 +93,19 @@ function writerSchema(tone) {
     const obj = (properties) => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
     const arr = (items, min, max) => ({ type: 'array', items, ...(min ? { minItems: min } : {}), ...(max ? { maxItems: max } : {}) });
     const clue = obj({ id: str, text: str });
+    const portrait = { type: 'string', enum: [...PORTRAIT_KEYS] };
+    // strict mode ของ Groq บังคับให้ทุก property อยู่ใน required: portrait จึง required ในสคีมานักเขียน (validateCase ยังถือว่าไม่บังคับ)
+    const withPortrait = (properties) => obj({ ...properties, portrait });
     return obj({
         id: str, title: str, setting: str, era: str,
         tone: { type: 'string', enum: [TONES.includes(tone) ? tone : 'classic'] },
-        victim: obj({ name: str, description: str }),
+        victim: withPortrait({ name: str, description: str }),
         intro: str,
-        characters: arr(obj({
+        characters: arr(withPortrait({
             id: str, name: str, role: str, publicBio: str, alibi: str, secret: str,
             isKiller: { type: 'boolean' }, motive: str,
         }), CHARACTER_COUNT, CHARACTER_COUNT),
-        witnesses: arr(obj({ id: str, name: str, role: str, publicBio: str }), WITNESS_COUNT, WITNESS_COUNT),
+        witnesses: arr(withPortrait({ id: str, name: str, role: str, publicBio: str }), WITNESS_COUNT, WITNESS_COUNT),
         chapters: arr(obj({
             narration: str,
             publicClues: arr(clue, 2, 4),
@@ -125,11 +129,13 @@ function compactExample(example) {
     const privateClues = Object.entries(ch1.privateClues || {})
         .filter(([id]) => keep.has(id))
         .map(([personId, clue]) => ({ personId, id: clue.id, text: clue.text }));
+    // portrait ไม่ใส่ในตัวอย่าง (ประหยัดโทเคน): นักเขียนเลือกจาก enum ในสคีมา
+    const noPortrait = ({ portrait, ...rest }) => rest;
     return {
         id: example.id, title: example.title, setting: example.setting, era: example.era, tone: example.tone,
-        victim: example.victim, intro: example.intro,
-        characters: people,
-        witnesses: witness ? [witness] : [],
+        victim: noPortrait(example.victim || {}), intro: example.intro,
+        characters: people.map(noPortrait),
+        witnesses: witness ? [noPortrait(witness)] : [],
         chapters: [{ narration: ch1.narration, publicClues: ch1.publicClues, privateClues }],
         solution: example.solution,
     };
@@ -197,6 +203,7 @@ FAIR-PLAY DESIGN (an automatic detective will test the case):
 WRITING QUALITY:
 - Match the example's richness: intro and each narration 350-600 Thai characters, 3 public clues per chapter, vivid scene details, each suspect with a distinct personality.
 - Natural spoken Thai like a good Thai novel or radio drama. Names must fit gender and age (ชาย: นาย/ลุง/พี่..., หญิง: นาง/ป้า/คุณ...). Character names must start differently so players don't mix them up.
+- Every person (victim included) may have a "portrait" from the schema enum: choose the portrait that matches the person's age, gender and job; all 8 differ.
 - Invent ALL place names (town, district, market, hotel, temple, river, road). NEVER use real Thai provinces, districts, rivers, islands or landmarks (no กรุงเทพ, เชียงใหม่, อัมพวา, เจ้าพระยา...). Invent shop and product names too; never use real brands.
 
 CONTENT RULES:
