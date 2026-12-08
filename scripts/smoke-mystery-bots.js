@@ -226,6 +226,36 @@ async function main() {
         assert(!(after[caseId] && after[caseId].reporters > (before[caseId] ? before[caseId].reporters : 0)), 'ไม่มีผู้รายงานเพิ่ม');
         assert(!/\[mystery\][^\n]*failed/.test(server.logs()), 'ไม่มี error mystery ใน log');
 
+        // โต๊ะผสม 2 คน + 2 บอท: คนแรกกดพร้อมไปต่อ บอทต้องไม่โหวตทับคนที่ยังอ่านอยู่ — รอคนจริงครบทุกคนก่อน
+        {
+            const a = await makeClient(base);
+            const b = await makeClient(base);
+            await delay(300);
+            const mixed = await ack(a.socket, 'createRoom', { playerId: a.id, name: 'mystery-mixed', gameMode: 'mystery', maxPlayers: 8, mysteryDiscussMinutes: 3 });
+            assert(mixed?.success, 'สร้างห้องโต๊ะผสมไม่ได้');
+            const rid = mixed.roomId;
+            a.socket.emit('setRoom', { roomId: rid, playerId: a.id });
+            assert((await ack(b.socket, 'joinRoom', { roomId: rid, playerId: b.id }))?.success, 'คนที่ 2 เข้าห้องไม่ได้');
+            b.socket.emit('setRoom', { roomId: rid, playerId: b.id });
+            await delay(300);
+            assert((await ack(a.socket, 'mystery_addBots', { roomId: rid, count: 2 }))?.added === 2, 'เติมบอท 2 ตัว');
+            assert((await ack(a.socket, 'startGameFromLobby', { roomId: rid }))?.success, 'เริ่มโต๊ะผสม');
+            const both = [a, b];
+            await waitFor(() => { both.forEach(c => c.socket.emit('mystery_requestState', { roomId: rid })); return both.every(c => c.state && c.state.phase === 'reveal'); }, 15000, 'โต๊ะผสมเริ่ม');
+            for (const c of both) assert((await ack(c.socket, 'mystery_ready', { step: c.state.step })).success, 'คนจริงพร้อม');
+            await waitFor(() => a.state.phase === 'narrate', 8000, 'โต๊ะผสมเข้าบท 1');
+            const narr = both.find(c => c.id === a.state.narratorId);
+            if (narr) assert((await ack(narr.socket, 'mystery_narrated', { step: narr.state.step })).success, 'คนจริงอ่านจบ');
+            await waitFor(() => a.state.phase === 'discuss', 15000, 'โต๊ะผสมเข้าช่วงคุย');
+            assert((await ack(a.socket, 'mystery_skip', { step: a.state.step })).success, 'คนแรกกดพร้อมไปต่อ');
+            await delay(1200);
+            assert(a.state.phase === 'discuss', 'คนเดียวกด + บอท 2 ต้องไม่ข้ามช่วงคุยของคนที่ยังอ่านอยู่');
+            assert(!a.state.players.some(p => p.isBot && p.skip), 'บอทยังไม่ตามจนคนจริงกดครบ');
+            assert((await ack(b.socket, 'mystery_skip', { step: b.state.step })).success, 'คนที่สองกดพร้อมไปต่อ');
+            await waitFor(() => a.state.phase !== 'discuss', 3000, 'คนจริงครบแล้วไปต่อ');
+            both.forEach(c => c.socket.disconnect());
+        }
+
         human.socket.disconnect();
         console.log(`MYSTERY_BOTS OK (${checks} checks) · บอทพร้อม/เล่า/ข้าม/โหวต · รีสตาร์ตไม่ค้าง · ไม่นับสถิติ/คดี`);
     } finally {
