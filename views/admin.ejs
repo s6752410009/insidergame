@@ -1469,6 +1469,8 @@
                             <option value="wavelength">คลื่นความคิด</option>
                             <option value="party">🫵 ใครน่าจะ…</option>
                             <option value="mystery">🔎 ปริศนาฆาตกรรม</option>
+                            <option value="hilo">🎲 ไฮโล</option>
+                            <option value="fishprawncrab">🦀 น้ำเต้าปูปลา</option>
                             <option value="drawguess">วาดแล้วทาย</option>
                             <option value="colorcards">ไพ่ทิ้งสี</option>
                             <option value="setthi">เศรษฐี</option>
@@ -1570,6 +1572,8 @@
                             <option value="has-setthi">เคยเล่นเศรษฐี</option>
                             <option value="has-slave">เคยเล่นสลาฟ</option>
                             <option value="has-mystery">เคยเล่นปริศนาฆาตกรรม</option>
+                            <option value="has-hilo">เคยเล่นไฮโล</option>
+                            <option value="has-fishprawncrab">เคยเล่นน้ำเต้าปูปลา</option>
                         </select>
                     </div>
                     <details class="admin-more-actions"><summary>จัดการข้อมูลสถิติ</summary><div class="admin-more-actions-body">
@@ -2517,7 +2521,7 @@ $(function() {
                 return;
             }
             const stat = response.stat;
-            const labels = { insider:'Insider', werewolf:'หมาป่า', blackmarket:'ตลาดมืด', spyfall:'Spyfall', undercover:'คำใครไม่เหมือน', coup:'Coup', avalon:'อวาลอน', liar:'ไพ่โกหก', poker5:'ไพ่ 5 ใบ', poker4:'สี่ใบเก', pokdeng:'ป๊อกเด้ง', codenames:'สายลับคำใบ้', wavelength:'คลื่นความคิด', drawguess:'วาดแล้วทาย', colorcards:'ไพ่ทิ้งสี', setthi:'เศรษฐี', slave:'สลาฟ', mystery:'ปริศนาฆาตกรรม' };
+            const labels = { insider:'Insider', werewolf:'หมาป่า', blackmarket:'ตลาดมืด', spyfall:'Spyfall', undercover:'คำใครไม่เหมือน', coup:'Coup', avalon:'อวาลอน', liar:'ไพ่โกหก', poker5:'ไพ่ 5 ใบ', poker4:'สี่ใบเก', pokdeng:'ป๊อกเด้ง', codenames:'สายลับคำใบ้', wavelength:'คลื่นความคิด', drawguess:'วาดแล้วทาย', colorcards:'ไพ่ทิ้งสี', setthi:'เศรษฐี', slave:'สลาฟ', mystery:'ปริศนาฆาตกรรม', hilo:'ไฮโล', fishprawncrab:'น้ำเต้าปูปลา' };
             const count = value => Math.max(0, Number(value) || 0).toLocaleString('th-TH');
             const played = Object.entries(stat.modeStats || {}).filter(([, value]) => Number(value?.games) > 0);
             $('#playerStatsDetailTitle').text(stat.playerName || 'ไม่ระบุชื่อ');
@@ -2901,6 +2905,8 @@ $(function() {
         const setthiMode = stat.modeStats?.setthi || {};
         const slaveMode = stat.modeStats?.slave || {};
         const mysteryMode = stat.modeStats?.mystery || {};
+        const hiloMode = stat.modeStats?.hilo || {};
+        const fishprawncrabMode = stat.modeStats?.fishprawncrab || {};
         const werewolfInputs = WEREWOLF_ROLE_META.map(role => `
             <div>
                 <label style="display:block; margin-bottom:5px; color:#888; font-size:0.85em;">${role.emoji} ${role.label}</label>
@@ -3085,6 +3091,24 @@ $(function() {
                             <div><label style="display:block; margin-bottom:5px; color:#888; font-size:0.85em;">แพ้</label><input type="number" id="editModeMysteryLosses" class="swal2-input" value="${mysteryMode.losses || 0}" min="0" style="margin:0; width:100%; box-sizing:border-box;"></div>
                         </div>
                     </div>
+                    <div style="margin-top:16px; padding:14px; border-radius:12px; background:rgba(245,200,107,0.08); border:1px solid rgba(245,200,107,0.3);">
+                        <div style="font-weight:700; color:#fde68a; margin-bottom:6px;">🎲 ไฮโล</div>
+                        <p style="color:#bbb; margin:0 0 10px; font-size:.85em;">อันดับ 1 (กำไรสุทธิสูงสุด) ชนะ · ไม่นับเกมที่มีบอทหรือใช้ /m</p>
+                        <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px;">
+                            <div><label style="display:block; margin-bottom:5px; color:#888; font-size:0.85em;">เกม</label><input type="number" id="editModeHiloGames" class="swal2-input" value="${hiloMode.games || 0}" min="0" style="margin:0; width:100%; box-sizing:border-box;"></div>
+                            <div><label style="display:block; margin-bottom:5px; color:#888; font-size:0.85em;">ชนะ</label><input type="number" id="editModeHiloWins" class="swal2-input" value="${hiloMode.wins || 0}" min="0" style="margin:0; width:100%; box-sizing:border-box;"></div>
+                            <div><label style="display:block; margin-bottom:5px; color:#888; font-size:0.85em;">แพ้</label><input type="number" id="editModeHiloLosses" class="swal2-input" value="${hiloMode.losses || 0}" min="0" style="margin:0; width:100%; box-sizing:border-box;"></div>
+                        </div>
+                    </div>
+                    <div style="margin-top:16px; padding:14px; border-radius:12px; background:rgba(245,200,107,0.08); border:1px solid rgba(245,200,107,0.3);">
+                        <div style="font-weight:700; color:#fde68a; margin-bottom:6px;">🦀 น้ำเต้าปูปลา</div>
+                        <p style="color:#bbb; margin:0 0 10px; font-size:.85em;">อันดับ 1 (กำไรสุทธิสูงสุด) ชนะ · ไม่นับเกมที่มีบอทหรือใช้ /m</p>
+                        <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px;">
+                            <div><label style="display:block; margin-bottom:5px; color:#888; font-size:0.85em;">เกม</label><input type="number" id="editModeFishprawncrabGames" class="swal2-input" value="${fishprawncrabMode.games || 0}" min="0" style="margin:0; width:100%; box-sizing:border-box;"></div>
+                            <div><label style="display:block; margin-bottom:5px; color:#888; font-size:0.85em;">ชนะ</label><input type="number" id="editModeFishprawncrabWins" class="swal2-input" value="${fishprawncrabMode.wins || 0}" min="0" style="margin:0; width:100%; box-sizing:border-box;"></div>
+                            <div><label style="display:block; margin-bottom:5px; color:#888; font-size:0.85em;">แพ้</label><input type="number" id="editModeFishprawncrabLosses" class="swal2-input" value="${fishprawncrabMode.losses || 0}" min="0" style="margin:0; width:100%; box-sizing:border-box;"></div>
+                        </div>
+                    </div>
                 </div>
             `,
             showCancelButton: true,
@@ -3205,6 +3229,16 @@ $(function() {
                             games: parseInt(document.getElementById('editModeMysteryGames').value, 10) || 0,
                             wins: parseInt(document.getElementById('editModeMysteryWins').value, 10) || 0,
                             losses: parseInt(document.getElementById('editModeMysteryLosses').value, 10) || 0
+                        },
+                        hilo: {
+                            games: parseInt(document.getElementById('editModeHiloGames').value, 10) || 0,
+                            wins: parseInt(document.getElementById('editModeHiloWins').value, 10) || 0,
+                            losses: parseInt(document.getElementById('editModeHiloLosses').value, 10) || 0
+                        },
+                        fishprawncrab: {
+                            games: parseInt(document.getElementById('editModeFishprawncrabGames').value, 10) || 0,
+                            wins: parseInt(document.getElementById('editModeFishprawncrabWins').value, 10) || 0,
+                            losses: parseInt(document.getElementById('editModeFishprawncrabLosses').value, 10) || 0
                         }
                     }
                 };
@@ -3536,12 +3570,12 @@ $(function() {
         
         const roleHeaders = WEREWOLF_ROLE_META.map(role => `${role.label} Count`).join(',');
         const blackMarketRoleHeaders = BLACKMARKET_ROLE_META.map(role => `${role.label} Count`).join(',');
-        let csv = `Player Name,Total Games,Wins,Losses,Win Rate,Insider Games,Insider Wins,Insider Losses,Werewolf Games,Werewolf Wins,Werewolf Losses,Black Market Games,Black Market Wins,Black Market Losses,Spyfall Games,Spyfall Wins,Spyfall Losses,Coup Games,Coup Wins,Coup Losses,Liar Games,Liar Wins,Liar Losses,Poker5 Games,Poker5 Wins,Poker5 Losses,Poker4 Games,Poker4 Wins,Poker4 Losses,Slave Rounds,Slave King,Slave Places 2-4,Mystery Games,Mystery Wins,Mystery Losses,GM Count,Traitor Count,Citizen Count,${roleHeaders},${blackMarketRoleHeaders}\n`;
+        let csv = `Player Name,Total Games,Wins,Losses,Win Rate,Insider Games,Insider Wins,Insider Losses,Werewolf Games,Werewolf Wins,Werewolf Losses,Black Market Games,Black Market Wins,Black Market Losses,Spyfall Games,Spyfall Wins,Spyfall Losses,Coup Games,Coup Wins,Coup Losses,Liar Games,Liar Wins,Liar Losses,Poker5 Games,Poker5 Wins,Poker5 Losses,Poker4 Games,Poker4 Wins,Poker4 Losses,Slave Rounds,Slave King,Slave Places 2-4,Mystery Games,Mystery Wins,Mystery Losses,Hilo Games,Hilo Wins,Hilo Losses,Fish-Prawn-Crab Games,Fish-Prawn-Crab Wins,Fish-Prawn-Crab Losses,GM Count,Traitor Count,Citizen Count,${roleHeaders},${blackMarketRoleHeaders}\n`;
         playerStats.forEach(s => {
             const winRate = s.totalGames > 0 ? Math.round((s.wins / s.totalGames) * 100) : 0;
             const werewolfCounts = WEREWOLF_ROLE_META.map(role => s.roleStats?.werewolf?.[role.id] || 0).join(',');
             const blackMarketCounts = BLACKMARKET_ROLE_META.map(role => s.roleStats?.blackmarket?.[role.id] || 0).join(',');
-            csv += `"${s.playerName}",${s.totalGames || 0},${s.wins || 0},${s.losses || 0},${winRate}%,${s.modeStats?.insider?.games || 0},${s.modeStats?.insider?.wins || 0},${s.modeStats?.insider?.losses || 0},${s.modeStats?.werewolf?.games || 0},${s.modeStats?.werewolf?.wins || 0},${s.modeStats?.werewolf?.losses || 0},${s.modeStats?.blackmarket?.games || 0},${s.modeStats?.blackmarket?.wins || 0},${s.modeStats?.blackmarket?.losses || 0},${s.modeStats?.spyfall?.games || 0},${s.modeStats?.spyfall?.wins || 0},${s.modeStats?.spyfall?.losses || 0},${s.modeStats?.coup?.games || 0},${s.modeStats?.coup?.wins || 0},${s.modeStats?.coup?.losses || 0},${s.modeStats?.liar?.games || 0},${s.modeStats?.liar?.wins || 0},${s.modeStats?.liar?.losses || 0},${s.modeStats?.poker5?.games || 0},${s.modeStats?.poker5?.wins || 0},${s.modeStats?.poker5?.losses || 0},${s.modeStats?.poker4?.games || 0},${s.modeStats?.poker4?.wins || 0},${s.modeStats?.poker4?.losses || 0},${s.modeStats?.slave?.games || 0},${s.modeStats?.slave?.wins || 0},${s.modeStats?.slave?.losses || 0},${s.modeStats?.mystery?.games || 0},${s.modeStats?.mystery?.wins || 0},${s.modeStats?.mystery?.losses || 0},${s.roleStats?.gameMasterCount || 0},${s.roleStats?.traitorCount || 0},${s.roleStats?.citizenCount || 0},${werewolfCounts},${blackMarketCounts}\n`;
+            csv += `"${s.playerName}",${s.totalGames || 0},${s.wins || 0},${s.losses || 0},${winRate}%,${s.modeStats?.insider?.games || 0},${s.modeStats?.insider?.wins || 0},${s.modeStats?.insider?.losses || 0},${s.modeStats?.werewolf?.games || 0},${s.modeStats?.werewolf?.wins || 0},${s.modeStats?.werewolf?.losses || 0},${s.modeStats?.blackmarket?.games || 0},${s.modeStats?.blackmarket?.wins || 0},${s.modeStats?.blackmarket?.losses || 0},${s.modeStats?.spyfall?.games || 0},${s.modeStats?.spyfall?.wins || 0},${s.modeStats?.spyfall?.losses || 0},${s.modeStats?.coup?.games || 0},${s.modeStats?.coup?.wins || 0},${s.modeStats?.coup?.losses || 0},${s.modeStats?.liar?.games || 0},${s.modeStats?.liar?.wins || 0},${s.modeStats?.liar?.losses || 0},${s.modeStats?.poker5?.games || 0},${s.modeStats?.poker5?.wins || 0},${s.modeStats?.poker5?.losses || 0},${s.modeStats?.poker4?.games || 0},${s.modeStats?.poker4?.wins || 0},${s.modeStats?.poker4?.losses || 0},${s.modeStats?.slave?.games || 0},${s.modeStats?.slave?.wins || 0},${s.modeStats?.slave?.losses || 0},${s.modeStats?.mystery?.games || 0},${s.modeStats?.mystery?.wins || 0},${s.modeStats?.mystery?.losses || 0},${s.modeStats?.hilo?.games || 0},${s.modeStats?.hilo?.wins || 0},${s.modeStats?.hilo?.losses || 0},${s.modeStats?.fishprawncrab?.games || 0},${s.modeStats?.fishprawncrab?.wins || 0},${s.modeStats?.fishprawncrab?.losses || 0},${s.roleStats?.gameMasterCount || 0},${s.roleStats?.traitorCount || 0},${s.roleStats?.citizenCount || 0},${werewolfCounts},${blackMarketCounts}\n`;
         });
         
         downloadCSV(csv, 'player_stats.csv');
@@ -4023,7 +4057,9 @@ $(function() {
         drawguess: '🎨 วาดแล้วทาย',
         colorcards: '🃏 ไพ่ทิ้งสี',
         setthi: '💰 เศรษฐี',
-        slave: '♠ สลาฟ'
+        slave: '♠ สลาฟ',
+        hilo: '🎲 ไฮโล',
+        fishprawncrab: '🦀 น้ำเต้าปูปลา'
     };
     const ROOM_MODE_STATUS_CLASS = {
         insider: 'status-online',
@@ -4043,7 +4079,9 @@ $(function() {
         colorcards: 'status-playing',
         setthi: 'status-waiting',
         slave: 'status-waiting',
-        mystery: 'status-banned'
+        mystery: 'status-banned',
+        hilo: 'status-waiting',
+        fishprawncrab: 'status-banned'
     };
 
     function formatRoomModeLabel(gameMode) {
@@ -4466,7 +4504,9 @@ $(function() {
         blackmarket: { emoji: '🎩', title: 'Black Market', accent: '#f39c12' },
         spyfall: { emoji: '🕵️', title: 'Spyfall', accent: '#1abc9c' },
         slave: { emoji: '♠', title: 'สลาฟ', accent: '#d4ad58' },
-        mystery: { emoji: '🔎', title: 'ปริศนาฆาตกรรม', accent: '#e53935' }
+        mystery: { emoji: '🔎', title: 'ปริศนาฆาตกรรม', accent: '#e53935' },
+        hilo: { emoji: '🎲', title: 'ไฮโล', accent: '#f5c86b' },
+        fishprawncrab: { emoji: '🦀', title: 'น้ำเต้าปูปลา', accent: '#e53935' }
     };
 
     function renderGameSettingsModeCards() {

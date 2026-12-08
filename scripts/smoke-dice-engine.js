@@ -223,6 +223,21 @@ function deltaFor(variant, spot, amount, dice) {
     bet(r2, 'p0', 'low', 500);
     bet(r2, 'p0', 'high', 500);
     throws(() => engine.rebuy(r2, 'p0'), /บนโต๊ะ/, 'มีชิปบนโต๊ะขอไม่ได้');
+    // step token (socket ส่งเสมอ): step เก่า / null ถูกปฏิเสธ · step ปัจจุบันผ่าน · ไม่ส่ง = บอท/ภายใน
+    const r3 = makeRoom('hilo', 1);
+    const q = P(r3, 'p0');
+    q.chips = 0;
+    const stale = gs(r3).step;
+    gs(r3).step += 1;
+    throws(() => engine.rebuy(r3, 'p0', stale), /จังหวะ/, 'rebuy step เก่าถูกปฏิเสธ');
+    throws(() => engine.rebuy(r3, 'p0', null), /จังหวะ/, 'rebuy step null ถูกปฏิเสธ');
+    assert(q.chips === 0 && q.rebuys === 0, 'rebuy ที่ถูกปฏิเสธไม่เพิ่มชิป');
+    engine.rebuy(r3, 'p0', gs(r3).step);
+    assert(q.chips === 1000 && q.rebuys === 1, 'rebuy step ปัจจุบันผ่าน');
+    q.chips = 0;
+    throws(() => engine.rebuy(r3, 'p0', String(gs(r3).step + 5)), /จังหวะ/, 'rebuy step อนาคตถูกปฏิเสธ');
+    engine.debugAction(r3, 'p0', 'finish');
+    throws(() => engine.rebuy(r3, 'p0', gs(r3).step), /จบแล้ว/, 'จบเกมแล้ว rebuy ไม่ได้');
 }
 
 // ================= 7) 10 รอบแล้วจบ เรียงตามชิป =================
@@ -335,6 +350,20 @@ function deltaFor(variant, spot, amount, dice) {
     assert(P(r2, 'p0').chips === 7, 'setChips ไม่ระบุเป้า = ตัวเอง');
     throws(() => engine.debugAction(r2, 'p0', 'setChips', { target: 'p1', amount: -1 }), /จำนวน/, 'setChips ติดลบ');
     throws(() => engine.debugAction(r2, 'p0', 'addChips', { target: 'nobody', amount: 5 }), /ผู้เล่น/, 'เป้าไม่มีอยู่');
+    throws(() => engine.debugAction(r2, 'p0', 'addChips', { target: 'p1', amount: 1000000 }), /เกิน/, 'ชิปรวมเกินเพดาน');
+    // เป้าที่ออกจากโต๊ะแล้ว ถูกปฏิเสธทุกคำสั่งชิป
+    const rl = makeRoom('hilo', 3);
+    engine.handlePlayerLeft(rl, 'p2');
+    const leftChips = P(rl, 'p2').chips;
+    throws(() => engine.debugAction(rl, 'p0', 'addChips', { target: 'p2', amount: 5 }), /ออกจากโต๊ะ/, 'addChips เป้าที่ออกแล้ว');
+    throws(() => engine.debugAction(rl, 'p0', 'setChips', { target: 'p2', amount: 5 }), /ออกจากโต๊ะ/, 'setChips เป้าที่ออกแล้ว');
+    assert(P(rl, 'p2').chips === leftChips && !gs(rl).debugUsed, 'เป้าที่ออกแล้ว ชิปไม่เปลี่ยน ไม่ตีตรา');
+    // บอทลงชิปผ่าน /m
+    const rb = makeRoom('fishprawncrab', 3, { bots: true });
+    engine.debugAction(rb, 'p0', 'botBets');
+    assert(gs(rb).debugUsed && P(rb, 'bot_1').ready && P(rb, 'bot_2').ready, 'botBets: บอทลงแล้วพร้อม');
+    assert(engine.SPOTS.fishprawncrab.some(s => P(rb, 'bot_1').bets[s.id] > 0), 'botBets: บอทมีชิปบนโต๊ะ');
+    throws(() => engine.debugAction(rb, 'p0', 'botBets'), /ไม่มีบอท/, 'botBets ซ้ำ = ไม่มีบอทเหลือ');
     const r3 = makeRoom('hilo', 2);
     engine.debugAction(r3, 'p0', 'skipTimer');
     assert(gs(r3).debugUsed && gs(r3).phaseEndsAt <= Date.now(), 'skipTimer ตั้งหมดเวลาทันที');
@@ -401,6 +430,22 @@ function deltaFor(variant, spot, amount, dice) {
         }
         assert(gs(room).standings.length === 4, `${variant}: จบครบ`);
     }
+}
+
+// ================= 13) engine ต่อโหมด + state ห้องรอ =================
+{
+    const hilo = engine.forVariant('hilo');
+    const fish = engine.forVariant('fishprawncrab');
+    assert(hilo.id === 'hilo' && fish.id === 'fishprawncrab' && hilo.label === 'ไฮโล' && fish.label === 'น้ำเต้าปูปลา', 'id/label ต่อโหมด');
+    assert(hilo.minPlayers === 1 && hilo.maxPlayers === 10 && hilo.keepSeatOnLeave === true, 'ขีดผู้เล่น/เก็บที่นั่ง');
+    const w = fish.createInitialState();
+    assert(w.status === 'waiting' && w.variant === 'fishprawncrab' && w.phase === 'lobby' && Array.isArray(w.players), 'state ห้องรอ');
+    const room = { roomId: 'w', admin: 'p0', players: [{ playerId: 'p0', playerName: 'ก' }], settings: { gameMode: 'hilo' } };
+    room.gameState = engine.resetRoomGame(room);
+    assert(room.gameState.variant === 'hilo' && room.gameState.players.length === 1, 'resetRoomGame ใช้คนในห้อง');
+    const cs = engine.buildClientState(room, 'p0');
+    assert(cs && cs.status === 'waiting' && !cs.availableActions.canBet, 'client state ห้องรอ ไม่ให้ลงชิป');
+    throws(() => engine.forVariant('poker'), /ไม่รู้จัก/, 'โหมดแปลก');
 }
 
 console.log(`smoke-dice-engine: ผ่าน ${passed} ข้อ`);

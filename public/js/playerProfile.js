@@ -14,7 +14,8 @@
         ['pokdeng', '🎴', 'ป๊อกเด้ง'], ['codenames', '🕵️', 'สายลับคำใบ้'],
         ['wavelength', '📡', 'คลื่นความคิด'], ['drawguess', '🎨', 'วาดแล้วทาย'],
         ['colorcards', '🃏', 'ไพ่ทิ้งสี'], ['setthi', '💰', 'เศรษฐี'],
-        ['slave', '♠', 'สลาฟ'], ['mystery', '🔎', 'ปริศนาฆาตกรรม']
+        ['slave', '♠', 'สลาฟ'], ['mystery', '🔎', 'ปริศนาฆาตกรรม'],
+        ['hilo', '🎲', 'ไฮโล'], ['fishprawncrab', '🦀', 'น้ำเต้าปูปลา']
     ].map(([id, icon, label]) => ({ id, icon, label }));
     const ROLE_GROUPS = [
         { id: 'insider', rows: [['gameMasterCount', '👑 ผู้ดำเนินเกม', null], ['traitorCount', '😈 จอมบงการ', 'winAsTraitor'], ['citizenCount', '👤 พลเมือง', 'winAsCitizen']] },

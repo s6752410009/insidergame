@@ -115,6 +115,7 @@ GAME_MODES.push('colorcards');
 GAME_MODES.push('setthi');
 GAME_MODES.push('slave');
 GAME_MODES.push('mystery');
+GAME_MODES.push('hilo', 'fishprawncrab');
 
 function createDefaultModeStats() {
     return {
@@ -135,7 +136,9 @@ function createDefaultModeStats() {
         colorcards: { games: 0, wins: 0, losses: 0 },
         setthi: { games: 0, wins: 0, losses: 0 },
         slave: { games: 0, wins: 0, losses: 0 },
-        mystery: { games: 0, wins: 0, losses: 0 }
+        mystery: { games: 0, wins: 0, losses: 0 },
+        hilo: { games: 0, wins: 0, losses: 0 },
+        fishprawncrab: { games: 0, wins: 0, losses: 0 }
     };
 }
 
@@ -488,6 +491,10 @@ function recordGameEnd(roomId, gameResult) {
 
     if (gameResult?.mode === 'mystery') {
         return recordMysteryGameEnd(roomId, gameResult);
+    }
+
+    if (gameResult?.mode === 'hilo' || gameResult?.mode === 'fishprawncrab') {
+        return recordDiceTableGameEnd(roomId, gameResult);
     }
 
     return recordInsiderGameEnd(roomId, gameResult);
@@ -970,6 +977,62 @@ function recordMysteryGameEnd(roomId, gameResult) {
         if (isKiller) entry.caughtAsKiller = caught;
         else entry.votedKiller = player.votedKiller === true;
         stat.gameHistory.unshift(entry);
+        if (stat.gameHistory.length > MAX_GAME_HISTORY) {
+            stat.gameHistory = stat.gameHistory.slice(0, MAX_GAME_HISTORY);
+        }
+    });
+
+    saveStats();
+}
+
+/**
+ * โต๊ะเต๋า (ไฮโล / น้ำเต้าปูปลา): อันดับ 1 (กำไรสุทธิสูงสุด ไม่ออกกลางเกม) ชนะ คนอื่นแพ้
+ * runtime ส่งมาเฉพาะเกมคนล้วนที่ไม่ใช้ /m · กันบอทซ้ำอีกชั้นที่นี่
+ */
+function recordDiceTableGameEnd(roomId, gameResult) {
+    const { mode, winner, standings, roomName, rounds } = gameResult;
+    if (!winner || !winner.playerId || !Array.isArray(standings) || standings.length === 0) {
+        console.warn('Invalid dice table game result data');
+        return;
+    }
+    if (standings.some(row => row && isBotPlayerId(row.playerId))) return;
+
+    const gameTimestamp = new Date().toISOString();
+    const label = mode === 'hilo' ? 'ไฮโล' : 'น้ำเต้าปูปลา';
+    standings.forEach(row => {
+        if (!row || !row.playerId) return;
+        const stat = initializeStats(row.playerId, row.name);
+        if (!stat) return;
+        if (!stat.modeStats[mode]) stat.modeStats[mode] = { games: 0, wins: 0, losses: 0 };
+        const playerWon = row.playerId === winner.playerId;
+        const net = Number(row.net) || 0;
+
+        stat.totalGames += 1;
+        stat.modeStats[mode].games += 1;
+        if (playerWon) {
+            stat.wins += 1;
+            stat.modeStats[mode].wins += 1;
+        } else {
+            stat.losses += 1;
+            stat.modeStats[mode].losses += 1;
+        }
+
+        stat.lastPlayedAt = gameTimestamp;
+        stat.gameHistory.unshift({
+            mode,
+            date: gameTimestamp,
+            roomId,
+            roomName: roomName || 'ไม่ทราบ',
+            won: playerWon,
+            rank: Number(row.rank) || null,
+            net,
+            chips: Number(row.chips) || 0,
+            rebuys: Number(row.rebuys) || 0,
+            left: !!row.left,
+            winnerName: winner.name || 'ไม่ทราบ',
+            playerCount: standings.length,
+            resultText: `${label} อันดับ ${Number(row.rank) || '-'} · ${net > 0 ? 'กำไร +' + net : (net < 0 ? 'ขาดทุน ' + net : 'เสมอตัว')} ชิปโต๊ะ · ${Number(rounds) || 0} รอบ`
+        });
         if (stat.gameHistory.length > MAX_GAME_HISTORY) {
             stat.gameHistory = stat.gameHistory.slice(0, MAX_GAME_HISTORY);
         }

@@ -1,0 +1,37 @@
+<%- contentFor('content') %>
+<%# โต๊ะเต๋า (ไฮโล / น้ำเต้าปูปลา) — หน้าชั่วคราว (Task 2) ให้ route render ได้และโหลด state จาก socket · กระดานจริงมาใน Task 3 %>
+<div id="dice-board" data-room-id="<%= room.roomId %>" data-mode="<%= room.settings && room.settings.gameMode %>"
+  style="max-width:640px;margin:24px auto;padding:16px;text-align:left;background:#1d2026;color:#f3f4f6;border-radius:16px">
+  <h1 style="font-size:1.2rem;margin:0 0 8px"><%= room.settings && room.settings.gameMode === 'fishprawncrab' ? 'น้ำเต้าปูปลา' : 'ไฮโล' %></h1>
+  <p id="dice-phase" style="margin:0">
+    <%= diceState ? ('รอบ ' + diceState.round + '/' + diceState.totalRounds + ' · ' + diceState.phase) : 'กำลังโหลดโต๊ะ…' %>
+  </p>
+  <p style="margin:12px 0 0"><a href="/room/<%= encodeURIComponent(room.roomId) %>" style="color:#ffd66b">กลับห้อง</a></p>
+</div>
+
+<%- contentFor('script') %>
+<script>
+  window.__DICE__ = {
+    roomId: <%- JSON.stringify(String(room.roomId)) %>,
+    playerId: <%- JSON.stringify(String(player.playerId || '')) %>,
+    state: <%- JSON.stringify(typeof diceState !== 'undefined' && diceState ? diceState : null).replace(/</g, '\\u003c') %>
+  };
+  (function() {
+    var boot = window.__DICE__;
+    var phaseEl = document.getElementById('dice-phase');
+    function render(state) {
+      if (!state) return;
+      boot.state = state;
+      phaseEl.textContent = 'รอบ ' + state.round + '/' + state.totalRounds + ' · ' + state.phase;
+    }
+    if (typeof io !== 'function') return;
+    var socket = io({ reconnection: true, transports: ['websocket', 'polling'] });
+    socket.on('connect', function() {
+      socket.emit('initPlayer', boot.playerId);
+      socket.emit('setRoom', { roomId: boot.roomId, playerId: boot.playerId });
+      socket.emit('dice_requestState', { roomId: boot.roomId });
+    });
+    socket.on('dice_state', render);
+    socket.on('redirectToLobby', function() { window.location.href = '/room/' + boot.roomId; });
+  })();
+</script>

@@ -131,6 +131,40 @@ function resolveVariant(room, opts) {
     return v;
 }
 
+/** state ห้องรอ (roomManager เรียกตอนสร้าง/รีเซ็ตห้อง) — ยังไม่มีรอบ ยังไม่มีชิป */
+function createInitialState(variant) {
+    const v = VARIANTS.includes(variant) ? variant : 'hilo';
+    return {
+        mode: v,
+        variant: v,
+        status: 'waiting',
+        phase: 'lobby',
+        round: 0,
+        totalRounds: TOTAL_ROUNDS,
+        step: 0,
+        phaseEndsAt: null,
+        dice: null,
+        debugNextRoll: null,
+        debugUsed: false,
+        lastResult: null,
+        standings: null,
+        winner: null,
+        finishReason: null,
+        statsRecordedAt: null,
+        history: [],
+        fxSeq: 0,
+        fx: [],
+        players: []
+    };
+}
+
+/** กลับห้องรอ: ที่นั่งตามคนในห้องตอนนี้ */
+function resetRoomGame(room) {
+    const state = createInitialState(room?.settings?.gameMode || room?.gameState?.variant);
+    state.players = (room?.players || []).filter(p => p && p.playerId).map(createPlayerState);
+    return state;
+}
+
 /** เปิดโต๊ะ: room.gameState ใหม่ เริ่มรอบ 1 ช่วงลงชิป */
 function createGame(room, opts = {}) {
     const variant = resolveVariant(room, opts);
@@ -254,8 +288,11 @@ function canRebuy(player) {
     return !!player && !player.left && player.rebuys < MAX_REBUYS && player.chips < MIN_CHIP && betTotal(player) === 0;
 }
 
-function rebuy(room, playerId) {
+/** ขอชิปใหม่ · step ไม่บังคับใน engine (บอทเรียกตรง) — ส่ง step มา (รวม null) ต้องตรง step ปัจจุบัน
+ *  socket dice_rebuy ส่ง step เสมอ คำสั่งจากหน้าจอเก่าจึงถูกปฏิเสธ */
+function rebuy(room, playerId, step) {
     const state = assertPlaying(room);
+    if (step !== undefined) assertStep(state, step);
     const player = getPlayer(room, playerId);
     if (!player || player.left) throw new Error('คุณไม่ได้อยู่ในโต๊ะนี้');
     if (player.rebuys >= MAX_REBUYS) throw new Error(`ขอชิปใหม่ได้ ${MAX_REBUYS} ครั้งต่อเกม`);
@@ -425,6 +462,7 @@ function debugTarget(room, actorId, target) {
     const id = target === undefined || target === null || target === '' ? actorId : target;
     const player = getPlayer(room, id);
     if (!player) throw new Error('ไม่พบผู้เล่นนี้ในโต๊ะ');
+    if (player.left) throw new Error('ผู้เล่นนี้ออกจากโต๊ะแล้ว');
     return player;
 }
 
@@ -447,7 +485,7 @@ function debugAction(room, actorId, action, args = {}) {
             const min = action === 'setChips' ? 0 : 1;
             if (!Number.isInteger(value) || value < min || value > DEBUG_CHIPS_MAX) throw new Error(`ใส่จำนวนเต็ม ${min}–${DEBUG_CHIPS_MAX}`);
             const next = action === 'setChips' ? value : player.chips + value;
-            if (next > DEBUG_CHIPS_MAX) throw new Error(`ใส่จำนวนเต็ม ${min}–${DEBUG_CHIPS_MAX}`);
+            if (next > DEBUG_CHIPS_MAX) throw new Error(`ชิปรวมเกิน ${DEBUG_CHIPS_MAX}`);
             player.chips = next;
             state.debugUsed = true;
             return `${action === 'setChips' ? 'ตั้งชิป' : 'เพิ่มชิป'} ${player.name} = ${next}`;
@@ -456,6 +494,14 @@ function debugAction(room, actorId, action, args = {}) {
             state.debugUsed = true;
             finishGame(room, 'แอดมินจบเกม');
             return 'จบเกม';
+        case 'botBets': {
+            if (state.phase !== 'bet') throw new Error('บอทลงชิปได้เฉพาะช่วงลงชิป');
+            const bots = state.players.filter(p => isBotId(p.playerId) && !p.left && !p.ready);
+            if (!bots.length) throw new Error('ไม่มีบอทที่ยังไม่ลงชิป');
+            playBotBets(room);
+            state.debugUsed = true;
+            return `ให้บอทลงชิป ${bots.length} ตัว`;
+        }
         case 'skipTimer':
             state.debugUsed = true;
             state.phaseEndsAt = Date.now();
@@ -561,6 +607,11 @@ function buildClientState(room, viewerId) {
     };
 }
 
+const VARIANT_META = {
+    hilo: { label: 'ไฮโล', description: 'เขย่าเต๋า 3 ลูก แทงต่ำ สูง ไฮ 11 เต็ง โต๊ด ตอง — 10 รอบ ชิปในโต๊ะ ไม่มีมูลค่าจริง · 1–10 คน ใส่บอทได้' },
+    fishprawncrab: { label: 'น้ำเต้าปูปลา', description: 'แทงน้ำเต้า ปู ปลา ไก่ กุ้ง เสือ ออกกี่ลูกได้เท่านั้นเท่า — 10 รอบ ชิปในโต๊ะ ไม่มีมูลค่าจริง · 1–10 คน ใส่บอทได้' }
+};
+
 module.exports = {
     keepSeatOnLeave: true, // roomManager เก็บที่นั่งไว้ให้ handlePlayerLeft คืนชิปบนโต๊ะ
     id: 'diceTable',
@@ -587,6 +638,8 @@ module.exports = {
     rollDice,
     isBotId,
     createPlayerState,
+    createInitialState,
+    resetRoomGame,
     createGame,
     placeBet,
     clearBets,
@@ -606,3 +659,17 @@ module.exports = {
     buildClientState,
     computeStandings
 };
+
+/** engine ต่อโหมด (engineRegistry): id/label ของโหมด + state ห้องรอของแบบนั้น — ฟังก์ชันอื่นใช้ร่วมกัน */
+module.exports.forVariant = function forVariant(variant) {
+    if (!VARIANTS.includes(variant)) throw new Error('ไม่รู้จักโหมดโต๊ะเต๋า: ' + variant);
+    return Object.freeze({
+        ...module.exports,
+        id: variant,
+        label: VARIANT_META[variant].label,
+        description: VARIANT_META[variant].description,
+        variant,
+        createInitialState: () => createInitialState(variant)
+    });
+};
+module.exports.VARIANT_META = VARIANT_META;

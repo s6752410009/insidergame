@@ -1594,6 +1594,7 @@
         <button type="button" id="btnPokDengAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'pokdeng' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
         <button type="button" id="btnSlaveBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'slave' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เติมบอทให้ครบ 4 คน</button>
         <button type="button" id="btnMysteryBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'mystery' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เติมบอท</button>
+        <button type="button" id="btnDiceAddBots" class="btn-admin-small btn-add-bots <%= ((room.gameMode === 'hilo' || room.gameMode === 'fishprawncrab') && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
         <button type="button" id="btnSlaveRules" class="btn-admin-small <%= room.gameMode === 'slave' ? '' : 'is-hidden' %>">♠ กติกาสลาฟ</button>
         <button type="button" id="btnColorCardsAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'colorcards' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
         <button type="button" id="btnLiarAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'liar' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
@@ -1849,6 +1850,24 @@
         waitingText: 'รอผู้เล่นอย่างน้อย 2 คน (ใส่บอทได้)',
         roundLabel: 'เวลาคิดต่อตา:'
       },
+      hilo: {
+        minPlayers: 1,
+        maxPlayers: 10,
+        label: 'ไฮโล',
+        startLabel: '🎲 เปิดโต๊ะ',
+        readyText: 'พร้อมแล้ว เปิดโต๊ะได้เลย',
+        waitingText: 'เปิดโต๊ะได้เลย (ใส่บอทได้)',
+        roundLabel: 'เวลาลงชิป:'
+      },
+      fishprawncrab: {
+        minPlayers: 1,
+        maxPlayers: 10,
+        label: 'น้ำเต้าปูปลา',
+        startLabel: '🦀 เปิดโต๊ะ',
+        readyText: 'พร้อมแล้ว เปิดโต๊ะได้เลย',
+        waitingText: 'เปิดโต๊ะได้เลย (ใส่บอทได้)',
+        roundLabel: 'เวลาลงชิป:'
+      },
       mystery: {
         minPlayers: 4,
         maxPlayers: 8,
@@ -2085,6 +2104,12 @@
       if (compactMode === 'mystery' || compactMode === 'ปริศนาฆาตกรรม') {
         return 'mystery';
       }
+      if (compactMode === 'hilo' || compactMode === 'ไฮโล') {
+        return 'hilo';
+      }
+      if (compactMode === 'fishprawncrab' || compactMode === 'namtao' || compactMode === 'hoohey' || compactMode === 'น้ำเต้าปูปลา') {
+        return 'fishprawncrab';
+      }
       if (compactMode === 'party' || compactMode === 'ใครน่าจะ' || compactMode === 'ใครน่าจะ…') {
         return 'party';
       }
@@ -2120,6 +2145,12 @@
       }
       if (compact === 'วงปริศนาฆาตกรรม') {
         return 'mystery';
+      }
+      if (compact === 'ไฮโล' || compact === 'วงไฮโล') {
+        return 'hilo';
+      }
+      if (compact === 'น้ำเต้าปูปลา' || compact === 'วงน้ำเต้าปูปลา') {
+        return 'fishprawncrab';
       }
       if (compact === 'วงใครน่าจะ') {
         return 'party';
@@ -2199,6 +2230,9 @@
       if (normalizedMode === 'mystery') {
         return { background: '#1a1020', color: '#f5c86b' };
       }
+      if (normalizedMode === 'hilo' || normalizedMode === 'fishprawncrab') {
+        return { background: '#101830', color: '#f5c86b' };
+      }
       if (normalizedMode === 'wavelength') {
         return { background: '#10233a', color: '#99f6e4' };
       }
@@ -2272,6 +2306,12 @@
       }
       if (normalizedMode === 'mystery') {
         return { kicker: '🔎 วงปริศนาฆาตกรรม', pills: [] };
+      }
+      if (normalizedMode === 'hilo') {
+        return { kicker: '🎲 โต๊ะไฮโล', pills: [] };
+      }
+      if (normalizedMode === 'fishprawncrab') {
+        return { kicker: '🦀 โต๊ะน้ำเต้าปูปลา', pills: [] };
       }
       if (normalizedMode === 'wavelength') {
         return { kicker: '📡 ห้องคลื่นความคิด', pills: [] };
@@ -2387,6 +2427,7 @@
       setElementHidden('#btnSlaveBots', !(isAdmin && resolvedMode === 'slave'));
       setElementHidden('#btnSlaveRules', resolvedMode !== 'slave');
       setElementHidden('#btnMysteryBots', !(isAdmin && resolvedMode === 'mystery'));
+      setElementHidden('#btnDiceAddBots', !(isAdmin && (resolvedMode === 'hilo' || resolvedMode === 'fishprawncrab')));
       setElementHidden('#btnColorCardsHowTo', resolvedMode !== 'colorcards');
       setElementHidden('#btnColorCardsAddBots', !(isAdmin && resolvedMode === 'colorcards'));
       setElementHidden('#btnLiarAddBots', !(isAdmin && resolvedMode === 'liar'));
@@ -4105,6 +4146,17 @@
       socket.emit('mystery_addBots',{roomId:roomId},function(res){
         btn.data('loading',false).prop('disabled',false);
         if(!res || !res.success) Swal.fire({icon:'error',title:'เติมบอทไม่ได้',text:res?.error || 'ลองใหม่อีกครั้ง'});
+      });
+    });
+    // ไฮโล / น้ำเต้าปูปลา: เพิ่มบอททีละตัว (ถึง 10 ที่นั่ง) — เกมที่มีบอทไม่นับสถิติ
+    $(document).on('click', '#btnDiceAddBots', function() {
+      const btn = $(this);
+      if (btn.data('loading')) return;
+      btn.data('loading', true).text('🤖 กำลังเพิ่มบอท...');
+      socket.emit('dice_addBots', { roomId: roomId, count: 1 }, function(res) {
+        btn.data('loading', false).text('🤖 เพิ่มบอท');
+        if (res && res.success) return;
+        Swal.fire({ icon: 'error', title: 'เพิ่มบอทไม่สำเร็จ', text: (res && res.error) || 'เกิดข้อผิดพลาด', background: '#1e1e1e', color: '#fff' });
       });
     });
     $(document).on('click', '#btnSlaveRules', function() {

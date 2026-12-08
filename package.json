@@ -51,6 +51,8 @@
     "smoke:mystery:bots": "node scripts/smoke-mystery-bots.js",
     "smoke:mystery:mobile": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/browser-mystery-mobile.js",
     "smoke:mystery": "node scripts/smoke-mystery-engine.js",
+    "smoke:dice:engine": "node scripts/smoke-dice-engine.js",
+    "smoke:dice:play": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/smoke-dice-play.js",
     "build:mystery:cover": "node scripts/build-mystery-cover.js",
     "smoke:party:play": "node scripts/browser-party-play.js",
     "smoke:undercover:audit": "node scripts/smoke-undercover-audit.js",

@@ -35,6 +35,10 @@ ENGINES.setthi = setthiEngine;
 ENGINES.slave = require('./slaveEngine');
 ENGINES.party = require('./partyEngine');
 ENGINES.mystery = require('./mysteryEngine');
+// โต๊ะเต๋า: engine เดียว 2 โหมด (id/label/state ห้องรอแยกตามโหมด)
+const diceTableEngine = require('./diceTableEngine');
+ENGINES.hilo = diceTableEngine.forVariant('hilo');
+ENGINES.fishprawncrab = diceTableEngine.forVariant('fishprawncrab');
 
 function isPokerMode(gameMode) {
     return gameMode === 'poker5' || gameMode === 'poker4';
@@ -132,6 +136,14 @@ function normalizeGameMode(gameMode) {
         murder: 'mystery',
         murdermystery: 'mystery',
         ปริศนาฆาตกรรม: 'mystery'
+    });
+    Object.assign(aliases, {
+        hilo: 'hilo',
+        ไฮโล: 'hilo',
+        fishprawncrab: 'fishprawncrab',
+        namtao: 'fishprawncrab',
+        น้ำเต้าปูปลา: 'fishprawncrab',
+        hoohey: 'fishprawncrab'
     });
 
     return ENGINES[aliases[compactMode]] ? aliases[compactMode] : 'insider';

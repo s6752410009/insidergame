@@ -339,6 +339,10 @@ ROOM_NAME_MODE_HINTS['เศรษฐี'] = 'setthi';
 ROOM_NAME_MODE_HINTS['วงเศรษฐี'] = 'setthi';
 ROOM_NAME_MODE_HINTS['ปริศนาฆาตกรรม'] = 'mystery';
 ROOM_NAME_MODE_HINTS['วงปริศนาฆาตกรรม'] = 'mystery';
+ROOM_NAME_MODE_HINTS['ไฮโล'] = 'hilo';
+ROOM_NAME_MODE_HINTS['วงไฮโล'] = 'hilo';
+ROOM_NAME_MODE_HINTS['น้ำเต้าปูปลา'] = 'fishprawncrab';
+ROOM_NAME_MODE_HINTS['วงน้ำเต้าปูปลา'] = 'fishprawncrab';
 
 /**
  * วาดแล้วทาย: รอบ 2/3/4 · เวลาวาด 60/80/100 วิ · หมวดคำ (mixed หรือหมวดเดียว)
