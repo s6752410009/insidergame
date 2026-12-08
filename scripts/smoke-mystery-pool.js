@@ -32,6 +32,15 @@ const aiCase = (id) => ({ ...JSON.parse(JSON.stringify(loadSeedCases()[0])), id 
         ok(d4 && SEEDS.includes(d4.id), 'draw when all seen');
         eq(pool.list({}).reduce((n, r) => n + r.plays, 0), 4, 'plays counted');
 
+        // เกมทดสอบ (มีบอท): เลือกคดีได้ แต่ไม่นับรอบเล่นและไม่จำว่าเล่นแล้ว
+        const fresh = ['tester-1'];
+        const t1 = pool.drawCase(fresh, { record: false });
+        ok(t1 && SEEDS.includes(t1.id), 'test draw returns a case');
+        eq(pool.list({}).reduce((n, r) => n + r.plays, 0), 4, 'test draw does not count a play');
+        const seenAfterTest = new Set();
+        for (let i = 0; i < 40; i += 1) seenAfterTest.add(pool.drawCase(fresh, { record: false }).id);
+        ok(seenAfterTest.has(t1.id), 'test draw is not remembered as seen');
+
         // deep copy
         d1.title = 'MUTATED';
         ok(pool.drawCase(['x']).title !== 'MUTATED', 'draw returns copy');

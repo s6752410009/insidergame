@@ -93,7 +93,9 @@ function resetRoomGame(room) {
 
 const roomEntry = (room, id) => (room.players || []).find(p => p.playerId === id) || null;
 const getPlayer = (room, id) => (room.gameState.players || []).find(p => p.playerId === id) || null;
-const isOnline = (room, id) => !!(roomEntry(room, id) && roomEntry(room, id).socketId);
+// บอททดสอบ (bot_…) ไม่มี socket จริง และรีสตาร์ตแล้ว socketId ถูกล้าง — นับว่าออนไลน์เสมอ (runtime เป็นคนกดแทน)
+const isBotId = id => String(id || '').startsWith('bot_');
+const isOnline = (room, id) => !!(roomEntry(room, id) && (roomEntry(room, id).socketId || isBotId(id)));
 /** ที่นั่งที่ยังอยู่ในห้อง (ไม่ได้ออก) */
 // ที่นั่งในเกม = มีตัวละคร (คนที่เข้าห้องหลังเกมจบ roomManager ใส่ไว้ใน gameState.players โดยไม่มีตัวละคร)
 const isSeat = p => !!(p && p.characterId);
@@ -234,7 +236,7 @@ function advanceFromDiscuss(room, env) {
 function startGame(room, caseObj, env = null) {
     const check = validateCase(caseObj);
     if (!check.ok) throw new Error('คดีไม่ถูกต้อง: ' + check.errors.join('; '));
-    const seated = (room.players || []).filter(p => p.socketId);
+    const seated = (room.players || []).filter(p => p.socketId || isBotId(p.playerId));
     if (seated.length < MIN_PLAYERS || seated.length > MAX_PLAYERS) throw new Error(`ต้องมีผู้เล่นออนไลน์ ${MIN_PLAYERS}–${MAX_PLAYERS} คน`);
     const state = resetRoomGame(room);
     state.players = seated.map(createPlayerState);
@@ -256,7 +258,7 @@ function startGame(room, caseObj, env = null) {
     // ลำดับแสดงตัวละคร: สุ่มครั้งเดียวต่อเกม (ลำดับในไฟล์คดีมักวางฆาตกรไว้ท้าย)
     state.characterOrder = shuffle(caseObj.characters.map(c => c.id), env);
     // สมาชิกที่จอดับตอนเริ่ม: ใส่ไว้แบบไม่มีที่นั่ง (ดูอย่างเดียว) — /room กับ /game ต้องเจอ entry ไม่งั้นเด้งวนกัน
-    (room.players || []).filter(p => !p.socketId).forEach(p => state.players.push(createPlayerState(p)));
+    (room.players || []).filter(p => !p.socketId && !isBotId(p.playerId)).forEach(p => state.players.push(createPlayerState(p)));
     state.phaseEndsAt = now(env) + REVEAL_MS;
     room.gameState = state;
     bumpStep(room);

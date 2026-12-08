@@ -202,10 +202,12 @@ function onDrawn(listener) {
 // seed ไม่หลุดจากคลังแม้โดนรายงานครบ (AI refill ปิดอยู่ = seed คือทั้งคลัง) — สถานะ reported ไว้ให้แอดมินเห็น
 const isDrawable = r => r.status === 'verified' || (r.source === 'seed' && r.status === 'reported');
 
-function drawCase(playerIds = []) {
+// record: false = เกมทดสอบ (มีบอท) — เลือกคดีตามความจำของคนจริงได้ แต่ไม่จำว่าเล่นแล้ว ไม่นับรอบเล่น ไม่แจ้ง listener
+function drawCase(playerIds = [], { record: countPlay = true } = {}) {
     const pool = Array.from(records.values()).filter(isDrawable).map(r => r.case);
     const chosen = contentMemory.pick(MODE, pool, playerIds, { idOf: c => c.id });
     if (!chosen) return null;
+    if (!countPlay) return clone(chosen);
     contentMemory.remember(MODE, chosen.id, playerIds);
     const record = records.get(chosen.id);
     if (record) {

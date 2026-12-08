@@ -967,6 +967,16 @@
     margin-left: 8px;
   }
 
+  /* ปริศนาฆาตกรรม: โทนเดียวกับป้ายโหมด (กรมท่าเข้ม + ทอง + ขอบแดง) · เต็มความกว้างเหมือนปุ่มแก้ไขห้อง */
+  #btnMysteryBots.btn-add-bots {
+    margin-left: 0;
+    background: #1a1f33;
+    color: #f5c86b;
+    border: 1px solid rgba(239, 83, 80, 0.6);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  }
+  #btnMysteryBots.btn-add-bots:active { background: #23294a; }
+
   .chat-msg {
     margin-bottom: 12px;
     display: flex;
@@ -1583,6 +1593,7 @@
         <button id="btnEditRoom" class="btn-admin-small btn-edit-room">⚙️ แก้ไขห้อง</button>
         <button type="button" id="btnPokDengAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'pokdeng' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
         <button type="button" id="btnSlaveBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'slave' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เติมบอทให้ครบ 4 คน</button>
+        <button type="button" id="btnMysteryBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'mystery' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เติมบอท</button>
         <button type="button" id="btnSlaveRules" class="btn-admin-small <%= room.gameMode === 'slave' ? '' : 'is-hidden' %>">♠ กติกาสลาฟ</button>
         <button type="button" id="btnColorCardsAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'colorcards' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
         <button type="button" id="btnLiarAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'liar' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
@@ -2375,6 +2386,7 @@
       setElementHidden('#btnDrawGuessHowTo', resolvedMode !== 'drawguess');
       setElementHidden('#btnSlaveBots', !(isAdmin && resolvedMode === 'slave'));
       setElementHidden('#btnSlaveRules', resolvedMode !== 'slave');
+      setElementHidden('#btnMysteryBots', !(isAdmin && resolvedMode === 'mystery'));
       setElementHidden('#btnColorCardsHowTo', resolvedMode !== 'colorcards');
       setElementHidden('#btnColorCardsAddBots', !(isAdmin && resolvedMode === 'colorcards'));
       setElementHidden('#btnLiarAddBots', !(isAdmin && resolvedMode === 'liar'));
@@ -2545,7 +2557,8 @@
               return '<button type="button" class="wl-mode-btn my-minutes-opt" data-my-minutes="' + m + '" aria-pressed="' + (m === myMinutes ? 'true' : 'false') + '"' + (isAdmin ? '' : ' disabled') + ' aria-label="' + m + ' นาที">' + m + '</button>';
             }).join(''),
             '</div>',
-            '<p style="margin:8px 0 0; color:#cbd5e1; font-size:0.88em; line-height:1.45;">ทุกคนได้ตัวละครกับความลับ ผลัดกันอ่านคดี · ฆาตกรนั่งอยู่ในวง · จบบท 3 โหวตลับ</p>'
+            '<p style="margin:8px 0 0; color:#cbd5e1; font-size:0.88em; line-height:1.45;">ทุกคนได้ตัวละครกับความลับ ผลัดกันอ่านคดี · ฆาตกรนั่งอยู่ในวง · จบบท 3 โหวตลับ</p>',
+            '<p style="margin:6px 0 0; color:#94a3b8; font-size:0.8em; line-height:1.4;">🤖 คนไม่ครบ หัวห้องกด “เติมบอท” เพื่อลองเล่นได้ · เกมที่มีบอทเป็นเกมทดสอบ ไม่นับสถิติ</p>'
           ].join('');
         } else if (resolvedMode === 'party') {
           const pick = function(key, value, label) {
@@ -4081,6 +4094,15 @@
       const btn=$(this); if(btn.data('loading'))return;
       btn.data('loading',true).prop('disabled',true);
       socket.emit('slave_addBots',{roomId:roomId,count:3},function(res){
+        btn.data('loading',false).prop('disabled',false);
+        if(!res || !res.success) Swal.fire({icon:'error',title:'เติมบอทไม่ได้',text:res?.error || 'ลองใหม่อีกครั้ง'});
+      });
+    });
+    // ปริศนาฆาตกรรม: เติมบอทให้ครบ 4 คน (ครบแล้วเพิ่มทีละตัว ถึง 8) — เกมที่มีบอทเป็นเกมทดสอบ ไม่นับสถิติ
+    $(document).on('click', '#btnMysteryBots', function() {
+      const btn=$(this); if(btn.data('loading'))return;
+      btn.data('loading',true).prop('disabled',true);
+      socket.emit('mystery_addBots',{roomId:roomId},function(res){
         btn.data('loading',false).prop('disabled',false);
         if(!res || !res.success) Swal.fire({icon:'error',title:'เติมบอทไม่ได้',text:res?.error || 'ลองใหม่อีกครั้ง'});
       });

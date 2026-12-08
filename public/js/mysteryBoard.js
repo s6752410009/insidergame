@@ -55,6 +55,10 @@ $(function() {
   const present = () => players().filter(p => p.present);
   const characterById = id => ((S && S.characters) || []).concat((S && S.witnesses) || []).find(c => c.id === id) || null;
   const firstName = name => String(name || '').split(/\s+/)[0];
+  // ชื่อที่นั่ง + เครื่องหมายบอททดสอบ
+  const BOT_MARK = ' <span class="my-bot" title="บอททดสอบ" aria-label="บอท">🤖</span>';
+  const seatName = p => (p ? esc(p.name) + (p.isBot ? BOT_MARK : '') : '');
+  const nameById = (id, fallback) => { const p = byPlayer(id); return p ? seatName(p) : esc(fallback || ''); };
 
   // ระหว่างรอเซิร์ฟเวอร์ตอบ: กันกดซ้ำด้วยคลาสที่ root (ไม่แตะ disabled ของปุ่ม — main ไม่ถูกวาดใหม่ถ้า html เท่าเดิม)
   function setPending(on) {
@@ -179,7 +183,7 @@ $(function() {
         : '<div class="my-dock-row"><button type="button" id="myTakeoverCancel" class="my-btn is-ghost is-small">ยกเลิก</button>' +
           '<button type="button" id="myNarratedBtn" class="my-btn">อ่านจบแล้ว ▶</button></div>';
     } else {
-      main = '<div class="my-reader-head">' + avatar(narrator, 36) + '<div style="min-width:0"><b>' + esc(name) + '</b> <span class="my-muted">กำลังอ่านบทที่ ' + ch.index + '</span>' +
+      main = '<div class="my-reader-head">' + avatar(narrator, 36) + '<div style="min-width:0"><b>' + (narrator ? seatName(narrator) : esc(name)) + '</b> <span class="my-muted">กำลังอ่านบทที่ ' + ch.index + '</span>' +
         (narrator && !narrator.online ? ' <span class="my-muted">· หลุด</span>' : '') + '</div></div>' +
         '<div class="my-narration" tabindex="0">' + esc(ch.narration) + '</div>';
       if (S.me && !ghost) dock = '<button type="button" id="myTakeoverBtn" class="my-btn is-ghost">🎙️ อ่านแทน</button>';
@@ -239,10 +243,10 @@ $(function() {
       const seat = seatOf(o.id);
       return '<button type="button" class="my-vote-tile' + (S.myVote === o.id ? ' is-voted' : '') + '" data-id="' + esc(o.id) + '" aria-pressed="' + (picked === o.id) + '">' +
         '<span class="my-initial">' + esc(initial(o.name)) + '</span><b>' + esc(o.name) + '</b><small>' + esc(o.role) + '</small>' +
-        (seat ? '<small class="my-seat">👤 ' + esc(seat.name) + '</small>' : '') + '</button>';
+        (seat ? '<small class="my-seat">' + (seat.isBot ? '' : '👤 ') + seatName(seat) + '</small>' : '') + '</button>';
     }).join('') + '</div>';
     main += '<div class="my-progress"><span>โหวตแล้ว ' + votedN + '/' + list.length + '</span>' +
-      list.map(p => '<span class="' + (p.voted ? 'is-done' : '') + '" title="' + esc(p.name) + '">' + avatar(p, 28) + '</span>').join('') + '</div>';
+      list.map(p => '<span class="' + (p.voted ? 'is-done' : '') + (p.isBot ? ' is-bot' : '') + '" title="' + esc(p.name) + (p.isBot ? ' (บอท)' : '') + '">' + avatar(p, 28) + '</span>').join('') + '</div>';
     if (!options.length) main = '<div class="my-empty">ดูอย่างเดียว · ทุกคนกำลังโหวต (' + votedN + '/' + list.length + ')</div>';
     let dock = '';
     if (options.length && !ghost) {
@@ -286,12 +290,13 @@ $(function() {
     const iRead = S.revealNarratorId === playerId;
     const tally = r.tally || {};
     let main = '<section class="my-result my-pop' + (innocentWin ? '' : ' is-escaped') + '"><p class="my-result-title">' + esc(title) + '</p>' +
-      (sub ? '<p class="my-result-sub">' + sub + '</p>' : '') + '</section>';
+      (sub ? '<p class="my-result-sub">' + sub + '</p>' : '') +
+      (S.testGame ? '<p class="my-test-note">🤖 เกมทดสอบ · มีบอท ไม่นับสถิติ</p>' : '') + '</section>';
     main += '<section class="my-card my-killer-card"><span class="my-initial is-red">' + esc(initial(killer.name)) + '</span><div style="min-width:0">' +
       '<div class="my-eyebrow">ฆาตกรคือ</div><div class="my-char-name">' + esc(killer.name || '-') + '</div>' +
-      '<div class="my-char-role">' + esc(killer.role || '') + (killer.playerName ? ' · ' + esc(killer.playerName) : '') + '</div></div></section>';
+      '<div class="my-char-role">' + esc(killer.role || '') + (killer.playerName ? ' · ' + nameById(killer.playerId, killer.playerName) : '') + '</div></div></section>';
     let panel = '';
-    if (reader) panel += '<div class="my-reader-head">' + avatar(reader, 32) + '<div><b>' + esc(iRead ? 'คุณ' : reader.name) + '</b> <span class="my-muted">อ่านเฉลย</span></div></div>';
+    if (reader) panel += '<div class="my-reader-head">' + avatar(reader, 32) + '<div><b>' + (iRead ? 'คุณ' : seatName(reader)) + '</b> <span class="my-muted">อ่านเฉลย</span></div></div>';
     panel += '<p class="my-prose">' + esc(rv.explanation || '') + '</p>';
     if ((rv.keyClues || []).length) {
       panel += '<div class="my-section-title">หลักฐานที่ชี้ตัว</div><div class="my-list">' + rv.keyClues.map(c => clueCard(c, 'key')).join('') + '</div>';
@@ -299,7 +304,7 @@ $(function() {
     if ((rv.characters || []).length) {
       panel += '<div class="my-section-title">ความลับของทุกคน</div><div class="my-roster">' + rv.characters.map(c =>
         '<div class="my-roster-row"><span class="my-initial' + (c.isKiller ? ' is-red' : '') + '">' + esc(initial(c.name)) + '</span><div style="min-width:0"><b>' + esc(c.name) + '</b>' +
-        '<small>' + esc(c.role) + (c.playerName ? ' · ' + esc(c.playerName) : '') + '</small>' +
+        '<small>' + esc(c.role) + (c.playerName ? ' · ' + nameById(c.playerId, c.playerName) : '') + '</small>' +
         (c.secret ? '<small>ความลับ: ' + esc(c.secret) + '</small>' : '') + (c.isKiller && c.motive ? '<small>แรงจูงใจ: ' + esc(c.motive) + '</small>' : '') +
         '</div><span class="my-votes">' + (tally[c.id] || 0) + ' โหวต</span></div>').join('') + '</div>';
     }
@@ -310,7 +315,7 @@ $(function() {
       dock = '<div class="my-dock-row">' +
         (host ? '<button type="button" id="myAgainBtn" class="my-btn">↻ เล่นอีก</button>' : '') +
         '<button type="button" id="myBackBtn" class="my-btn' + (host ? ' is-ghost' : '') + '">กลับห้อง</button></div>';
-      if (S.me) {
+      if (S.me && !S.testGame) {
         const label = reportStage === 'done' ? '✓ รายงานแล้ว ขอบคุณ' : (reportStage === 'confirm' ? 'แตะอีกครั้งเพื่อยืนยันรายงาน' : '⚑ คดีนี้ไขไม่ได้');
         dock += '<div class="my-dock-row"><button type="button" id="myReportBtn" class="my-btn is-quiet"' + (reportStage === 'done' ? ' disabled' : '') + '>' + label + '</button></div>';
       }
@@ -358,7 +363,7 @@ $(function() {
       clues += '<div class="my-section-title">ผู้ต้องสงสัย</div><div class="my-people">' + (S.characters || []).map(c => {
         const seat = seatOf(c.id);
         return '<div class="my-person"><span class="my-initial">' + esc(initial(c.name)) + '</span><div style="min-width:0"><b>' + esc(c.name) + '</b> ' +
-          (seat ? '<em>' + esc(seat.name) + '</em>' : '') + '<small>' + esc(c.role) + '</small>' + (c.publicBio ? '<small>' + esc(c.publicBio) + '</small>' : '') +
+          (seat ? '<em>' + seatName(seat) + '</em>' : '') + '<small>' + esc(c.role) + '</small>' + (c.publicBio ? '<small>' + esc(c.publicBio) + '</small>' : '') +
           (c.alibi ? '<small>อ้างว่า: ' + esc(c.alibi) + '</small>' : '') + '</div></div>';
       }).join('') + '</div>';
       const witnesses = (S.witnesses || []).filter(w => w.seated);
@@ -366,7 +371,7 @@ $(function() {
         clues += '<div class="my-section-title">พยาน</div><div class="my-people">' + witnesses.map(w => {
           const seat = seatOf(w.id);
           return '<div class="my-person"><span class="my-initial">' + esc(initial(w.name)) + '</span><div style="min-width:0"><b>' + esc(w.name) + '</b> ' +
-            (seat ? '<em>' + esc(seat.name) + '</em>' : '') + '<small>' + esc(w.role) + '</small>' + (w.publicBio ? '<small>' + esc(w.publicBio) + '</small>' : '') + '</div></div>';
+            (seat ? '<em>' + seatName(seat) + '</em>' : '') + '<small>' + esc(w.role) + '</small>' + (w.publicBio ? '<small>' + esc(w.publicBio) + '</small>' : '') + '</div></div>';
         }).join('') + '</div>';
       }
     }

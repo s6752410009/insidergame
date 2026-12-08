@@ -11029,6 +11029,19 @@ io.sockets.on('connection', function(socket) {
     safeOn(socket, 'mystery_configure', function(data, callback) {
         handleMysteryCommand(socket, callback, (room, playerId) => { mysteryRuntime.engine.configure(room, playerId, { discussMinutes: data?.discussMinutes }); });
     });
+    // บอททดสอบ: หัวห้องเติมในห้องรอ (ถึง 8 ที่นั่ง) — เกมที่มีบอทไม่นับสถิติ/รอบเล่นของคดี (ดู mysteryRuntime)
+    safeOn(socket, 'mystery_addBots', async (data, callback) => {
+        const done = typeof callback === 'function' ? callback : () => {};
+        try {
+            // ไม่ระบุจำนวน = เติมให้ครบขั้นต่ำ 4 คน (ครบแล้วเพิ่มทีละ 1 จนถึง 8)
+            const target = roomManager.getRoom(data?.roomId || socket.roomId);
+            const fill = Math.max(1, 4 - ((target && target.players) || []).length);
+            const result = await addPartyBotsToRoom(socket, { ...(data || {}), count: data?.count ?? fill }, { mode: 'mystery', seatCap: mysteryRuntime.engine.maxPlayers, inFlight: mysteryRuntime.botAddInFlight });
+            const room = roomManager.getRoom(data?.roomId || socket.roomId);
+            if (room) mysteryRuntime.emitState(room);
+            done({ success: true, ...result });
+        } catch (error) { done({ success: false, error: error.message }); }
+    });
     safeOn(socket, 'mystery_end', function(data, callback) {
         handleMysteryCommand(socket, callback, (room, playerId) => { mysteryRuntime.engine.endGame(room, playerId); });
     });

@@ -6,7 +6,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const groups = {
     rules: [ ['smoke-mystery-cases'], ['smoke-mystery-engine'], ['smoke-mystery-pool'], ['smoke-mystery-generator'], ['smoke-party-engine'], ['smoke-undercover-audit'], ['test-avatar-art'], ['smoke-content-memory'], ['smoke-activity-daily'], ['smoke-activity-archive'], ['smoke-liar-engine'], ['smoke-server-logs'], ['smoke-admin-analytics'], ['smoke-release-gate'], ['smoke-slave'], ['smoke-slave-records'], ['test-blackmarket-engine'], ['smoke-blackmarket-strategy'] ],
-    integration: [ ['smoke-mystery-play'], ['smoke-sweep-removal'], ['smoke-admin-startup'], ['smoke-admin-perf'], ['smoke-slave-history-e2e'], ['smoke-slave-history-e2e', { SLAVE_HISTORY_ENV: 'staging' }],
+    integration: [ ['smoke-mystery-play'], ['smoke-mystery-bots'], ['smoke-sweep-removal'], ['smoke-admin-startup'], ['smoke-admin-perf'], ['smoke-slave-history-e2e'], ['smoke-slave-history-e2e', { SLAVE_HISTORY_ENV: 'staging' }],
         ['smoke-blackmarket-flow'], ['smoke-blackmarket-bots'], ['integration-blackmarket-stats'] ],
     'slave-browser': [ ['smoke-slave-ux'], ['smoke-slave-tools'], ['smoke-slave-play'] ],
     'website-browser': [ ['browser-mystery-mobile'], ['browser-party-play'], ['browser-setthi-boot'], ['smoke-player-profile'], ['smoke-player-profile-browser'], ['smoke-admin-insights-browser'], ['smoke-admin-tables-browser'], ['browser-play-flow'], ['browser-leaderboard-rank'], ['browser-blackmarket-board'], ['smoke-seo'] ]
