@@ -1042,7 +1042,8 @@ function buildClientState(room, viewerId) {
         cardBack: CARD_BACK,
         rules: { handSize: HAND_SIZE[state.players.length] || null, knock: KNOCK_BONUS, darkKnock: DARK_KNOCK_BONUS, head: HEAD_BONUS, fool: FOOL_PENALTY, spetoPoints: SPETO_POINTS },
         turn: inHand && state.turn ? { playerId: state.turn.playerId, drew: state.turn.drew, mustCard: must && !hidden.has(must) ? must : null, taken: visible(state.turn.taken), mustPending: !!must } : null,
-        stockCount: (state.stock || []).length,
+        // นับกองจั่วเฉพาะระหว่างเล่น — หน้าสรุปมือ/จบเกมไม่ส่ง (ไม่บอกว่ากองเหลือกี่ใบตอนน็อก)
+        stockCount: inHand ? (state.stock || []).length : null,
         headCard: state.headCard ? describeCard(state.headCard) : null,
         discard: (state.discard || []).map(e => ({ ...describeCard(e.card), by: e.by, head: !!e.head })),
         melds: melds.map(publicMeld),

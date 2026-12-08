@@ -1450,7 +1450,7 @@ body.content .container-fluid {
   box-shadow: inset 0 0 0 1px rgba(245, 200, 107, 0.3), 0 6px 14px rgba(0, 0, 0, 0.3);
 }
 .dmp-tile.is-speto { background: linear-gradient(160deg, #6a1f24, #2a1420); }
-.dmp-tile.is-gold { background: linear-gradient(160deg, #5a4314, #22263a); }
+.dmp-tile.is-gold { background: linear-gradient(160deg, #2a3a63, #131d36); box-shadow: inset 0 0 0 1.5px #f5c86b, 0 6px 14px rgba(0, 0, 0, 0.3); }
 .dmp-tile small { color: #dbe3f2; font-size: 0.8rem; }
 .dmp-x { font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 0.95rem; color: #1a2332; background: #f5c86b; border-radius: 999px; padding: 0 10px; }
 .dmp-row { display: inline-flex; padding-top: 10px; }

@@ -54,8 +54,8 @@ const html = `<!doctype html><html><head><meta charset="utf-8">
   .idx b{font:700 40px 'Chakra Petch'}
   .idx i{font-style:normal;font-size:30px;margin-top:2px}
   .pip{position:absolute;right:10px;bottom:4px;font-size:64px;line-height:1}
-  .court{position:absolute;right:8px;bottom:8px;width:62px;height:84px;border-radius:9px;background:linear-gradient(160deg,#fff3d6,#f5d78a);
-    box-shadow:inset 0 0 0 2px #c9962f;display:grid;place-items:center;align-content:center;line-height:1}
+  .court{position:absolute;right:8px;bottom:8px;width:62px;height:84px;border-radius:9px;background:linear-gradient(160deg,#f6f8fd,#dfe6f3);
+    box-shadow:inset 0 0 0 2px #e2b850;display:grid;place-items:center;align-content:center;line-height:1}
   .court b{font:700 34px 'Chakra Petch'}.court i{font-style:normal;font-size:24px}
   .b50{position:absolute;right:-12px;top:-14px;padding:3px 9px;border-radius:999px;background:#e0403a;color:#fff;font:700 22px 'Chakra Petch';
     box-shadow:0 0 0 3px #fff,0 6px 10px rgba(0,0,0,.35)}
@@ -64,7 +64,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8">
   .title{position:absolute;left:64px;top:96px;z-index:40;max-width:520px}
   .title .k{display:inline-flex;gap:10px;align-items:center;font:700 26px 'Bai Jamjuree';color:#f5c86b;letter-spacing:2px}
   .title b{display:block;font-family:'Chakra Petch';font-weight:700;font-size:150px;line-height:1.2;color:#f5c86b;margin-top:6px;
-    text-shadow:0 5px 0 #8a6216,0 18px 40px rgba(0,0,0,.6);white-space:nowrap}
+    text-shadow:0 5px 0 #0a1226,0 18px 40px rgba(0,0,0,.6);white-space:nowrap}
   .title span{display:block;margin-top:8px;font-size:32px;color:#eef1f8;font-weight:600}
   .title em{display:inline-block;margin-top:22px;font-style:normal;font-size:22px;color:#101830;background:#f5c86b;border-radius:999px;padding:7px 20px;font-weight:700}
   .strip{position:absolute;left:64px;bottom:58px;display:flex;gap:12px;z-index:40}
@@ -82,7 +82,7 @@ ${fanHtml}
 <div class="title"><div class="k">🃏 เกมไพ่ไทย</div><b>ดัมมี่</b><span>จั่ว · เก็บ · เกิด · ฝาก · น็อก</span><em>2–4 คน · 3 มือ · ใส่บอทได้</em></div>
 <div class="strip">
   <div class="tile" style="--a:#e0403a;--b:#8e1d1a">สเปโต +50</div>
-  <div class="tile" style="--a:#c9962f;--b:#7a5512">👑 หัว +50</div>
+  <div class="tile" style="--a:#d9a93c;--b:#2a3a63">👑 หัว +50</div>
   <div class="tile" style="--a:#2f6bd8;--b:#173a85">💥 น็อก</div>
 </div>
 </body></html>`;

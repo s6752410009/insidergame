@@ -389,20 +389,30 @@ async function playFour(server, browser, adminId) {
     await page.locator('#dmDebugToggle').click();
     await page.locator('#dmDebugClose').click();
 
-    // เก็บกองทิ้งลึก: ให้ไพ่คู่ (จาก /m) ให้ใบที่ index i เกิดได้ → แตะใบ i → ใบนั้นกับที่ทับยกขึ้น + ป้ายจำนวน
+    // เก็บกองทิ้งลึก: กองทิ้งต้องมี ≥ 3 ใบ และใบที่เลือกต้องอยู่ลึก (ได้ ≥ 2 ใบ) — ไม่มีทางถอยไปเก็บใบบนสุด
+    // ถ้ายังไม่ถึง: จั่ว + ทิ้ง ผ่าน UI แล้วรอตาใหม่ (บอทก็ทิ้งเพิ่มทุกตา) · ใบคู่ให้จากกองจั่วด้วย /m giveCard
     let s = await st(page);
-    const stock = (await freshReveal(page)).stock;
     let plan = null;
-    // ลึกก่อน (ได้ ≥ 2 ใบ) · กองทิ้งเหลือใบเดียว (บอทเก็บไป) = เก็บใบบนสุด
-    const order = [];
-    for (let i = s.discard.length - 2; i >= 0; i -= 1) order.push(i);
-    order.push(s.discard.length - 1);
-    for (const i of order) {
+    for (let round = 0; round < 8 && !plan; round += 1) {
+        s = await st(page);
+        if (s.discard.length >= 3) {
+            const stock = (await freshReveal(page)).stock;
+            for (let i = 0; i <= s.discard.length - 2 && !plan; i += 1) {
+                const partners = partnersFor(s.discard[i].id, stock);
+                if (partners) plan = { i, x: s.discard[i].id, partners };
+            }
+        }
         if (plan) break;
-        const partners = partnersFor(s.discard[i].id, stock);
-        if (partners) plan = { i, x: s.discard[i].id, partners };
+        await page.locator('#dmStock').click();
+        await waitUi(page, () => window.__dummy.state().phase === 'play' && window.__dummy.state().self.isTurn);
+        await idle(page);
+        const dropId = (await st(page)).self.hand.slice(-1)[0].id;
+        await selectOnly(page, [dropId]);
+        await clickMain(page, 'discard');
+        await waitUi(page, () => !window.__dummy.state().self.isTurn);
+        await waitMyTurn(page, 'draw');
     }
-    ok(!!plan, `${tag}: found a deep discard to take (${s.discard.map(c => c.id).join(',')})`);
+    ok(!!plan && s.discard.length >= 3 && s.discard.length - plan.i >= 2, `${tag}: deep discard planned in a pile of ${s.discard.length} (${s.discard.map(c => c.id).join(',')})`);
     const keep = s.self.hand.map(c => c.id);
     await debugEmit(page, 'giveCard', { target: s.self.playerId, card: plan.partners[0], replace: keep[0] });
     await debugEmit(page, 'giveCard', { target: s.self.playerId, card: plan.partners[1], replace: keep[1] });
@@ -412,6 +422,7 @@ async function playFour(server, browser, adminId) {
     ok(await page.locator(`#dmDiscard .dm-dcard[data-i="${plan.i}"].is-take`).count() === 1, `${tag}: takeable discard is marked`);
     await page.locator(`#dmDiscard .dm-dcard[data-i="${plan.i}"]`).click();
     const want = s.discard.length - plan.i;
+    ok(want >= 2, `${tag}: deep pick takes ${want} cards (≥ 2)`);
     await waitUi(page, ([i, n]) => { const b = document.querySelector(`#dmDiscard .dm-dcard[data-i="${i}"]`); return b && b.classList.contains('is-pickroot') && b.dataset.n === String(n) && document.querySelectorAll('#dmDiscard .dm-dcard.is-pick').length === n; }, [plan.i, want]);
     ok(/เก็บ/.test(await page.locator('#dmMainBtn').textContent()), `${tag}: main button becomes เก็บ ${want}`);
     await both(page, `${tag}-06-deep-pick`);

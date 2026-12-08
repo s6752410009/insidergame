@@ -27,7 +27,7 @@ html.dm-active {
   --st-line: oklch(1 0 0 / 0.1);
   --st-gold: oklch(0.85 0.12 82);
   --st-gold-2: oklch(0.74 0.13 75);
-  --st-gold-ink: oklch(0.25 0.05 70);
+  --st-gold-ink: oklch(0.24 0.05 258);
   --st-ink: oklch(0.29 0.045 258);
   --st-text: oklch(0.97 0.01 250);
   --st-muted: oklch(0.78 0.03 255);
@@ -104,7 +104,7 @@ html.dm-active #toggleChat.dm-chat-btn { position: relative; inset: auto; bottom
 }
 .dm-round b { font-size: 1rem; font-variant-numeric: tabular-nums; }
 .dm-round-ico { font-size: 1rem; }
-.dm-round.is-last { background: linear-gradient(180deg, oklch(0.5 0.12 80), oklch(0.34 0.07 70)); color: #fff4d6; }
+.dm-round.is-last { background: linear-gradient(180deg, oklch(0.42 0.1 258), oklch(0.28 0.06 258)); border-color: var(--st-gold); color: var(--st-gold); }
 
 /* ---------- โทเคนผู้เล่น (แบบเศรษฐี) ---------- */
 .dm-tok {
@@ -359,7 +359,7 @@ html.dm-active #toggleChat.dm-chat-btn { position: relative; inset: auto; bottom
 .dm-ci b { font-size: calc(var(--cw) * 0.38); font-weight: 700; letter-spacing: -0.05em; }
 .dm-ci i { font-style: normal; font-size: calc(var(--cw) * 0.33); margin-top: 1px; }
 .dm-cp { position: absolute; right: 4px; bottom: 3px; font-size: calc(var(--cw) * 0.58); line-height: 1; pointer-events: none; }
-.dm-court { position: absolute; right: 4px; bottom: 4px; width: 56%; height: 52%; display: grid; place-items: center; border-radius: 5px; background: linear-gradient(160deg, oklch(0.96 0.03 85), oklch(0.88 0.07 82)); border: 1.5px solid oklch(0.78 0.12 80); font-size: calc(var(--cw) * 0.36); font-weight: 700; line-height: 1; pointer-events: none; }
+.dm-court { position: absolute; right: 4px; bottom: 4px; width: 56%; height: 52%; display: grid; place-items: center; border-radius: 5px; background: linear-gradient(160deg, oklch(0.97 0.015 255), oklch(0.91 0.035 255)); border: 1.5px solid oklch(0.8 0.13 82); font-size: calc(var(--cw) * 0.36); font-weight: 700; line-height: 1; pointer-events: none; }
 .dm-court i { font-style: normal; font-size: 0.7em; }
 .dm-card .dm-b50 { top: -13px; left: -4px; min-width: 22px; height: 17px; font-size: 0.7rem; }
 .dm-card .dm-bcrown { top: -12px; font-size: 1rem; }
@@ -422,11 +422,11 @@ html.dm-active #toggleChat.dm-chat-btn { position: relative; inset: auto; bottom
   background: linear-gradient(180deg, oklch(0.88 0.12 84), oklch(0.76 0.13 76));
   color: var(--st-gold-ink);
   border-color: oklch(0.95 0.06 85 / 0.6);
-  box-shadow: 0 4px 0 oklch(0.5 0.1 68), 0 8px 18px oklch(0.85 0.12 82 / 0.22);
+  box-shadow: 0 4px 0 oklch(0.6 0.13 76), 0 8px 18px oklch(0.85 0.12 82 / 0.22);
   font-family: var(--st-display);
   font-size: 1.15rem;
 }
-.dm-btn--primary:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 oklch(0.5 0.1 68); }
+.dm-btn--primary:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 oklch(0.6 0.13 76); }
 .dm-btn--primary.is-pulse::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px oklch(1 0 0 / 0.85), inset 0 0 18px oklch(1 0 0 / 0.55); opacity: 0; animation: dmPulse 1.6s var(--st-ease) infinite; pointer-events: none; }
 @keyframes dmPulse { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
 .dm-btn--primary.is-wait { background: var(--st-navy-2); color: var(--st-gold); border-color: oklch(0.85 0.12 82 / 0.45); box-shadow: none; opacity: 1; }
@@ -443,7 +443,7 @@ html.dm-active #toggleChat.dm-chat-btn { position: relative; inset: auto; bottom
   display: grid; justify-items: center;
   padding: 10px 40px 12px;
   background: linear-gradient(180deg, oklch(0.92 0.13 88), oklch(0.75 0.15 75));
-  color: oklch(0.3 0.07 60);
+  color: oklch(0.25 0.05 258);
   clip-path: polygon(0 0, 100% 0, 94% 50%, 100% 100%, 0 100%, 6% 50%);
   box-shadow: 0 10px 30px oklch(0 0 0 / 0.5);
   text-align: center;
@@ -562,7 +562,7 @@ html.dm-active #toggleChat.dm-chat-btn { position: relative; inset: auto; bottom
 .dm-pod-block { width: 100%; border-radius: 12px 12px 4px 4px; display: grid; place-items: start center; padding-top: 6px; font-family: var(--st-display); font-weight: 700; font-size: 1.6rem; color: var(--st-gold-ink); transform-origin: 50% 100%; animation: dmRise 0.6s var(--st-pop) both; }
 .dm-pod.r1 .dm-pod-block { height: 96px; background: linear-gradient(180deg, oklch(0.88 0.12 84), oklch(0.7 0.13 72)); animation-delay: 0.35s; }
 .dm-pod.r2 .dm-pod-block { height: 68px; background: linear-gradient(180deg, oklch(0.88 0.02 250), oklch(0.68 0.02 250)); animation-delay: 0.15s; }
-.dm-pod.r3 .dm-pod-block { height: 48px; background: linear-gradient(180deg, oklch(0.76 0.13 45), oklch(0.6 0.15 38)); }
+.dm-pod.r3 .dm-pod-block { height: 48px; background: linear-gradient(180deg, oklch(0.68 0.18 27), oklch(0.52 0.18 25)); }
 .dm-pod.is-empty { visibility: hidden; }
 @keyframes dmRise { from { transform: scaleY(0); } }
 .dm-rank { display: grid; grid-template-columns: 28px 30px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 50px; padding: 6px 10px; border-radius: 13px; background: var(--st-navy-2); text-align: left; }
@@ -625,7 +625,7 @@ html.dm-active #toggleChat.dm-chat-btn { position: relative; inset: auto; bottom
 .dm-dbg-ranks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
 .dm-dbg-opt { height: 44px; padding: 0; border-radius: 10px; border: 2px solid transparent; background: var(--st-navy-2); color: var(--st-text); font: 700 1rem/1 var(--st-display); cursor: pointer; }
 .dm-dbg-opt.is-red { color: oklch(0.72 0.18 27); }
-.dm-dbg-opt[aria-checked="true"] { border-color: #ffe28a; background: oklch(0.38 0.07 80); }
+.dm-dbg-opt[aria-checked="true"] { border-color: #ffe28a; background: oklch(0.36 0.08 258); }
 .dm-dbg-opt:disabled { opacity: 0.3; }
 .dm-debug-note { margin-top: 8px; font-size: 0.8rem; color: var(--st-muted); }
 @media (max-width: 600px) {

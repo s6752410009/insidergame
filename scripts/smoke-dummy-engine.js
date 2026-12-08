@@ -429,6 +429,7 @@ function assertNoLeak(room, msg) {
     engine.drawStock(room, 'p0', { step: step(room) });
     eq(gs(room).phase, 'handEnd', 'ต้องจั่วแต่กองหมด = จบมือ');
     eq(gs(room).lastHand.reason, 'stock', 'เหตุ = กองจั่วหมด');
+    eq(engine.buildClientState(room, 'p0').stockCount, null, 'หน้าสรุปมือไม่ส่งจำนวนกองจั่ว');
     eq(rowOf(room, 'p0').knockBonus, 0, 'ไม่มีโบนัสน็อก');
     eq(rowOf(room, 'p0').net, -(10 + 5) * 2, 'p0 ไม่เกิด ×2');
 
