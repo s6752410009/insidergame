@@ -21,6 +21,8 @@
     { id: 'poker4', game: 'poker4', ico: '♦', label: 'สี่ใบเก', blurb: 'ได้ 4 ทิ้ง 2 ลงชิปสองรอบ', group: 'cards' },
     { id: 'pokdeng', game: 'pokdeng', ico: '🎴', label: 'ป๊อกเด้ง', blurb: 'สองใบวัดเจ้ามือ ป๊อกเปิดเลย', group: 'cards' },
     { id: 'colorcards', game: 'colorcards', ico: '🌈', label: 'ไพ่ทิ้งสี', blurb: 'ลงสีหรือเลขให้ตรง หมดมือก่อนชนะ', group: 'cards' },
+    { id: 'hilo', game: 'hilo', ico: '🎲', label: 'ไฮโล', blurb: 'เขย่าเต๋า 3 ลูก แทงต่ำ สูง ไฮ 11 ตอง', group: 'cards' },
+    { id: 'fishprawncrab', game: 'fishprawncrab', ico: '🦀', label: 'น้ำเต้าปูปลา', blurb: 'แทงรูป ออกกี่ลูกได้เท่านั้นเท่า', group: 'cards' },
     { id: 'codenames', game: 'codenames', ico: '🕵️', label: 'สายลับคำใบ้', blurb: 'ใบ้คำเดียว ให้ทีมเปิดสายลับให้ครบ', group: 'team' },
     { id: 'wavelength', game: 'wavelength', ico: '📡', label: 'คลื่นความคิด', blurb: 'ใบ้ 1 คำ ทีมหมุนเข็มให้ตรงเป้า', group: 'team' },
     { id: 'drawguess', game: 'drawguess', ico: '🎨', label: 'วาดแล้วทาย', blurb: 'ผลัดกันวาด ที่เหลือแข่งกันทาย', group: 'team' },
@@ -995,6 +997,64 @@
         <li><i>🏆</i><span><strong>ชนะ + แต้ม</strong> หมดมือก่อนชนะรอบ ได้แต้ม = ไพ่ในมือคนอื่น (เลข = ตามหน้า · ข้าม/กลับทิศ/+2 = 20 · เปลี่ยนสี/+4 = 50) · ตั้งห้องเล่น 1 รอบ หรือใครถึง 300/500 แต้มก่อน</span></li>
       </ul>
       <%- guideNav('colorcards') %>
+    </article>
+
+    <%
+      // เต๋าและรูปสัญลักษณ์แบบเดียวกับกระดานโต๊ะเต๋า (diceTableBoard) — ตารางจ่ายเป็นภาพ
+      const dtPips = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+      const dtDie = function (f) {
+        return '<span class="dtp-die' + (f === 1 || f === 4 ? ' is-red' : '') + '" aria-hidden="true">' +
+          [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (i) { return '<i' + (dtPips[f].indexOf(i) >= 0 ? ' class="on"' : '') + '></i>'; }).join('') + '</span>';
+      };
+      const dtSymFile = { gourd: 'gourd.svg', crab: 'crab.webp', fish: 'fish.webp', chicken: 'chicken.webp', prawn: 'prawn.webp', tiger: 'tiger.webp' };
+      const dtSymName = { gourd: 'น้ำเต้า', crab: 'ปู', fish: 'ปลา', chicken: 'ไก่', prawn: 'กุ้ง', tiger: 'เสือ' };
+      const dtSym = function (k) { return '<img class="dtp-sym" src="/assets/games/fishprawncrab/' + dtSymFile[k] + '" alt="' + dtSymName[k] + '" width="40" height="40" loading="lazy" decoding="async">'; };
+      const dtPay = function (art, name, pays, note, tone) {
+        return '<div class="dtp-tile' + (tone ? ' is-' + tone : '') + '"><div class="dtp-art">' + art + '</div>' +
+          '<b>' + name + '</b><span class="dtp-x">' + pays + '</span>' + (note ? '<small>' + note + '</small>' : '') + '</div>';
+      };
+    %>
+    <article class="guide-card hp-game mode-dice" id="hilo">
+      <%- guideHead('hilo', ['🔟 10 รอบ', '🤖 มีบอท', '🪙 ชิปในโต๊ะไม่มีมูลค่าจริง']) %>
+      <h2>ลงชิปบนโต๊ะ เขย่าเต๋า 3 ลูก เปิดฝาพร้อมกัน</h2>
+      <p>ทุกคนเริ่มชิป 1,000 เลือกชิป 10 · 50 · 100 · 500 แล้วแตะช่อง ลงได้หลายช่อง ช่องละไม่เกิน 500 · ทุกคนกด <strong>พร้อม</strong> (หรือหมดเวลา) เต๋าจึงเขย่า · ชนะได้ทุนคืน + ทุน × อัตรา</p>
+
+      <h3 class="guide-sub">ตารางจ่าย</h3>
+      <div class="dtp-grid">
+        <%- dtPay(dtDie(1) + dtDie(3) + dtDie(4), 'ต่ำ', 'x1', 'รวม 4–10', 'low') %>
+        <%- dtPay(dtDie(2) + dtDie(4) + dtDie(5), 'ไฮ', 'x5', 'รวม 11 พอดี', 'eleven') %>
+        <%- dtPay(dtDie(4) + dtDie(5) + dtDie(6), 'สูง', 'x1', 'รวม 12–17', 'high') %>
+        <%- dtPay(dtDie(3) + dtDie(3) + dtDie(6), 'เต็ง 3', 'x1–x3', 'ออกกี่ลูก ได้กี่เท่า') %>
+        <%- dtPay(dtDie(2) + dtDie(5), 'โต๊ด 2-5', 'x5', 'ออกทั้งสองหน้า') %>
+        <%- dtPay(dtDie(6) + dtDie(6) + dtDie(6), 'ตอง', 'x24', 'สามลูกเหมือนกัน', 'triple') %>
+      </div>
+      <p class="hp-note">ออกตอง ช่องต่ำกับสูงแพ้ทั้งคู่</p>
+
+      <ul class="hp-points">
+        <li><i>🏆</i><span>ครบ 10 รอบ <strong>กำไรสุทธิมากสุดชนะ</strong> · ชิปหมดขอชิปใหม่ได้ 2 ครั้ง</span></li>
+        <li><i>🤖</i><span>เล่นคนเดียวได้ · หัวห้องเพิ่มบอทได้ที่ห้องรอ</span></li>
+      </ul>
+      <%- guideNav('hilo') %>
+    </article>
+
+    <article class="guide-card hp-game mode-dice" id="fishprawncrab">
+      <%- guideHead('fishprawncrab', ['🔟 10 รอบ', '🤖 มีบอท', '🪙 ชิปในโต๊ะไม่มีมูลค่าจริง']) %>
+      <h2>แทงรูป ออกกี่ลูกได้เท่านั้นเท่า</h2>
+      <p>เต๋า 3 ลูก หน้าเป็นรูป 6 แบบ ลงได้หลายรูป รูปละไม่เกิน 500 · เปิดฝาแล้วรูปที่ออกเรืองทอง</p>
+      <div class="dtp-syms"><%- ['gourd', 'crab', 'fish', 'chicken', 'prawn', 'tiger'].map(function (k) { return '<span>' + dtSym(k) + '<b>' + dtSymName[k] + '</b></span>'; }).join('') %></div>
+
+      <h3 class="guide-sub">ตารางจ่าย (แทงปู)</h3>
+      <div class="dtp-grid">
+        <%- dtPay(dtSym('crab') + dtSym('fish') + dtSym('tiger'), 'ออก 1 ลูก', 'x1', '') %>
+        <%- dtPay(dtSym('crab') + dtSym('crab') + dtSym('gourd'), 'ออก 2 ลูก', 'x2', '') %>
+        <%- dtPay(dtSym('crab') + dtSym('crab') + dtSym('crab'), 'ออก 3 ลูก', 'x3', 'ตอง', 'triple') %>
+        <%- dtPay(dtSym('fish') + dtSym('prawn') + dtSym('chicken'), 'ไม่ออก', 'เสีย', '', 'lose') %>
+      </div>
+      <ul class="hp-points">
+        <li><i>🏆</i><span>ครบ 10 รอบ <strong>กำไรสุทธิมากสุดชนะ</strong> · ชิปหมดขอชิปใหม่ได้ 2 ครั้ง</span></li>
+      </ul>
+      <p class="guide-credit">รูปปู ปลา ไก่ กุ้ง เสือ จาก Microsoft Fluent Emoji (MIT) · น้ำเต้าวาดเอง</p>
+      <%- guideNav('fishprawncrab') %>
     </article>
 
     <%

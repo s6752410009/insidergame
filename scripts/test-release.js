@@ -9,7 +9,7 @@ const groups = {
     integration: [ ['smoke-dice-play'], ['smoke-mystery-play'], ['smoke-mystery-bots'], ['smoke-sweep-removal'], ['smoke-admin-startup'], ['smoke-admin-perf'], ['smoke-slave-history-e2e'], ['smoke-slave-history-e2e', { SLAVE_HISTORY_ENV: 'staging' }],
         ['smoke-blackmarket-flow'], ['smoke-blackmarket-bots'], ['integration-blackmarket-stats'], ['smoke-admin-reveal'] ],
     'slave-browser': [ ['smoke-slave-ux'], ['smoke-slave-tools'], ['smoke-slave-play'] ],
-    'website-browser': [ ['browser-mystery-mobile'], ['browser-party-play'], ['browser-setthi-boot'], ['smoke-player-profile'], ['smoke-player-profile-browser'], ['smoke-admin-insights-browser'], ['smoke-admin-tables-browser'], ['browser-play-flow'], ['browser-leaderboard-rank'], ['browser-blackmarket-board'], ['smoke-seo'] ]
+    'website-browser': [ ['browser-dice-mobile'], ['browser-mystery-mobile'], ['browser-party-play'], ['browser-setthi-boot'], ['smoke-player-profile'], ['smoke-player-profile-browser'], ['smoke-admin-insights-browser'], ['smoke-admin-tables-browser'], ['browser-play-flow'], ['browser-leaderboard-rank'], ['browser-blackmarket-board'], ['smoke-seo'] ]
 };
 const requested = process.argv.slice(2);
 const selected = requested.length ? requested : Object.keys(groups);

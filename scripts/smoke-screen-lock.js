@@ -130,6 +130,8 @@ async function main() {
         await runMode(base, 'undercover', 'undercoverState', 'undercover_requestState');
         await runMode(base, 'spyfall', 'spyfallState', 'spyfall_requestState');
         await runMode(base, 'mystery', 'mystery_state', 'mystery_requestState');
+        await runMode(base, 'hilo', 'dice_state', 'dice_requestState');
+        await runMode(base, 'fishprawncrab', 'dice_state', 'dice_requestState');
         console.log(`SCREEN_LOCK OK (${checks} checks)`);
     } catch (error) {
         console.error('❌', error.message);

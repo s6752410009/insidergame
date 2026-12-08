@@ -16,11 +16,14 @@ const STATE_EVENT = 'dice_state';
 const BOT_DELAY_MIN_MS = Number(process.env.DICE_BOT_DELAY_MS) || 1200;
 const LABELS = { hilo: 'ไฮโล', fishprawncrab: 'น้ำเต้าปูปลา' };
 const EMOJI = { hilo: '🎲', fishprawncrab: '🦀' };
+// ลงชิปรัว ๆ: คนกดเห็นของตัวเองทันที ส่วนทั้งโต๊ะรวมเป็นครั้งเดียวต่อช่วงนี้ (ไม่ท่วมห้อง)
+const BROADCAST_COALESCE_MS = Number(process.env.DICE_BROADCAST_COALESCE_MS) || 150;
 
 module.exports = function createDiceTableRuntime(getDeps) {
     const phaseTimeouts = new Map();
     const botTimeouts = new Map();
     const botAddInFlight = new Set();
+    const pendingBroadcasts = new Map();
     const deps = () => getDeps();
 
     function isMode(gameMode) {
@@ -62,6 +65,25 @@ module.exports = function createDiceTableRuntime(getDeps) {
     function clearTimers(roomId) {
         clearPhaseTimer(roomId);
         clearBotTimer(roomId);
+        clearPendingBroadcast(roomId);
+    }
+
+    function clearPendingBroadcast(roomId) {
+        const timeoutId = pendingBroadcasts.get(roomId);
+        if (timeoutId) {
+            clearTimeout(timeoutId);
+            pendingBroadcasts.delete(roomId);
+        }
+    }
+
+    function label(mode) {
+        return LABELS[mode] || 'โต๊ะเต๋า';
+    }
+
+    /** เลขผลเกมที่คงที่ (ห้อง + เวลาเปิดโต๊ะ) — statsManager ใช้กันบันทึกซ้ำหลังกู้จาก snapshot เก่า */
+    function resultIdOf(room) {
+        const state = room.gameState || {};
+        return `dice:${state.variant}:${room.roomId}:${state.startedAt || 'unknown'}`;
     }
 
     /**
@@ -179,6 +201,7 @@ module.exports = function createDiceTableRuntime(getDeps) {
             try {
                 statsManager.recordGameEnd(room.roomId, {
                     mode: state.variant,
+                    resultId: resultIdOf(room),
                     winner: state.winner,
                     standings: state.standings || [],
                     roomName: room.name,
@@ -195,9 +218,10 @@ module.exports = function createDiceTableRuntime(getDeps) {
         if (typeof scheduleFinishedGameReturnToLobby === 'function') scheduleFinishedGameReturnToLobby(room);
     }
 
-    function emitRoomState(room) {
+    function emitRoomState(room, opts = {}) {
         if (!isRoom(room)) return;
         const { io, roomManager, buildRoomUpdatePayload } = deps();
+        clearPendingBroadcast(room.roomId);
         try {
             advanceIfAllReady(room);
         } catch (error) {
@@ -207,9 +231,25 @@ module.exports = function createDiceTableRuntime(getDeps) {
         syncPhaseTimer(room);
         scheduleBots(room);
         emitState(room);
-        if (typeof buildRoomUpdatePayload === 'function') io.to(room.roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
+        if (opts.roomUpdate !== false && typeof buildRoomUpdatePayload === 'function') io.to(room.roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
         // engine แก้ state ตรง ๆ — สั่งเซฟ (debounce ใน roomManager) ให้รีสตาร์ตแล้วกู้เกมได้สด
         if (roomManager && typeof roomManager.schedulePersistRooms === 'function') roomManager.schedulePersistRooms();
+    }
+
+    /**
+     * หลังลงชิป: คนกดได้ state ของตัวเองทันที (กองชิปขึ้นเลย) · ทั้งโต๊ะได้รอบเดียวภายใน BROADCAST_COALESCE_MS
+     * ไม่ต้องส่ง roomUpdate (รายชื่อห้องไม่เปลี่ยนเพราะชิป) · คำสั่งอื่น (พร้อม/ล้าง/ขอชิป) ยังส่งทั้งโต๊ะทันที
+     */
+    function emitRoomStateSoon(room, actorSocketId = null, actorId = null) {
+        if (!isRoom(room)) return;
+        if (actorSocketId) emitState(room, actorSocketId, actorId);
+        if (pendingBroadcasts.has(room.roomId)) return;
+        const timeoutId = setTimeout(() => {
+            pendingBroadcasts.delete(room.roomId);
+            const current = deps().roomManager.getRoom(room.roomId);
+            if (current) emitRoomState(current, { roomUpdate: false });
+        }, BROADCAST_COALESCE_MS);
+        pendingBroadcasts.set(room.roomId, timeoutId);
     }
 
     /**
@@ -283,15 +323,15 @@ module.exports = function createDiceTableRuntime(getDeps) {
     function gameEndNotification(room) {
         const state = room.gameState || {};
         const mode = state.variant || room.settings.gameMode;
-        const label = LABELS[mode] || 'โต๊ะเต๋า';
+        const modeLabel = label(mode);
         const rows = (state.standings || []).filter(r => !r.left);
         const top = rows[0] || null;
         const text = top && top.net > 0 ? `${top.name} กำไรสูงสุด +${top.net}` : 'ไม่มีใครได้กำไร';
         const rounds = Number(state.round) || 0;
         return {
-            chatMessage: `จบ${label}! ${text} (${rounds} รอบ)`,
+            chatMessage: `จบ${modeLabel}! ${text} (${rounds} รอบ)`,
             chatColor: '#f5c86b',
-            logMessage: `${EMOJI[mode] || '🎲'} ${label} จบ — ${text} · ${rounds} รอบ · ${(state.standings || []).length} คน${state.ranked === false ? ' · ไม่นับสถิติ' : ''}`,
+            logMessage: `${EMOJI[mode] || '🎲'} ${modeLabel} จบ — ${text} · ${rounds} รอบ · ${(state.standings || []).length} คน${state.ranked === false ? ' · ไม่นับสถิติ' : ''}`,
             logType: 'success',
             meta: { winnerName: top ? top.name : null, net: top ? top.net : 0, rounds, ranked: state.ranked !== false, reason: state.finishReason || null }
         };
@@ -319,6 +359,9 @@ module.exports = function createDiceTableRuntime(getDeps) {
         buildPayload,
         emitState,
         emitRoomState,
+        emitRoomStateSoon,
+        label,
+        resultIdOf,
         finalizeIfNeeded,
         recover,
         ensureRunning,

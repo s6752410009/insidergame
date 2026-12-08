@@ -1,12 +1,137 @@
 <%- contentFor('content') %>
-<%# โต๊ะเต๋า (ไฮโล / น้ำเต้าปูปลา) — หน้าชั่วคราว (Task 2) ให้ route render ได้และโหลด state จาก socket · กระดานจริงมาใน Task 3 %>
-<div id="dice-board" data-room-id="<%= room.roomId %>" data-mode="<%= room.settings && room.settings.gameMode %>"
-  style="max-width:640px;margin:24px auto;padding:16px;text-align:left;background:#1d2026;color:#f3f4f6;border-radius:16px">
-  <h1 style="font-size:1.2rem;margin:0 0 8px"><%= room.settings && room.settings.gameMode === 'fishprawncrab' ? 'น้ำเต้าปูปลา' : 'ไฮโล' %></h1>
-  <p id="dice-phase" style="margin:0">
-    <%= diceState ? ('รอบ ' + diceState.round + '/' + diceState.totalRounds + ' · ' + diceState.phase) : 'กำลังโหลดโต๊ะ…' %>
-  </p>
-  <p style="margin:12px 0 0"><a href="/room/<%= encodeURIComponent(room.roomId) %>" style="color:#ffd66b">กลับห้อง</a></p>
+<%# โต๊ะเต๋า — ไฮโล / น้ำเต้าปูปลา · จอเดียวไม่เลื่อน (390×844, 360×740) · สื่อด้วยภาพ: จาน ฝาครอบ เต๋า ชิป
+    แบบอย่างคือเศรษฐี (โทเคนสีกรมท่า/ทอง ฟอนต์ Chakra Petch เต๋า 3D ป้ายฉลอง แผง /m) — สไตล์อยู่ /static/css/diceTableBoard.css
+    การทำงานอยู่ /js/diceTableBoard.js · state มาทาง socket 'dice_state' %>
+<% const diceMode = room.settings && room.settings.gameMode === 'fishprawncrab' ? 'fishprawncrab' : 'hilo'; %>
+<% const diceLabel = diceMode === 'fishprawncrab' ? 'น้ำเต้าปูปลา' : 'ไฮโล'; %>
+<link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/chatPanel.css">
+<link rel="stylesheet" href="/static/css/diceTableBoard.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
+
+<div id="dtConn" class="dt-toast is-conn" hidden>กำลังเชื่อมต่อใหม่...</div>
+
+<div id="dice-board" class="dt" data-room-id="<%= room.roomId %>" data-mode="<%= diceMode %>" data-phase="<%= typeof diceState !== 'undefined' && diceState ? diceState.phase : 'lobby' %>">
+  <div class="dt-top">
+    <button type="button" class="dt-icon dt-exit" id="dtExitBtn" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">ออก</button>
+    <div class="dt-round" id="dtRound"><span class="dt-round-ico" aria-hidden="true"><%= diceMode === 'fishprawncrab' ? '🦀' : '🎲' %></span><b id="dtRoundTxt">รอบ –/10</b></div>
+    <span class="dt-top-gap"></span>
+    <button type="button" class="dt-icon" id="dtHelpBtn" data-control-icon="help" aria-label="ตารางจ่าย" title="ตารางจ่าย">?</button>
+    <button type="button" class="dt-icon dt-icon--emoji" id="dtRankBtn" aria-label="อันดับ" title="อันดับ"><span aria-hidden="true">🏆</span></button>
+    <button type="button" class="dt-icon" id="dtSoundBtn" data-control-icon="sound" aria-pressed="true" aria-label="เสียงเกม" title="เสียงเกม">เสียง</button>
+    <button type="button" id="toggleChat" class="dt-icon dt-chat-btn" aria-expanded="false" aria-controls="chatBox" data-control-icon="chat" aria-label="แชท" title="แชท">แชท <span id="chatUnreadDot" class="unread-dot" style="display:none;"></span></button>
+  </div>
+
+  <div class="dt-strip" id="dtStrip" data-hscroll aria-label="ผู้เล่นที่โต๊ะ"></div>
+
+  <div class="dt-now" id="dtNow" role="status" aria-live="polite">
+    <span class="dt-now-ico" id="dtNowIco" aria-hidden="true">🪙</span>
+    <b class="dt-now-txt" id="dtNowText">กำลังเปิดโต๊ะ</b>
+    <span class="dt-now-sec" id="dtNowSec"></span>
+    <span class="dt-now-bar" aria-hidden="true"><i id="dtNowBar"></i></span>
+  </div>
+
+  <div class="dt-stage" id="dtStage">
+    <div class="dt-dish" id="dtDish">
+      <div class="dt-plate" aria-hidden="true"></div>
+      <div class="dt-dice" id="dtDice" aria-label="เต๋า 3 ลูก"></div>
+      <div class="dt-lid" id="dtLid" aria-hidden="true"><span class="dt-lid-knob"></span></div>
+      <div class="dt-total" id="dtTotal" hidden></div>
+    </div>
+    <div class="dt-road" id="dtRoad" aria-label="ผลย้อนหลัง"></div>
+  </div>
+
+  <div class="dt-mat dt-mat--<%= diceMode %>" id="dtMat" role="group" aria-label="ช่องลงชิป"></div>
+
+  <div class="dt-dock" id="dtDock">
+    <div class="dt-dock-row">
+      <div class="dt-bank" id="dtBank" aria-label="ชิปของฉัน">
+        <span class="dt-coin dt-coin--mini" aria-hidden="true"></span>
+        <b id="dtBalance">0</b>
+        <span class="dt-delta" id="dtDelta" aria-live="polite"></span>
+      </div>
+      <div class="dt-chips" id="dtChips" role="radiogroup" aria-label="เลือกชิป"></div>
+    </div>
+    <div class="dt-dock-row dt-dock-row--act" id="dtActs">
+      <button type="button" class="dt-btn dt-btn--ghost" id="dtClearBtn" aria-label="ล้างชิปของฉันรอบนี้"><span aria-hidden="true">↺</span> ล้าง</button>
+      <button type="button" class="dt-btn dt-btn--primary" id="dtReadyBtn"><span aria-hidden="true">✔</span> พร้อม</button>
+    </div>
+  </div>
+</div>
+
+<div class="dt-fx" id="dtFx" aria-hidden="true"></div>
+<div class="dt-sheet" id="dtSheet" role="dialog" aria-modal="true" aria-labelledby="dtSheetTitle" hidden>
+  <div class="dt-sheet-scrim" data-close="1"></div>
+  <div class="dt-sheet-card" id="dtSheetCard"></div>
+</div>
+<div class="dt-end" id="dtEnd" role="dialog" aria-modal="true" aria-label="สรุปผลเกม" hidden></div>
+
+<div id="dtDebug" class="dt-debug" hidden role="dialog" aria-label="เมนูทดสอบ /m">
+  <div class="dt-debug-head" id="dtDebugHead">
+    <span class="dt-debug-title">🛠 /m</span>
+    <span class="dt-dbg-headtgt" id="dtDbgHeadTarget" aria-live="polite"></span>
+    <span class="dt-debug-tools">
+      <button type="button" id="dtDebugToggle" class="dt-debug-toggle" aria-label="ย่อ">–</button>
+      <button type="button" id="dtDebugClose" class="dt-debug-toggle" aria-label="ปิดเมนูทดสอบ">✕</button>
+    </span>
+  </div>
+  <div class="dt-debug-body">
+    <div class="dt-dbg-target">
+      <span class="dt-dbg-lbl">🎯 ทำกับ:</span><b id="dtDbgTargetName">—</b>
+      <div id="dtDbgTargets" class="dt-dbg-targets" role="radiogroup" aria-label="เลือกผู้เล่นเป้าหมาย"></div>
+    </div>
+    <div class="dt-dbg-status" id="dtDbgStatus" role="status" aria-live="polite"></div>
+
+    <details class="dt-dbg-sec" open><summary>🎲 เต๋า <small>ทอยถัดไป</small></summary>
+      <div class="dt-dbg-faces" id="dtDbgFaces"></div>
+      <div class="dt-dbg-grid">
+        <button type="button" data-dbg="nextRoll">🎯 ตั้งเต๋าถัดไป</button>
+        <button type="button" data-dbg="triple" class="is-ghost">ตองสุ่ม</button>
+      </div>
+      <div class="dt-dbg-next" id="dtDbgNext"></div>
+    </details>
+
+    <details class="dt-dbg-sec" open><summary>💰 ชิป</summary>
+      <div class="dt-debug-row">
+        <input type="number" id="dtDbgAmt" value="1000" min="0" max="1000000" step="100" inputmode="numeric" aria-label="จำนวนชิป">
+        <button type="button" data-dbg="addChips">+ เพิ่ม</button>
+        <button type="button" data-dbg="setChips">= ตั้ง</button>
+      </div>
+    </details>
+
+    <details class="dt-dbg-sec"><summary>🤖 บอท</summary>
+      <div class="dt-dbg-grid"><button type="button" data-dbg="botBets">🤖 ให้บอทลงชิป</button></div>
+      <div class="dt-debug-note">เพิ่มบอทได้ที่ห้องรอเท่านั้น</div>
+    </details>
+
+    <details class="dt-dbg-sec"><summary>🏁 จบเกม</summary>
+      <div class="dt-dbg-grid"><button type="button" data-dbg="finish" class="is-danger">🏁 จบเกมเลย</button></div>
+    </details>
+
+    <details class="dt-dbg-sec"><summary>⏰ เวลา</summary>
+      <div class="dt-dbg-grid"><button type="button" data-dbg="skipTimer">⏭ ข้ามเวลาช่วงนี้</button></div>
+    </details>
+    <div class="dt-debug-note">ไม่แจ้งในแชท · เกมนี้ไม่นับสถิติ</div>
+  </div>
+</div>
+
+<div id="chatBox" class="chat-box" role="dialog" aria-modal="true" aria-labelledby="dtChatTitle" aria-hidden="true" style="display:none;">
+  <div class="chat-header">
+    <div class="chat-title" id="dtChatTitle">แชท</div>
+    <button type="button" id="closeChat" class="chat-close" aria-label="ปิดแชท">✕</button>
+  </div>
+  <div id="replyPreview" class="chat-reply-preview-bar" style="display:none;">
+    <div class="reply-content">
+      <span class="reply-indicator">ตอบกลับ</span>
+      <span class="reply-player-name"></span>:
+      <span class="reply-message-content"></span>
+    </div>
+    <button type="button" class="reply-cancel-btn" aria-label="ยกเลิกการตอบกลับ">✕</button>
+  </div>
+  <div id="chatMessages" class="chat-messages" role="log" aria-live="polite"></div>
+  <div class="chat-input-wrap">
+    <textarea id="chatInput" rows="1" placeholder="พิมพ์ข้อความ..." aria-label="พิมพ์ข้อความ"></textarea>
+    <button type="button" id="sendChat" class="btn-chat-send" aria-label="ส่ง">ส่ง</button>
+  </div>
 </div>
 
 <%- contentFor('script') %>
@@ -14,24 +139,15 @@
   window.__DICE__ = {
     roomId: <%- JSON.stringify(String(room.roomId)) %>,
     playerId: <%- JSON.stringify(String(player.playerId || '')) %>,
+    playerName: <%- JSON.stringify(String(player.name || player.playerName || '')).replace(/</g, '\\u003c') %>,
+    mode: <%- JSON.stringify(diceMode) %>,
+    label: <%- JSON.stringify(diceLabel) %>,
+    isHost: <%= room.admin === true ? 'true' : 'false' %>,
+    isSiteAdmin: <%= room.isSiteAdmin === true ? 'true' : 'false' %>,
     state: <%- JSON.stringify(typeof diceState !== 'undefined' && diceState ? diceState : null).replace(/</g, '\\u003c') %>
   };
-  (function() {
-    var boot = window.__DICE__;
-    var phaseEl = document.getElementById('dice-phase');
-    function render(state) {
-      if (!state) return;
-      boot.state = state;
-      phaseEl.textContent = 'รอบ ' + state.round + '/' + state.totalRounds + ' · ' + state.phase;
-    }
-    if (typeof io !== 'function') return;
-    var socket = io({ reconnection: true, transports: ['websocket', 'polling'] });
-    socket.on('connect', function() {
-      socket.emit('initPlayer', boot.playerId);
-      socket.emit('setRoom', { roomId: boot.roomId, playerId: boot.playerId });
-      socket.emit('dice_requestState', { roomId: boot.roomId });
-    });
-    socket.on('dice_state', render);
-    socket.on('redirectToLobby', function() { window.location.href = '/room/' + boot.roomId; });
-  })();
 </script>
+<script src="/js/chatPanel.js"></script>
+<script src="/js/roomExit.js"></script>
+<script src="/assets/games/setthi/setthi-art.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
+<script src="/js/diceTableBoard.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>

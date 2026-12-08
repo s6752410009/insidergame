@@ -1,6 +1,6 @@
 {
   "name": "concept-boardgame",
-  "version": "6.11.0",
+  "version": "6.12.0",
   "dependencies": {
     "body-parser": "^1.20.4",
     "compression": "^1.8.1",
@@ -53,6 +53,9 @@
     "smoke:mystery": "node scripts/smoke-mystery-engine.js",
     "smoke:dice:engine": "node scripts/smoke-dice-engine.js",
     "smoke:dice:play": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/smoke-dice-play.js",
+    "smoke:dice:mobile": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/browser-dice-mobile.js",
+    "build:dice:symbols": "node scripts/build-fishprawncrab-symbols.js",
+    "build:dice:covers": "node scripts/build-dice-covers.js",
     "build:mystery:cover": "node scripts/build-mystery-cover.js",
     "smoke:party:play": "node scripts/browser-party-play.js",
     "smoke:undercover:audit": "node scripts/smoke-undercover-audit.js",

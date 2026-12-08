@@ -175,7 +175,7 @@ async function scenarioBots(base, mode) {
     const json = JSON.stringify(s0);
     assert(!json.includes('debugNextRoll') && !json.includes('debugUsed'), `${mode}: state ไม่มีข้อมูล /m`);
     const html = await (await fetch(`${base}/game/${roomId}?playerId=${encodeURIComponent(human.id)}`)).text();
-    assert(html.includes('id="dice-board"') && html.includes('dice_requestState'), `${mode}: หน้าเกม render กระดานเต๋า`);
+    assert(html.includes('id="dice-board"') && html.includes('/js/diceTableBoard.js'), `${mode}: หน้าเกม render กระดานเต๋า`);
 
     // ปฏิเสธคำสั่งผิด
     const step = s0.step;
@@ -226,6 +226,19 @@ async function scenarioHumans(base) {
     await startGame(roomId, p1, [p1, p2], mode);
     assert(p1.state.hasBots === false, 'ไม่มีบอท');
     const step = p1.state.step;
+    // กดชิปรัว 8 ครั้ง: คนกดเห็นกองชิปตัวเองทุกครั้ง · อีกคนได้ state รวมแค่ไม่กี่ครั้ง (ไม่ท่วมห้อง)
+    const p2Before = p2.states.length;
+    const p1Before = p1.states.length;
+    const burst = await Promise.all(Array.from({ length: 8 }, () => ack(p1.socket, 'dice_placeBet', { spot: 'gourd', amount: 10, step })));
+    assert(burst.every(x => x.success), 'กดชิปรัว 8 ครั้งผ่านทุกครั้ง ' + JSON.stringify(burst.filter(x => !x.success)));
+    await waitFor(() => p1.state.self.bets.gourd === 80, 3000, 'คนกดเห็นชิป 80 บนน้ำเต้า');
+    assert(p1.states.length - p1Before >= 8, `คนกดได้ state ของตัวเองทุกครั้ง (${p1.states.length - p1Before})`);
+    await waitFor(() => (p2.state.players.find(p => p.playerId === p1.id) || {}).betTotal === 80, 3000, 'อีกคนเห็นชิป 80 ของ p1');
+    await delay(400);
+    const p2Got = p2.states.length - p2Before;
+    assert(p2Got >= 1 && p2Got <= 3, `อีกคนได้ state รวม 1–3 ครั้ง ไม่ใช่ 8 (${p2Got})`);
+    assert((await ack(p1.socket, 'dice_clearBets', { step })).success, 'ล้างชิปหลังกดรัว');
+    await waitFor(() => p1.state.self.betTotal === 0 && p1.state.self.chips === 1000, 3000, 'ล้างแล้วคืนครบ');
     let r = await ack(p1.socket, 'dice_rebuy', { step: step - 1 });
     assert(r.success === false && /จังหวะ/.test(r.error), 'rebuy step เก่าถูกปฏิเสธ ' + JSON.stringify(r));
     r = await ack(p1.socket, 'dice_rebuy', {});
@@ -412,6 +425,43 @@ async function scenarioRestart() {
     }
 }
 
+/**
+ * E) เซิร์ฟเวอร์ล่มแรง (ไม่ใช่ SIGTERM) หลังบันทึกสถิติ แต่ snapshot ห้องยังเป็นของก่อนบันทึก (statsRecordedAt ว่าง)
+ *    บูตใหม่ → recover → finalizeIfNeeded ส่งผลเกมเดิมอีกครั้ง → statsManager ต้องไม่นับซ้ำ (resultId เดิม)
+ */
+async function scenarioStatsDedupe() {
+    const statsManager = require('../managers/statsManager');
+    const createRuntime = require('../games/diceTableRuntime');
+    const a = randomUUID();
+    const b = randomUUID();
+    const room = { roomId: 'dedupe-' + Date.now(), name: 'dedupe', settings: { gameMode: 'hilo' }, players: [{ playerId: a, playerName: 'A' }, { playerId: b, playerName: 'B' }] };
+    const fakeIo = { to: () => ({ emit: () => {} }) };
+    const runtime = createRuntime(() => ({ io: fakeIo, roomManager: { getRoom: () => room, schedulePersistRooms() {} }, statsManager }));
+    runtime.engine.createGame(room, { variant: 'hilo' });
+    room.gameState.players[0].chips = 1300;
+    runtime.engine.finishGame(room, 'ครบ 10 รอบ');
+    const snapshot = JSON.parse(JSON.stringify(room.gameState)); // snapshot ที่เซฟไว้ก่อนบันทึกสถิติ
+    runtime.finalizeIfNeeded(room);
+    const games = id => ((statsManager.getStats(id) || {}).modeStats || {}).hilo?.games || 0;
+    assert(games(a) === 1 && games(b) === 1, 'บันทึกครั้งแรกนับ 1 เกม');
+    room.gameState = snapshot; // บูตใหม่จาก snapshot เก่า
+    assert(!room.gameState.statsRecordedAt, 'snapshot เก่ายังไม่มี statsRecordedAt');
+    runtime.recover(room);
+    assert(room.gameState.statsRecordedAt, 'กู้แล้วตีตราบันทึกแล้ว');
+    assert(games(a) === 1 && games(b) === 1, `กู้จาก snapshot เก่าไม่นับซ้ำ (${games(a)}/${games(b)})`);
+    const hist = (statsManager.getStats(a).gameHistory || []).filter(e => e.mode === 'hilo');
+    assert(hist.length === 1 && hist[0].resultId === runtime.resultIdOf(room), 'ประวัติมีผลเกมเดียว พร้อม resultId');
+    // เกมใหม่ในห้องเดิม (เวลาเปิดโต๊ะต่างกัน) ยังนับตามปกติ
+    room.gameState = null;
+    runtime.engine.createGame(room, { variant: 'hilo' });
+    room.gameState.startedAt = new Date(Date.now() + 1000).toISOString();
+    runtime.engine.finishGame(room, 'ครบ 10 รอบ');
+    runtime.finalizeIfNeeded(room);
+    assert(games(a) === 2, 'เกมถัดไปในห้องเดิมนับเพิ่มตามปกติ');
+    runtime.clearTimers(room.roomId);
+    console.log('  ✓ ล่มแรงหลังบันทึกสถิติ แล้วกู้จาก snapshot เก่า: ไม่นับซ้ำ (resultId)');
+}
+
 async function main() {
     const adminId = randomUUID();
     seedSiteAdmin(adminId);
@@ -430,6 +480,7 @@ async function main() {
         await stopServer(server, 'SIGKILL');
     }
     await scenarioRestart();
+    await scenarioStatsDedupe();
     console.log(`smoke-dice-play: ผ่าน ${checks} ข้อ`);
     process.exit(0);
 }

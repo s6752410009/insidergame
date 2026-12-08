@@ -353,6 +353,8 @@ function settle(room) {
         ? (triple ? 'triple' : total === 11 ? 'eleven' : null)
         : (triple ? 'symbolTriple' : null);
     state.lastResult = { round: state.round, dice, total, triple, banner, winningSpots, rows };
+    // ทางเต๋า (ผลที่เปิดแล้วเท่านั้น) ให้กระดานโชว์ผลย้อนหลัง
+    state.rolls = [...(state.rolls || []), { round: state.round, dice, total, triple }].slice(-12);
     setPhase(room, 'payout', PAYOUT_MS);
     pushFx(room, { kind: 'payout', round: state.round, banner });
     return state;
@@ -586,9 +588,11 @@ function buildClientState(room, viewerId) {
         faces: dice && state.variant === 'fishprawncrab' ? dice.map(d => FISH_SYMBOLS[d - 1]) : null,
         total: dice ? dice.reduce((a, b) => a + b, 0) : null,
         lastResult: state.phase === 'payout' || finished ? state.lastResult : null,
+        rolls: (state.rolls || []).map(r => ({ round: r.round, dice: r.dice.slice(), total: r.total, triple: !!r.triple })),
         standings: finished ? state.standings : null,
         winner: finished ? state.winner : null,
         finishReason: finished ? state.finishReason : null,
+        returnLobbyEndsAt: finished ? (state.returnLobbyEndsAt || null) : null,
         history: state.history || [],
         self: viewer ? {
             playerId: viewer.playerId,
@@ -614,6 +618,7 @@ const VARIANT_META = {
 
 module.exports = {
     keepSeatOnLeave: true, // roomManager เก็บที่นั่งไว้ให้ handlePlayerLeft คืนชิปบนโต๊ะ
+    finishedReturnMs: 20000, // ดูโพเดียม 20 วิ ก่อนกลับห้องรอ (หัวห้องกดเล่นอีก/กลับห้องเองได้)
     id: 'diceTable',
     label: 'โต๊ะเต๋า',
     minPlayers: MIN_PLAYERS,

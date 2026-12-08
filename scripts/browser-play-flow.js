@@ -117,9 +117,15 @@ async function main() {
             await page.locator('.swal2-confirm').click();
             await page.waitForURL(/\/room\//);
             const roomId = new URL(page.url()).pathname.split('/').pop();
-            await page.waitForFunction(() => /รออีก/.test(document.getElementById('lobbyStatusText').textContent));
-            assert(await page.locator('#btnStartGameLobby').isDisabled(), mode.id + ': cannot start without enough players');
-            assert(await page.locator('#lobbyStatusText').textContent().then(t => t.includes(String(mode.minPlayers - 1))), mode.id + ': exact missing player count');
+            if (mode.minPlayers > 1) {
+                await page.waitForFunction(() => /รออีก/.test(document.getElementById('lobbyStatusText').textContent));
+                assert(await page.locator('#btnStartGameLobby').isDisabled(), mode.id + ': cannot start without enough players');
+                assert(await page.locator('#lobbyStatusText').textContent().then(t => t.includes(String(mode.minPlayers - 1))), mode.id + ': exact missing player count');
+            } else {
+                // โหมดเล่นคนเดียวได้ (โต๊ะเต๋า): หัวห้องเริ่มได้ทันที ไม่มี "รออีก"
+                await page.waitForFunction(() => /พร้อมเริ่ม/.test(document.getElementById('lobbyStatusText').textContent));
+                assert(!(await page.locator('#btnStartGameLobby').isDisabled()), mode.id + ': 1-player mode can start alone');
+            }
             assert.equal(await page.locator('#lobbySettings').getAttribute('open') !== null, mode.id === 'codenames', mode.id + ': team assignment visible when needed');
             await page.locator('#btnCopyRoomLink').click();
             await page.waitForFunction(() => document.getElementById('btnCopyRoomLink').textContent.includes('คัดลอกลิงก์แล้ว'));

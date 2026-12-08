@@ -990,12 +990,20 @@ function recordMysteryGameEnd(roomId, gameResult) {
  * runtime ส่งมาเฉพาะเกมคนล้วนที่ไม่ใช้ /m · กันบอทซ้ำอีกชั้นที่นี่
  */
 function recordDiceTableGameEnd(roomId, gameResult) {
-    const { mode, winner, standings, roomName, rounds } = gameResult;
+    const { mode, winner, standings, roomName, rounds, resultId } = gameResult;
     if (!winner || !winner.playerId || !Array.isArray(standings) || standings.length === 0) {
         console.warn('Invalid dice table game result data');
         return;
     }
     if (standings.some(row => row && isBotPlayerId(row.playerId))) return;
+    // กันนับซ้ำ: เซิร์ฟเวอร์ล่มหลังบันทึกแต่ก่อนเซฟ snapshot ห้อง → บูตใหม่จะส่งผลเกมเดิมมาอีกครั้ง (resultId เดิม)
+    if (typeof resultId === 'string' && resultId && standings.some(row => {
+        const existing = row && row.playerId ? stats.get(row.playerId) : null;
+        return existing && Array.isArray(existing.gameHistory) && existing.gameHistory.some(entry => entry && entry.resultId === resultId);
+    })) {
+        console.warn(`Dice table result ${resultId} already recorded — skipped`);
+        return;
+    }
 
     const gameTimestamp = new Date().toISOString();
     const label = mode === 'hilo' ? 'ไฮโล' : 'น้ำเต้าปูปลา';
@@ -1022,6 +1030,7 @@ function recordDiceTableGameEnd(roomId, gameResult) {
             mode,
             date: gameTimestamp,
             roomId,
+            resultId: typeof resultId === 'string' && resultId ? resultId : null,
             roomName: roomName || 'ไม่ทราบ',
             won: playerWon,
             rank: Number(row.rank) || null,

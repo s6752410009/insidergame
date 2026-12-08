@@ -1398,3 +1398,46 @@ body.content .container-fluid {
 .hp-slave-order li { display: grid; place-items: center; min-width: 30px; min-height: 38px; padding: 4px 7px; border: 1px solid rgba(245, 217, 144, 0.3); border-radius: 5px; background: #f8efd9; color: #173c30; font-size: 1.05rem; font-weight: 700; }
 .hp-slave-sets .hp-hand { min-height: 130px; }
 .hp-slave-sets .hp-hand > img { width: 30%; }
+
+/* ---------- โต๊ะเต๋า: ไฮโล / น้ำเต้าปูปลา (ตารางจ่ายเป็นภาพ) ---------- */
+.guide-card.mode-dice {
+  border-color: rgba(245, 200, 107, 0.36);
+  background:
+    radial-gradient(ellipse 100% 80% at 50% -30%, rgba(212, 42, 36, 0.2), transparent 55%),
+    linear-gradient(180deg, #1a2332 0%, #151c2a 55%, #111722 100%);
+}
+.guide-card.mode-dice .guide-mode-badge {
+  background: rgba(212, 42, 36, 0.22);
+  color: #f5c86b;
+  border: 1px solid rgba(245, 200, 107, 0.45);
+}
+.dtp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 14px 0 6px; }
+.dtp-tile {
+  display: grid; justify-items: center; gap: 4px; padding: 12px 8px 10px; border-radius: 16px; text-align: center;
+  background: linear-gradient(160deg, #22345a, #131d36);
+  box-shadow: inset 0 0 0 1px rgba(245, 200, 107, 0.3), 0 6px 14px rgba(0, 0, 0, 0.3);
+}
+.dtp-tile.is-low { background: linear-gradient(160deg, #2f6bd8, #173a85); }
+.dtp-tile.is-high { background: linear-gradient(160deg, #e0403a, #8e1d1a); }
+.dtp-tile.is-eleven, .dtp-tile.is-triple { background: linear-gradient(160deg, #7c4ddb, #42228a); }
+.dtp-tile.is-lose { opacity: 0.6; }
+.dtp-tile b { color: #fff; font-family: 'Chakra Petch', sans-serif; font-size: 1.05rem; }
+.dtp-tile small { color: #dbe3f2; font-size: 0.78rem; }
+.dtp-x {
+  font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 0.95rem; color: #1a2332;
+  background: #f5c86b; border-radius: 999px; padding: 0 10px;
+}
+.dtp-art { display: flex; gap: 4px; min-height: 40px; align-items: center; }
+.dtp-die {
+  width: 30px; height: 30px; padding: 4px; border-radius: 7px; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  background: radial-gradient(circle at 30% 25%, #fff, #e8ebf2); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+}
+.dtp-die i { border-radius: 50%; margin: 1px; }
+.dtp-die i.on { background: #16203a; }
+.dtp-die.is-red i.on { background: #c81e1e; }
+.dtp-sym { width: 34px; height: 34px; object-fit: contain; padding: 2px; border-radius: 8px; background: #fff; }
+.dtp-syms { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 12px 0; }
+.dtp-syms span { display: grid; justify-items: center; gap: 4px; padding: 8px 2px; border-radius: 14px; background: rgba(255, 255, 255, 0.05); }
+.dtp-syms .dtp-sym { width: 44px; height: 44px; background: transparent; }
+.dtp-syms b { font-size: 0.85rem; color: #f3f6fc; }
+@media (max-width: 420px) { .dtp-syms { grid-template-columns: repeat(3, 1fr); } }

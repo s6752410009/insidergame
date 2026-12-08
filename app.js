@@ -11114,13 +11114,15 @@ io.sockets.on('connection', function(socket) {
         // บูตใหม่แล้วยังไม่มีนาฬิกา = กู้เลย (ยิง state ใหม่ให้ทั้งห้อง) · ไม่งั้นแค่ตั้งบอท
         if (!diceRuntime.ensureRunning(room)) diceRuntime.scheduleBots(room);
     });
-    function handleDiceCommand(socket, callback, run) {
+    function handleDiceCommand(socket, callback, run, { coalesce = false } = {}) {
         const done = typeof callback === 'function' ? callback : function() {};
         const room = getDiceSocketRoom(socket);
         if (!room) return done({ success: false, error: 'ไม่พบโต๊ะเต๋า' });
         try {
             const reply = run(room, socket.playerId);
-            diceRuntime.emitRoomState(room);
+            // ลงชิป: คนกดเห็นทันที ทั้งโต๊ะรวมเป็นรอบเดียว (กดรัวไม่ท่วมห้อง) · คำสั่งอื่นส่งทั้งโต๊ะทันที
+            if (coalesce) diceRuntime.emitRoomStateSoon(room, socket.id, socket.playerId);
+            else diceRuntime.emitRoomState(room);
             done({ success: true, step: room.gameState?.step, ...(reply && typeof reply === 'object' ? reply : {}) });
         } catch (error) {
             done({ success: false, error: error.message || 'ทำรายการไม่สำเร็จ', step: room.gameState?.step });
@@ -11132,7 +11134,7 @@ io.sockets.on('connection', function(socket) {
     safeOn(socket, 'dice_placeBet', function(data, callback) {
         handleDiceCommand(socket, callback, (room, playerId) => {
             diceRuntime.engine.placeBet(room, playerId, { spot: diceSpot(data), amount: data?.amount, step: diceStep(data) });
-        });
+        }, { coalesce: true });
     });
     safeOn(socket, 'dice_clearBets', function(data, callback) {
         handleDiceCommand(socket, callback, (room, playerId) => { diceRuntime.engine.clearBets(room, playerId, diceStep(data)); });
@@ -11169,7 +11171,7 @@ io.sockets.on('connection', function(socket) {
             return;
         }
         const requester = playerManager.getPlayer(socket.playerId);
-        addServerLog(io, 'admin', room.roomId, `${requester?.playerName || socket.playerId} ใช้ /m ดูโต๊ะ${room.settings.gameMode === 'hilo' ? 'ไฮโล' : 'น้ำเต้าปูปลา'}`, 'warning',
+        addServerLog(io, 'admin', room.roomId, `${requester?.playerName || socket.playerId} ใช้ /m ดูโต๊ะ${diceRuntime.label(room.settings.gameMode)}`, 'warning',
             { gameMode: room.settings.gameMode, meta: { event: 'dice_admin_reveal', playerId: socket.playerId } });
         io.to(socket.id).emit('dice_admin_reveal', withDisplayNames(raw));
     });
@@ -11194,7 +11196,7 @@ io.sockets.on('connection', function(socket) {
             return done({ success: false, error: error.message || 'ทำรายการไม่สำเร็จ' });
         }
         const requester = playerManager.getPlayer(playerId);
-        const label = room.settings.gameMode === 'hilo' ? 'ไฮโล' : 'น้ำเต้าปูปลา';
+        const label = diceRuntime.label(room.settings.gameMode);
         addServerLog(io, 'admin', room.roomId, `${requester?.playerName || playerId} ${note} (/m ${label})`, 'warning',
             { gameMode: room.settings.gameMode, meta: { event: 'dice_debug_' + action, playerId } });
         diceRuntime.emitRoomState(room);
@@ -12195,7 +12197,7 @@ io.sockets.on('connection', function(socket) {
                     currentOnlinePlayers.forEach(p => {
                         if (p.socketId) io.to(p.socketId).emit('gameStarting', { roomId: roomId });
                     });
-                    const diceLabel = currentRoom.settings.gameMode === 'hilo' ? 'ไฮโล' : 'น้ำเต้าปูปลา';
+                    const diceLabel = diceRuntime.label(currentRoom.settings.gameMode);
                     sendChatMessageToRoom(io, roomId, 'System',
                         `${diceLabel}เปิดโต๊ะแล้ว — ลงชิปแล้วกด ✔ · 10 รอบ (ชิปในโต๊ะ ไม่มีมูลค่าจริง)`, '#f5c86b');
                     logGameStartFromRoom(currentRoom);
