@@ -1,0 +1,37 @@
+<%- contentFor('content') %>
+<%# ดัมมี่ — หน้าชั่วคราว (Task 2) ให้ route render ได้และโหลด state จาก socket · กระดานจริงมาใน Task 3 %>
+<div id="dummy-board" data-room-id="<%= room.roomId %>" data-mode="dummy"
+  style="max-width:640px;margin:24px auto;padding:16px;text-align:left;background:#1d2026;color:#f3f4f6;border-radius:16px">
+  <h1 style="font-size:1.2rem;margin:0 0 8px">ดัมมี่</h1>
+  <p id="dummy-phase" style="margin:0">
+    <%= dummyState ? ('มือ ' + dummyState.hand + '/' + dummyState.totalHands + ' · ' + dummyState.phase) : 'กำลังโหลดโต๊ะ…' %>
+  </p>
+  <p style="margin:12px 0 0"><a href="/room/<%= encodeURIComponent(room.roomId) %>" style="color:#ffd66b">กลับห้อง</a></p>
+</div>
+
+<%- contentFor('script') %>
+<script>
+  window.__DUMMY__ = {
+    roomId: <%- JSON.stringify(String(room.roomId)) %>,
+    playerId: <%- JSON.stringify(String(player.playerId || '')) %>,
+    state: <%- JSON.stringify(typeof dummyState !== 'undefined' && dummyState ? dummyState : null).replace(/</g, '\\u003c') %>
+  };
+  (function() {
+    var boot = window.__DUMMY__;
+    var phaseEl = document.getElementById('dummy-phase');
+    function render(state) {
+      if (!state) return;
+      boot.state = state;
+      phaseEl.textContent = 'มือ ' + state.hand + '/' + state.totalHands + ' · ' + state.phase;
+    }
+    if (typeof io !== 'function') return;
+    var socket = io({ reconnection: true, transports: ['websocket', 'polling'] });
+    socket.on('connect', function() {
+      socket.emit('initPlayer', boot.playerId);
+      socket.emit('setRoom', { roomId: boot.roomId, playerId: boot.playerId });
+      socket.emit('dummy_requestState', { roomId: boot.roomId });
+    });
+    socket.on('dummy_state', render);
+    socket.on('redirectToLobby', function() { window.location.href = '/room/' + boot.roomId; });
+  })();
+</script>

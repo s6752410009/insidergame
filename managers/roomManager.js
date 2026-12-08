@@ -343,6 +343,8 @@ ROOM_NAME_MODE_HINTS['ไฮโล'] = 'hilo';
 ROOM_NAME_MODE_HINTS['วงไฮโล'] = 'hilo';
 ROOM_NAME_MODE_HINTS['น้ำเต้าปูปลา'] = 'fishprawncrab';
 ROOM_NAME_MODE_HINTS['วงน้ำเต้าปูปลา'] = 'fishprawncrab';
+ROOM_NAME_MODE_HINTS['ดัมมี่'] = 'dummy';
+ROOM_NAME_MODE_HINTS['วงดัมมี่'] = 'dummy';
 
 /**
  * วาดแล้วทาย: รอบ 2/3/4 · เวลาวาด 60/80/100 วิ · หมวดคำ (mixed หรือหมวดเดียว)

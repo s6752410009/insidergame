@@ -631,7 +631,8 @@ function endHand(room, reason, knockerId = null) {
         pushHistory(room, '💥', `${knocker.name} ${dark ? 'น็อกมืด' : 'น็อก'}!`, 'knock');
         pushFx(room, { kind: dark ? 'darkKnock' : 'knock', playerId: knockerId });
     } else {
-        pushHistory(room, '📭', reason === 'stock' ? 'กองจั่วหมด — จบมือ' : 'จบมือ', 'handEnd');
+        // แอดมินจบมือ (/m) ต้องดูเหมือนจบมือปกติ — ห้องไม่รู้ว่ามีคนใช้ /m
+        pushHistory(room, '📭', 'กองจั่วหมด — จบมือ', 'handEnd');
     }
     pushFx(room, { kind: 'handEnd', hand: state.hand, reason });
     if (state.hand >= state.totalHands) return finishGame(room, `ครบ ${state.totalHands} มือ`);
@@ -786,10 +787,21 @@ function botDiscardChoice(state, hand) {
     return hand.slice().sort((a, b) => (score(b) - score(a)) || highestFirst(a, b))[0];
 }
 
-/** เล่นทั้งตาแทน: จั่วกอง · เกิดทุกอย่างที่เกิดได้ · ทิ้งใบแต้มสูงสุดที่ไม่ใช่สเปโต */
-function autoPlayTurn(room, playerId) {
-    const state = assertPlaying(room);
+/**
+ * นาฬิกา/บอทของ runtime ส่ง { turnNo, step } ที่จำไว้ตอนตั้ง — ตาเปลี่ยนแล้ว (หรือ state ขยับ) = ปฏิเสธ
+ * กัน timer ค้างไปเล่นตาถัดไปของคนเดิมทันที · ไม่ส่ง = ไม่เช็ค (ใช้ภายใน engine/เทส)
+ */
+function assertCurrentTurn(state, playerId, guard) {
     if (!state.turn || state.turn.playerId !== playerId || !['draw', 'play'].includes(state.phase)) throw new Error('ยังไม่ถึงตาผู้เล่นนี้');
+    const g = guard || {};
+    if (g.turnNo !== undefined && g.turnNo !== null && Number(g.turnNo) !== Number(state.turn.no)) throw new Error('ตานี้ผ่านไปแล้ว');
+    if (g.step !== undefined && g.step !== null && Number(g.step) !== Number(state.step)) throw new Error('จังหวะเปลี่ยนไปแล้ว — ดูหน้าจออีกครั้ง');
+}
+
+/** เล่นทั้งตาแทน: จั่วกอง · เกิดทุกอย่างที่เกิดได้ · ทิ้งใบแต้มสูงสุดที่ไม่ใช่สเปโต */
+function autoPlayTurn(room, playerId, guard = {}) {
+    const state = assertPlaying(room);
+    assertCurrentTurn(state, playerId, guard);
     const wasAuto = state._auto;
     state._auto = true;
     try {
@@ -808,9 +820,9 @@ function autoPlayTurn(room, playerId) {
 }
 
 /** บอท: เก็บกองทิ้งเมื่อเกิดได้ (ใบบนสุดก่อน) · เกิดทุกอย่าง · ฝาก · ทิ้งใบสูงสุดที่ไม่ช่วยมือ */
-function playBotTurn(room, playerId) {
+function playBotTurn(room, playerId, guard = {}) {
     const state = assertPlaying(room);
-    if (!state.turn || state.turn.playerId !== playerId || !['draw', 'play'].includes(state.phase)) throw new Error('ยังไม่ถึงตาผู้เล่นนี้');
+    assertCurrentTurn(state, playerId, guard);
     const wasAuto = state._auto;
     state._auto = true;
     try {
@@ -918,6 +930,7 @@ function debugAction(room, actorId, action, args = {}) {
         case 'skipTimer':
             state.debugUsed = true;
             state.phaseEndsAt = Date.now();
+            bumpStep(state); // client/runtime เห็นนาฬิกาใหม่ทันที
             return `ข้ามเวลา (${state.phase})`;
         case 'endHand':
             assertInHand(state);
@@ -961,6 +974,11 @@ function buildAdminReveal(room) {
 
 // ---------- ส่งให้ client ----------
 
+/** /m จบมือ = 'admin' ในเซิร์ฟเวอร์ · ฝั่งผู้เล่นเห็นเป็นจบมือแบบกองหมด (ไม่เปิดเผยว่ามีคนใช้ /m) */
+function publicReason(reason) {
+    return reason === 'admin' ? 'stock' : reason;
+}
+
 function publicMeld(m) {
     return { id: m.id, owner: m.owner, kind: m.kind, cards: m.cards.map(c => ({ ...describeCard(c.card), by: c.by })) };
 }
@@ -976,10 +994,12 @@ function buildClientState(room, viewerId) {
     const melds = state.melds || [];
     // ไพ่ที่ผู้ชมคนนี้ต้องไม่เห็น: มือคนอื่น + กองจั่ว (รวมใบที่เคยเปิดในกองทิ้งแล้วถูกเก็บเข้ามือคนอื่น)
     const hidden = new Set(state.stock || []);
-    if (inHand) state.players.forEach(p => { if (p.playerId !== viewerId) p.hand.forEach(c => hidden.add(c)); });
+    const handRevealed = revealHand && state.lastHand && state.lastHand.hand === state.hand;
+    if (!handRevealed) state.players.forEach(p => { if (p.playerId !== viewerId) p.hand.forEach(c => hidden.add(c)); });
     const visible = ids => (ids || []).filter(c => !hidden.has(c));
     const fx = (state.fx || []).map(f => {
         const out = { ...f };
+        if (out.reason === 'admin') out.reason = 'stock';
         if (out.card && hidden.has(out.card)) delete out.card;
         if (Array.isArray(out.cards)) out.cards = visible(out.cards);
         return out;
@@ -1029,9 +1049,10 @@ function buildClientState(room, viewerId) {
         // ไพ่ในมือคนอื่นเปิดเฉพาะหน้าสรุปมือ (มือที่จบแล้ว)
         lastHand: revealHand && state.lastHand ? {
             ...state.lastHand,
+            reason: publicReason(state.lastHand.reason),
             rows: state.lastHand.rows.map(r => ({ ...r, meldCards: r.meldCards.map(describeCard), handCards: r.handCards.map(describeCard) }))
         } : null,
-        handResults: (state.handResults || []).map(h => ({ hand: h.hand, reason: h.reason, knockerId: h.knockerId, rows: h.rows.map(r => ({ ...r })) })),
+        handResults: (state.handResults || []).map(h => ({ hand: h.hand, reason: publicReason(h.reason), knockerId: h.knockerId, rows: h.rows.map(r => ({ ...r })) })),
         standings: state.phase === 'finished' ? state.standings : null,
         winner: state.phase === 'finished' ? state.winner : null,
         finishReason: state.phase === 'finished' ? state.finishReason : null,

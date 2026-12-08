@@ -39,6 +39,7 @@ ENGINES.mystery = require('./mysteryEngine');
 const diceTableEngine = require('./diceTableEngine');
 ENGINES.hilo = diceTableEngine.forVariant('hilo');
 ENGINES.fishprawncrab = diceTableEngine.forVariant('fishprawncrab');
+ENGINES.dummy = require('./dummyEngine');
 
 function isPokerMode(gameMode) {
     return gameMode === 'poker5' || gameMode === 'poker4';
@@ -144,6 +145,12 @@ function normalizeGameMode(gameMode) {
         namtao: 'fishprawncrab',
         น้ำเต้าปูปลา: 'fishprawncrab',
         hoohey: 'fishprawncrab'
+    });
+    Object.assign(aliases, {
+        dummy: 'dummy',
+        ดัมมี่: 'dummy',
+        ดัมมี: 'dummy',
+        ไพ่ดัมมี่: 'dummy'
     });
 
     return ENGINES[aliases[compactMode]] ? aliases[compactMode] : 'insider';

@@ -116,6 +116,7 @@ GAME_MODES.push('setthi');
 GAME_MODES.push('slave');
 GAME_MODES.push('mystery');
 GAME_MODES.push('hilo', 'fishprawncrab');
+GAME_MODES.push('dummy');
 
 function createDefaultModeStats() {
     return {
@@ -138,7 +139,8 @@ function createDefaultModeStats() {
         slave: { games: 0, wins: 0, losses: 0 },
         mystery: { games: 0, wins: 0, losses: 0 },
         hilo: { games: 0, wins: 0, losses: 0 },
-        fishprawncrab: { games: 0, wins: 0, losses: 0 }
+        fishprawncrab: { games: 0, wins: 0, losses: 0 },
+        dummy: { games: 0, wins: 0, losses: 0 }
     };
 }
 
@@ -495,6 +497,10 @@ function recordGameEnd(roomId, gameResult) {
 
     if (gameResult?.mode === 'hilo' || gameResult?.mode === 'fishprawncrab') {
         return recordDiceTableGameEnd(roomId, gameResult);
+    }
+
+    if (gameResult?.mode === 'dummy') {
+        return recordDummyGameEnd(roomId, gameResult);
     }
 
     return recordInsiderGameEnd(roomId, gameResult);
@@ -977,6 +983,69 @@ function recordMysteryGameEnd(roomId, gameResult) {
         if (isKiller) entry.caughtAsKiller = caught;
         else entry.votedKiller = player.votedKiller === true;
         stat.gameHistory.unshift(entry);
+        if (stat.gameHistory.length > MAX_GAME_HISTORY) {
+            stat.gameHistory = stat.gameHistory.slice(0, MAX_GAME_HISTORY);
+        }
+    });
+
+    saveStats();
+}
+
+/**
+ * ดัมมี่: อันดับ 1 (แต้มรวม 3 มือสูงสุด ไม่ออกกลางเกม) ชนะ คนอื่นแพ้
+ * runtime ส่งมาเฉพาะเกมคนล้วน ไม่ใช้ /m ไม่ล้มเพราะคนออก · กันบอทซ้ำอีกชั้นที่นี่ · resultId กันนับซ้ำหลังกู้ snapshot เก่า
+ */
+function recordDummyGameEnd(roomId, gameResult) {
+    const { winner, standings, roomName, hands, resultId } = gameResult;
+    const mode = 'dummy';
+    if (!winner || !winner.playerId || !Array.isArray(standings) || standings.length === 0) {
+        console.warn('Invalid dummy game result data');
+        return;
+    }
+    if (standings.some(row => row && isBotPlayerId(row.playerId))) return;
+    if (typeof resultId === 'string' && resultId && standings.some(row => {
+        const existing = row && row.playerId ? stats.get(row.playerId) : null;
+        return existing && Array.isArray(existing.gameHistory) && existing.gameHistory.some(entry => entry && entry.resultId === resultId);
+    })) {
+        console.warn(`Dummy result ${resultId} already recorded — skipped`);
+        return;
+    }
+
+    const gameTimestamp = new Date().toISOString();
+    standings.forEach(row => {
+        if (!row || !row.playerId) return;
+        const stat = initializeStats(row.playerId, row.name);
+        if (!stat) return;
+        if (!stat.modeStats[mode]) stat.modeStats[mode] = { games: 0, wins: 0, losses: 0 };
+        const playerWon = row.playerId === winner.playerId;
+        const total = Number(row.total) || 0;
+
+        stat.totalGames += 1;
+        stat.modeStats[mode].games += 1;
+        if (playerWon) {
+            stat.wins += 1;
+            stat.modeStats[mode].wins += 1;
+        } else {
+            stat.losses += 1;
+            stat.modeStats[mode].losses += 1;
+        }
+
+        stat.lastPlayedAt = gameTimestamp;
+        stat.gameHistory.unshift({
+            mode,
+            date: gameTimestamp,
+            roomId,
+            resultId: typeof resultId === 'string' && resultId ? resultId : null,
+            roomName: roomName || 'ไม่ทราบ',
+            won: playerWon,
+            rank: Number(row.rank) || null,
+            total,
+            handScores: Array.isArray(row.handScores) ? row.handScores.map(n => Number(n) || 0).slice(0, 3) : [],
+            left: !!row.left,
+            winnerName: winner.name || 'ไม่ทราบ',
+            playerCount: standings.length,
+            resultText: `ดัมมี่ อันดับ ${Number(row.rank) || '-'} · ${total > 0 ? '+' : ''}${total} แต้ม · ${Number(hands) || 0} มือ`
+        });
         if (stat.gameHistory.length > MAX_GAME_HISTORY) {
             stat.gameHistory = stat.gameHistory.slice(0, MAX_GAME_HISTORY);
         }

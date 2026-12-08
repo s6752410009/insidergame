@@ -131,6 +131,8 @@ const colorcardsRuntime = require('./games/colorcardsRuntime')(() => ({ io, room
 const setthiRuntime = require('./games/setthiRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby, isSiteAdminPlayer, setthiGold }));
 // โต๊ะเต๋า: ไฮโล (hilo) + น้ำเต้าปูปลา (fishprawncrab) ใช้ runtime เดียว
 const diceRuntime = require('./games/diceTableRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby, isSiteAdminPlayer }));
+// ดัมมี่ (dummy) — runtime แบบเดียวกับโต๊ะเต๋า (นาฬิกาต่อตา · บอท · กู้หลังรีสตาร์ต · สถิติกันนับซ้ำ)
+const dummyRuntime = require('./games/dummyRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby, isSiteAdminPlayer }));
 const spyfallReturnTimeouts = new Map();
 // Spyfall: เวลาให้อ่านเฉลยก่อนพากลับห้องรอ (เดิม 3 วิ อ่านไม่ทัน) + นับถอยหลังอีก 5 วิ
 const SPYFALL_RETURN_DELAY_MS = Number(process.env.SPYFALL_RETURN_DELAY_MS) || 20000;
@@ -762,6 +764,7 @@ function isFinishedTableReturnMode(gameMode) {
     if (gameMode === 'party') return true;
     if (gameMode === 'mystery') return true;
     if (diceRuntime.isMode(gameMode)) return true;
+    if (dummyRuntime.isMode(gameMode)) return true;
     if (gameMode === 'drawguess') return true;
     if (gameMode === 'colorcards') return true;
     if (gameMode === 'setthi') return true;
@@ -802,6 +805,7 @@ function returnFinishedGameToLobby(roomId) {
     partyRuntime.clearTimers(roomId);
     mysteryRuntime.clearTimers(roomId);
     diceRuntime.clearTimers(roomId);
+    dummyRuntime.clearTimers(roomId);
     drawguessRuntime.clearTimers(roomId);
     colorcardsRuntime.clearTimers(roomId);
     slaveRuntime.clearTimers(roomId);
@@ -1444,6 +1448,7 @@ function clearAllRoomTimers(roomId) {
     partyRuntime.clearTimers(roomId);
     mysteryRuntime.clearTimers(roomId);
     diceRuntime.clearTimers(roomId);
+    dummyRuntime.clearTimers(roomId);
     drawguessRuntime.clearTimers(roomId);
     colorcardsRuntime.clearTimers(roomId);
     slaveRuntime.clearTimers(roomId);
@@ -1665,6 +1670,7 @@ GAME_MODE_LOG_STYLES.slave = { label: 'สลาฟ', emoji: '🃏', badgeBg: 'r
 GAME_MODE_LOG_STYLES.setthi = { label: 'เศรษฐี', emoji: '💰', badgeBg: 'rgba(245,200,107,0.22)', badgeColor: '#fde68a' };
 GAME_MODE_LOG_STYLES.hilo = { label: 'ไฮโล', emoji: '🎲', badgeBg: 'rgba(245,200,107,0.2)', badgeColor: '#fde68a' };
 GAME_MODE_LOG_STYLES.fishprawncrab = { label: 'น้ำเต้าปูปลา', emoji: '🦀', badgeBg: 'rgba(229,57,53,0.2)', badgeColor: '#fecaca' };
+GAME_MODE_LOG_STYLES.dummy = { label: 'ดัมมี่', emoji: '🃏', badgeBg: 'rgba(245,200,107,0.2)', badgeColor: '#fde68a' };
 
 function getGameModeLogStyle(gameMode) {
     const engine = getGameEngine(gameMode);
@@ -1815,6 +1821,9 @@ function buildGameEndNotification(room) {
     }
     if (diceRuntime.isMode(mode)) {
         return diceRuntime.gameEndNotification(room);
+    }
+    if (dummyRuntime.isMode(mode)) {
+        return dummyRuntime.gameEndNotification(room);
     }
 
     if (mode === 'drawguess') {
@@ -4246,6 +4255,8 @@ function broadcastGameStateForRoom(room) {
         mysteryRuntime.emitRoomState(room);
     } else if (diceRuntime.isMode(room.settings.gameMode)) {
         diceRuntime.emitRoomState(room);
+    } else if (dummyRuntime.isMode(room.settings.gameMode)) {
+        dummyRuntime.emitRoomState(room);
     } else if (room.settings.gameMode === 'wavelength') {
         wavelengthRuntime.emitRoomState(room);
     } else if (room.settings.gameMode === 'drawguess') {
@@ -4454,6 +4465,14 @@ function handleMidGamePlayerRemoval(room, playerId) {
                 diceRuntime.handleLeft(room, playerId);
             } catch (error) {
                 reportGameError(room, '[dice] handlePlayerLeft failed', error);
+            }
+        }
+        // ดัมมี่: ทางนี้มาจากการออกจริงเท่านั้น (กดออก/เตะ/แบน/sweep หลังหลุดเกินเวลาพัก) — รีเฟรช/เน็ตหลุดไม่ผ่านที่นี่
+        if (dummyRuntime.isMode(room.settings.gameMode)) {
+            try {
+                dummyRuntime.handleLeft(room, playerId);
+            } catch (error) {
+                reportGameError(room, '[dummy] handlePlayerLeft failed', error);
             }
         }
         if (room.settings.gameMode === 'wavelength') {
@@ -4864,6 +4883,9 @@ function recoverGamePhaseTimers() {
         if (diceRuntime.isMode(room.settings.gameMode)) {
             diceRuntime.recover(room);
         }
+        if (dummyRuntime.isMode(room.settings.gameMode)) {
+            dummyRuntime.recover(room);
+        }
         if (room.settings.gameMode === 'wavelength') {
             wavelengthRuntime.recover(room);
         }
@@ -4974,6 +4996,9 @@ function runRoomCleanupSweep() {
         if (diceRuntime.isMode(room.settings.gameMode) && roomManager.isRoomGameInProgress(room)) {
             diceRuntime.forceResolve(room);
         }
+        if (dummyRuntime.isMode(room.settings.gameMode) && roomManager.isRoomGameInProgress(room)) {
+            dummyRuntime.forceResolve(room);
+        }
         if (room.settings.gameMode === 'wavelength' && roomManager.isRoomGameInProgress(room)) {
             wavelengthRuntime.forceResolve(room);
         }
@@ -5003,6 +5028,7 @@ function runRoomCleanupSweep() {
         partyRuntime.clearTimers(candidate.roomId);
         mysteryRuntime.clearTimers(candidate.roomId);
         diceRuntime.clearTimers(candidate.roomId);
+        dummyRuntime.clearTimers(candidate.roomId);
         colorcardsRuntime.clearTimers(candidate.roomId);
         slaveRuntime.clearTimers(candidate.roomId);
         setthiRuntime.clearTimers(candidate.roomId);
@@ -6183,7 +6209,7 @@ app.get('/how-to-play', function(req, res) {
     // จำนวนผู้เล่นของแต่ละเกม อ่านจาก engine ตรง ๆ หน้าวิธีเล่นจะได้ไม่ค้างตัวเลขเก่า
     const gameLimits = {};
     ['insider', 'werewolf', 'spyfall', 'undercover', 'avalon', 'blackmarket', 'coup', 'liar', 'poker5', 'poker4',
-        'pokdeng', 'colorcards', 'codenames', 'wavelength', 'drawguess', 'setthi', 'slave', 'party', 'mystery', 'hilo', 'fishprawncrab'].forEach(id => {
+        'pokdeng', 'colorcards', 'codenames', 'wavelength', 'drawguess', 'setthi', 'slave', 'party', 'mystery', 'hilo', 'fishprawncrab', 'dummy'].forEach(id => {
         const engine = getGameEngine(id);
         if (engine && engine.minPlayers) gameLimits[id] = { min: engine.minPlayers, max: engine.maxPlayers };
     });
@@ -6444,6 +6470,25 @@ function renderGameBoard(res, room, playerId, playerInRoom, gameStatePlayer, { s
                 settings: room.settings
             },
             diceState: diceRuntime.buildPayload(room, playerId),
+            chatHistory: Array.isArray(room.chatHistory) ? room.chatHistory : []
+        });
+    }
+
+    if (dummyRuntime.isMode(room.settings.gameMode)) {
+        return res.render('dummyBoard.ejs', {
+            player: gameStatePlayer,
+            playerInfo: playerInRoom,
+            room: {
+                roomId: room.roomId,
+                name: room.name,
+                playerCount: room.players.filter(p => p.socketId).length,
+                maxPlayers: room.settings.maxPlayers,
+                locked: room.settings.locked,
+                admin: !spectator && room.admin === playerId,
+                isSiteAdmin: !spectator && isSiteAdminPlayer(playerId),
+                settings: room.settings
+            },
+            dummyState: dummyRuntime.buildPayload(room, playerId),
             chatHistory: Array.isArray(room.chatHistory) ? room.chatHistory : []
         });
     }
@@ -7312,6 +7357,9 @@ function syncGameStateToSocket(room, socketId, playerId, { spectator = false } =
     } else if (diceRuntime.isMode(room.settings.gameMode)) {
         diceRuntime.emitState(room, socketId, playerId);
         if (!spectator) diceRuntime.ensureRunning(room);
+    } else if (dummyRuntime.isMode(room.settings.gameMode)) {
+        dummyRuntime.emitState(room, socketId, playerId);
+        if (!spectator) dummyRuntime.ensureRunning(room);
     } else if (gameStatePlayer && gameStatePlayer.role) {
         if (room.settings.gameMode === 'werewolf') {
             emitWerewolfState(room, socketId, playerId);
@@ -7643,6 +7691,9 @@ io.sockets.on('connection', function(socket) {
         } else if (diceRuntime.isMode(refreshedRoom?.settings?.gameMode)) {
             diceRuntime.emitState(refreshedRoom, socket.id, playerId);
             diceRuntime.ensureRunning(refreshedRoom);
+        } else if (dummyRuntime.isMode(refreshedRoom?.settings?.gameMode)) {
+            dummyRuntime.emitState(refreshedRoom, socket.id, playerId);
+            dummyRuntime.ensureRunning(refreshedRoom);
         } else if (refreshedRoom?.settings?.gameMode === 'wavelength') {
             wavelengthRuntime.handlePresence(refreshedRoom);
         } else if (refreshedRoom?.settings?.gameMode === 'drawguess') {
@@ -7688,6 +7739,7 @@ io.sockets.on('connection', function(socket) {
     partyRuntime.clearTimers(roomId);
     mysteryRuntime.clearTimers(roomId);
     diceRuntime.clearTimers(roomId);
+    dummyRuntime.clearTimers(roomId);
             drawguessRuntime.clearTimers(roomId);
             colorcardsRuntime.clearTimers(roomId);
             slaveRuntime.clearTimers(roomId);
@@ -7760,6 +7812,8 @@ io.sockets.on('connection', function(socket) {
                 mysteryRuntime.emitRoomState(refreshedRoom);
             } else if (diceRuntime.isMode(refreshedRoom.settings.gameMode)) {
                 diceRuntime.emitRoomState(refreshedRoom);
+            } else if (dummyRuntime.isMode(refreshedRoom.settings.gameMode)) {
+                dummyRuntime.emitRoomState(refreshedRoom);
             } else if (refreshedRoom.settings.gameMode === 'wavelength') {
                 wavelengthRuntime.emitRoomState(refreshedRoom);
             } else if (refreshedRoom.settings.gameMode === 'drawguess') {
@@ -11208,6 +11262,119 @@ io.sockets.on('connection', function(socket) {
     safeOn(socket, 'dice_debug', function(data, callback) { handleDiceDebug(socket, callback, String(data?.action || ''), data); });
     // ===== END DICE TABLE =====
 
+    // ===== DUMMY (ดัมมี่) =====
+    // state ส่งเฉพาะ socket ของแต่ละคน ('dummy_state') · ทุกคำสั่งผู้เล่นต้องแนบ step (กันกดจากหน้าจอเก่า/กดเบิ้ล/สองคนพร้อมกัน)
+    function getDummySocketRoom(socket) {
+        const room = getSocketRoom(socket);
+        return room && dummyRuntime.isMode(room.settings.gameMode) ? room : null;
+    }
+    safeOn(socket, 'dummy_requestState', function(data) {
+        const room = getDummySocketRoom(socket);
+        if (!room || (data?.roomId && data.roomId !== room.roomId)) return;
+        dummyRuntime.emitState(room, socket.id, socket.playerId);
+        // บูตใหม่แล้วยังไม่มีนาฬิกา = กู้เลย (ยิง state ใหม่ให้ทั้งห้อง) · ไม่งั้นแค่ตั้งบอท
+        if (!dummyRuntime.ensureRunning(room)) dummyRuntime.scheduleBots(room);
+    });
+    function handleDummyCommand(socket, callback, run) {
+        const done = typeof callback === 'function' ? callback : function() {};
+        const room = getDummySocketRoom(socket);
+        if (!room) return done({ success: false, error: 'ไม่พบโต๊ะดัมมี่' });
+        try {
+            // engine คืน state ทั้งก้อน (มีมือทุกคน/กองจั่ว) — ห้ามส่งกลับใน ack · ตอบแค่ step ใหม่
+            run(room, socket.playerId);
+            dummyRuntime.emitRoomState(room);
+            done({ success: true, step: room.gameState?.step });
+        } catch (error) {
+            done({ success: false, error: error.message || 'ทำรายการไม่สำเร็จ', step: room.gameState?.step });
+        }
+    }
+    // step: ไม่ส่งมา = null → engine ปฏิเสธ ("จังหวะเปลี่ยนไปแล้ว")
+    const dummyStep = data => (data && data.step !== undefined ? data.step : null);
+    const dummyCardId = value => (typeof value === 'string' ? value.slice(0, 4).toUpperCase() : null);
+    const dummyCardIds = value => (Array.isArray(value) ? value.slice(0, 13).map(dummyCardId) : null);
+    safeOn(socket, 'dummy_draw', function(data, callback) {
+        handleDummyCommand(socket, callback, (room, playerId) => { dummyRuntime.engine.drawStock(room, playerId, { step: dummyStep(data) }); });
+    });
+    safeOn(socket, 'dummy_take', function(data, callback) {
+        handleDummyCommand(socket, callback, (room, playerId) => {
+            const cardIds = data && data.cardIds !== undefined && data.cardIds !== null ? dummyCardIds(data.cardIds) : undefined;
+            dummyRuntime.engine.takeDiscard(room, playerId, { index: Number(data?.index), step: dummyStep(data), cardIds });
+        });
+    });
+    safeOn(socket, 'dummy_meld', function(data, callback) {
+        handleDummyCommand(socket, callback, (room, playerId) => { dummyRuntime.engine.meld(room, playerId, { cardIds: dummyCardIds(data?.cardIds), step: dummyStep(data) }); });
+    });
+    safeOn(socket, 'dummy_layOff', function(data, callback) {
+        handleDummyCommand(socket, callback, (room, playerId) => {
+            const targetMeldId = typeof data?.targetMeldId === 'string' ? data.targetMeldId.slice(0, 16) : null;
+            dummyRuntime.engine.layOff(room, playerId, { cardId: dummyCardId(data?.cardId), targetMeldId, step: dummyStep(data) });
+        });
+    });
+    safeOn(socket, 'dummy_discard', function(data, callback) {
+        handleDummyCommand(socket, callback, (room, playerId) => { dummyRuntime.engine.discard(room, playerId, { cardId: dummyCardId(data?.cardId), step: dummyStep(data) }); });
+    });
+    // บอท: หัวห้อง (หรือแอดมินเว็บ) เติมในห้องรอ ถึง 4 ที่นั่ง — เกมที่มีบอทไม่นับสถิติ
+    safeOn(socket, 'dummy_addBots', async (data, callback) => {
+        const done = typeof callback === 'function' ? callback : () => {};
+        try {
+            const target = roomManager.getRoom(data?.roomId || socket.roomId);
+            const mode = target && dummyRuntime.isMode(target.settings?.gameMode) ? target.settings.gameMode : '__not_dummy__';
+            const result = await addPartyBotsToRoom(socket, { ...(data || {}), count: data?.count ?? 1 }, { mode, seatCap: dummyRuntime.engine.maxPlayers, inFlight: dummyRuntime.botAddInFlight });
+            const room = roomManager.getRoom(data?.roomId || socket.roomId);
+            if (room) dummyRuntime.emitState(room);
+            done({ success: true, ...result });
+        } catch (error) { done({ success: false, error: error.message }); }
+    });
+    // /m ดูโต๊ะ: ทุกมือ + ลำดับกองจั่ว — แอดมินเว็บเท่านั้น ส่งกลับเฉพาะ socket ที่ขอ (ไม่ broadcast ไม่เก็บใน state)
+    safeOn(socket, 'dummy_admin_reveal', function() {
+        const room = getDummySocketRoom(socket);
+        if (!room) return;
+        if (!dummyRuntime.canDebug(room, socket.playerId)) {
+            io.to(socket.id).emit('dummy_admin_reveal_denied');
+            return;
+        }
+        const raw = dummyRuntime.adminRevealPayload(room);
+        if (!raw) {
+            io.to(socket.id).emit('dummy_admin_reveal_empty', { message: 'ยังไม่ได้เริ่มเกม' });
+            return;
+        }
+        const requester = playerManager.getPlayer(socket.playerId);
+        addServerLog(io, 'admin', room.roomId, `${requester?.playerName || socket.playerId} ใช้ /m ดูโต๊ะ${dummyRuntime.label()}`, 'warning',
+            { gameMode: room.settings.gameMode, meta: { event: 'dummy_admin_reveal', playerId: socket.playerId } });
+        io.to(socket.id).emit('dummy_admin_reveal', withDisplayNames(raw));
+    });
+    // /m เมนูทดสอบ: แอดมินเว็บเท่านั้น · ตีตรา debugUsed (ไม่นับสถิติ) · ลงแค่บันทึกแอดมิน ไม่ประกาศในห้อง
+    // ack (พร้อม note) กลับไปที่คนกดคนเดียว · state ผู้เล่นไม่มีร่องรอย /m (engine แปลงเหตุจบมือเป็นกองหมด)
+    const DUMMY_DEBUG_ACTIONS = ['giveCard', 'setNextStock', 'knockReady', 'skipTimer', 'endHand', 'botTurn'];
+    function handleDummyDebug(socket, callback, action, data) {
+        const done = typeof callback === 'function' ? callback : function() {};
+        const room = getDummySocketRoom(socket);
+        if (!room) return done({ success: false, error: 'ไม่พบโต๊ะดัมมี่' });
+        const playerId = socket.playerId;
+        if (!dummyRuntime.canDebug(room, playerId)) return done({ success: false, error: '/m ใช้ได้เฉพาะแอดมินเว็บ' });
+        if (!DUMMY_DEBUG_ACTIONS.includes(action)) return done({ success: false, error: 'ไม่รู้จักคำสั่งทดสอบ' });
+        const args = {};
+        if (typeof data?.target === 'string') args.target = data.target.slice(0, 80);
+        if (typeof data?.card === 'string') args.card = dummyCardId(data.card);
+        if (typeof data?.replace === 'string') args.replace = dummyCardId(data.replace);
+        let note = '';
+        try {
+            note = dummyRuntime.debug(room, playerId, action, args) || '';
+        } catch (error) {
+            return done({ success: false, error: error.message || 'ทำรายการไม่สำเร็จ' });
+        }
+        const requester = playerManager.getPlayer(playerId);
+        addServerLog(io, 'admin', room.roomId, `${requester?.playerName || playerId} ${note} (/m ${dummyRuntime.label()})`, 'warning',
+            { gameMode: room.settings.gameMode, meta: { event: 'dummy_debug_' + action, playerId } });
+        dummyRuntime.emitRoomState(room);
+        done({ success: true, note });
+    }
+    DUMMY_DEBUG_ACTIONS.forEach(action => {
+        safeOn(socket, 'dummy_debug_' + action, function(data, callback) { handleDummyDebug(socket, callback, action, data); });
+    });
+    safeOn(socket, 'dummy_debug', function(data, callback) { handleDummyDebug(socket, callback, String(data?.action || ''), data); });
+    // ===== END DUMMY =====
+
     // /m — แอดมินเว็บ (เท่านั้น) ดูข้อมูลลับของเกม · ส่งกลับเฉพาะ socket ที่ขอ ไม่ broadcast ไม่เก็บใน state
     // (แบบเดียวกับ undercover_admin_reveal) · engine.buildAdminReveal คืน null = ยังไม่มีข้อมูลลับ
     const ADMIN_REVEAL_LOG = {
@@ -12186,6 +12353,21 @@ io.sockets.on('connection', function(socket) {
                     sendChatMessageToRoom(io, roomId, 'System', `เริ่มวงแล้ว — ${kindMeta.icon || ''} ${kindMeta.label || ''} · ระดับ${partyRuntime.engine.LEVEL_META[currentRoom.gameState.level]}`, '#ef5350');
                     logGameStartFromRoom(currentRoom);
                     partyRuntime.emitRoomState(currentRoom);
+                    currentRoom.gameStarting = false;
+                    return;
+                }
+
+                if (dummyRuntime.isMode(currentRoom.settings.gameMode)) {
+                    dummyRuntime.startGame(currentRoom);
+                    currentRoom.chatHistory = (currentRoom.chatHistory || []).filter(entry => entry.playerName !== 'System');
+                    io.to(roomId).emit('gameStarting', { roomId: roomId });
+                    currentOnlinePlayers.forEach(p => {
+                        if (p.socketId) io.to(p.socketId).emit('gameStarting', { roomId: roomId });
+                    });
+                    sendChatMessageToRoom(io, roomId, 'System',
+                        'ดัมมี่เริ่มแล้ว — จั่วหรือเก็บ เกิด ฝาก แล้วทิ้ง · 3 มือ รวมแต้ม', '#f5c86b');
+                    logGameStartFromRoom(currentRoom);
+                    dummyRuntime.emitRoomState(currentRoom);
                     currentRoom.gameStarting = false;
                     return;
                 }

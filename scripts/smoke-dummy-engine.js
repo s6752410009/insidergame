@@ -469,6 +469,12 @@ function assertNoLeak(room, msg) {
     assert(P(room, 'p0').hand.includes('QS'), 'เก็บสเปโตไว้');
     eq(s.turn.playerId, 'p1', 'เปลี่ยนตา');
     throws(() => engine.autoPlayTurn(room, 'p0'), /ยังไม่ถึงตา/, 'เล่นแทนคนที่ไม่ใช่ตา');
+    // นาฬิกาค้าง: จำ turnNo/step ของตาเก่าไว้ → ตาใหม่ของคนเดิมห้ามถูกเล่นแทน
+    const staleTurn = s.turn.no - 1;
+    const snap = JSON.stringify(s);
+    throws(() => engine.autoPlayTurn(room, 'p1', { turnNo: staleTurn }), /ผ่านไปแล้ว/, 'turnNo เก่าเล่นแทนไม่ได้');
+    throws(() => engine.playBotTurn(room, 'p1', { step: s.step - 1 }), /จังหวะ/, 'step เก่าให้บอทเล่นไม่ได้');
+    eq(JSON.stringify(s), snap, 'ปฏิเสธแล้ว state ไม่เปลี่ยน');
     // หมดเวลาหลังเก็บกองทิ้ง: ใช้ใบที่เก็บมาให้ก่อน
     const r2 = makeRoom(2);
     rig(r2, { hands: { p0: ['5H', '6H', 'KD', '9C'], p1: ['AH'] }, discard: ['JC', '4H'] });
@@ -597,8 +603,10 @@ function assertNoLeak(room, msg) {
     eq(s.phase, 'handEnd', 'บอทเล่นแทนแล้วน็อก');
     eq(s.lastHand.knockerId, 'p0', 'p0 น็อก');
     const before = s.phaseEndsAt;
+    const stepBeforeSkip = s.step;
     engine.debugAction(room, 'p0', 'skipTimer');
     assert(s.phaseEndsAt <= Date.now() && s.phaseEndsAt !== before, 'ข้ามเวลา');
+    eq(s.step, stepBeforeSkip + 1, 'ข้ามเวลาแล้ว step ขยับ (client เห็นนาฬิกาใหม่)');
     throws(() => engine.debugAction(room, 'p0', 'endHand'), /ระหว่างเล่นมือ/, 'จบมือซ้ำไม่ได้');
     engine.nextHand(room, { rng: seeded(2) });
     engine.drawStock(room, 'p1', { step: step(room) });
@@ -611,6 +619,10 @@ function assertNoLeak(room, msg) {
     assertNoLeak(room, 'หลังใช้ /m');
     engine.debugAction(room, 'p0', 'endHand');
     eq(s.lastHand.reason, 'admin', 'แอดมินจบมือ');
+    // ผู้เล่นไม่รู้ว่ามี /m: เหตุจบมือฝั่ง client = กองหมด (lastHand · handResults · fx · ประวัติ)
+    const pub = engine.buildClientState(room, 'p1');
+    eq(pub.lastHand.reason, 'stock', 'client เห็นจบมือแบบกองหมด');
+    assert(!JSON.stringify(pub).includes('admin'), 'client state ไม่มีคำว่า admin');
 })();
 
 // ---------- 12) fuzz: บอทล้วนเล่นจนจบ ทุกตาถูกกติกา ไพ่ครบ 52 ไม่หลุด ----------
