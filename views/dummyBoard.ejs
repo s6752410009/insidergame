@@ -1,12 +1,130 @@
 <%- contentFor('content') %>
-<%# ดัมมี่ — หน้าชั่วคราว (Task 2) ให้ route render ได้และโหลด state จาก socket · กระดานจริงมาใน Task 3 %>
-<div id="dummy-board" data-room-id="<%= room.roomId %>" data-mode="dummy"
-  style="max-width:640px;margin:24px auto;padding:16px;text-align:left;background:#1d2026;color:#f3f4f6;border-radius:16px">
-  <h1 style="font-size:1.2rem;margin:0 0 8px">ดัมมี่</h1>
-  <p id="dummy-phase" style="margin:0">
-    <%= dummyState ? ('มือ ' + dummyState.hand + '/' + dummyState.totalHands + ' · ' + dummyState.phase) : 'กำลังโหลดโต๊ะ…' %>
-  </p>
-  <p style="margin:12px 0 0"><a href="/room/<%= encodeURIComponent(room.roomId) %>" style="color:#ffd66b">กลับห้อง</a></p>
+<%# ดัมมี่ — จอเดียวไม่เลื่อน (390×844, 360×740) · สื่อด้วยภาพ: ไพ่ กองเกิด กองทิ้ง กองจั่ว อวาตาร์ ป้ายฉลอง
+    แบบอย่างคือเศรษฐี/โต๊ะเต๋า (โทเคนสีกรมท่า/ทอง ฟอนต์ Chakra Petch ป้ายริบบิ้น แผง /m) — สไตล์อยู่ /static/css/dummyBoard.css
+    การทำงานอยู่ /js/dummyBoard.js · state มาทาง socket 'dummy_state' (มือคนอื่น/กองจั่วไม่เคยมาถึงหน้านี้) %>
+<link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/chatPanel.css">
+<link rel="stylesheet" href="/static/css/dummyBoard.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
+
+<div id="dmConn" class="dm-toast is-conn" hidden>กำลังเชื่อมต่อใหม่...</div>
+
+<div id="dummy-board" class="dm" data-room-id="<%= room.roomId %>" data-mode="dummy" data-phase="<%= typeof dummyState !== 'undefined' && dummyState ? dummyState.phase : 'lobby' %>">
+  <div class="dm-top">
+    <button type="button" class="dm-icon dm-exit" id="dmExitBtn" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">ออก</button>
+    <div class="dm-round" id="dmRound"><span class="dm-round-ico" aria-hidden="true">🃏</span><b id="dmRoundTxt">มือ –/3</b></div>
+    <span class="dm-top-gap"></span>
+    <button type="button" class="dm-icon" id="dmHelpBtn" data-control-icon="help" aria-label="กติกาและแต้ม" title="กติกาและแต้ม">?</button>
+    <button type="button" class="dm-icon dm-icon--emoji" id="dmRankBtn" aria-label="ตารางแต้ม" title="ตารางแต้ม"><span aria-hidden="true">🏆</span></button>
+    <button type="button" class="dm-icon" id="dmSoundBtn" data-control-icon="sound" aria-pressed="true" aria-label="เสียงเกม" title="เสียงเกม">เสียง</button>
+    <button type="button" id="toggleChat" class="dm-icon dm-chat-btn" aria-expanded="false" aria-controls="chatBox" data-control-icon="chat" aria-label="แชท" title="แชท">แชท <span id="chatUnreadDot" class="unread-dot" style="display:none;"></span></button>
+  </div>
+
+  <div class="dm-opps" id="dmOpps" aria-label="คู่แข่ง"></div>
+
+  <div class="dm-now" id="dmNow" role="status" aria-live="polite">
+    <span class="dm-now-ico" id="dmNowIco" aria-hidden="true">🃏</span>
+    <b class="dm-now-txt" id="dmNowText">กำลังเปิดโต๊ะ</b>
+    <span class="dm-now-sec" id="dmNowSec"></span>
+    <span class="dm-now-bar" aria-hidden="true"><i id="dmNowBar"></i></span>
+  </div>
+
+  <div class="dm-table" id="dmTable">
+    <div class="dm-melds" id="dmMelds" aria-label="กองเกิดของคู่แข่ง"></div>
+    <div class="dm-piles">
+      <span class="dm-emblem" aria-hidden="true">ดัมมี่</span>
+      <button type="button" class="dm-stock" id="dmStock" aria-label="กองจั่ว">
+        <img src="/assets/games/poker/back.svg" alt="" draggable="false"><img src="/assets/games/poker/back.svg" alt="" draggable="false"><img src="/assets/games/poker/back.svg" alt="" draggable="false">
+        <b class="dm-stock-n" id="dmStockN"></b>
+      </button>
+      <div class="dm-discard" id="dmDiscard" data-hscroll role="group" aria-label="กองทิ้ง"></div>
+    </div>
+    <div class="dm-mylane" id="dmMyLane" aria-label="กองเกิดของฉัน"></div>
+  </div>
+
+  <div class="dm-hand" id="dmHand" role="group" aria-label="ไพ่ในมือ"></div>
+
+  <div class="dm-dock" id="dmDock">
+    <div class="dm-me" id="dmMe"></div>
+    <button type="button" class="dm-btn dm-btn--icon" id="dmSortBtn" aria-label="เรียงไพ่" title="เรียงไพ่"><span class="dm-sort-ico" id="dmSortIco" aria-hidden="true"></span></button>
+    <button type="button" class="dm-btn dm-btn--ghost" id="dmAltBtn" hidden></button>
+    <button type="button" class="dm-btn dm-btn--primary" id="dmMainBtn" disabled>รอ</button>
+  </div>
+</div>
+
+<div class="dm-fx" id="dmFx" aria-hidden="true"></div>
+<div class="dm-sheet" id="dmSheet" role="dialog" aria-modal="true" aria-labelledby="dmSheetTitle" hidden>
+  <div class="dm-sheet-scrim" data-close="1"></div>
+  <div class="dm-sheet-card" id="dmSheetCard"></div>
+</div>
+<div class="dm-end" id="dmEnd" role="dialog" aria-modal="true" aria-label="สรุปผล" hidden></div>
+
+<div id="dmDebug" class="dm-debug" hidden role="dialog" aria-label="เมนูทดสอบ /m">
+  <div class="dm-debug-head" id="dmDebugHead">
+    <span class="dm-debug-title">🛠 /m</span>
+    <span class="dm-dbg-headtgt" id="dmDbgHeadTarget" aria-live="polite"></span>
+    <span class="dm-debug-tools">
+      <button type="button" id="dmDebugToggle" class="dm-debug-toggle" aria-label="ย่อ">–</button>
+      <button type="button" id="dmDebugClose" class="dm-debug-toggle" aria-label="ปิดเมนูทดสอบ">✕</button>
+    </span>
+  </div>
+  <div class="dm-debug-body">
+    <div class="dm-dbg-target">
+      <span class="dm-dbg-lbl">🎯 ทำกับ:</span><b id="dmDbgTargetName">—</b>
+      <div id="dmDbgTargets" class="dm-dbg-targets" role="radiogroup" aria-label="เลือกผู้เล่นเป้าหมาย"></div>
+    </div>
+    <div class="dm-dbg-status" id="dmDbgStatus" role="status" aria-live="polite"></div>
+
+    <details class="dm-dbg-sec" open><summary>👀 ดูไพ่ <small>ทุกมือ · กองจั่ว</small></summary>
+      <div class="dm-dbg-reveal" id="dmDbgReveal"></div>
+    </details>
+
+    <details class="dm-dbg-sec" open><summary>🃏 ให้ไพ่ <small>จากกองจั่ว</small></summary>
+      <div class="dm-dbg-pick">
+        <span class="dm-dbg-preview" id="dmDbgPreview" aria-live="polite"></span>
+        <div class="dm-dbg-suits" id="dmDbgSuits" role="radiogroup" aria-label="ดอก"></div>
+      </div>
+      <div class="dm-dbg-ranks" id="dmDbgRanks" role="radiogroup" aria-label="แต้ม"></div>
+      <div class="dm-dbg-grid">
+        <button type="button" data-dbg="giveCard">🎁 ให้เป้าหมาย</button>
+        <button type="button" data-dbg="setNextStock" class="is-ghost">⤴ ใบถัดไป</button>
+      </div>
+    </details>
+
+    <details class="dm-dbg-sec"><summary>💥 น็อก · 🤖 บอท</summary>
+      <div class="dm-dbg-grid">
+        <button type="button" data-dbg="knockReady">💥 มือพร้อมน็อก</button>
+        <button type="button" data-dbg="botTurn" class="is-ghost">🤖 บอทเล่นตานี้</button>
+      </div>
+    </details>
+
+    <details class="dm-dbg-sec"><summary>⏰ เวลา · 🏁 จบมือ</summary>
+      <div class="dm-dbg-grid">
+        <button type="button" data-dbg="skipTimer" class="is-ghost">⏭ ข้ามเวลา</button>
+        <button type="button" data-dbg="endHand" class="is-danger">🏁 จบมือนี้</button>
+      </div>
+    </details>
+    <div class="dm-debug-note">ไม่แจ้งในแชท · เกมนี้ไม่นับสถิติ</div>
+  </div>
+</div>
+
+<div id="chatBox" class="chat-box" role="dialog" aria-modal="true" aria-labelledby="dmChatTitle" aria-hidden="true" style="display:none;">
+  <div class="chat-header">
+    <div class="chat-title" id="dmChatTitle">แชท</div>
+    <button type="button" id="closeChat" class="chat-close" aria-label="ปิดแชท">✕</button>
+  </div>
+  <div id="replyPreview" class="chat-reply-preview-bar" style="display:none;">
+    <div class="reply-content">
+      <span class="reply-indicator">ตอบกลับ</span>
+      <span class="reply-player-name"></span>:
+      <span class="reply-message-content"></span>
+    </div>
+    <button type="button" class="reply-cancel-btn" aria-label="ยกเลิกการตอบกลับ">✕</button>
+  </div>
+  <div id="chatMessages" class="chat-messages" role="log" aria-live="polite"></div>
+  <div class="chat-input-wrap">
+    <textarea id="chatInput" rows="1" placeholder="พิมพ์ข้อความ..." aria-label="พิมพ์ข้อความ"></textarea>
+    <button type="button" id="sendChat" class="btn-chat-send" aria-label="ส่ง">ส่ง</button>
+  </div>
 </div>
 
 <%- contentFor('script') %>
@@ -14,24 +132,13 @@
   window.__DUMMY__ = {
     roomId: <%- JSON.stringify(String(room.roomId)) %>,
     playerId: <%- JSON.stringify(String(player.playerId || '')) %>,
+    playerName: <%- JSON.stringify(String(player.name || player.playerName || '')).replace(/</g, '\\u003c') %>,
+    isHost: <%= room.admin === true ? 'true' : 'false' %>,
+    isSiteAdmin: <%= room.isSiteAdmin === true ? 'true' : 'false' %>,
     state: <%- JSON.stringify(typeof dummyState !== 'undefined' && dummyState ? dummyState : null).replace(/</g, '\\u003c') %>
   };
-  (function() {
-    var boot = window.__DUMMY__;
-    var phaseEl = document.getElementById('dummy-phase');
-    function render(state) {
-      if (!state) return;
-      boot.state = state;
-      phaseEl.textContent = 'มือ ' + state.hand + '/' + state.totalHands + ' · ' + state.phase;
-    }
-    if (typeof io !== 'function') return;
-    var socket = io({ reconnection: true, transports: ['websocket', 'polling'] });
-    socket.on('connect', function() {
-      socket.emit('initPlayer', boot.playerId);
-      socket.emit('setRoom', { roomId: boot.roomId, playerId: boot.playerId });
-      socket.emit('dummy_requestState', { roomId: boot.roomId });
-    });
-    socket.on('dummy_state', render);
-    socket.on('redirectToLobby', function() { window.location.href = '/room/' + boot.roomId; });
-  })();
 </script>
+<script src="/js/chatPanel.js"></script>
+<script src="/js/roomExit.js"></script>
+<script src="/assets/games/setthi/setthi-art.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
+<script src="/js/dummyBoard.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>

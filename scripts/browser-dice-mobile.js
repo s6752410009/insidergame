@@ -193,6 +193,14 @@ async function playVariant(server, browser, mode, adminId) {
     await page.setViewportSize({ width: 360, height: 740 });
     await delay(200);
     await shoot(page, `${mode}-05-debug-panel-360x740`);
+    const dbgBottom = await page.evaluate(() => document.getElementById('dtDebug').getBoundingClientRect().bottom);
+    ok(dbgBottom <= 740 * 0.66, `${mode}: /m panel leaves the lower board usable at 360×740 (bottom ${Math.round(dbgBottom)})`);
+    await page.locator('#dtDebugToggle').click();
+    await waitUi(page, () => document.getElementById('dtDebug').classList.contains('is-min'));
+    const minH = await page.evaluate(() => document.getElementById('dtDebug').getBoundingClientRect().height);
+    ok(minH <= 70, `${mode}: /m panel minimises to a small bar (${Math.round(minH)}px)`);
+    await page.locator('#dtDebugToggle').click();
+    await waitUi(page, () => !document.getElementById('dtDebug').classList.contains('is-min'));
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('#dtDebugClose').click();
 

@@ -217,7 +217,7 @@ async function scenarioBots(base) {
     assert(!/"stock"|debugUsed|"_auto"|foolCheck|"ranked"/.test(json), 'state ไม่มีกองจั่ว/ข้อมูล /m');
     assert(s0.players.filter(p => !p.isSelf).every(p => p.hand === undefined && p.handCount === 7), 'คนอื่นเห็นแค่จำนวนไพ่');
     const html = await (await fetch(`${base}/game/${roomId}?playerId=${encodeURIComponent(human.id)}`)).text();
-    assert(html.includes('id="dummy-board"') && html.includes('dummy_requestState'), 'หน้าเกม render กระดานดัมมี่');
+    assert(html.includes('id="dummy-board"') && html.includes('/js/dummyBoard.js'), 'หน้าเกม render กระดานดัมมี่');
     assert(!html.includes('"stock"'), 'หน้าเกมไม่ฝังกองจั่ว');
 
     // คำสั่งผิดถูกปฏิเสธ (state ไม่ขยับ)

@@ -588,7 +588,8 @@ html.dt-active #toggleChat.dt-chat-btn { position: relative; inset: auto; bottom
 .dt-dbg-next { margin-top: 8px; font-size: 0.85rem; color: var(--st-muted); min-height: 1em; }
 .dt-debug-note { margin-top: 8px; font-size: 0.8rem; color: var(--st-muted); }
 @media (max-width: 600px) {
-  .dt-debug { left: 8px; right: 8px; width: auto; top: calc(54px + env(safe-area-inset-top, 0px)); max-height: calc(100dvh - 64px); }
+  /* จอมือถือ: แผงกินไม่เกินราวครึ่งจอ ให้จาน/ปุ่มข้างล่างยังกดได้ (ย่อ – ได้อีก) */
+  .dt-debug { left: 8px; right: 8px; width: auto; top: calc(54px + env(safe-area-inset-top, 0px)); max-height: min(56dvh, calc(100dvh - 64px)); }
   .dt-debug.is-min { left: auto; }
 }
 

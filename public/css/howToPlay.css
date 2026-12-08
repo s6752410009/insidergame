@@ -1441,3 +1441,31 @@ body.content .container-fluid {
 .dtp-syms .dtp-sym { width: 44px; height: 44px; background: transparent; }
 .dtp-syms b { font-size: 0.85rem; color: #f3f6fc; }
 @media (max-width: 420px) { .dtp-syms { grid-template-columns: repeat(3, 1fr); } }
+
+/* ---------- ดัมมี่: ไพ่หน้าขาวแบบกระดาน (แต้มไพ่ กองเกิด เก็บลึก) ---------- */
+.dmp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 12px 0 6px; }
+.dmp-tile {
+  display: grid; justify-items: center; gap: 6px; padding: 14px 8px 10px; border-radius: 16px; text-align: center;
+  background: linear-gradient(160deg, #22345a, #131d36);
+  box-shadow: inset 0 0 0 1px rgba(245, 200, 107, 0.3), 0 6px 14px rgba(0, 0, 0, 0.3);
+}
+.dmp-tile.is-speto { background: linear-gradient(160deg, #6a1f24, #2a1420); }
+.dmp-tile.is-gold { background: linear-gradient(160deg, #5a4314, #22263a); }
+.dmp-tile small { color: #dbe3f2; font-size: 0.8rem; }
+.dmp-x { font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 0.95rem; color: #1a2332; background: #f5c86b; border-radius: 999px; padding: 0 10px; }
+.dmp-row { display: inline-flex; padding-top: 10px; }
+.dmp-card {
+  position: relative; width: 36px; height: 50px; border-radius: 6px; background: #fff; color: #16203a;
+  display: grid; justify-items: center; align-content: start; padding-top: 3px; line-height: 1;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(16, 24, 48, 0.15);
+}
+.dmp-card + .dmp-card { margin-left: -10px; }
+.dmp-card b { font-family: 'Chakra Petch', sans-serif; font-size: 1rem; }
+.dmp-card i { font-style: normal; font-size: 1rem; }
+.dmp-card.is-red { color: #d4262b; }
+.dmp-card.is-speto { box-shadow: 0 0 0 2px #e0403a, 0 3px 6px rgba(0, 0, 0, 0.35); }
+.dmp-card em { position: absolute; top: -9px; right: -8px; padding: 1px 5px; border-radius: 999px; background: #e0403a; color: #fff; font: 700 0.66rem 'Chakra Petch', sans-serif; font-style: normal; box-shadow: 0 0 0 1.5px #fff; }
+.dmp-card u { position: absolute; top: -15px; left: 50%; transform: translateX(-50%); text-decoration: none; font-size: 0.9rem; }
+.dmp-card.is-pick { transform: translateY(-8px); box-shadow: 0 0 0 2px #f5c86b, 0 6px 12px rgba(0, 0, 0, 0.4); }
+.dmp-take { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0 4px; padding: 10px 12px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.05); }
+.dmp-tile.is-speto .dmp-card + .dmp-card { margin-left: 8px; }

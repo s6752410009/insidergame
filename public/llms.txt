@@ -1,6 +1,6 @@
 # Insider Game Thailand (insider-th.me)
 
-> Free browser-based party game site in Thai. 20 multiplayer games (Werewolf, Insider, Spyfall, Avalon, Coup, Codenames, Wavelength, Pok Deng, Hi-Lo dice, Fish-Prawn-Crab dice, a Thai murder-mystery story game, a Thai property-trading board game and more) plus 4 single-player games. Create a room, share the link, play on phone or desktop. No app, no sign-up required.
+> Free browser-based party game site in Thai. 21 multiplayer games (Werewolf, Insider, Spyfall, Avalon, Coup, Codenames, Wavelength, Pok Deng, Dummy (Thai rummy), Hi-Lo dice, Fish-Prawn-Crab dice, a Thai murder-mystery story game, a Thai property-trading board game and more) plus 4 single-player games. Create a room, share the link, play on phone or desktop. No app, no sign-up required.
 
 Official site: https://insider-th.me/
 Room browser (create / join a room): https://insider-th.me/rooms
@@ -28,6 +28,7 @@ Each game has a landing page at /games/<id> with rules summary, player count and
 - [ไพ่ทิ้งสี](https://insider-th.me/games/colorcards) — 2–10 คน, 10–20 นาที. เล่นไพ่ทิ้งสีออนไลน์ฟรีกับเพื่อน 2–10 คน ลงไพ่สีหรือเลขให้ตรงกับกอง ใช้ข้าม กลับทิศ +2 +4 เหลือใบเดียวต้องกดบอก ทิ้งหมดมือก่อนชนะ มีบอท
 - [ไฮโล](https://insider-th.me/games/hilo) — 1–10 คน, รอบละไม่ถึงนาที (10 รอบ). เล่นไฮโลออนไลน์ฟรีกับเพื่อน เขย่าเต๋า 3 ลูก แทงต่ำ สูง ไฮ 11 เต็ง โต๊ด หรือตอง 10 รอบ กำไรมากสุดชนะ ชิปในโต๊ะไม่มีมูลค่าจริง ใส่บอทได้
 - [น้ำเต้าปูปลา](https://insider-th.me/games/fishprawncrab) — 1–10 คน, รอบละไม่ถึงนาที (10 รอบ). เล่นน้ำเต้าปูปลาออนไลน์ฟรีกับเพื่อน แทงน้ำเต้า ปู ปลา ไก่ กุ้ง เสือ ออกกี่ลูกได้เท่านั้นเท่า 10 รอบ กำไรมากสุดชนะ ชิปในโต๊ะไม่มีมูลค่าจริง
+- [ดัมมี่](https://insider-th.me/games/dummy) — 2–4 คน, มือละ 5–10 นาที (3 มือ). เล่นไพ่ดัมมี่ออนไลน์ฟรีกับเพื่อน 2–4 คน จั่ว เก็บ เกิด ฝาก น็อก สเปโต 50 หัว +50 น็อกมืดคูณสอง เล่น 3 มือรวมแต้ม ใส่บอทได้ ไม่ใช้เงินจริง
 - [สายลับคำใบ้](https://insider-th.me/games/codenames) — 2–12 คน, 15–25 นาที. เล่นสายลับคำใบ้ (Codenames) ภาษาไทยออนไลน์ฟรี สองทีมแข่งหาสายลับบนกระดาน 25 คำ หัวหน้าใบ้คำเดียว ลูกทีมช่วยกันเปิด ระวังมือสังหาร 2–12 คน
 - [คลื่นความคิด](https://insider-th.me/games/wavelength) — 3–12 คน, 20–30 นาที. เล่นคลื่นความคิด (Wavelength) ภาษาไทยออนไลน์ฟรี ผู้ใบ้เห็นเป้าลับบนหน้าปัด ใบ้ 1 คำ แล้วทีมช่วยกันหมุนเข็มให้ตรงเป้า แข่งทีม ร่วมมือ หรือเดี่ยว 3–12 คน
 - [วาดแล้วทาย](https://insider-th.me/games/drawguess) — 3–12 คน, 10–20 นาที. เล่นเกมวาดรูปทายคำออนไลน์ภาษาไทยฟรี ผลัดกันวาด ที่เหลือแข่งกันพิมพ์ทาย ทายเร็วได้แต้มเยอะ คำไทย 400+ คำ ใส่คำของห้องเองได้ 3–12 คน

@@ -23,6 +23,7 @@
     { id: 'colorcards', game: 'colorcards', ico: '🌈', label: 'ไพ่ทิ้งสี', blurb: 'ลงสีหรือเลขให้ตรง หมดมือก่อนชนะ', group: 'cards' },
     { id: 'hilo', game: 'hilo', ico: '🎲', label: 'ไฮโล', blurb: 'เขย่าเต๋า 3 ลูก แทงต่ำ สูง ไฮ 11 ตอง', group: 'cards' },
     { id: 'fishprawncrab', game: 'fishprawncrab', ico: '🦀', label: 'น้ำเต้าปูปลา', blurb: 'แทงรูป ออกกี่ลูกได้เท่านั้นเท่า', group: 'cards' },
+    { id: 'dummy', game: 'dummy', ico: '🃏', label: 'ดัมมี่', blurb: 'จั่ว เก็บ เกิด ฝาก แล้วน็อก', group: 'cards' },
     { id: 'codenames', game: 'codenames', ico: '🕵️', label: 'สายลับคำใบ้', blurb: 'ใบ้คำเดียว ให้ทีมเปิดสายลับให้ครบ', group: 'team' },
     { id: 'wavelength', game: 'wavelength', ico: '📡', label: 'คลื่นความคิด', blurb: 'ใบ้ 1 คำ ทีมหมุนเข็มให้ตรงเป้า', group: 'team' },
     { id: 'drawguess', game: 'drawguess', ico: '🎨', label: 'วาดแล้วทาย', blurb: 'ผลัดกันวาด ที่เหลือแข่งกันทาย', group: 'team' },
@@ -1055,6 +1056,53 @@
       </ul>
       <p class="guide-credit">รูปปู ปลา ไก่ กุ้ง เสือ จาก Microsoft Fluent Emoji (MIT) · น้ำเต้าวาดเอง</p>
       <%- guideNav('fishprawncrab') %>
+    </article>
+
+    <%
+      // ไพ่หน้าขาวแบบเดียวกับกระดานดัมมี่ (dummyBoard) — แต้มไพ่และกองเกิดเป็นภาพ
+      const dmSuit = { S: '♠', H: '♥', D: '♦', C: '♣' };
+      const dmCard = function (id, opts) {
+        opts = opts || {};
+        const rank = id.slice(0, -1); const suit = id.slice(-1);
+        return '<span class="dmp-card' + (suit === 'H' || suit === 'D' ? ' is-red' : '') + (opts.speto ? ' is-speto' : '') + (opts.pick ? ' is-pick' : '') + '" aria-label="' + rank + dmSuit[suit] + '">' +
+          '<b>' + rank + '</b><i>' + dmSuit[suit] + '&#xFE0E;</i>' + (opts.speto ? '<em>50</em>' : '') + (opts.head ? '<u aria-hidden="true">👑</u>' : '') + '</span>';
+      };
+      const dmRow = function (ids, opts) { return '<span class="dmp-row">' + ids.map(function (id) { return dmCard(id, opts && opts[id]); }).join('') + '</span>'; };
+      const dmPts = function (cards, pts, note, tone) {
+        return '<div class="dmp-tile' + (tone ? ' is-' + tone : '') + '">' + cards + '<span class="dmp-x">' + pts + '</span>' + (note ? '<small>' + note + '</small>' : '') + '</div>';
+      };
+    %>
+    <article class="guide-card hp-game mode-dice" id="dummy">
+      <%- guideHead('dummy', ['🃏 3 มือ', '🤖 มีบอท', '⏱ ตาละ 30 วิ']) %>
+      <h2>จั่ว หรือเก็บ → เกิด → ฝาก → ทิ้ง 1 ใบ</h2>
+      <p>2 คนได้ 11 ใบ · 3 คน 9 ใบ · 4 คน 7 ใบ · เปิดไพ่ใบแรกเป็น <strong>หัว 👑</strong> · ทิ้งใบสุดท้ายได้ก่อนคือ <strong>น็อก</strong></p>
+
+      <h3 class="guide-sub">เกิดได้ 2 แบบ</h3>
+      <div class="dmp-grid">
+        <%- dmPts(dmRow(['7S', '7H', '7C']), 'ตอง', 'เลขเดียวกัน 3–4 ใบ') %>
+        <%- dmPts(dmRow(['4H', '5H', '6H', '7H']), 'เรียง', 'ดอกเดียวกัน 3 ใบขึ้นไป · A อยู่ต่ำ') %>
+      </div>
+
+      <h3 class="guide-sub">แต้มไพ่</h3>
+      <div class="dmp-grid">
+        <%- dmPts(dmRow(['AS']), '15', '') %>
+        <%- dmPts(dmRow(['2H', '9D']), '5', '2–9') %>
+        <%- dmPts(dmRow(['10C', 'KH']), '10', '10 J Q K') %>
+        <%- dmPts(dmRow(['2C', 'QS'], { '2C': { speto: true }, QS: { speto: true } }), '50', 'สเปโต', 'speto') %>
+        <%- dmPts(dmRow(['JD'], { JD: { head: true } }), '+50', 'เก็บหัวแล้วเกิด', 'gold') %>
+      </div>
+
+      <h3 class="guide-sub">เก็บจากกองทิ้ง</h3>
+      <div class="dmp-take"><%- dmRow(['KD', '8S', '6H', 'QD', '10S'], { '6H': { pick: true }, QD: { pick: true }, '10S': { pick: true } }) %><span class="dmp-x">เก็บ 3</span></div>
+      <p class="hp-note">แตะใบไหน ได้ใบนั้นพร้อมทุกใบที่ทับอยู่ · ใบที่แตะต้องเกิดทันที</p>
+
+      <ul class="hp-points">
+        <li><i>🤝</i><span><strong>ฝาก</strong> ต่อไพ่เข้ากองเกิดของใครก็ได้ หลังจากเราเกิดแล้ว (แตะหรือลากไพ่ไปวาง)</span></li>
+        <li><i>💥</i><span><strong>น็อก +50</strong> · ยังไม่เคยเกิดแล้วน็อกคือ <strong>น็อกมืด +100</strong></span></li>
+        <li><i>➖</i><span>จบมือ ไพ่ค้างมือติดลบ · <strong>ไม่เกิดเลยลบสองเท่า</strong> · ทิ้งใบที่ฝากได้หรือทิ้งสเปโตให้คนถัดไปเกิด โดน <strong>โง่ −50</strong></span></li>
+        <li><i>🏆</i><span>เล่น 3 มือ <strong>แต้มรวมมากสุดชนะ</strong></span></li>
+      </ul>
+      <%- guideNav('dummy') %>
     </article>
 
     <%
