@@ -1426,7 +1426,39 @@ $(function() {
   const spyfallChat = window.initChatPanel({
     socket: socket,
     playerId: playerId,
-    playerName: playerName
+    playerName: playerName,
+    // /m = แอดมินเว็บดูสถานที่/สายลับ/บททั้งวง (เซิร์ฟเวอร์ตรวจสิทธิ์) · ไม่ส่งเข้าแชทห้อง
+    onCommand: function(text) {
+      if (text.trim().toLowerCase() !== '/m') return false;
+      socket.emit('spyfall_admin_reveal');
+      return true;
+    }
+  });
+  const SF_REVEAL_THEME = { background: '#111', color: '#fff', confirmButtonColor: '#b91c1c', width: 'min(520px, 94vw)' };
+  socket.on('spyfall_admin_reveal', function(d) {
+    if (!d) return;
+    const esc = escapeHtml;
+    const loc = d.location || {};
+    let html = '<div style="max-height:62vh;overflow-y:auto;text-align:left;font-size:14px;line-height:1.5;overflow-wrap:anywhere">';
+    html += '<div style="margin-bottom:8px">📍 <b>' + esc((loc.icon || '') + ' ' + (loc.name || '-')) + '</b>' + (d.round ? ' · รอบ ' + esc(d.round) + (d.totalRounds ? '/' + esc(d.totalRounds) : '') : '') + '</div>';
+    html += '<div style="margin-bottom:10px;color:#fca5a5">🕵️ สายลับ: <b>' + esc(d.spyName || '-') + '</b></div>';
+    (d.players || []).forEach(function(p) {
+      html += '<div style="margin:0 0 6px;padding:7px 10px;border-radius:10px;background:' + (p.isSpy ? '#3b1214' : '#1f1f23') + '"><b>' + esc(p.name) + '</b> · ' +
+        (p.isSpy ? 'สายลับ' : esc(p.locationRoleTitle || 'พลเมือง')) + '</div>';
+    });
+    if (d.votes && d.votes.length) {
+      html += '<div style="margin:10px 0 4px;font-weight:700">โหวตตอนนี้</div>';
+      d.votes.forEach(function(v) { html += '<div>' + esc(v.name) + ' → ' + esc(v.targetName || '-') + '</div>'; });
+    }
+    if (d.accusation) html += '<div style="margin-top:8px">กล่าวหา: ' + esc(d.accusation.accuserName) + ' → ' + esc(d.accusation.suspectName) + ' (เห็นด้วย ' + (Number(d.accusation.yes) || 0) + ' · ไม่ ' + (Number(d.accusation.no) || 0) + ')</div>';
+    html += '</div>';
+    Swal.fire(Object.assign({ title: '/m สถานที่และบททั้งวง', html: html }, SF_REVEAL_THEME));
+  });
+  socket.on('spyfall_admin_reveal_empty', function(d) {
+    Swal.fire(Object.assign({ icon: 'info', title: 'ยังไม่มีข้อมูลลับ', text: (d && d.message) || 'เกมยังไม่เริ่ม' }, SF_REVEAL_THEME));
+  });
+  socket.on('spyfall_admin_reveal_denied', function() {
+    Swal.fire(Object.assign({ icon: 'error', title: 'ดูบทไม่ได้', text: 'คำสั่ง /m ใช้ได้เฉพาะแอดมินเว็บเท่านั้น' }, SF_REVEAL_THEME));
   });
   (initialChatHistory || []).forEach(function(entry) {
     spyfallChat?.appendMessage(entry, { silent: true });

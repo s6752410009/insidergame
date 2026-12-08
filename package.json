@@ -77,6 +77,7 @@
     "sim:werewolf:bots": "node scripts/sim-werewolf-bots.js",
     "smoke:bots:mobile": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/browser-bots-mobile.js coup && ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/browser-bots-mobile.js werewolf",
     "smoke:admin:chat": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/smoke-admin-room-chat.js",
+    "smoke:admin:reveal": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/smoke-admin-reveal.js",
     "smoke:admin:inbox": "node scripts/smoke-admin-inbox.js",
     "smoke:admin:inbox:browser": "node scripts/smoke-admin-inbox-browser.js",
     "smoke:admin:logs:browser": "node scripts/smoke-admin-logs-browser.js",

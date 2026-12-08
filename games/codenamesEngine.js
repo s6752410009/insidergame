@@ -1227,6 +1227,35 @@ function buildResult(room) {
     };
 }
 
+/** /m ของแอดมินเว็บ: กุญแจกระดานครบ 25 ใบ + ทีม/หัวหน้า · ยังไม่มีกระดาน = null */
+function buildAdminReveal(room) {
+    const state = room && room.gameState;
+    if (!state || state.mode !== MODE || !Array.isArray(state.board) || !state.board.length) return null;
+    return {
+        status: state.status,
+        phase: state.phase,
+        turnNumber: state.turnNumber,
+        startingTeam: state.startingTeam,
+        currentTeam: state.currentTeam,
+        coopTeam: state.coop ? state.coop.team : null,
+        clue: state.clue ? { word: state.clue.word, number: state.clue.number } : null,
+        key: state.board.map((card, index) => ({
+            index,
+            word: card.word,
+            color: card.color,
+            colorLabel: COLOR_LABEL[card.color] || card.color,
+            revealed: !!card.revealed
+        })),
+        remaining: ['red', 'blue'].reduce((acc, team) => {
+            acc[team] = state.board.filter(card => card.color === team && !card.revealed).length;
+            return acc;
+        }, {}),
+        players: (state.roster || []).map(p => ({
+            playerId: p.playerId, name: p.name, team: p.team, teamLabel: TEAM_LABEL[p.team] || 'ผู้ชม', role: p.role, left: !!p.left
+        }))
+    };
+}
+
 module.exports = {
     id: MODE,
     label: 'สายลับคำใบ้',
@@ -1296,6 +1325,7 @@ module.exports = {
     tick,
     canSeeKey,
     buildClientState,
+    buildAdminReveal,
     buildResult,
     remainingFor
 };

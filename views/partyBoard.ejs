@@ -442,7 +442,37 @@ $(function() {
     allowNavigation = true;
     Swal.fire({ icon: 'error', title: 'ถูกเตะออกจากห้อง', text: (data && (data.reason || data.message)) || '', background: '#1d2026', color: '#fff' }).then(() => { window.location.href = '/rooms?playerId=' + playerId; });
   });
-  window.initChatPanel({ socket: socket, playerId: playerId, playerName: playerName });
+  window.initChatPanel({
+    socket: socket, playerId: playerId, playerName: playerName,
+    // /m = แอดมินเว็บดูโหวตลับรอบนี้ (เซิร์ฟเวอร์ตรวจสิทธิ์) · ไม่ส่งเข้าแชทห้อง
+    onCommand: function(text) {
+      if (text.trim().toLowerCase() !== '/m') return false;
+      socket.emit('party_admin_reveal');
+      return true;
+    }
+  });
+  const PARTY_REVEAL_THEME = { background: '#1d2026', color: '#fff', confirmButtonColor: '#c62828', width: 'min(520px, 94vw)' };
+  socket.on('party_admin_reveal', function(d) {
+    if (!d) return;
+    let html = '<div style="max-height:62vh;overflow-y:auto;text-align:left;font-size:14px;line-height:1.5;overflow-wrap:anywhere">';
+    html += '<div>รอบ ' + esc(d.round) + ' · ' + esc(d.phase) + '</div>';
+    if (d.question) html += '<div style="margin:6px 0"><b>' + esc(d.question.text) + '</b></div>';
+    if (d.card) html += '<div>ไพ่: ' + esc(d.card.rank + d.card.suit) + ' · ' + esc(d.card.title) + (d.turnName ? ' (ตา ' + esc(d.turnName) + ')' : '') + '</div>';
+    html += '<div style="margin:10px 0 4px;font-weight:700;color:#ff8a80">คะแนนรอบนี้</div>';
+    html += (d.tally || []).length ? d.tally.map(function(t) { return '<div>' + esc(t.targetName || t.label) + ' · ' + (Number(t.count) || 0) + ' เสียง</div>'; }).join('') : '<div>ยังไม่มีใครโหวต</div>';
+    html += '<div style="margin:10px 0 4px;font-weight:700;color:#ff8a80">ใครโหวตอะไร</div>';
+    (d.votes || []).forEach(function(v) { html += '<div>' + esc(v.name) + ' → ' + esc(v.targetName || v.valueLabel) + '</div>'; });
+    if ((d.waiting || []).length) html += '<div style="margin-top:6px;color:#9aa3b2">ยังไม่โหวต: ' + d.waiting.map(function(p) { return esc(p.name); }).join(', ') + '</div>';
+    if ((d.nextCards || []).length) html += '<div style="margin-top:6px">ไพ่ถัดไป: ' + d.nextCards.map(function(c) { return esc(c.rank + c.suit); }).join(' ') + '</div>';
+    html += '</div>';
+    Swal.fire(Object.assign({ title: '/m โหวตลับ', html: html }, PARTY_REVEAL_THEME));
+  });
+  socket.on('party_admin_reveal_empty', function(d) {
+    Swal.fire(Object.assign({ icon: 'info', title: 'ยังไม่มีข้อมูลลับ', text: (d && d.message) || 'เกมยังไม่เริ่ม' }, PARTY_REVEAL_THEME));
+  });
+  socket.on('party_admin_reveal_denied', function() {
+    Swal.fire(Object.assign({ icon: 'error', title: 'ดูโหวตไม่ได้', text: 'คำสั่ง /m ใช้ได้เฉพาะแอดมินเว็บเท่านั้น' }, PARTY_REVEAL_THEME));
+  });
   if (S && S.mode) render(S);
 });
 </script>

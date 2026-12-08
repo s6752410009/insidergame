@@ -40,6 +40,31 @@ module.exports = function createMysteryRuntime(getDeps) {
         return list.some(p => isBotId(p.playerId));
     }
 
+    /** แอดมินเว็บที่นั่งเล่นอยู่ใช้ /m ดูเฉลย = เกมนี้ไม่นับเหมือนเกมที่มีบอท */
+    function hasAdminPeek(room) {
+        const state = room && room.gameState;
+        return !!(state && state.mode === MODE && state.adminPeeked);
+    }
+
+    function isTestGame(room) {
+        return hasBotSeat(room) || hasAdminPeek(room);
+    }
+
+    function testReason(room) {
+        if (hasBotSeat(room)) return 'bots';
+        return hasAdminPeek(room) ? 'admin-reveal' : null;
+    }
+
+    /** /m: ตั้งธงเกมทดสอบเมื่อคนขอเป็นที่นั่งในเกมที่กำลังเล่น · คืน true ถ้าตั้งใหม่ */
+    function markAdminPeek(room, playerId) {
+        const state = room && room.gameState;
+        if (!state || state.mode !== MODE || state.status !== 'playing' || state.adminPeeked) return false;
+        const seated = (state.players || []).some(p => p.playerId === playerId && p.characterId && !p.left);
+        if (!seated) return false;
+        state.adminPeeked = true;
+        return true;
+    }
+
     // ---------- บอท: เรียกคำสั่งปกติของ engine (พร้อม step ปัจจุบัน) ให้ engine ตรวจกติกาเอง ----------
 
     function activeBots(room) {
@@ -137,7 +162,7 @@ module.exports = function createMysteryRuntime(getDeps) {
         if (!isRoom(room)) return null;
         const view = engine.buildClientState(room, playerId);
         view.players = (view.players || []).map(p => (isBotId(p.playerId) ? { ...p, isBot: true } : p));
-        return { ...view, testGame: hasBotSeat(room), serverNow: Date.now() };
+        return { ...view, testGame: isTestGame(room), testReason: testReason(room), serverNow: Date.now() };
     }
 
     // ส่งทีละ socket: การ์ดตัวละคร/เบาะแสส่วนตัว/โหวตของตัวเองห้ามออกทาง room broadcast
@@ -168,8 +193,8 @@ module.exports = function createMysteryRuntime(getDeps) {
         const state = room.gameState;
         const result = state.result;
         if (!result || !RECORDED_REASONS.has(result.reason)) return;
-        // เกมทดสอบที่มีบอท: ไม่นับสถิติของใครเลย
-        if (hasBotSeat(room)) return;
+        // เกมทดสอบ (มีบอท หรือแอดมินที่นั่งเล่นใช้ /m): ไม่นับสถิติของใครเลย
+        if (isTestGame(room)) return;
         const { statsManager } = deps();
         if (!statsManager || typeof statsManager.recordGameEnd !== 'function') return;
         statsManager.recordGameEnd(room.roomId, {
@@ -256,6 +281,7 @@ module.exports = function createMysteryRuntime(getDeps) {
         const state = room.gameState;
         if (!state || state.mode !== MODE || state.status !== 'finished' || !state.result) throw new Error('รายงานคดีได้หลังจบเกมเท่านั้น');
         if (hasBotSeat(room)) throw new Error('เกมทดสอบที่มีบอท รายงานคดีไม่ได้');
+        if (hasAdminPeek(room)) throw new Error('เกมทดสอบ (แอดมินดูเฉลยแล้ว) รายงานคดีไม่ได้');
         // คนที่ออกแล้วกลับเข้าห้องตอนจบเกม: roomManager เพิ่ม entry ใหม่ (ไม่มีตัวละคร) — ที่นั่งเดิมยังเป็น left จึงยังรายงานไม่ได้
         if (!(state.players || []).some(p => p.playerId === playerId && p.characterId && !p.left)) throw new Error('คุณไม่ได้เล่นคดีนี้');
         return deps().caseManager.report(state.result.caseId, playerId);
@@ -274,18 +300,19 @@ module.exports = function createMysteryRuntime(getDeps) {
             'host-ended': 'หัวห้องจบเกม'
         }[result.reason] || 'จบคดี';
         const title = state.case ? state.case.title : '';
-        const testGame = hasBotSeat(room);
+        const testGame = isTestGame(room);
+        const testNote = hasBotSeat(room) ? ' · เกมทดสอบ มีบอท ไม่นับสถิติ' : ' · เกมทดสอบ แอดมินใช้ /m ไม่นับสถิติ';
         return {
             chatMessage: `ปิดคดี${title ? ` "${title}"` : ''} — ${reasonText} · ฆาตกรคือ ${who}`,
             chatColor: '#ef5350',
-            logMessage: `🔎 ปริศนาฆาตกรรม จบ — ${reasonText} · ฆาตกร ${who}${title ? ` · ${title}` : ''}${testGame ? ' · เกมทดสอบ มีบอท ไม่นับสถิติ' : ''}`,
+            logMessage: `🔎 ปริศนาฆาตกรรม จบ — ${reasonText} · ฆาตกร ${who}${title ? ` · ${title}` : ''}${testGame ? testNote : ''}`,
             logType: 'success',
             meta: { winnerName: null, playerCount: (state.players || []).filter(p => p.characterId).length, caseId: result.caseId || null, caught: result.caught === true, reason: result.reason || null, ranked: !testGame }
         };
     }
 
     return {
-        MODE, engine, isRoom, isBotId, botAddInFlight, hasBotSeat, scheduleBots, clearTimers, syncPhaseTimer, buildPayload, emitState, emitRoomState,
+        MODE, engine, isRoom, isBotId, botAddInFlight, hasBotSeat, isTestGame, markAdminPeek, scheduleBots, clearTimers, syncPhaseTimer, buildPayload, emitState, emitRoomState,
         finalizeIfNeeded, handlePresence, recover, forceResolve, handleLeft, startGame, reportCase, gameEndNotification
     };
 };

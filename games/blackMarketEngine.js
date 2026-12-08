@@ -1581,6 +1581,44 @@ function handlePlayerLeft(room, playerId) {
     return room.gameState;
 }
 
+/** /m ของแอดมินเว็บ: บทลับ เงิน ค่าหัว ของในมือ อิทธิพลลับ และคำสั่งที่ยังไม่เฉลยของทุกคน · ยังไม่แจกบท = null */
+function buildAdminReveal(room) {
+    const state = room && room.gameState;
+    if (!state || state.mode !== 'blackmarket' || !(state.players || []).some(p => p.role)) return null;
+    const itemName = itemId => {
+        if (!itemId || itemId === PASS_CHOICE) return 'ผ่าน';
+        const item = ITEM_DEFINITIONS[itemId];
+        return item ? `${item.icon} ${item.name}` : itemId;
+    };
+    return {
+        status: state.status,
+        phase: state.phase,
+        roundNumber: state.roundNumber,
+        maxRounds: state.maxRounds,
+        marketOffers: (state.marketOffers || []).map(itemName),
+        players: (state.players || []).filter(p => p.role).map(p => {
+            const choice = describeActionChoice(room, p, state.actionChoices ? state.actionChoices[p.playerId] : null);
+            const market = state.marketChoices ? state.marketChoices[p.playerId] : null;
+            return {
+                playerId: p.playerId,
+                name: p.name,
+                role: p.role,
+                roleTitle: p.roleInfo ? p.roleInfo.title : p.role,
+                roleIcon: p.roleInfo ? p.roleInfo.icon : '🎭',
+                alive: p.alive !== false,
+                cash: p.cash,
+                heat: p.heat,
+                influence: p.influence,
+                secretInfluence: p.secretInfluence || 0,
+                inventory: (p.inventory || []).map(itemName),
+                fixerEscapeAvailable: !!p.fixerEscapeAvailable,
+                pendingMarket: market ? itemName(market) : null,
+                pendingAction: choice ? choice.summaryText : null
+            };
+        })
+    };
+}
+
 module.exports = {
     id: 'blackmarket',
     label: 'Black Market',
@@ -1596,6 +1634,7 @@ module.exports = {
     resetRoomGame,
     startGame,
     buildClientState,
+    buildAdminReveal,
     submitMarketPurchase,
     submitAction,
     cancelChoice,

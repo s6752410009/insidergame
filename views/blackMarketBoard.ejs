@@ -4544,7 +4544,39 @@
     socket.emit('setRoom', { roomId, playerId });
     requestState();
 
-    const blackMarketChat = window.initChatPanel({ socket, playerId, playerName });
+    const blackMarketChat = window.initChatPanel({
+      socket, playerId, playerName,
+      // /m = แอดมินเว็บดูบทลับ/ของ/เงินของทุกคน (เซิร์ฟเวอร์ตรวจสิทธิ์) · ไม่ส่งเข้าแชทห้อง
+      onCommand: function(text) {
+        if (text.trim().toLowerCase() !== '/m') return false;
+        socket.emit('blackmarket_admin_reveal');
+        return true;
+      }
+    });
+    const BM_REVEAL_THEME = { background: '#111', color: '#fff', confirmButtonColor: '#b3262e', width: 'min(540px, 94vw)' };
+    socket.on('blackmarket_admin_reveal', function(d) {
+      if (!d) return;
+      const esc = escapeHtml;
+      const num = function(v) { return Number(v) || 0; };
+      let html = '<div style="max-height:62vh;overflow-y:auto;text-align:left;font-size:14px;line-height:1.5;overflow-wrap:anywhere">';
+      html += '<div style="margin-bottom:8px">ยก ' + num(d.roundNumber) + '/' + num(d.maxRounds) + ' · ' + esc(d.phase) + (d.marketOffers && d.marketOffers.length ? ' · ตลาด: ' + d.marketOffers.map(esc).join(', ') : '') + '</div>';
+      (d.players || []).forEach(function(p) {
+        html += '<div style="margin:0 0 8px;padding:8px 10px;border-radius:10px;background:#1f1f23">' +
+          '<b>' + esc(p.name) + '</b> · ' + esc(p.roleIcon) + ' ' + esc(p.roleTitle) + (p.alive ? '' : ' (ตายแล้ว)') +
+          '<br>💵 ' + num(p.cash) + ' · 🔥 ' + num(p.heat) + ' · 👑 ' + num(p.influence) + (num(p.secretInfluence) ? ' (ลับ ' + num(p.secretInfluence) + ')' : '') +
+          '<br>ของ: ' + ((p.inventory || []).length ? p.inventory.map(esc).join(', ') : '-') +
+          (p.pendingMarket ? '<br>ตลาด: ' + esc(p.pendingMarket) : '') +
+          (p.pendingAction ? '<br>ลงมือ: ' + esc(p.pendingAction) : '') + '</div>';
+      });
+      html += '</div>';
+      Swal.fire(Object.assign({ title: '/m บทลับทั้งโต๊ะ', html: html }, BM_REVEAL_THEME));
+    });
+    socket.on('blackmarket_admin_reveal_empty', function(d) {
+      Swal.fire(Object.assign({ icon: 'info', title: 'ยังไม่มีข้อมูลลับ', text: (d && d.message) || 'เกมยังไม่เริ่ม' }, BM_REVEAL_THEME));
+    });
+    socket.on('blackmarket_admin_reveal_denied', function() {
+      Swal.fire(Object.assign({ icon: 'error', title: 'ดูบทไม่ได้', text: 'คำสั่ง /m ใช้ได้เฉพาะแอดมินเว็บเท่านั้น' }, BM_REVEAL_THEME));
+    });
     (initialChatHistory || []).forEach(function(entry) {
       blackMarketChat?.appendMessage(entry, { silent: true });
     });

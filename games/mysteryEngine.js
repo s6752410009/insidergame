@@ -510,6 +510,48 @@ function buildClientState(room, viewerId) {
     };
 }
 
+/** /m ของแอดมินเว็บ: ความลับทั้งคดี (ส่งเฉพาะ socket ที่ขอ) · ยังไม่มีคดี = null */
+function buildAdminReveal(room) {
+    const state = room && room.gameState;
+    if (!state || state.mode !== MODE || !state.case) return null;
+    const c = state.case;
+    const seat = id => {
+        const p = (state.players || []).find(x => x.characterId === id);
+        return p ? { playerId: p.playerId, name: p.name, kind: p.kind, left: !!p.left } : null;
+    };
+    const nameOf = id => (characterOf(state, id) || {}).name || id;
+    const killer = c.characters.find(ch => ch.isKiller) || null;
+    const shared = new Set((state.sharedClues || []).map(s => s.id));
+    return {
+        status: state.status,
+        phase: state.phase,
+        chapter: state.chapter,
+        openedChapters: state.openedChapters,
+        caseId: c.id,
+        title: c.title,
+        setting: c.setting,
+        victim: c.victim ? { name: c.victim.name, description: c.victim.description } : null,
+        killerId: c.solution ? c.solution.killerId : (killer ? killer.id : null),
+        killer: killer ? { id: killer.id, name: killer.name, role: killer.role, motive: killer.motive, seat: seat(killer.id) } : null,
+        characters: c.characters.map(ch => ({
+            id: ch.id, name: ch.name, role: ch.role, isKiller: !!ch.isKiller,
+            secret: ch.secret, alibi: ch.alibi, motive: ch.motive, seat: seat(ch.id)
+        })),
+        witnesses: c.witnesses.map(w => ({ id: w.id, name: w.name, role: w.role, seat: seat(w.id) })),
+        chapters: c.chapters.map((ch, i) => ({
+            chapter: i + 1,
+            opened: i < state.openedChapters,
+            privateClues: Object.entries(ch.privateClues || {}).map(([ownerId, clue]) => ({
+                ownerId, ownerName: nameOf(ownerId), seat: seat(ownerId), id: clue.id, text: clue.text, shared: shared.has(clue.id)
+            }))
+        })),
+        solution: c.solution ? { killerId: c.solution.killerId, explanation: c.solution.explanation, keyClueIds: (c.solution.keyClueIds || []).slice() } : null,
+        votes: Object.entries(state.votes || {}).map(([playerId, characterId]) => ({
+            playerId, name: (getPlayer(room, playerId) || {}).name || playerId, characterId, characterName: characterId ? nameOf(characterId) : null
+        }))
+    };
+}
+
 module.exports = {
     id: MODE,
     label: 'ปริศนาฆาตกรรม',
@@ -524,5 +566,5 @@ module.exports = {
     MODE, REVEAL_MS, NARRATE_MS, VOTE_MS, DEFAULT_DISCUSS_MINUTES, MIN_DISCUSS_MINUTES, MAX_DISCUSS_MINUTES,
     createInitialState, createPlayerState, resetRoomGame,
     startGame, markReady, finishNarration, voteSkip, submitVote, shareClue, configure, endGame,
-    autoResolvePhase, handlePlayerLeft, refreshPresence, buildClientState, nextDeadline, isOnline
+    autoResolvePhase, handlePlayerLeft, refreshPresence, buildClientState, buildAdminReveal, nextDeadline, isOnline
 };

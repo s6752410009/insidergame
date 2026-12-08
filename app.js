@@ -11047,6 +11047,59 @@ io.sockets.on('connection', function(socket) {
     });
     // ===== END MYSTERY =====
 
+    // /m — แอดมินเว็บ (เท่านั้น) ดูข้อมูลลับของเกม · ส่งกลับเฉพาะ socket ที่ขอ ไม่ broadcast ไม่เก็บใน state
+    // (แบบเดียวกับ undercover_admin_reveal) · engine.buildAdminReveal คืน null = ยังไม่มีข้อมูลลับ
+    const ADMIN_REVEAL_LOG = {
+        mystery: 'ดูเฉลยปริศนาฆาตกรรมทั้งคดี',
+        spyfall: 'ดูสถานที่และสายลับ Spyfall',
+        codenames: 'ดูกุญแจกระดานสายลับคำใบ้',
+        wavelength: 'ดูเป้าลับคลื่นความคิด',
+        party: 'ดูโหวตลับใครน่าจะ…',
+        blackmarket: 'ดูบทลับ Black Market ทั้งโต๊ะ'
+    };
+    const ADMIN_REVEAL_NAME_PAIRS = [['playerId', 'name'], ['targetId', 'targetName'], ['spyId', 'spyName'], ['giverId', 'giverName']];
+    function withDisplayNames(value) {
+        if (Array.isArray(value)) return value.map(withDisplayNames);
+        if (!value || typeof value !== 'object') return value;
+        const out = {};
+        Object.keys(value).forEach(key => { out[key] = withDisplayNames(value[key]); });
+        ADMIN_REVEAL_NAME_PAIRS.forEach(([idKey, nameKey]) => {
+            if (typeof out[idKey] === 'string' && typeof out[nameKey] === 'string') out[nameKey] = buildDisplayPlayerName(out[idKey], out[nameKey]);
+        });
+        return out;
+    }
+    Object.keys(ADMIN_REVEAL_LOG).forEach(mode => {
+        safeOn(socket, `${mode}_admin_reveal`, function() {
+            const room = getSocketRoom(socket, mode);
+            if (!room) return;
+            // ดูความลับได้เฉพาะแอดมินเว็บ — หัวห้องเป็นผู้เล่นด้วย ปล่อยให้ดูคือโกง
+            if (!isSiteAdminPlayer(socket.playerId)) {
+                io.to(socket.id).emit(`${mode}_admin_reveal_denied`);
+                return;
+            }
+            const raw = getGameEngine(mode).buildAdminReveal(room);
+            if (!raw) {
+                io.to(socket.id).emit(`${mode}_admin_reveal_empty`, { message: 'ยังไม่มีข้อมูลลับ — เกมยังไม่เริ่มหรือยังไม่แจกบท' });
+                return;
+            }
+            const reveal = withDisplayNames(raw);
+            // ปริศนาฆาตกรรม: แอดมินที่นั่งเล่นอยู่เห็นเฉลยแล้ว = เกมทดสอบ (ไม่นับสถิติ/รายงานคดีไม่ได้ แบบเกมที่มีบอท)
+            if (mode === 'mystery' && mysteryRuntime.markAdminPeek(room, socket.playerId)) {
+                roomManager.schedulePersistRooms();
+                mysteryRuntime.emitState(room, socket.id, socket.playerId);
+            }
+            if (mode === 'mystery') reveal.testGame = mysteryRuntime.isTestGame(room);
+            const requester = playerManager.getPlayer(socket.playerId);
+            addServerLog(
+                io, 'admin', room.roomId,
+                `${requester?.playerName || socket.playerId} ใช้ /m ${ADMIN_REVEAL_LOG[mode]}`,
+                'warning',
+                { gameMode: mode, meta: { event: `${mode}_admin_reveal`, playerId: socket.playerId } }
+            );
+            io.to(socket.id).emit(`${mode}_admin_reveal`, reveal);
+        });
+    });
+
     // ===== DRAWGUESS (วาดแล้วทาย) =====
 
     safeOn(socket, 'drawguess_requestState', function(data) {

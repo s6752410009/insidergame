@@ -387,7 +387,7 @@ $(function() {
     const tally = r.tally || {};
     let main = '<section class="my-result my-pop' + (innocentWin ? '' : ' is-escaped') + '"><p class="my-result-title">' + esc(title) + '</p>' +
       (sub ? '<p class="my-result-sub">' + sub + '</p>' : '') +
-      (S.testGame ? '<p class="my-test-note">🤖 เกมทดสอบ · มีบอท ไม่นับสถิติ</p>' : '') + '</section>';
+      (S.testGame ? '<p class="my-test-note">' + (S.testReason === 'admin-reveal' ? '🛠 เกมทดสอบ · แอดมินใช้ /m ดูเฉลย ไม่นับสถิติ' : '🤖 เกมทดสอบ · มีบอท ไม่นับสถิติ') + '</p>' : '') + '</section>';
     main += '<section class="my-card my-killer-card"><span class="my-pic-wrap">' + portrait(killer, 72, { cls: 'is-red', decorative: true }) + '<span class="my-pic-badge" aria-hidden="true">🔪</span></span><div style="min-width:0">' +
       '<div class="my-eyebrow">ฆาตกรคือ</div><div class="my-char-name">' + esc(killer.name || '-') + '</div>' +
       '<div class="my-char-role">' + esc(killer.role || '') + (killer.playerName ? ' · ' + nameById(killer.playerId, killer.playerName) : '') + '</div></div></section>';
@@ -670,7 +670,56 @@ $(function() {
     else window.location.href = '/rooms?playerId=' + playerId;
   });
 
-  const chat = window.initChatPanel ? window.initChatPanel({ socket: socket, playerId: playerId, playerName: CFG.playerName || '' }) : null;
+  const chat = window.initChatPanel ? window.initChatPanel({
+    socket: socket, playerId: playerId, playerName: CFG.playerName || '',
+    // /m = แอดมินเว็บดูเฉลยทั้งคดี (เซิร์ฟเวอร์ตรวจสิทธิ์) · ไม่ส่งเข้าแชทห้อง
+    onCommand: function(text) {
+      if (text.trim().toLowerCase() !== '/m') return false;
+      socket.emit('mystery_admin_reveal');
+      return true;
+    }
+  }) : null;
+  const REVEAL_THEME = { background: '#1d2026', color: '#fff', confirmButtonColor: '#c62828', width: 'min(560px, 94vw)' };
+  function seatText(seat) {
+    if (!seat) return '<span style="color:#9aa3b2">ไม่มีคนเล่น</span>';
+    return '👤 ' + esc(seat.name) + (seat.left ? ' (ออกแล้ว)' : '');
+  }
+  socket.on('mystery_admin_reveal', function(d) {
+    if (!window.Swal || !d) return;
+    const h = function(t) { return '<div style="margin:14px 0 6px;font-weight:700;color:#ff8a80">' + t + '</div>'; };
+    const row = function(html) { return '<div style="margin:0 0 8px;padding:8px 10px;border-radius:10px;background:#272b33">' + html + '</div>'; };
+    let html = '<div style="max-height:62vh;overflow-y:auto;text-align:left;font-size:14px;line-height:1.5;overflow-wrap:anywhere">';
+    html += '<div><b>' + esc(d.title || '-') + '</b>' + (d.setting ? ' · ' + esc(d.setting) : '') + '</div>';
+    if (d.victim) html += '<div style="color:#c5cad3">ผู้ตาย: ' + esc(d.victim.name) + '</div>';
+    if (d.testGame) html += '<div style="margin-top:6px;color:#ffb74d">🛠 เกมนี้เป็นเกมทดสอบแล้ว ไม่นับสถิติ</div>';
+    if (d.killer) html += h('🔪 ฆาตกร') + row('<b>' + esc(d.killer.name) + '</b> · ' + esc(d.killer.role) + '<br>' + seatText(d.killer.seat) + '<br>แรงจูงใจ: ' + esc(d.killer.motive));
+    html += h('ตัวละคร');
+    (d.characters || []).forEach(function(c) {
+      html += row('<b>' + (c.isKiller ? '🔪 ' : '') + esc(c.name) + '</b> · ' + esc(c.role) + '<br>' + seatText(c.seat) +
+        '<br>ความลับ: ' + esc(c.secret) + '<br>ข้ออ้าง: ' + esc(c.alibi) + '<br>แรงจูงใจ: ' + esc(c.motive));
+    });
+    html += h('พยาน');
+    (d.witnesses || []).forEach(function(w) { html += row('<b>' + esc(w.name) + '</b> · ' + esc(w.role) + '<br>' + seatText(w.seat)); });
+    (d.chapters || []).forEach(function(ch) {
+      html += h('บทที่ ' + esc(ch.chapter) + ' · เบาะแสลับ' + (ch.opened ? '' : ' (ยังไม่เปิด)'));
+      (ch.privateClues || []).forEach(function(cl) {
+        html += row('<b>' + esc(cl.ownerName) + '</b>' + (cl.seat ? ' (' + esc(cl.seat.name) + ')' : '') + (cl.shared ? ' · เปิดแล้ว' : '') + '<br>' + esc(cl.text));
+      });
+    });
+    if (d.votes && d.votes.length) {
+      html += h('โหวตตอนนี้');
+      d.votes.forEach(function(v) { html += '<div>' + esc(v.name) + ' → ' + esc(v.characterName || '-') + '</div>'; });
+    }
+    if (d.solution) html += h('เฉลย') + row(esc(d.solution.explanation));
+    html += '</div>';
+    Swal.fire(Object.assign({ title: '/m เฉลยทั้งคดี', html: html }, REVEAL_THEME));
+  });
+  socket.on('mystery_admin_reveal_empty', function(d) {
+    if (window.Swal) Swal.fire(Object.assign({ icon: 'info', title: 'ยังไม่มีข้อมูลลับ', text: (d && d.message) || 'เกมยังไม่เริ่ม' }, REVEAL_THEME));
+  });
+  socket.on('mystery_admin_reveal_denied', function() {
+    if (window.Swal) Swal.fire(Object.assign({ icon: 'error', title: 'ดูเฉลยไม่ได้', text: 'คำสั่ง /m ใช้ได้เฉพาะแอดมินเว็บเท่านั้น' }, REVEAL_THEME));
+  });
   (CFG.chatHistory || []).forEach(function(entry) { if (chat && chat.appendMessage) chat.appendMessage(entry, { silent: true }); });
   if (S && S.mode) render(S); else render({ mode: 'mystery', players: [] });
 });

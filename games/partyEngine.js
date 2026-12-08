@@ -370,6 +370,37 @@ function buildClientState(room, viewerId) {
     };
 }
 
+/** /m ของแอดมินเว็บ: ใครโหวตอะไร (ลับแม้หลังเปิดผล) + คะแนนรอบนี้ + ไพ่ใบถัดไป · ยังไม่เริ่มรอบ = null */
+function buildAdminReveal(room) {
+    const state = room && room.gameState;
+    if (!state || state.mode !== MODE || state.status !== 'playing' || !state.round) return null;
+    const nameOf = id => (getPlayer(room, id) || {}).name || id;
+    const kind = state.question ? state.question.kind : state.kind;
+    const label = value => (kind === 'mostlikely' ? nameOf(value) : (value === 'yes' ? 'เคย' : value === 'no' ? 'ไม่เคย' : String(value)));
+    const counts = {};
+    Object.values(state.votes || {}).forEach(value => { counts[value] = (counts[value] || 0) + 1; });
+    const waiting = state.phase === 'question' ? voters(room).filter(p => state.votes[p.playerId] === undefined) : [];
+    return {
+        status: state.status,
+        phase: state.phase,
+        round: state.round,
+        kind: state.kind,
+        question: state.question ? { kind: state.question.kind, text: state.question.text } : null,
+        card: state.card ? { rank: state.card.rank, suit: state.card.suit, title: state.card.title } : null,
+        turnName: state.turnId ? nameOf(state.turnId) : null,
+        votes: Object.entries(state.votes || {}).map(([playerId, value]) => ({
+            playerId, name: nameOf(playerId), value, valueLabel: label(value),
+            ...(kind === 'mostlikely' ? { targetId: value, targetName: nameOf(value) } : {})
+        })),
+        tally: Object.entries(counts).map(([value, count]) => ({
+            value, label: label(value), count,
+            ...(kind === 'mostlikely' ? { targetId: value, targetName: nameOf(value) } : {})
+        })).sort((a, b) => b.count - a.count),
+        waiting: waiting.map(p => ({ playerId: p.playerId, name: p.name })),
+        nextCards: (state.deck || []).slice(0, 5).map(c => ({ rank: c.rank, suit: c.suit }))
+    };
+}
+
 module.exports = {
     id: MODE,
     label: 'ใครน่าจะ…',
@@ -381,5 +412,5 @@ module.exports = {
     bank, clampKind, clampLevel, clampPenalty,
     createInitialState, createPlayerState, resetRoomGame,
     startGame, startRound, submitVote, revealRound, nextRound, configure, endGame, finishGame,
-    autoResolvePhase, refreshPresence, handlePlayerLeft, buildClientState, isOnline
+    autoResolvePhase, refreshPresence, handlePlayerLeft, buildClientState, buildAdminReveal, isOnline
 };

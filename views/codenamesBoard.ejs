@@ -1380,7 +1380,39 @@ $(function() {
       .then(() => { window.location.href = '/rooms?playerId=' + playerId; });
   });
 
-  window.initChatPanel({ socket: socket, playerId: playerId, playerName: playerName });
+  window.initChatPanel({
+    socket: socket, playerId: playerId, playerName: playerName,
+    // /m = แอดมินเว็บดูกุญแจกระดาน (เซิร์ฟเวอร์ตรวจสิทธิ์) · ไม่ส่งเข้าแชทห้อง
+    onCommand: function(text) {
+      if (text.trim().toLowerCase() !== '/m') return false;
+      socket.emit('codenames_admin_reveal');
+      return true;
+    }
+  });
+  const CN_REVEAL_THEME = { background: '#1a2332', color: '#fff', confirmButtonColor: '#d9443c', width: 'min(560px, 96vw)' };
+  const CN_KEY_COLOR = { red: '#d9443c', blue: '#2f6fdf', neutral: '#5b6270', assassin: '#0b0d12' };
+  socket.on('codenames_admin_reveal', function(d) {
+    if (!d) return;
+    let html = '<div style="max-height:64vh;overflow-y:auto;text-align:left;font-size:13px;line-height:1.4">';
+    html += '<div style="margin-bottom:8px">ทีมเริ่ม: <b>' + esc(TEAM[d.startingTeam] || d.startingTeam || '-') + '</b> · เหลือ แดง ' + (Number(d.remaining && d.remaining.red) || 0) + ' · น้ำเงิน ' + (Number(d.remaining && d.remaining.blue) || 0) + '</div>';
+    html += '<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px">';
+    (d.key || []).forEach(function(card) {
+      html += '<div title="' + esc(card.colorLabel) + '" style="min-height:44px;padding:4px 2px;border-radius:6px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px;font-weight:700;overflow-wrap:anywhere;color:#fff;background:' +
+        (CN_KEY_COLOR[card.color] || '#5b6270') + ';' + (card.color === 'assassin' ? 'border:2px solid #ff5a4f;' : '') + (card.revealed ? 'opacity:.4;text-decoration:line-through;' : '') + '">' +
+        (card.color === 'assassin' ? '💀 ' : '') + esc(card.word) + '</div>';
+    });
+    html += '</div>';
+    if (d.clue) html += '<div style="margin-top:8px">คำใบ้ตอนนี้: <b>' + esc(d.clue.word) + '</b> ' + esc(d.clue.number) + '</div>';
+    html += '<div style="margin-top:8px">' + (d.players || []).map(function(p) { return esc(p.name) + ' · ' + esc(p.teamLabel) + (p.role === 'spymaster' ? ' (หัวหน้า)' : ''); }).join('<br>') + '</div>';
+    html += '</div>';
+    Swal.fire(Object.assign({ title: '/m กุญแจกระดาน', html: html }, CN_REVEAL_THEME));
+  });
+  socket.on('codenames_admin_reveal_empty', function(d) {
+    Swal.fire(Object.assign({ icon: 'info', title: 'ยังไม่มีข้อมูลลับ', text: (d && d.message) || 'เกมยังไม่เริ่ม' }, CN_REVEAL_THEME));
+  });
+  socket.on('codenames_admin_reveal_denied', function() {
+    Swal.fire(Object.assign({ icon: 'error', title: 'ดูกุญแจไม่ได้', text: 'คำสั่ง /m ใช้ได้เฉพาะแอดมินเว็บเท่านั้น' }, CN_REVEAL_THEME));
+  });
   window.codenamesBoard = { fitWords: fitWords }; // ใช้ใน browser test ตรวจคำยาว
 
   if (S && S.mode) render(S);

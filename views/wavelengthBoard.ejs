@@ -1896,7 +1896,39 @@ $(function() {
       .then(() => { window.location.href = '/rooms?playerId=' + playerId; });
   });
 
-  window.initChatPanel({ socket: socket, playerId: playerId, playerName: playerName });
+  window.initChatPanel({
+    socket: socket, playerId: playerId, playerName: playerName,
+    // /m = แอดมินเว็บดูเป้าลับ (เซิร์ฟเวอร์ตรวจสิทธิ์) · ไม่ส่งเข้าแชทห้อง
+    onCommand: function(text) {
+      if (text.trim().toLowerCase() !== '/m') return false;
+      socket.emit('wavelength_admin_reveal');
+      return true;
+    }
+  });
+  const WL_REVEAL_THEME = { background: '#13213a', color: '#fff', confirmButtonColor: '#e2493b', width: 'min(520px, 94vw)' };
+  socket.on('wavelength_admin_reveal', function(d) {
+    if (!d) return;
+    const cardText = function(c) { return c ? esc(c.left) + ' ↔ ' + esc(c.right) : '-'; };
+    let html = '<div style="max-height:62vh;overflow-y:auto;text-align:left;font-size:14px;line-height:1.5;overflow-wrap:anywhere">';
+    html += '<div style="font-size:22px;font-weight:800;color:#ffb4a8;margin-bottom:6px">🎯 เป้า ' + esc(d.target) + '</div>';
+    html += '<div>รอบ ' + esc(d.round) + ' · เฟส ' + esc(d.phase) + '</div>';
+    html += '<div>ผู้ใบ้: <b>' + esc(d.giverName || '-') + '</b>' + (d.giverAway ? ' (ไม่อยู่หน้าจอ)' : '') + '</div>';
+    html += '<div>การ์ด: ' + (d.card ? cardText(d.card) : 'ยังไม่เลือก' + (d.options && d.options.length ? ' — ตัวเลือก: ' + d.options.map(cardText).join(' / ') : '')) + '</div>';
+    html += '<div>คำใบ้: ' + (d.clue ? '<b>' + esc(d.clue) + '</b>' : 'ยังไม่ใบ้') + '</div>';
+    if (d.dial != null) html += '<div>หน้าปัดทีม: ' + esc(d.dial) + '</div>';
+    html += '<div style="margin:10px 0 4px;font-weight:700">เข็มของแต่ละคน</div>';
+    (d.players || []).forEach(function(p) {
+      html += '<div>' + esc(p.name) + (p.isGiver ? ' (ผู้ใบ้)' : '') + ' · ' + (p.pin == null ? '-' : esc(p.pin)) + (p.locked ? ' 🔒' : '') + '</div>';
+    });
+    html += '</div>';
+    Swal.fire(Object.assign({ title: '/m เป้าลับ', html: html }, WL_REVEAL_THEME));
+  });
+  socket.on('wavelength_admin_reveal_empty', function(d) {
+    Swal.fire(Object.assign({ icon: 'info', title: 'ยังไม่มีข้อมูลลับ', text: (d && d.message) || 'เกมยังไม่เริ่ม' }, WL_REVEAL_THEME));
+  });
+  socket.on('wavelength_admin_reveal_denied', function() {
+    Swal.fire(Object.assign({ icon: 'error', title: 'ดูเป้าไม่ได้', text: 'คำสั่ง /m ใช้ได้เฉพาะแอดมินเว็บเท่านั้น' }, WL_REVEAL_THEME));
+  });
 
   applyNeedle();
   if (S && S.mode) render(S);

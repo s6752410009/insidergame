@@ -1507,6 +1507,40 @@ function buildClientState(room, playerId) {
     };
 }
 
+/** /m ของแอดมินเว็บ: สถานที่ สายลับ บทของทุกคน โหวตที่ยังไม่เปิด · ยังไม่แจกบท = null */
+function buildAdminReveal(room) {
+    const state = room && room.gameState;
+    if (!state || state.mode !== 'spyfall' || !state.spyPlayerId || !state.locationId) return null;
+    const nameOf = id => (getPlayer(room, id) || {}).name || id;
+    return {
+        status: state.status,
+        phase: state.phase,
+        round: state.match ? state.match.round : null,
+        totalRounds: state.match ? state.match.totalRounds : null,
+        location: { id: state.locationId, name: state.locationName, icon: state.locationIcon || '' },
+        spyId: state.spyPlayerId,
+        spyName: nameOf(state.spyPlayerId),
+        spyGuess: state.spyGuess || null,
+        players: (state.players || []).filter(p => p.role).map(p => ({
+            playerId: p.playerId,
+            name: p.name,
+            role: p.role,
+            isSpy: p.role === ROLE_SPY,
+            locationRoleTitle: p.locationRoleTitle || null
+        })),
+        votes: Object.entries(state.votes || {}).map(([playerId, targetId]) => ({
+            playerId, name: nameOf(playerId), targetId, targetName: nameOf(targetId)
+        })),
+        accusation: state.accusation ? {
+            accuserName: state.accusation.accuserName,
+            suspectName: state.accusation.suspectName,
+            kind: state.accusation.kind,
+            yes: Object.values(state.accusation.votes || {}).filter(v => v === true).length,
+            no: Object.values(state.accusation.votes || {}).filter(v => v === false).length
+        } : null
+    };
+}
+
 module.exports = {
     id: 'spyfall',
     label: 'Spyfall',
@@ -1549,6 +1583,7 @@ module.exports = {
     guessLocation,
     getScoringPlayers,
     buildClientState,
+    buildAdminReveal,
     getDiscussionMs,
     getVoteMs,
     getAccuseVoteMs,

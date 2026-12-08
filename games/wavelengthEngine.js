@@ -1422,6 +1422,40 @@ function buildClientState(room, viewerId) {
     };
 }
 
+/** /m ของแอดมินเว็บ: เป้าลับ + สถานะผู้ใบ้ + เข็มของทุกคนที่ยังไม่เปิด · ยังไม่เริ่มรอบ = null */
+function buildAdminReveal(room) {
+    const state = room && room.gameState;
+    if (!state || state.mode !== MODE || state.status !== 'playing' || !state.round || state.target == null) return null;
+    const giver = getPlayer(room, state.giverId);
+    const cardOf = c => (c ? { id: c.id, left: c.left, right: c.right } : null);
+    return {
+        status: state.status,
+        phase: state.phase,
+        variant: state.variant,
+        round: state.round,
+        target: state.target,
+        giverId: state.giverId,
+        giverName: giver ? giver.name : null,
+        options: (state.options || []).map(cardOf),
+        card: cardOf(state.card),
+        clue: state.clue || null,
+        clueDeadline: state.clueDeadline || null,
+        giverAway: !!state.giverAwayAt,
+        rerollUsed: !!state.rerollUsed,
+        dial: state.dial == null ? null : state.dial,
+        activeTeam: state.activeTeam || null,
+        players: (state.players || []).filter(p => p.active).map(p => ({
+            playerId: p.playerId,
+            name: p.name,
+            team: p.team || null,
+            isGiver: p.playerId === state.giverId,
+            pin: p.pinRound === state.round ? p.pin : null,
+            locked: !!p.locked
+        })),
+        lrVotes: (state.lrVotes || []).slice()
+    };
+}
+
 module.exports = {
     id: MODE,
     label: 'คลื่นความคิด',
@@ -1470,6 +1504,7 @@ module.exports = {
     autoResolvePhase,
     handlePlayerLeft,
     buildClientState,
+    buildAdminReveal,
     getAvailableActions,
     scorePin,
     clampPin,
