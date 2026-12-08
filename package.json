@@ -45,6 +45,7 @@
     "smoke:mystery:cases": "node scripts/smoke-mystery-cases.js",
     "smoke:mystery:pool": "node scripts/smoke-mystery-pool.js",
     "smoke:mystery:portraits": "node scripts/smoke-mystery-portraits.js",
+    "smoke:mystery:text": "node scripts/smoke-mystery-text.js",
     "smoke:mystery:generator": "node scripts/smoke-mystery-generator.js",
     "smoke:mystery:play": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/smoke-mystery-play.js",
     "smoke:mystery:bots": "node scripts/smoke-mystery-bots.js",

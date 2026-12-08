@@ -58,6 +58,7 @@ async function assertOneScreen(session, tag, primarySelector) {
         const all = Array.from(root.querySelectorAll('*')).filter(visible);
         // ล้นแนวนอน: ไม่นับของที่อยู่ในกล่องเลื่อนแนวนอนเอง
         const wide = all.filter(el => {
+            if (el.parentElement && el.parentElement.closest('[data-hscroll]')) return false;
             const r = el.getBoundingClientRect();
             return r.right > vw + 1 || r.left < -1;
         }).map(el => el.tagName + '.' + el.className);
@@ -97,6 +98,76 @@ async function assertOneScreen(session, tag, primarySelector) {
     return m;
 }
 
+/** รูปตัวละคร: มี .my-face อย่างน้อย min รูปที่โหลดแล้วจริง และไม่มีรูปแตกเลย (รูปเสีย → วงกลมตัวอักษร) */
+async function assertFaces(session, tag, min = 1) {
+    const label = `${tag}/${session.client.label}`;
+    await session.page.waitForFunction(() => Array.from(document.querySelectorAll('#myRoot img.my-face'))
+        .every(img => img.complete && img.naturalWidth > 0), null, { timeout: 10000 })
+        .catch(() => {});
+    const m = await session.page.evaluate(() => {
+        const imgs = Array.from(document.querySelectorAll('#myMain img.my-face'));
+        return {
+            loaded: imgs.filter(img => img.complete && img.naturalWidth > 0).length,
+            broken: Array.from(document.querySelectorAll('#myRoot img')).filter(img => img.complete && img.naturalWidth === 0).map(img => img.getAttribute('src')),
+            noAlt: imgs.filter(img => !img.hasAttribute('alt')).length,
+            emptyFallback: Array.from(document.querySelectorAll('#myRoot .my-pic.is-fallback .my-pic-letter')).filter(el => !el.textContent.trim()).length,
+            red: document.querySelectorAll('#myRoot .my-pic.is-red').length
+        };
+    });
+    // ก่อนเฉลย รูปฆาตกรต้องเหมือนคนอื่นทุกอย่าง
+    if (tag !== 'finished') { assert(m.red === 0, `${label}: red ring before the reveal leaks the killer`); checks += 1; }
+    assert(m.loaded >= min, `${label}: ${m.loaded} portraits loaded (need ${min})`);
+    assert(m.broken.length === 0, `${label}: broken images ${m.broken.join(', ')}`);
+    assert(m.noAlt === 0, `${label}: portrait without alt`);
+    assert(m.emptyFallback === 0, `${label}: fallback circle without a letter`);
+    checks += 4;
+    return m;
+}
+
+/** หน้าจอนี้ได้ state ที่ลบรูปตัวละครแรก + ผู้ตาย และตั้งรูปตัวที่สองเป็น key ที่ไม่มีจริง (คดี AI/ข้อมูลเก่า) */
+const STRIP_PORTRAITS = () => {
+    const strip = st => {
+        if (!st || typeof st !== 'object') return st;
+        const chars = st.characters || [];
+        const gone = chars[0] && chars[0].id;
+        const bad = chars[1] && chars[1].id;
+        const fix = c => { if (!c) return; if (c.id === gone || c.characterId === gone) delete c.portrait; if (c.id === bad || c.characterId === bad) c.portrait = 'not-a-key'; };
+        [st.characters, st.voteOptions, st.reveal && st.reveal.characters].forEach(list => (list || []).forEach(fix));
+        fix(st.me);
+        if (st.case && st.case.victim) delete st.case.victim.portrait;
+        return st;
+    };
+    let cfg;
+    Object.defineProperty(window, '__MYSTERY__', { configurable: true, get: () => cfg, set: v => { if (v && v.state) strip(v.state); cfg = v; } });
+    let realIo;
+    Object.defineProperty(window, 'io', {
+        configurable: true,
+        get: () => realIo,
+        set: v => {
+            realIo = Object.assign(function(...args) {
+                const sock = v.apply(this, args);
+                const on = sock.on.bind(sock);
+                sock.on = (ev, fn) => on(ev, ev === 'mystery_state' ? (st => fn(strip(st))) : fn);
+                return sock;
+            }, v);
+        }
+    });
+};
+
+/** จอที่ลบรูป: ต้องเห็นวงกลมตัวอักษร ไม่มีรูปแตก */
+async function assertFallback(session, tag) {
+    const m = await session.page.evaluate(() => ({
+        fallback: Array.from(document.querySelectorAll('#myMain .my-pic.is-fallback')).filter(el => {
+            const letter = el.querySelector('.my-pic-letter');
+            return letter && getComputedStyle(letter).display !== 'none' && letter.textContent.trim();
+        }).length,
+        badImg: document.querySelectorAll('#myRoot img[src*="not-a-key"]').length
+    }));
+    assert(m.fallback >= 1, `${tag}/${session.client.label}: initial fallback renders (${m.fallback})`);
+    assert(m.badImg === 0, `${tag}/${session.client.label}: unknown portrait key image removed after error`);
+    checks += 2;
+}
+
 async function shoot(session, name, artifactDir) {
     const file = path.join(artifactDir, `${name}-${session.client.label}.png`);
     await session.page.screenshot({ path: file, fullPage: false });
@@ -119,7 +190,7 @@ async function setViewport(sessions, width, height) {
 const latest = client => client.states[client.states.length - 1];
 
 /** ห้องใหม่ count คน → เริ่มเกม → เปิดหน้าเกมมือถือทุกคน (label ตามบทบาท) */
-async function setupGame(server, browser, count, clients, sessions, { sleeper = null } = {}) {
+async function setupGame(server, browser, count, clients, sessions, { sleeper = null, stripIndex = -1 } = {}) {
     for (let i = 0; i < count; i += 1) {
         const client = attachStateEvent(createClient(server.baseUrl, `seat-${i + 1}`, 'mystery_state'), 'mystery_state');
         await connectClient(client);
@@ -161,7 +232,11 @@ async function setupGame(server, browser, count, clients, sessions, { sleeper = 
         clients[i].kind = kind;
     });
     assert(revealStates.filter(st => st.me.kind === 'killer').length === 1, 'exactly one killer');
-    for (const client of clients) sessions.push(await createMobilePage(browser, server.baseUrl, roomId, client, ROOT_SELECTOR));
+    for (const [i, client] of clients.entries()) {
+        const session = await createMobilePage(browser, server.baseUrl, roomId, client, ROOT_SELECTOR, i === stripIndex ? { initScript: STRIP_PORTRAITS } : {});
+        session.stripped = i === stripIndex;
+        sessions.push(session);
+    }
     return roomId;
 }
 
@@ -206,7 +281,8 @@ async function main() {
     try {
         server = await spawnServer({ MONGO_URL: '', MONGODB_URI: '', GROQ_API_KEY: '', MYSTERY_AI_REFILL: '' });
         browser = await chromium.launch({ headless: true });
-        const roomId = await setupGame(server, browser, 4, clients, sessions);
+        const roomId = await setupGame(server, browser, 4, clients, sessions, { stripIndex: 1 });
+        const strippedSession = sessions.find(s => s.stripped);
         const killerCharId = clients.find(c => c.label === 'killer').characterId;
 
         const byPlayer = id => sessions.find(s => s.client.playerId === id);
@@ -225,7 +301,27 @@ async function main() {
             assert(info.me.length > 1, `${session.client.label}: my character name shown`);
             assert(!info.secretShown, `${session.client.label}: secret hidden until held`);
             checks += 3;
+            // การ์ดภาพ: รูปผู้ตาย + ผู้ต้องสงสัย 5 + ตัวเรา · ไม่มีกำแพงข้อความ · เรื่องย่อเป็นการ์ดปัด
+            await assertFaces(session, 'reveal', session.stripped ? 3 : 7);
+            const story = await session.page.evaluate(() => ({
+                prose: document.querySelectorAll('#myMain .my-prose').length,
+                cards: document.querySelectorAll('.my-story-card').length,
+                pos: (document.querySelector('.my-story-pos') || {}).textContent || '',
+                suspects: document.querySelectorAll('.my-suspects .my-pic').length
+            }));
+            assert(story.prose === 0, `${session.client.label}: reveal has no prose block`);
+            assert(story.cards >= 4, `${session.client.label}: story is ${story.cards} cards`);
+            assert(story.pos === '1/' + story.cards, `${session.client.label}: story position ${story.pos}`);
+            assert(story.suspects === 5, `${session.client.label}: 5 suspects with portraits`);
+            checks += 4;
         }
+        await assertFallback(strippedSession, 'reveal');
+        // ปัดเรื่องย่อ → ตำแหน่งเปลี่ยน
+        const swiper = sessions[0];
+        await swiper.page.evaluate(() => { const t = document.querySelector('.my-story-track'); t.scrollLeft = t.children[1].offsetLeft - t.children[0].offsetLeft; });
+        await swiper.page.waitForFunction(() => /^2\//.test(document.querySelector('.my-story-pos').textContent), null, { timeout: 3000 });
+        await shoot(swiper, 'reveal-story-2', artifactDir);
+        checks += 1;
         // กดค้าง = เห็นความลับ · ปล่อย = ซ่อน
         const peek = killerSession.page.locator('#myPeek');
         const peekInView = await killerSession.page.evaluate(() => { const r = document.getElementById('myPeek').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
@@ -267,6 +363,16 @@ async function main() {
             }
             const big = await narrator.page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.my-narration')).fontSize));
             assert(big >= 20, `narrator text must be large (got ${big}px)`);
+            for (const session of sessions) {
+                const n = await session.page.evaluate(() => ({ bubbles: document.querySelectorAll('.my-narration .my-bubble').length, faces: document.querySelectorAll('.my-narration .my-bubble.has-face').length }));
+                assert(n.bubbles >= 2, `${session.client.label}: narration is ${n.bubbles} bubbles`);
+                checks += 1;
+                if (chapter === 1) {
+                    assert(n.faces >= 1, `${session.client.label}: narration bubbles show who speaks`);
+                    await assertFaces(session, 'narrate', session.stripped ? 0 : 1);
+                    checks += 1;
+                }
+            }
             const listen = await sessions.find(x => x !== narrator).page.evaluate(() => document.getElementById('myNowText').textContent);
             assert(/ฟัง .+ อ่าน/.test(listen), `listeners see "ฟัง <name> อ่าน": ${listen}`);
             checks += 2;
@@ -294,7 +400,18 @@ async function main() {
             assert(/พร้อมไปต่อ \(0\/4\)/.test(skipText), `skip button shows count: ${skipText}`);
             const publicCount = await sessions[0].page.evaluate(() => document.querySelectorAll('#myMain .my-clue.is-public').length);
             assert(publicCount >= 1, `chapter ${chapter} public clues shown on the board`);
-            checks += 2;
+            const castN = await sessions[0].page.evaluate(() => document.querySelectorAll('#myMain .my-cast-item .my-pic').length);
+            assert(castN === 5, `discuss shows a 5-suspect strip (${castN})`);
+            checks += 3;
+            if (chapter === 1) {
+                // แตะรูปผู้ต้องสงสัย → แผ่นเบาะแสเปิด หน้าไม่เลื่อน
+                await sessions[2].page.click('#myMain .my-cast-item:nth-child(3)');
+                await sessions[2].page.waitForSelector('#myCluesSheet.is-open', { timeout: 3000 });
+                assert(await sessions[2].page.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight + 1), 'suspect tap keeps the page still');
+                await shoot(sessions[2], 'discuss-cast-tap', artifactDir);
+                await sessions[2].page.click('#myCluesClose');
+                checks += 1;
+            }
             for (const session of sessions) {
                 const canShare = await session.page.$('#myMain .my-share-btn');
                 if (!canShare) continue;
@@ -333,6 +450,9 @@ async function main() {
 
         console.log('4. vote: 2-column grid, two-step select then confirm (390×844 and 360×740)');
         await phaseCheck(sessions, 'vote', 'vote', artifactDir, () => '#myVoteBtn');
+        for (const session of sessions) await assertFaces(session, 'vote', session.stripped ? 1 : 3);
+        await assertFallback(strippedSession, 'vote');
+        await shoot(strippedSession, 'vote-fallback', artifactDir);
         await setViewport(sessions, 360, 740);
         await phaseCheck(sessions, 'vote', 'vote-360', artifactDir, () => '#myVoteBtn');
         for (const session of sessions) {
@@ -390,7 +510,14 @@ async function main() {
             assert(/auto|scroll/.test(fin.solScrolls), `${session.client.label}: solution scrolls inside its panel`);
             assert(fin.report, `${session.client.label}: report button`);
             checks += 5;
+            await assertFaces(session, 'finished', session.stripped ? 1 : 3);
+            const killerRing = await session.page.evaluate(() => !!document.querySelector('.my-killer-card .my-pic.is-red') && document.querySelectorAll('.my-roster .my-pic.is-red').length === 1);
+            assert(killerRing, `${session.client.label}: killer portrait has the red ring (card + one roster row)`);
+            const solBubbles = await session.page.evaluate(() => document.querySelectorAll('.my-solution-scroll .my-bubble').length);
+            assert(solBubbles >= 2, `${session.client.label}: solution is ${solBubbles} bubbles`);
+            checks += 2;
         }
+        await assertFallback(strippedSession, 'finished');
         await setViewport(sessions.slice(0, 1), 360, 740);
         await assertOneScreen(sessions[0], 'finished-360', '#myBackBtn');
         await shoot(sessions[0], 'finished-360', artifactDir);

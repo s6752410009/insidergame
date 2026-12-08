@@ -3,7 +3,9 @@
 <link rel="stylesheet" href="/static/css/chatPanel.css">
 <style>
   /* ปริศนาฆาตกรรม — โครงสีตาม Material Design 3 dark theme color roles (m3.material.io/styles/color/roles, Apache-2.0):
-     พื้นเทาเย็น · การ์ดยกระดับ · สีหลักแดงสีเดียว · ทองเฉพาะ "ตาคุณ"/เวลา · การ์ดหลักฐานสีเทาอ่อนเย็น */
+     พื้นเทาเย็น · การ์ดยกระดับ · สีหลักแดงสีเดียว · ทองเฉพาะ "ตาคุณ"/เวลา · การ์ดหลักฐานสีเทาอ่อนเย็น
+     รูปตัวละคร: Fluent Emoji 3D (Microsoft, MIT — public/assets/games/mystery/people/LICENSE.txt)
+     เรื่องย่อ/บับเบิล/ชิป: M3 carousel + cards + chips (m3.material.io/components, Apache-2.0) */
   html.my-active, html.my-active body.content { margin: 0 !important; padding: 0 !important; overflow-x: hidden; background: #121418 !important; background-image: none !important; }
   html.my-active .container-fluid > header, html.my-active .footer, html.my-active #music-controls { display: none !important; }
   html.my-active .container-fluid { padding: 0 !important; margin: 0 !important; max-width: none !important; background: #121418 !important; }
@@ -70,21 +72,61 @@
   /* คดี */
   .my-case-title { margin: 2px 0 0; font-size: 1.35rem; line-height: 1.3; font-weight: 700; color: var(--ink); }
   .my-case-setting { margin: 0; font-size: .9rem; line-height: 1.45; color: var(--dim); }
-  .my-victim { display: flex; gap: 10px; align-items: center; margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--card2); }
-  .my-victim-tag { flex: none; padding: 3px 8px; border-radius: 8px; background: var(--red); color: #fff; font-size: .8rem; font-weight: 700; }
-  .my-victim b { display: block; font-size: 1rem; }
-  .my-victim p { margin: 2px 0 0; font-size: .88rem; line-height: 1.45; color: var(--dim); }
-  .my-prose { margin: 0; font-size: 1rem; line-height: 1.65; color: var(--ink); white-space: pre-line; }
+  .my-victim { display: flex; gap: 10px; align-items: center; margin-top: 8px; padding: 6px 10px 6px 6px; border-radius: 12px; background: var(--card2); }
+  .my-victim-tag { flex: none; padding: 3px 8px; border-radius: 8px; background: var(--card3); color: var(--ink); font-size: .8rem; font-weight: 700; }
+  .my-victim b { min-width: 0; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .my-suspects-h { margin: 10px 0 6px; }
+  .my-suspects { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 4px; }
+  .my-suspect { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+  .my-suspect small { max-width: 100%; font-size: .8rem; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* รูปตัวละคร: วงกลมพื้นสีอ่อน + ขอบสีตาม id · ไม่มีรูป → ตัวอักษรแรก */
+  .my-pic { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--s, 44px); height: var(--s, 44px); border-radius: 50%;
+    background: radial-gradient(circle at 50% 38%, var(--tint, rgba(144,164,174,.2)), rgba(255,255,255,.04) 72%); box-shadow: inset 0 0 0 2px var(--ring, #90a4ae); overflow: hidden; }
+  .my-face { display: block; width: 84%; height: 84%; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
+  .my-pic-letter { display: none; color: var(--ink); font-weight: 700; line-height: 1; font-size: max(.8rem, calc(var(--s, 44px) * .4)); }
+  .my-pic.is-fallback { background: var(--card3); }
+  .my-pic.is-fallback .my-pic-letter { display: block; }
+  .my-pic.is-victim .my-face { filter: grayscale(1); opacity: .85; }
+  .my-pic.is-victim { box-shadow: inset 0 0 0 2px #6b7280; background: var(--card3); }
+  .my-pic.is-red { box-shadow: inset 0 0 0 2px var(--red), 0 0 0 3px var(--red); }
+  .my-pic-wrap { position: relative; flex: none; display: inline-flex; }
+  .my-pic-badge { position: absolute; right: -4px; bottom: -4px; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--red); color: #fff; font-size: 1rem; box-shadow: 0 2px 6px rgba(0,0,0,.45); }
+
+  /* เรื่องย่อ: การ์ดเลื่อนแนวนอน (M3 carousel) */
+  .my-story { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .my-story-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px; }
+  .my-story-head .my-h { margin: 0; }
+  .my-story-pos { padding: 2px 10px; border-radius: 10px; background: var(--card2); color: var(--ink); font-size: .8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .my-story-track { display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none;
+    -webkit-overflow-scrolling: touch; padding: 2px 2px 4px; scroll-padding: 0 2px; }
+  .my-story-track::-webkit-scrollbar { display: none; }
+  .my-story-card { flex: 0 0 85%; scroll-snap-align: start; display: flex; align-items: flex-start; gap: 10px; min-height: 96px; padding: 12px 14px; border-radius: 16px;
+    background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.22); }
+  .my-story-card p { margin: 0; min-width: 0; font-size: 1rem; line-height: 1.55; color: var(--ink); }
+  .my-story-card p b { color: #fff; }
+  .my-story-ico { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--card2); font-size: 1.2rem; }
+
+  /* บับเบิลเล่าเรื่อง: มีรูป = คนนั้น · ไม่มีรูป = เสียงผู้เล่า */
+  .my-bubbles { display: flex; flex-direction: column; gap: 10px; }
+  .my-bubble { margin: 0; }
+  .my-bubble.is-narrator { padding: 2px 4px; color: inherit; }
+  .my-bubble.has-face { display: flex; align-items: flex-start; gap: 10px; }
+  .my-bubble-body { min-width: 0; flex: 1; padding: 8px 12px 10px; border-radius: 4px 16px 16px 16px; background: var(--card2); }
+  .my-bubble-name { display: block; font-size: .8rem; line-height: 1.3; color: var(--dim); }
+  .my-bubble-body p { margin: 0; }
 
   /* การ์ดตัวละคร + กดค้างดูความลับ */
   .my-char { position: relative; padding: 0; overflow: hidden; }
   .my-char-head { display: flex; align-items: center; gap: 12px; padding: 14px 14px 10px; }
-  .my-initial { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; background: var(--card3);
-    color: var(--ink); font-size: 1.3rem; font-weight: 700; }
-  .my-initial.is-red { background: var(--red); color: #fff; }
+  .my-char-head { align-items: flex-start; }
   .my-char-name { font-size: 1.25rem; font-weight: 700; line-height: 1.25; }
   .my-char-role { font-size: .9rem; color: var(--dim); }
-  .my-char-bio { margin: 0; padding: 0 14px 12px; font-size: .95rem; line-height: 1.5; color: var(--ink); }
+  .my-role-chip { display: inline-block; max-width: 100%; margin-top: 4px; padding: 3px 10px; border-radius: 8px; background: var(--red-soft); color: var(--on-red-soft);
+    font-size: .85rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+  .my-char-bio { margin: 6px 0 0; font-size: .9rem; line-height: 1.6; color: var(--dim); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-height: 3.2em; }
+  .my-sheet .my-char-bio { -webkit-line-clamp: unset; display: block; max-height: none; }
   .my-peek { display: block; width: 100%; min-height: 56px; margin: 0; padding: 12px 14px; border: 0; border-top: 1px solid var(--line); background: var(--card2);
     color: var(--ink); text-align: left; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
   .my-peek-cover { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; font-size: 1rem; font-weight: 700; color: var(--gold); }
@@ -103,7 +145,8 @@
   .my-reader-head .player-avatar { flex: none; }
   .my-reader-head b { font-size: 1.05rem; }
   .my-narration { flex: 1 1 auto !important; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 18px 18px 22px; border-radius: 16px; background: var(--card);
-    box-shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.22); font-size: 1.12rem; line-height: 1.75; color: #e8eaee; white-space: pre-line; }
+    box-shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.22); font-size: 1.12rem; line-height: 1.65; color: #e8eaee; display: flex; flex-direction: column; gap: 12px; }
+  .my-narration > * { flex: none; }
   .my-narration.is-reader { font-size: 1.38rem; line-height: 1.8; color: #fff; box-shadow: inset 0 3px 0 var(--gold), 0 4px 14px rgba(0,0,0,.25); }
 
   /* หลักฐาน: การ์ดเทาอ่อนเย็น ตัวเข้ม */
@@ -111,6 +154,7 @@
     font-size: 1rem; line-height: 1.55; }
   .my-clue::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 4px; border-radius: 0 4px 4px 0; background: var(--red); }
   .my-clue-meta { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: .8rem; font-weight: 700; color: var(--paper-dim); }
+  .my-clue-who { display: inline-flex; gap: 2px; margin-left: auto; }
   .my-clue-meta .my-tag { padding: 2px 8px; border-radius: 8px; background: #dde2ea; color: var(--paper-ink); }
   .my-clue.is-shared .my-tag { background: var(--red); color: #fff; }
   .my-clue.is-private { background: #fff; box-shadow: 0 0 0 2px var(--gold), 0 2px 8px rgba(0,0,0,.35); }
@@ -126,19 +170,27 @@
   .my-reread > summary::-webkit-details-marker { display: none; }
   .my-reread > summary::after { content: '▾'; margin-left: auto; }
   .my-reread[open] > summary::after { content: '▴'; }
-  .my-reread .my-prose { padding: 12px 14px 4px; font-size: 1.02rem; }
+  .my-reread .my-bubbles { padding: 12px 4px 4px; font-size: 1.02rem; line-height: 1.6; }
+
+  /* แถบผู้ต้องสงสัย (คุย): แตะ → แผ่นเบาะแส */
+  .my-cast { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 4px; padding: 8px 6px; border-radius: 16px; background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.4); }
+  .my-cast-item { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; min-height: 44px; padding: 2px 0; border: 0; border-radius: 12px; background: transparent;
+    color: var(--ink); cursor: pointer; }
+  .my-cast-item:active { background: var(--card2); }
+  .my-cast-item b, .my-cast-item small { max-width: 100%; font-size: .8rem; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .my-cast-item small { color: var(--dim); font-weight: 600; }
 
   /* โหวต: 2 คอลัมน์ */
   .my-vote-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
   .my-vote-tile { display: grid; grid-template-columns: auto minmax(0,1fr); grid-template-rows: auto auto auto; column-gap: 10px; row-gap: 2px; align-content: center; align-items: start;
     min-height: 96px; padding: 12px 10px; border-radius: 14px; border: 2px solid transparent; background: var(--card); color: var(--ink); text-align: left; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.4); }
-  .my-vote-tile .my-initial { grid-row: 1 / span 3; align-self: center; width: 44px; height: 44px; font-size: 1.1rem; }
+  .my-vote-tile .my-pic { grid-row: 1 / span 3; align-self: center; }
   .my-vote-tile b, .my-vote-tile small { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
   .my-vote-tile b { font-size: 1rem; line-height: 1.3; }
   .my-vote-tile small { font-size: .8rem; color: var(--dim); line-height: 1.35; }
   .my-vote-tile small.my-seat { display: block; white-space: nowrap; text-overflow: ellipsis; overflow-wrap: normal; color: var(--ink); opacity: .8; }
   .my-vote-tile[aria-pressed="true"] { border-color: var(--red-hi); background: #2a1f22; }
-  .my-vote-tile[aria-pressed="true"] .my-initial { background: var(--red); color: #fff; }
+  .my-vote-tile[aria-pressed="true"] .my-pic { box-shadow: inset 0 0 0 2px var(--red-hi), 0 0 0 3px var(--red-hi); }
   .my-vote-tile.is-voted::after { content: '✓ โหวตแล้ว'; grid-column: 2; margin-top: 2px; font-size: .8rem; font-weight: 700; color: var(--gold); }
   .my-progress { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .9rem; color: var(--dim); }
   .my-progress .player-avatar { opacity: .35; }
@@ -155,15 +207,15 @@
   .my-result-sub { margin: 4px 0 0; font-size: .95rem; color: var(--dim); }
   .my-result-sub b { color: var(--gold); }
   .my-killer-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
-  .my-killer-card .my-initial { width: 52px; height: 52px; }
   .my-killer-card .my-char-name { font-size: 1.15rem; }
   .my-solution-scroll { flex: 1 1 auto !important; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 10px;
     padding: 14px; border-radius: 16px; background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.4); }
   .my-solution-scroll > * { flex: none; }
-  .my-solution-scroll.is-reader .my-prose { font-size: 1.25rem; line-height: 1.75; }
+  .my-solution-scroll .my-bubbles { font-size: 1rem; line-height: 1.6; }
+  .my-solution-scroll.is-reader .my-bubbles { font-size: 1.25rem; line-height: 1.7; }
   .my-roster { display: flex; flex-direction: column; gap: 8px; }
   .my-roster-row { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 10px; align-items: start; padding: 10px; border-radius: 12px; background: var(--card2); }
-  .my-roster-row .my-initial { width: 40px; height: 40px; font-size: 1rem; }
+  .my-roster-row.is-killer { background: #2a1f22; }
   .my-roster-row b { display: block; font-size: .98rem; }
   .my-roster-row small { display: block; font-size: .85rem; color: var(--dim); line-height: 1.45; }
   .my-roster-row .my-votes { font-size: .85rem; font-weight: 700; color: var(--gold); white-space: nowrap; }
@@ -182,7 +234,7 @@
   .my-backdrop.is-open { display: block; }
   .my-people { display: flex; flex-direction: column; gap: 8px; }
   .my-person { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--card); }
-  .my-person .my-initial { width: 40px; height: 40px; font-size: 1rem; }
+  .my-person { align-items: start; }
   .my-person b { font-size: .98rem; }
   .my-person small { display: block; font-size: .85rem; line-height: 1.45; color: var(--dim); }
   .my-person em { font-style: normal; color: var(--gold); font-weight: 700; font-size: .85rem; }
@@ -201,6 +253,19 @@
     .my-case-title { font-size: 1.6rem; }
     .my-narration.is-reader { font-size: 1.5rem; }
     .my-vote-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  }
+  /* จอเตี้ย (เช่น 360×740): ย่อการ์ดดูตัวละครให้เรื่องย่ออยู่ในจอ */
+  @media (max-height: 780px) {
+    .my-main { gap: 8px; }
+    .my-case { padding: 12px 14px; }
+    .my-case-title { font-size: 1.2rem; }
+    .my-suspects-h { margin: 8px 0 4px; }
+    .my-char-head { padding: 12px 14px 8px; }
+    .my-char-head .my-eyebrow { display: none; }
+    .my-main .my-char-bio { display: block; max-height: none; white-space: nowrap; text-overflow: ellipsis; }
+    .my-peek { min-height: 48px; padding: 8px 14px; }
+    .my-story-card { min-height: 0; padding: 10px 12px; }
+    .my-story-card p { font-size: .95rem; line-height: 1.5; }
   }
   @keyframes myPop { from { transform: scale(.85); opacity: 0; } }
   .my-pop { animation: myPop .3s cubic-bezier(.2,.9,.3,1.2); }
@@ -262,4 +327,5 @@
 </script>
 <script src="/js/chatPanel.js"></script>
 <script src="/js/roomExit.js"></script>
-<script src="/js/mysteryBoard.js?v=1"></script>
+<script src="/js/mysteryText.js?v=1"></script>
+<script src="/js/mysteryBoard.js?v=2"></script>

@@ -176,7 +176,7 @@ function createArtifactDir(game) {
     return fs.mkdtempSync(path.join(os.tmpdir(), `insider-${game}-mobile-e2e-`));
 }
 
-async function createMobilePage(browser, baseUrl, roomId, client, rootSelector) {
+async function createMobilePage(browser, baseUrl, roomId, client, rootSelector, options = {}) {
     const context = await browser.newContext({
         viewport: { width: 390, height: 844 },
         deviceScaleFactor: 2,
@@ -185,6 +185,8 @@ async function createMobilePage(browser, baseUrl, roomId, client, rootSelector) 
         userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'
     });
     const page = await context.newPage();
+    // สคริปต์ที่รันก่อนสคริปต์ของหน้า (เช่น แก้ state ที่ได้จากเซิร์ฟเวอร์เพื่อทดสอบกรณีขอบ)
+    if (options.initScript) await page.addInitScript(options.initScript);
     const errors = [];
     page.on('pageerror', error => errors.push(String(error.message || error)));
     page.on('console', message => {

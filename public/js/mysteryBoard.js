@@ -45,10 +45,61 @@ $(function() {
   }
   // ตัวอักษรแรกของชื่อ (สระหน้า เ แ โ ใ ไ ติดพยัญชนะถัดไป) · ข้ามคำนำหน้า "คุณ/หมอ/นาย/นาง/ป้า/ลุง/พระ"
   function initial(name) {
-    let n = String(name || '?').trim().replace(/^(คุณปู่|คุณย่า|คุณ|นายแพทย์|แพทย์หญิง|หมอ|นางสาว|นาย|นาง|เสี่ย|ป้า|ลุง|น้า|พี่|พระ|หลวงพ่อ|ครู|เจ๊|เฮีย)\s*/, '') || String(name || '?');
+    let n = String(name || '?').trim().replace(/^(คุณปู่|คุณย่า|คุณ|นายแพทย์|แพทย์หญิง|หมอ|นางสาว|นาย|นาง|เสี่ย|ป้า|ลุง|น้า|พี่|พระ|หลวงพ่อ|ครู|อาจารย์|เจ๊|เฮีย)\s*/, '') || String(name || '?');
     const chars = Array.from(n);
     return /[เแโใไ]/.test(chars[0]) && chars[1] ? chars[0] + chars[1] : chars[0];
   }
+  // ชื่อสั้นสำหรับป้ายใต้รูป: ชื่อแกน (ตัดคำนำหน้า) หรือคำแรก
+  const MT = window.mysteryText || { nameCores: () => [], splitStory: t => (String(t || '').trim() ? [{ text: String(t).trim(), personId: null }] : []) };
+  const shortName = name => MT.nameCores(name)[0] || String(name || '').split(/\s+/)[0];
+
+  // ---------- รูปตัวละคร (Fluent Emoji 3D, MIT) · ไม่มีรูป/โหลดไม่ได้ → วงกลมตัวอักษรแรก ----------
+  // สีขอบจาก hash ของ id (ไม่มีเขียว) — ไม่เกี่ยวกับว่าใครเป็นฆาตกร
+  const RINGS = [['#ef5350', 'rgba(239,83,80,.22)'], ['#ffb300', 'rgba(255,179,0,.2)'], ['#42a5f5', 'rgba(66,165,245,.22)'], ['#7986cb', 'rgba(121,134,203,.24)'],
+    ['#ab47bc', 'rgba(171,71,188,.24)'], ['#ec407a', 'rgba(236,64,122,.22)'], ['#90a4ae', 'rgba(144,164,174,.2)']];
+  function ringOf(id) {
+    let h = 0;
+    for (const ch of String(id || '')) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+    return RINGS[h % RINGS.length];
+  }
+  const PORTRAIT_RE = /^[a-z]+(-[a-z]+)*$/;
+  // opts: { cls: 'is-red' | 'is-victim', decorative: true → alt="" (มีชื่อเขียนข้างๆ แล้ว) }
+  function portrait(person, size, opts) {
+    const p = person || {};
+    const o = opts || {};
+    const ring = ringOf(p.id || p.name);
+    const key = typeof p.portrait === 'string' && PORTRAIT_RE.test(p.portrait) ? p.portrait : '';
+    const alt = o.decorative ? '' : String(p.name || '');
+    const label = !key && alt ? ' role="img" aria-label="' + esc(alt) + '"' : (!key ? ' aria-hidden="true"' : '');
+    return '<span class="my-pic' + (o.cls ? ' ' + o.cls : '') + (key ? '' : ' is-fallback') + '" style="--s:' + size + 'px;--ring:' + ring[0] + ';--tint:' + ring[1] + '"' + label + '>' +
+      (key ? '<img class="my-face" src="/assets/games/mystery/people/' + key + '.webp" alt="' + esc(alt) + '" width="' + size + '" height="' + size +
+        '" decoding="async" draggable="false" onerror="this.parentNode.classList.add(\'is-fallback\');this.remove()">' : '') +
+      '<span class="my-pic-letter" aria-hidden="true">' + esc(initial(p.name)) + '</span></span>';
+  }
+  // ทุกคนในคดี (ผู้ต้องสงสัย → พยาน → ผู้ตาย) สำหรับจับชื่อในเรื่อง/เบาะแส
+  function cast(chars) {
+    const list = (chars || (S && S.characters) || []).concat((S && S.witnesses) || []);
+    const v = S && S.case && S.case.victim;
+    if (v && v.name) list.push({ id: '__victim', name: v.name, portrait: v.portrait, isVictim: true });
+    return list;
+  }
+  // ข้อความยาว → บับเบิลสั้นๆ · ชิ้นที่พูดถึงใคร มีรูปคนนั้นทางซ้าย · ไม่มีใคร = เสียงผู้เล่า
+  function bubbles(text, people) {
+    const byId = {};
+    people.forEach(p => { byId[p.id] = p; });
+    return MT.splitStory(text, people).map(ch => {
+      const p = ch.personId && byId[ch.personId];
+      if (!p) return '<p class="my-bubble is-narrator">' + esc(ch.text) + '</p>';
+      return '<div class="my-bubble has-face">' + portrait(p, 36, { decorative: true, cls: p.isVictim ? 'is-victim' : '' }) +
+        '<div class="my-bubble-body"><b class="my-bubble-name">' + esc(shortName(p.name)) + (p.isVictim ? ' 🕯️' : '') + '</b><p>' + esc(ch.text) + '</p></div></div>';
+    }).join('');
+  }
+  // คนที่เบาะแสพูดถึง (สูงสุด 2) → รูปเล็กข้างป้าย
+  function mentioned(text) {
+    const t = String(text || '');
+    return cast().filter(p => !p.isVictim && MT.nameCores(p.name).some(c => t.indexOf(c) !== -1)).slice(0, 2);
+  }
+
   const players = () => (S && S.players) || [];
   const byPlayer = id => players().find(p => p.playerId === id) || null;
   const seatOf = characterId => players().find(p => p.characterId === characterId) || null;
@@ -91,7 +142,9 @@ $(function() {
     if (kind === 'private') tag = 'ลับ · บท ' + clue.chapter;
     if (kind === 'key') tag = 'หลักฐานสำคัญ · บท ' + clue.chapter;
     if (label) tag = label;
-    return '<div class="my-clue is-' + kind + '" data-clue-id="' + esc(clue.id) + '"><div class="my-clue-meta"><span class="my-tag">' + esc(tag) + '</span></div>' +
+    const who = mentioned(clue.text).map(p => portrait(p, 24, {})).join('');
+    return '<div class="my-clue is-' + kind + '" data-clue-id="' + esc(clue.id) + '"><div class="my-clue-meta"><span class="my-tag">' + esc(tag) + '</span>' +
+      (who ? '<span class="my-clue-who">' + who + '</span>' : '') + '</div>' +
       esc(clue.text) + (extra || '') + '</div>';
   }
 
@@ -109,27 +162,61 @@ $(function() {
   }
 
   function charCard(me, peekId) {
+    const person = { id: me.characterId || me.id, name: me.name, portrait: me.portrait };
     return '<section class="my-card my-char">' +
-      '<div class="my-char-head"><span class="my-initial">' + esc(initial(me.name)) + '</span><div style="min-width:0"><div class="my-char-name">' + esc(me.name) + '</div>' +
-      '<div class="my-char-role">' + esc(me.role) + '</div></div></div>' +
-      (me.publicBio ? '<p class="my-char-bio">' + esc(me.publicBio) + '</p>' : '') +
+      '<div class="my-char-head">' + portrait(person, 88, {}) + '<div style="min-width:0"><div class="my-eyebrow">คุณคือ</div><div class="my-char-name">' + esc(me.name) + '</div>' +
+      '<span class="my-role-chip">' + esc(me.role) + '</span>' +
+      (me.publicBio ? '<p class="my-char-bio">' + esc(me.publicBio) + '</p>' : '') + '</div></div>' +
       '<button type="button" class="my-peek' + (peekHeld ? ' is-peek' : '') + '" id="' + peekId + '" aria-label="กดค้างเพื่อดูความลับ">' +
       '<span class="my-peek-cover">🔒 กดค้างดูความลับ</span><span class="my-secret">' + secretHtml(me) + '</span></button></section>';
   }
 
   // หัวคดีแบบกระชับ (การ์ดตัวละครต้องอยู่ในจอโดยไม่ต้องเลื่อน) · รายละเอียดอยู่ในการ์ด "เรื่องย่อ"
+  function victimPerson() {
+    const v = (S.case && S.case.victim) || {};
+    return { id: '__victim', name: v.name, portrait: v.portrait, isVictim: true };
+  }
   function caseCard() {
     const c = S.case;
+    const v = victimPerson();
+    const suspects = (S.characters || []).map(ch =>
+      '<div class="my-suspect">' + portrait(ch, 44, { decorative: true }) + '<small>' + esc(shortName(ch.name)) + '</small></div>').join('');
     return '<section class="my-card my-case"><div class="my-eyebrow">คดีฆาตกรรม</div><h1 class="my-case-title">' + esc(c.title) + '</h1>' +
-      '<div class="my-victim"><span class="my-victim-tag">ผู้ตาย</span><b>' + esc(c.victim && c.victim.name) + '</b></div></section>';
+      '<div class="my-victim">' + portrait(v, 40, { cls: 'is-victim' }) + '<span class="my-victim-tag">🕯️ ผู้ตาย</span><b>' + esc(v.name) + '</b></div>' +
+      (suspects ? '<div class="my-h my-suspects-h">ผู้ต้องสงสัย</div><div class="my-suspects">' + suspects + '</div>' : '') + '</section>';
   }
-  function storyCard() {
+  // เรื่องย่อ = การ์ดเลื่อนแนวนอน (scroll-snap) · ไม่เลื่อนเอง · บอกตำแหน่ง n/N
+  function storyCarousel() {
     const c = S.case;
-    return '<section class="my-card"><div class="my-h">เรื่องย่อ</div>' +
-      '<p class="my-case-setting">📍 ' + esc(c.setting) + (c.era ? ' · ' + esc(c.era) : '') + '</p>' +
-      (c.victim && c.victim.description ? '<p class="my-case-setting" style="margin-top:4px">🕯️ ' + esc(c.victim.name) + ' — ' + esc(c.victim.description) + '</p>' : '') +
-      (c.intro ? '<p class="my-prose" style="margin-top:10px">' + esc(c.intro) + '</p>' : '') + '</section>';
+    const people = cast();
+    const byId = {};
+    people.forEach(p => { byId[p.id] = p; });
+    const cards = ['<div class="my-story-card"><span class="my-story-ico" aria-hidden="true">📍</span><p><b>' + esc(c.setting) + '</b>' + (c.era ? ' · ' + esc(c.era) : '') + '</p></div>'];
+    if (c.victim && c.victim.description) {
+      cards.push('<div class="my-story-card">' + portrait(victimPerson(), 40, { cls: 'is-victim', decorative: true }) + '<p><b>🕯️ ' + esc(c.victim.name) + '</b> ' + esc(c.victim.description) + '</p></div>');
+    }
+    MT.splitStory(c.intro || '', people).forEach(ch => {
+      const p = ch.personId && byId[ch.personId];
+      cards.push('<div class="my-story-card">' + (p ? portrait(p, 40, { cls: p.isVictim ? 'is-victim' : '' }) : '<span class="my-story-ico" aria-hidden="true">📖</span>') +
+        '<p>' + esc(ch.text) + '</p></div>');
+    });
+    return '<section class="my-story" aria-label="เรื่องย่อ"><div class="my-story-head"><span class="my-h">เรื่องย่อ · ปัดดู</span><span class="my-story-pos" aria-live="off">1/' + cards.length + '</span></div>' +
+      '<div class="my-story-track" data-hscroll tabindex="0">' + cards.join('') + '</div></section>';
   }
+  function updateStoryPos() {
+    document.querySelectorAll('.my-story').forEach(function(box) {
+      const track = box.querySelector('.my-story-track');
+      const pos = box.querySelector('.my-story-pos');
+      const cards = track ? track.children : [];
+      if (!pos || !cards.length) return;
+      const step = cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : 1;
+      // ชิดขวาสุด = ใบสุดท้าย
+      const atEnd = track.scrollLeft + track.clientWidth >= track.scrollWidth - 4;
+      const i = atEnd ? cards.length - 1 : Math.min(cards.length - 1, Math.max(0, Math.round(track.scrollLeft / (step || 1))));
+      pos.textContent = (i + 1) + '/' + cards.length;
+    });
+  }
+  document.addEventListener('scroll', function(e) { if (e.target && e.target.classList && e.target.classList.contains('my-story-track')) updateStoryPos(); }, true);
 
   function shareButton(clue) {
     if (ghost || !S || S.status !== 'playing') return '';
@@ -152,7 +239,7 @@ $(function() {
     const mine = me && byPlayer(playerId) && byPlayer(playerId).ready;
     let main = caseCard();
     if (me) main += charCard(me, 'myPeek');
-    main += storyCard();
+    main += storyCarousel();
     let dock = '';
     if (me && !ghost) {
       dock = '<button type="button" id="myReadyBtn" class="my-btn"' + (mine ? ' disabled' : '') + '>' +
@@ -177,7 +264,7 @@ $(function() {
     let dock = '';
     if (reader) {
       main = '<div class="my-reader-head"><span class="my-eyebrow">บทที่ ' + ch.index + ' / ' + TOTAL_CHAPTERS + ' · อ่านออกเสียง</span></div>' +
-        '<div class="my-narration is-reader" tabindex="0">' + esc(ch.narration) + '</div>';
+        '<div class="my-narration is-reader" tabindex="0">' + bubbles(ch.narration, cast()) + '</div>';
       dock = iAmNarrator
         ? '<button type="button" id="myNarratedBtn" class="my-btn">อ่านจบแล้ว ▶</button>'
         : '<div class="my-dock-row"><button type="button" id="myTakeoverCancel" class="my-btn is-ghost is-small">ยกเลิก</button>' +
@@ -185,7 +272,7 @@ $(function() {
     } else {
       main = '<div class="my-reader-head">' + avatar(narrator, 36) + '<div style="min-width:0"><b>' + (narrator ? seatName(narrator) : esc(name)) + '</b> <span class="my-muted">กำลังอ่านบทที่ ' + ch.index + '</span>' +
         (narrator && !narrator.online ? ' <span class="my-muted">· หลุด</span>' : '') + '</div></div>' +
-        '<div class="my-narration" tabindex="0">' + esc(ch.narration) + '</div>';
+        '<div class="my-narration" tabindex="0">' + bubbles(ch.narration, cast()) + '</div>';
       if (S.me && !ghost) dock = '<button type="button" id="myTakeoverBtn" class="my-btn is-ghost">🎙️ อ่านแทน</button>';
     }
     return {
@@ -208,7 +295,12 @@ $(function() {
     const fresh = (S.clues || []).filter(c => c.chapter === S.chapter);
     const mine = me ? (me.privateClues || []).filter(c => !isShared(c.id)) : [];
     const shared = (S.sharedClues || []).slice().reverse();
-    let main = '';
+    // แถบผู้ต้องสงสัย: แตะ → แผ่นเบาะแส (เลื่อนไปที่คนนั้น)
+    let main = '<div class="my-cast" role="group" aria-label="ผู้ต้องสงสัย">' + (S.characters || []).map(c => {
+      const seat = seatOf(c.id);
+      return '<button type="button" class="my-cast-item" data-person-id="' + esc(c.id) + '" aria-label="' + esc(c.name) + (seat ? ' · ' + esc(seat.name) : '') + '">' +
+        portrait(c, 40, { decorative: true }) + '<b>' + esc(shortName(c.name)) + '</b><small>' + (seat ? esc(seat.name) + (seat.isBot ? ' 🤖' : '') : '—') + '</small></button>';
+    }).join('') + '</div>';
     if (mine.length) {
       main += '<div class="my-section-title">เบาะแสลับของคุณ</div><div class="my-list">' + mine.map(c => clueCard(c, 'private', shareButton(c))).join('') + '</div>';
     }
@@ -218,7 +310,7 @@ $(function() {
       main += '<div class="my-section-title">ผู้เล่นเปิดเผย <span>' + shared.length + '</span></div><div class="my-list">' + shared.map(c => clueCard(c, 'shared')).join('') + '</div>';
     }
     if (S.chapterText && S.chapterText.narration) {
-      main += '<details class="my-reread" data-key="reread-' + S.chapter + '"><summary>อ่านบทที่ ' + S.chapter + ' อีกครั้ง</summary><p class="my-prose">' + esc(S.chapterText.narration) + '</p></details>';
+      main += '<details class="my-reread" data-key="reread-' + S.chapter + '"><summary>อ่านบทที่ ' + S.chapter + ' อีกครั้ง</summary><div class="my-bubbles">' + bubbles(S.chapterText.narration, cast()) + '</div></details>';
     }
     let dock = '';
     if (me && !ghost) {
@@ -242,7 +334,7 @@ $(function() {
     let main = '<div class="my-section-title">ผู้ต้องสงสัย</div><div class="my-vote-grid">' + options.map(o => {
       const seat = seatOf(o.id);
       return '<button type="button" class="my-vote-tile' + (S.myVote === o.id ? ' is-voted' : '') + '" data-id="' + esc(o.id) + '" aria-pressed="' + (picked === o.id) + '">' +
-        '<span class="my-initial">' + esc(initial(o.name)) + '</span><b>' + esc(o.name) + '</b><small>' + esc(o.role) + '</small>' +
+        portrait(o, 56, { decorative: true }) + '<b>' + esc(o.name) + '</b><small>' + esc(o.role) + '</small>' +
         (seat ? '<small class="my-seat">' + (seat.isBot ? '' : '👤 ') + seatName(seat) + '</small>' : '') + '</button>';
     }).join('') + '</div>';
     main += '<div class="my-progress"><span>โหวตแล้ว ' + votedN + '/' + list.length + '</span>' +
@@ -292,18 +384,18 @@ $(function() {
     let main = '<section class="my-result my-pop' + (innocentWin ? '' : ' is-escaped') + '"><p class="my-result-title">' + esc(title) + '</p>' +
       (sub ? '<p class="my-result-sub">' + sub + '</p>' : '') +
       (S.testGame ? '<p class="my-test-note">🤖 เกมทดสอบ · มีบอท ไม่นับสถิติ</p>' : '') + '</section>';
-    main += '<section class="my-card my-killer-card"><span class="my-initial is-red">' + esc(initial(killer.name)) + '</span><div style="min-width:0">' +
+    main += '<section class="my-card my-killer-card"><span class="my-pic-wrap">' + portrait(killer, 72, { cls: 'is-red' }) + '<span class="my-pic-badge" aria-hidden="true">🔪</span></span><div style="min-width:0">' +
       '<div class="my-eyebrow">ฆาตกรคือ</div><div class="my-char-name">' + esc(killer.name || '-') + '</div>' +
       '<div class="my-char-role">' + esc(killer.role || '') + (killer.playerName ? ' · ' + nameById(killer.playerId, killer.playerName) : '') + '</div></div></section>';
     let panel = '';
     if (reader) panel += '<div class="my-reader-head">' + avatar(reader, 32) + '<div><b>' + (iRead ? 'คุณ' : seatName(reader)) + '</b> <span class="my-muted">อ่านเฉลย</span></div></div>';
-    panel += '<p class="my-prose">' + esc(rv.explanation || '') + '</p>';
+    panel += '<div class="my-bubbles">' + bubbles(rv.explanation || '', cast(rv.characters)) + '</div>';
     if ((rv.keyClues || []).length) {
       panel += '<div class="my-section-title">หลักฐานที่ชี้ตัว</div><div class="my-list">' + rv.keyClues.map(c => clueCard(c, 'key')).join('') + '</div>';
     }
     if ((rv.characters || []).length) {
       panel += '<div class="my-section-title">ความลับของทุกคน</div><div class="my-roster">' + rv.characters.map(c =>
-        '<div class="my-roster-row"><span class="my-initial' + (c.isKiller ? ' is-red' : '') + '">' + esc(initial(c.name)) + '</span><div style="min-width:0"><b>' + esc(c.name) + '</b>' +
+        '<div class="my-roster-row' + (c.isKiller ? ' is-killer' : '') + '">' + portrait(c, 40, { decorative: true, cls: c.isKiller ? 'is-red' : '' }) + '<div style="min-width:0"><b>' + esc(c.name) + (c.isKiller ? ' 🔪' : '') + '</b>' +
         '<small>' + esc(c.role) + (c.playerName ? ' · ' + nameById(c.playerId, c.playerName) : '') + '</small>' +
         (c.secret ? '<small>ความลับ: ' + esc(c.secret) + '</small>' : '') + (c.isKiller && c.motive ? '<small>แรงจูงใจ: ' + esc(c.motive) + '</small>' : '') +
         '</div><span class="my-votes">' + (tally[c.id] || 0) + ' โหวต</span></div>').join('') + '</div>';
@@ -352,7 +444,7 @@ $(function() {
     let clues = '';
     if (S && S.case) {
       clues += '<section class="my-card"><div class="my-eyebrow">คดี</div><div class="my-char-name" style="margin-top:2px">' + esc(S.case.title) + '</div>' +
-        '<p class="my-muted" style="margin:4px 0 0">ผู้ตาย: ' + esc(S.case.victim && S.case.victim.name) + '</p></section>';
+        '<div class="my-victim">' + portrait(victimPerson(), 40, { cls: 'is-victim' }) + '<span class="my-victim-tag">🕯️ ผู้ตาย</span><b>' + esc(S.case.victim && S.case.victim.name) + '</b></div></section>';
       const opened = Math.max(0, ...(S.clues || []).map(c => c.chapter), ...(S.sharedClues || []).map(c => c.chapter));
       for (let ch = 1; ch <= opened; ch += 1) {
         const list = (S.clues || []).filter(c => c.chapter === ch).map((c, i) => clueCard(c, 'public', '', 'เบาะแส ' + (i + 1)))
@@ -362,7 +454,7 @@ $(function() {
       if (!opened) clues += '<p class="my-muted" style="margin:0 2px">เบาะแสจะเปิดหลังอ่านบทที่ 1</p>';
       clues += '<div class="my-section-title">ผู้ต้องสงสัย</div><div class="my-people">' + (S.characters || []).map(c => {
         const seat = seatOf(c.id);
-        return '<div class="my-person"><span class="my-initial">' + esc(initial(c.name)) + '</span><div style="min-width:0"><b>' + esc(c.name) + '</b> ' +
+        return '<div class="my-person" data-person-id="' + esc(c.id) + '">' + portrait(c, 48, { decorative: true }) + '<div style="min-width:0"><b>' + esc(c.name) + '</b> ' +
           (seat ? '<em>' + seatName(seat) + '</em>' : '') + '<small>' + esc(c.role) + '</small>' + (c.publicBio ? '<small>' + esc(c.publicBio) + '</small>' : '') +
           (c.alibi ? '<small>อ้างว่า: ' + esc(c.alibi) + '</small>' : '') + '</div></div>';
       }).join('') + '</div>';
@@ -370,7 +462,7 @@ $(function() {
       if (witnesses.length) {
         clues += '<div class="my-section-title">พยาน</div><div class="my-people">' + witnesses.map(w => {
           const seat = seatOf(w.id);
-          return '<div class="my-person"><span class="my-initial">' + esc(initial(w.name)) + '</span><div style="min-width:0"><b>' + esc(w.name) + '</b> ' +
+          return '<div class="my-person" data-person-id="' + esc(w.id) + '">' + portrait(w, 48, { decorative: true }) + '<div style="min-width:0"><b>' + esc(w.name) + '</b> ' +
             (seat ? '<em>' + seatName(seat) + '</em>' : '') + '<small>' + esc(w.role) + '</small>' + (w.publicBio ? '<small>' + esc(w.publicBio) + '</small>' : '') + '</div></div>';
         }).join('') + '</div>';
       }
@@ -394,10 +486,15 @@ $(function() {
   function keepScroll(fn) {
     const saved = {};
     ['#myMain', '.my-narration', '.my-solution-scroll', '#myCardSheet', '#myCluesSheet'].forEach(sel => { const el = document.querySelector(sel); if (el) saved[sel] = el.scrollTop; });
+    const track = document.querySelector('.my-story-track');
+    const storyLeft = track ? track.scrollLeft : 0;
     const openDetails = Array.from(document.querySelectorAll('#myMain details[open]')).map(d => d.getAttribute('data-key'));
     fn();
     openDetails.forEach(key => { const d = key && document.querySelector('#myMain details[data-key="' + key + '"]'); if (d) d.open = true; });
     Object.keys(saved).forEach(sel => { const el = document.querySelector(sel); if (el) el.scrollTop = saved[sel]; });
+    const track2 = document.querySelector('.my-story-track');
+    if (track2 && storyLeft) track2.scrollLeft = storyLeft;
+    updateStoryPos();
   }
 
   let lastMainHtml = '';
@@ -438,7 +535,11 @@ $(function() {
       $('#myDock').html(view.dock || '');
       renderSheets();
     });
-    if (stepChanged) { const n = document.querySelector('.my-narration'); if (n) n.scrollTop = 0; const sol = document.querySelector('.my-solution-scroll'); if (sol) sol.scrollTop = 0; }
+    if (stepChanged) {
+      const n = document.querySelector('.my-narration'); if (n) n.scrollTop = 0;
+      const sol = document.querySelector('.my-solution-scroll'); if (sol) sol.scrollTop = 0;
+      const tr = document.querySelector('.my-story-track'); if (tr) { tr.scrollLeft = 0; updateStoryPos(); }
+    }
     tick();
   }
 
@@ -514,6 +615,15 @@ $(function() {
     socket.emit('returnFinishedToLobby', { roomId: roomId }, function(res) { if (!res || !res.success) goLobby(); });
   });
 
+  // แตะรูปผู้ต้องสงสัย → แผ่นเบาะแส แล้วเลื่อนไปที่คนนั้น
+  $(document).on('click', '.my-cast-item', function() {
+    const id = String($(this).data('person-id') || '');
+    setSheet('myCluesSheet');
+    const row = id && Array.from(document.querySelectorAll('#myCluesSheet .my-person')).find(el => el.getAttribute('data-person-id') === id);
+    const sheet = document.getElementById('myCluesSheet');
+    // เลื่อนเฉพาะในแผ่น (scrollIntoView อาจเลื่อนทั้งหน้า)
+    if (row && sheet) sheet.scrollTop = Math.max(0, row.offsetTop - sheet.clientHeight / 2 + row.offsetHeight / 2);
+  });
   $('#myCardOpen').on('click', function() { setSheet($('#myCardSheet').hasClass('is-open') ? null : 'myCardSheet'); });
   $('#myCluesOpen').on('click', function() { setSheet($('#myCluesSheet').hasClass('is-open') ? null : 'myCluesSheet'); });
   $('#myCardClose, #myCluesClose, #mySheetBackdrop').on('click', function() { setSheet(null); });
