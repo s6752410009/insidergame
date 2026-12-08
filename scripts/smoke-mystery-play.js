@@ -265,6 +265,12 @@ async function scenarioFour(base) {
         assert(h && h.mode === 'mystery' && h.won === won, 'ประวัติเกม mystery');
         if (p === killer) assert(h.caughtAsKiller === true, 'บันทึกว่าฆาตกรโดนจับ');
         else assert(h.votedKiller === true, 'บันทึกว่าโหวตถูก');
+        // บทบาท Insider (จอมบงการ/พลเมือง) ต้องไม่ถูกนับจากเกมปริศนาฆาตกรรม
+        const rs = row.roleStats || {};
+        const wr = row.winByRole || {};
+        assert(!rs.traitorCount && !rs.citizenCount && !rs.gameMasterCount, 'mystery ไม่แตะ roleStats ของ Insider ' + JSON.stringify(rs));
+        assert(!wr.winAsTraitor && !wr.winAsCitizen, 'mystery ไม่แตะ winByRole ของ Insider ' + JSON.stringify(wr));
+        assert(row.totalGames === 1 && row.wins === (won ? 1 : 0), 'นับรวมเกม/ชนะทั้งหมดเหมือนโหมดใหม่อื่น');
     });
     // กลับห้องรอหลังจบเกม → สมาชิกเปิด /room ได้ (ไม่โดนเด้ง game_state_error) → เล่นเกมที่ 2 ได้คดีใหม่
     assert((await ack(late.socket, 'leaveRoom', { roomId, playerId: late.id })).success, 'คนมาทีหลังออกจากห้อง');

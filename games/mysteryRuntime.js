@@ -62,8 +62,11 @@ module.exports = function createMysteryRuntime(getDeps) {
                 ? { delay: BOT_NARRATE_MS(), ids: [state.narratorId], act: (r, id, ctx) => engine.finishNarration(r, id, ctx) } : null;
         }
         if (state.phase === 'discuss') {
+            // บอทไม่ข้ามช่วงคุยเอง (คนต้องมีเวลาอ่านเบาะแส) — ตามหลังเมื่อมีคนจริงกด "พร้อมไปต่อ" แล้วอย่างน้อย 1 คน
+            // ไม่มีใครกด = รอหมดเวลาคุยตามปกติ
+            const humanSkipped = (state.players || []).some(p => p.characterId && !p.left && !isBotId(p.playerId) && state.skips[p.playerId]);
             const ids = bots.filter(b => !state.skips[b.playerId]).map(b => b.playerId);
-            return ids.length ? { delay: BOT_MS(), ids, act: (r, id, ctx) => engine.voteSkip(r, id, ctx) } : null;
+            return humanSkipped && ids.length ? { delay: Math.min(BOT_MS(), 400), ids, act: (r, id, ctx) => engine.voteSkip(r, id, ctx) } : null;
         }
         if (state.phase === 'vote') {
             const ids = bots.filter(b => state.votes[b.playerId] === undefined).map(b => b.playerId);

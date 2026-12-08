@@ -949,14 +949,11 @@ function recordMysteryGameEnd(roomId, gameResult) {
         if (playerWon) {
             stat.wins += 1;
             stat.modeStats.mystery.wins += 1;
-            if (isKiller) stat.winByRole.winAsTraitor += 1;
-            else stat.winByRole.winAsCitizen += 1;
         } else {
             stat.losses += 1;
             stat.modeStats.mystery.losses += 1;
         }
-        if (isKiller) stat.roleStats.traitorCount += 1;
-        else stat.roleStats.citizenCount += 1;
+        // ไม่แตะ roleStats/winByRole — ช่องนั้นเป็นบทบาทของ Insider (โปรไฟล์โชว์เป็น "จอมบงการ/พลเมือง")
 
         stat.lastPlayedAt = gameTimestamp;
         const entry = {

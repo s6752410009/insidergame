@@ -1,7 +1,7 @@
 /**
  * ปริศนาฆาตกรรม + บอททดสอบ: คนเดียว + บอท 3 ตัว เล่นจนจบผ่าน socket จริง
  *  - คนที่ไม่ใช่หัวห้องเติมบอทไม่ได้ · หัวห้องเติมได้ถึง 4 ที่นั่ง
- *  - บอทกดพร้อม · บอทผู้เล่าอ่านจบเอง · บอทกดพร้อมไปต่อ (1 คน + 3 บอท ข้ามช่วงคุยได้) · บอทโหวต
+ *  - บอทกดพร้อม · บอทผู้เล่าอ่านจบเอง · บอทไม่ข้ามช่วงคุยเอง แต่ตามคนจริงที่กดพร้อมไปต่อ · บอทโหวต
  *  - รีสตาร์ตเซิร์ฟเวอร์กลางเกม บอทยังเล่นต่อ ไม่ค้าง
  *  - เกมที่มีบอท: ไม่บันทึกสถิติ ไม่นับรอบเล่นของคดี รายงานคดีไม่ได้ · หน้าจบบอกว่าเป็นเกมทดสอบ
  *
@@ -185,9 +185,15 @@ async function main() {
             } else {
                 assert((await ack(human.socket, 'mystery_narrated', { step: s.step })).success, 'คนจริงอ่านจบ');
             }
-            // discuss: บอท 3 ตัวกดพร้อมไปต่อ = เสียงข้างมาก 3/4 → ไปต่อเองโดยคนจริงไม่ต้องกด
-            await waitFor(() => human.phases.some(p => p.phase === 'discuss'), 5000, 'เข้าช่วงคุย');
-            await waitFor(() => human.state.phase !== 'discuss' && (human.state.chapter > chapter || human.state.phase === 'vote'), 8000, `บอทข้ามช่วงคุยบท ${chapter}`);
+            // discuss: บอทไม่ข้ามเอง (ให้คนอ่านเบาะแส) — คนจริงกด "พร้อมไปต่อ" แล้วบอทตาม = 4/4 ไปต่อทันที
+            await waitFor(() => human.state.phase === 'discuss' && human.state.chapter === chapter, 5000, 'เข้าช่วงคุย');
+            await delay(900); // นานกว่า MYSTERY_BOT_MS หลายเท่า
+            assert(human.state.phase === 'discuss' && human.state.chapter === chapter, `บท ${chapter}: บอทไม่ข้ามช่วงคุยเอง`);
+            assert(!human.state.players.some(p => p.isBot && p.skip), `บท ${chapter}: บอทยังไม่กดพร้อมไปต่อก่อนคนจริง`);
+            const skipAt = Date.now();
+            assert((await ack(human.socket, 'mystery_skip', { step: human.state.step })).success, 'คนจริงกดพร้อมไปต่อ');
+            await waitFor(() => human.state.phase !== 'discuss' && (human.state.chapter > chapter || human.state.phase === 'vote'), 3000, `บอทตามแล้วไปต่อ บท ${chapter}`);
+            assert(Date.now() - skipAt < 2000, `บท ${chapter}: ไปต่อทันทีหลังคนจริงกด (${Date.now() - skipAt}ms)`);
         }
         assert(botNarrations >= 2, 'บอทเป็นผู้เล่าอย่างน้อย 2 บท ได้ ' + botNarrations);
         assert(restarted, 'ได้ทดสอบรีสตาร์ตกลางเกม');
