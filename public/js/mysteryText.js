@@ -2,6 +2,7 @@
  * ปริศนาฆาตกรรม — ตัวช่วยข้อความล้วน (เบราว์เซอร์: window.mysteryText · Node: require)
  *  nameCores(name)  → ชื่อแกนสำหรับจับคู่ เช่น "ป้าบุญ" → ["บุญ"] (ตัดคำนำหน้าแบบเดียวกับ initial() ในกระดาน)
  *                     ตัดทิ้งถ้าเหลือตัวอักษรหลัก (ไม่นับสระบน/ล่าง/วรรณยุกต์) ไม่ถึง 2 ตัว
+ *  firstMention(text, name) → ตำแหน่งแรกที่ชื่อแกนของคนนี้ปรากฏ (-1 = ไม่พูดถึง)
  *  splitStory(text, people) → [{ text, personId|null }] ชิ้นละ ~50–130 ตัวอักษร ไม่ตัดกลาง "คำพูด"
  */
 (function(root, factory) {
@@ -9,7 +10,7 @@
   else root.mysteryText = factory();
 })(typeof self !== 'undefined' ? self : this, function() {
   'use strict';
-  const PREFIX = /^(คุณปู่|คุณย่า|คุณ|นายแพทย์|แพทย์หญิง|หมอ|นางสาว|นาย|นาง|เสี่ย|ป้า|ลุง|น้า|พี่|พระ|หลวงพ่อ|ครู|อาจารย์|เจ๊|เฮีย)\s*/;
+  const PREFIX = /^(คุณปู่|คุณย่า|คุณนาย|คุณ|นายแพทย์|แพทย์หญิง|หมอ|นางสาว|นาย|นาง|เสี่ย|ป้า|ลุง|น้า|พี่|พระ|หลวงพ่อ|ครู|อาจารย์|เจ๊|เฮีย)\s*/;
   // สระ/วรรณยุกต์ที่ซ้อนบนล่าง ไม่นับเป็นตัวอักษร: "ลี่" มีตัวเดียว (จะไปติดคำ "เปลี่ยน")
   const MARKS = /[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g;
   const MIN = 50;
@@ -20,6 +21,13 @@
     const first = String(name || '').trim().split(/\s+/)[0] || '';
     const core = first.replace(PREFIX, '');
     return Array.from(core.replace(MARKS, '')).length >= 2 ? [core] : [];
+  }
+
+  function firstMention(text, name) {
+    const t = String(text || '');
+    let best = -1;
+    nameCores(name).forEach(c => { const i = t.indexOf(c); if (i !== -1 && (best === -1 || i < best)) best = i; });
+    return best;
   }
 
   // คำที่ติดกันเป็นหน่วยเดียว: ทุกคำตั้งแต่ " เปิด ถึง " ปิด (ถ้าจำนวน " ไม่ครบคู่ ถือว่าไม่มีคำพูด)
@@ -64,12 +72,15 @@
       if (prev && cur.length < 25 && prev.length + 1 + cur.length <= HARD) chunks[chunks.length - 1] = prev + ' ' + cur;
       else chunks.push(cur);
     }
-    const list = (people || []).map(p => ({ id: p && p.id, cores: nameCores(p && p.name) })).filter(p => p.id && p.cores.length);
+    const list = (people || []).filter(p => p && p.id);
+    // หน้าของชิ้น = คนที่ถูกพูดถึงก่อนสุดในข้อความ (ตำแหน่งเท่ากัน → ตามลำดับใน people)
     return chunks.map(t => {
-      const hit = list.find(p => p.cores.some(c => t.indexOf(c) !== -1));
+      let hit = null;
+      let at = -1;
+      list.forEach(p => { const i = firstMention(t, p.name); if (i !== -1 && (at === -1 || i < at)) { hit = p; at = i; } });
       return { text: t, personId: hit ? hit.id : null };
     });
   }
 
-  return { nameCores: nameCores, splitStory: splitStory };
+  return { nameCores: nameCores, firstMention: firstMention, splitStory: splitStory };
 });

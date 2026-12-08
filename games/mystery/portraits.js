@@ -2,7 +2,7 @@
 // Keys of the 3D portrait images in public/assets/games/mystery/people/<key>.webp
 const PORTRAIT_KEYS = Object.freeze([
   'old-man', 'old-woman', 'man', 'woman', 'young-man', 'young-woman', 'bearded-man',
-  'blond-man', 'blond-woman', 'man-cook', 'woman-cook', 'man-doctor', 'woman-doctor',
+  'man-cook', 'woman-cook', 'man-doctor', 'woman-doctor',
   'policeman', 'policewoman', 'guard', 'detective', 'man-farmer', 'woman-farmer',
   'man-office', 'woman-office', 'man-student', 'woman-student', 'man-singer', 'woman-singer',
   'man-artist', 'woman-artist', 'man-mechanic', 'man-teacher', 'woman-teacher',

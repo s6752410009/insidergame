@@ -45,18 +45,18 @@ $(function() {
   }
   // ตัวอักษรแรกของชื่อ (สระหน้า เ แ โ ใ ไ ติดพยัญชนะถัดไป) · ข้ามคำนำหน้า "คุณ/หมอ/นาย/นาง/ป้า/ลุง/พระ"
   function initial(name) {
-    let n = String(name || '?').trim().replace(/^(คุณปู่|คุณย่า|คุณ|นายแพทย์|แพทย์หญิง|หมอ|นางสาว|นาย|นาง|เสี่ย|ป้า|ลุง|น้า|พี่|พระ|หลวงพ่อ|ครู|อาจารย์|เจ๊|เฮีย)\s*/, '') || String(name || '?');
+    let n = String(name || '?').trim().replace(/^(คุณปู่|คุณย่า|คุณนาย|คุณ|นายแพทย์|แพทย์หญิง|หมอ|นางสาว|นาย|นาง|เสี่ย|ป้า|ลุง|น้า|พี่|พระ|หลวงพ่อ|ครู|อาจารย์|เจ๊|เฮีย)\s*/, '') || String(name || '?');
     const chars = Array.from(n);
     return /[เแโใไ]/.test(chars[0]) && chars[1] ? chars[0] + chars[1] : chars[0];
   }
   // ชื่อสั้นสำหรับป้ายใต้รูป: ชื่อแกน (ตัดคำนำหน้า) หรือคำแรก
-  const MT = window.mysteryText || { nameCores: () => [], splitStory: t => (String(t || '').trim() ? [{ text: String(t).trim(), personId: null }] : []) };
+  const MT = window.mysteryText || { nameCores: () => [], firstMention: () => -1, splitStory: t => (String(t || '').trim() ? [{ text: String(t).trim(), personId: null }] : []) };
   const shortName = name => MT.nameCores(name)[0] || String(name || '').split(/\s+/)[0];
 
   // ---------- รูปตัวละคร (Fluent Emoji 3D, MIT) · ไม่มีรูป/โหลดไม่ได้ → วงกลมตัวอักษรแรก ----------
-  // สีขอบจาก hash ของ id (ไม่มีเขียว) — ไม่เกี่ยวกับว่าใครเป็นฆาตกร
-  const RINGS = [['#ef5350', 'rgba(239,83,80,.22)'], ['#ffb300', 'rgba(255,179,0,.2)'], ['#42a5f5', 'rgba(66,165,245,.22)'], ['#7986cb', 'rgba(121,134,203,.24)'],
-    ['#ab47bc', 'rgba(171,71,188,.24)'], ['#ec407a', 'rgba(236,64,122,.22)'], ['#90a4ae', 'rgba(144,164,174,.2)']];
+  // สีขอบจาก hash ของ id — ไม่มีแดง/ชมพู (แดงสงวนไว้ให้ฆาตกรตอนเฉลย + ช่องที่เลือกโหวต) ไม่มีเขียว · ไม่เกี่ยวกับว่าใครเป็นฆาตกร
+  const RINGS = [['#42a5f5', 'rgba(66,165,245,.22)'], ['#7986cb', 'rgba(121,134,203,.24)'], ['#9575cd', 'rgba(149,117,205,.24)'],
+    ['#ffb300', 'rgba(255,179,0,.2)'], ['#4fc3f7', 'rgba(79,195,247,.2)'], ['#90a4ae', 'rgba(144,164,174,.2)']];
   function ringOf(id) {
     let h = 0;
     for (const ch of String(id || '')) h = (h * 31 + ch.codePointAt(0)) >>> 0;
@@ -94,10 +94,14 @@ $(function() {
         '<div class="my-bubble-body"><b class="my-bubble-name">' + esc(shortName(p.name)) + (p.isVictim ? ' 🕯️' : '') + '</b><p>' + esc(ch.text) + '</p></div></div>';
     }).join('');
   }
-  // คนที่เบาะแสพูดถึง (สูงสุด 2) → รูปเล็กข้างป้าย
+  // คนที่เบาะแสพูดถึง (สูงสุด 2 · เรียงตามที่ถูกพูดถึงก่อน) → รูปเล็กข้างป้าย
   function mentioned(text) {
     const t = String(text || '');
-    return cast().filter(p => !p.isVictim && MT.nameCores(p.name).some(c => t.indexOf(c) !== -1)).slice(0, 2);
+    return cast().filter(p => !p.isVictim)
+      .map(p => ({ p: p, at: MT.firstMention(t, p.name) }))
+      .filter(x => x.at !== -1)
+      .sort((a, b) => a.at - b.at)
+      .slice(0, 2).map(x => x.p);
   }
 
   const players = () => (S && S.players) || [];

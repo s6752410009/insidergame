@@ -18,6 +18,7 @@ assert.deepStrictEqual(nameCores('นายแพทย์กิตติ วร
 assert.deepStrictEqual(nameCores(''), []); checks += 1;
 assert.deepStrictEqual(nameCores('ก'), []); checks += 1;
 assert.deepStrictEqual(nameCores('อาจารย์ปกรณ์'), ['ปกรณ์']); checks += 1;
+assert.deepStrictEqual(nameCores('คุณนายแพรวา'), ['แพรวา']); checks += 1;
 // ชื่อพยางค์เดียว "ลี่" ซ่อนอยู่ในคำทั่วไป ("เปลี่ยน") → ไม่ใช้จับคู่
 assert.deepStrictEqual(nameCores('เจ๊ลี่'), []); checks += 1;
 assert(splitStory('เธอเปลี่ยนใจกลางคัน', [{ id: 'li', name: 'เจ๊ลี่' }]).every(x => x.personId === null), 'one-letter core never matches'); checks += 1;
@@ -58,6 +59,9 @@ assert(matched > 10, `seed chunks match people (${matched})`);
 
 const phat = splitStory('เช้าวันนั้น ภัทร เดินเข้าห้องหนังสือ แล้วพบว่าประตูกระจกเปิดค้างอยู่', [{ id: 'mint', name: 'มิ้นท์' }, { id: 'phat', name: 'ภัทร ศรีธาราวงศ์' }]);
 assert.strictEqual(phat[0].personId, 'phat'); checks += 1;
+// หน้าของชิ้น = คนที่ถูกพูดถึงก่อนในข้อความ ไม่ใช่คนแรกในรายชื่อ
+const order = splitStory('ดาวนั่งกอดเข่าร้องไห้อยู่หน้าประตู ส่วนก้องจ้องปล่องควันไม่วางตา', [{ id: 'kong', name: 'ก้อง' }, { id: 'dao', name: 'ดาว' }]);
+assert.strictEqual(order[0].personId, 'dao'); checks += 1;
 const boon = splitStory('ทุกคนรู้ดีว่าเธอติดบุญคุณเจ้าของบ้านมานานหลายปี', [{ id: 'aunt', name: 'ป้า' }]);
 assert(boon.every(x => x.personId === null), 'prefix-only name never matches'); checks += 1;
 // คำพูดยาวไม่ถูกตัดกลาง
