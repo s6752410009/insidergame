@@ -18,12 +18,16 @@ const LABELS = { hilo: 'ไฮโล', fishprawncrab: 'น้ำเต้าป�
 const EMOJI = { hilo: '🎲', fishprawncrab: '🦀' };
 // ลงชิปรัว ๆ: คนกดเห็นของตัวเองทันที ส่วนทั้งโต๊ะรวมเป็นครั้งเดียวต่อช่วงนี้ (ไม่ท่วมห้อง)
 const BROADCAST_COALESCE_MS = Number(process.env.DICE_BROADCAST_COALESCE_MS) || 150;
+// เดินหน้าพลาด (engine โยน error) = ลองใหม่แบบถอยห่าง 150ms → ×2 … สูงสุด 30 วิ · รายงานครั้งแรกครั้งเดียวต่อ step
+const RETRY_BASE_MS = 150;
+const RETRY_CAP_MS = Number(process.env.DICE_RETRY_CAP_MS) || 30000;
 
 module.exports = function createDiceTableRuntime(getDeps) {
     const phaseTimeouts = new Map();
     const botTimeouts = new Map();
     const botAddInFlight = new Set();
     const pendingBroadcasts = new Map();
+    const failures = new Map(); // roomId → { step, count } ของช่วงที่เดินหน้าไม่สำเร็จติดกัน
     const deps = () => getDeps();
 
     function isMode(gameMode) {
@@ -66,6 +70,28 @@ module.exports = function createDiceTableRuntime(getDeps) {
         clearPhaseTimer(roomId);
         clearBotTimer(roomId);
         clearPendingBroadcast(roomId);
+        failures.delete(roomId);
+    }
+
+    /** หน่วงเพิ่มเมื่อ step นี้เดินหน้าพลาดมาแล้ว (0 = ไม่เคยพลาด) */
+    function retryDelay(room) {
+        const f = failures.get(room.roomId);
+        if (!f || f.step !== room.gameState.step) return 0;
+        return Math.min(RETRY_CAP_MS, RETRY_BASE_MS * 2 ** f.count);
+    }
+
+    /** จดว่าพลาด · รายงานเฉพาะครั้งแรกของ step นั้น (ไม่ท่วม log ทุก 150ms) */
+    function noteFailure(room, label, error) {
+        const prev = failures.get(room.roomId);
+        const step = room.gameState.step;
+        const count = prev && prev.step === step ? prev.count + 1 : 1;
+        failures.set(room.roomId, { step, count });
+        if (count === 1) report(room, label, error);
+    }
+
+    function failureCount(roomId) {
+        const f = failures.get(roomId);
+        return f ? f.count : 0;
     }
 
     function clearPendingBroadcast(roomId) {
@@ -122,15 +148,16 @@ module.exports = function createDiceTableRuntime(getDeps) {
         if (existing && existing.endsAt === state.phaseEndsAt && existing.step === state.step) return;
         clearPhaseTimer(room.roomId);
         const expectedStep = state.step;
-        const delay = Math.max(150, state.phaseEndsAt - Date.now());
+        const delay = Math.max(150, state.phaseEndsAt - Date.now(), retryDelay(room));
         const timeoutId = setTimeout(() => {
             phaseTimeouts.delete(room.roomId);
             const current = deps().roomManager.getRoom(room.roomId);
             if (!isLive(current) || current.gameState.step !== expectedStep) return;
             try {
                 advance(current);
+                failures.delete(current.roomId);
             } catch (error) {
-                report(current, 'auto advance failed', error);
+                noteFailure(current, 'auto advance failed', error);
             }
             emitRoomState(current);
         }, delay);
@@ -352,6 +379,7 @@ module.exports = function createDiceTableRuntime(getDeps) {
         isRoom,
         isLive,
         clearTimers,
+        failureCount,
         clearPhaseTimer,
         clearBotTimer,
         syncPhaseTimer,

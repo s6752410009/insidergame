@@ -11297,6 +11297,8 @@ io.sockets.on('connection', function(socket) {
     });
     safeOn(socket, 'dummy_take', function(data, callback) {
         handleDummyCommand(socket, callback, (room, playerId) => {
+            // cardIds ส่งมาแต่ไม่ใช่ array = ปฏิเสธ (ห้ามกลายเป็นเก็บเฉย ๆ)
+            if (data && data.cardIds !== undefined && data.cardIds !== null && !Array.isArray(data.cardIds)) throw new Error('เลือกไพ่ที่จะเกิด');
             const cardIds = data && data.cardIds !== undefined && data.cardIds !== null ? dummyCardIds(data.cardIds) : undefined;
             dummyRuntime.engine.takeDiscard(room, playerId, { index: Number(data?.index), step: dummyStep(data), cardIds });
         });

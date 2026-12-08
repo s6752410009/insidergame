@@ -462,6 +462,37 @@ async function scenarioStatsDedupe() {
     console.log('  ✓ ล่มแรงหลังบันทึกสถิติ แล้วกู้จาก snapshot เก่า: ไม่นับซ้ำ (resultId)');
 }
 
+/** F) engine โยน error ตอนนาฬิกาหมด: ถอยห่าง (ไม่ใช่ทุก 150ms ตลอดไป) รายงานครั้งเดียว · หายแล้วเดินต่อ */
+async function scenarioRetryBackoff() {
+    const createRuntime = require('../games/diceTableRuntime');
+    const room = { roomId: 'backoff-' + Date.now(), name: 'backoff', settings: { gameMode: 'hilo' }, players: [{ playerId: 'p0', playerName: 'A' }, { playerId: 'p1', playerName: 'B' }] };
+    const reports = [];
+    const fakeIo = { to: () => ({ emit: () => {} }) };
+    const runtime = createRuntime(() => ({ io: fakeIo, roomManager: { getRoom: () => room, schedulePersistRooms() {} }, reportGameError: (r, label) => reports.push(label) }));
+    runtime.engine.createGame(room, { variant: 'hilo' });
+    const real = runtime.engine.roll;
+    let calls = 0;
+    runtime.engine.roll = () => { calls += 1; throw new Error('boom (smoke)'); };
+    const origError = console.error;
+    console.error = () => {};
+    try {
+        room.gameState.phaseEndsAt = Date.now();
+        runtime.syncPhaseTimer(room);
+        await delay(1600);
+        assert(calls >= 2 && calls <= 5, `นาฬิกาพลาดแล้วถอยห่าง (เรียก ${calls} ครั้งใน ~1.6 วิ)`);
+        assert(reports.length === 1, `รายงาน error ครั้งเดียว (${reports.length})`);
+        assert(runtime.failureCount(room.roomId) === calls, 'นับครั้งที่พลาดต่อ step');
+        runtime.engine.roll = real;
+        await waitFor(() => room.gameState.phase === 'roll', 6000, 'หาย error แล้วทอยต่อได้');
+        assert(runtime.failureCount(room.roomId) === 0, 'สำเร็จแล้วล้างตัวนับ');
+    } finally {
+        runtime.engine.roll = real;
+        console.error = origError;
+        runtime.clearTimers(room.roomId);
+    }
+    console.log('  ✓ นาฬิกาเดินหน้าพลาด: ถอยห่าง + รายงานครั้งเดียว · หายแล้วเดินต่อ');
+}
+
 async function main() {
     const adminId = randomUUID();
     seedSiteAdmin(adminId);
@@ -481,6 +512,7 @@ async function main() {
     }
     await scenarioRestart();
     await scenarioStatsDedupe();
+    await scenarioRetryBackoff();
     console.log(`smoke-dice-play: ผ่าน ${checks} ข้อ`);
     process.exit(0);
 }

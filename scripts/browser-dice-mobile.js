@@ -31,7 +31,7 @@ const {
 
 const ROOT = path.join(__dirname, '..');
 const SHOTS = process.env.DICE_SCREENS_DIR || (process.env.TEST_ARTIFACT_DIR ? path.join(process.env.TEST_ARTIFACT_DIR, 'dice-mobile') : path.join(ROOT, '.superpowers/sdd/2026-12-08-dice-table/task-3-screens'));
-const ENV = { DICE_BET_MS: '60000', DICE_ROLL_MS: '2500', DICE_PAYOUT_MS: '4000', DICE_BOT_DELAY_MS: '250' };
+const ENV = { DICE_BET_MS: '60000', DICE_ROLL_MS: '2500', DICE_PAYOUT_MS: '5200', DICE_BOT_DELAY_MS: '250' };
 let checks = 0;
 const shots = [];
 function ok(cond, msg) { assert(cond, msg); checks += 1; }

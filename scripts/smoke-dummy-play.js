@@ -230,6 +230,10 @@ async function scenarioBots(base) {
     assert(r.success === false && /จั่ว/.test(r.error), 'ยังไม่จั่วทิ้งไม่ได้ ' + JSON.stringify(r));
     r = await ack(human.socket, 'dummy_take', { index: 0, step, cardIds: ['ZZ', '__proto__'] });
     assert(r.success === false, 'ไพ่แปลกถูกปฏิเสธ');
+    for (const bad of ['7S', { 0: '7S' }, 5, true]) {
+        r = await ack(human.socket, 'dummy_take', { index: 0, step, cardIds: bad });
+        assert(r.success === false && r.step === step, 'cardIds ที่ไม่ใช่ array ถูกปฏิเสธ (ไม่กลายเป็นเก็บเฉย ๆ) ' + JSON.stringify([bad, r]));
+    }
     // กดเบิ้ล: จั่วสองครั้ง step เดียวกัน ผ่านครั้งเดียว
     const [a, b] = await Promise.all([ack(human.socket, 'dummy_draw', { step }), ack(human.socket, 'dummy_draw', { step })]);
     assert([a, b].filter(x => x.success).length === 1, 'กดจั่วเบิ้ลผ่านครั้งเดียว ' + JSON.stringify([a, b]));
@@ -480,10 +484,41 @@ async function scenarioRestart() {
     }
 }
 
-function makeRuntime(room, statsManager = null) {
+function makeRuntime(room, statsManager = null, extra = {}) {
     const createRuntime = require('../games/dummyRuntime');
     const fakeIo = { to: () => ({ emit: () => {} }) };
-    return createRuntime(() => ({ io: fakeIo, roomManager: { getRoom: () => room, schedulePersistRooms() {} }, statsManager }));
+    return createRuntime(() => ({ io: fakeIo, roomManager: { getRoom: () => room, schedulePersistRooms() {} }, statsManager, ...extra }));
+}
+
+/** engine โยน error ตอนนาฬิกาหมด: ต้องถอยห่าง (ไม่ใช่ทุก 150ms ตลอดไป) และรายงานครั้งเดียว · หายแล้วเดินต่อปกติ */
+async function scenarioRetryBackoff() {
+    const room = { roomId: 'backoff-' + Date.now(), name: 'backoff', settings: { gameMode: MODE }, players: [{ playerId: 'p0', playerName: 'A' }, { playerId: 'p1', playerName: 'B' }] };
+    const reports = [];
+    const runtime = makeRuntime(room, null, { reportGameError: (r, label) => reports.push(label) });
+    engine.createGame(room);
+    const real = engine.autoPlayTurn;
+    let calls = 0;
+    engine.autoPlayTurn = () => { calls += 1; throw new Error('boom (smoke)'); };
+    const origError = console.error;
+    console.error = () => {};
+    try {
+        room.gameState.phaseEndsAt = Date.now();
+        runtime.emitRoomState(room);
+        await delay(1600);
+        // 150 → 300 → 600 → 1200 … = ไม่เกิน ~5 ครั้งใน 1.6 วิ (แบบเดิม 150ms ตลอด = 10+)
+        assert(calls >= 2 && calls <= 5, `นาฬิกาพลาดแล้วถอยห่าง (เรียก ${calls} ครั้งใน 1.6 วิ)`);
+        assert(reports.length === 1, `รายงาน error ครั้งเดียว (${reports.length})`);
+        assert(runtime.failureCount(room.roomId) === calls, 'นับครั้งที่พลาดต่อ step');
+        engine.autoPlayTurn = real;
+        const turnNo = room.gameState.turn.no;
+        await waitFor(() => room.gameState.turn && room.gameState.turn.no > turnNo, 5000, 'หาย error แล้วเล่นแทนต่อได้');
+        assert(runtime.failureCount(room.roomId) === 0, 'สำเร็จแล้วล้างตัวนับ');
+    } finally {
+        engine.autoPlayTurn = real;
+        console.error = origError;
+        runtime.clearTimers(room.roomId);
+    }
+    console.log('  ✓ นาฬิกาเดินหน้าพลาด: ถอยห่าง + รายงานครั้งเดียว · หายแล้วเดินต่อ');
 }
 
 /** นาฬิกา/บอทที่ตั้งไว้ตอนตาเก่า ต้องไม่ไปเล่นตาใหม่ของคนเดิม (ในโปรเซส · ไม่ผ่าน emitRoomState ให้ตั้งใหม่) */
@@ -589,6 +624,7 @@ async function main() {
     }
     await scenarioRestart();
     await scenarioStaleTimers();
+    await scenarioRetryBackoff();
     await scenarioStatsDedupe();
     console.log(`smoke-dummy-play: ผ่าน ${checks} ข้อ`);
     process.exit(0);

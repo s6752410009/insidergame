@@ -19,11 +19,15 @@ const LABEL = 'ดัมมี่';
 const EMOJI = '🃏';
 const BOT_DELAY_MIN_MS = Number(process.env.DUMMY_BOT_DELAY_MS) || 1100;
 const BOT_DELAY_JITTER_MS = Number(process.env.DUMMY_BOT_JITTER_MS) || 700;
+// เดินหน้าพลาด (engine โยน error) = ลองใหม่แบบถอยห่าง 150ms → ×2 … สูงสุด 30 วิ · รายงานครั้งแรกครั้งเดียวต่อ step
+const RETRY_BASE_MS = 150;
+const RETRY_CAP_MS = Number(process.env.DUMMY_RETRY_CAP_MS) || 30000;
 
 module.exports = function createDummyRuntime(getDeps) {
     const phaseTimeouts = new Map();
     const botTimeouts = new Map();
     const botAddInFlight = new Set();
+    const failures = new Map(); // roomId → { step, count } ของจังหวะที่เดินหน้าไม่สำเร็จติดกัน
     const deps = () => getDeps();
 
     function isMode(gameMode) {
@@ -65,6 +69,28 @@ module.exports = function createDummyRuntime(getDeps) {
     function clearTimers(roomId) {
         clearPhaseTimer(roomId);
         clearBotTimer(roomId);
+        failures.delete(roomId);
+    }
+
+    /** หน่วงเพิ่มเมื่อ step นี้เดินหน้าพลาดมาแล้ว (0 = ไม่เคยพลาด) */
+    function retryDelay(room) {
+        const f = failures.get(room.roomId);
+        if (!f || f.step !== room.gameState.step) return 0;
+        return Math.min(RETRY_CAP_MS, RETRY_BASE_MS * 2 ** f.count);
+    }
+
+    /** จดว่าพลาด · รายงานเฉพาะครั้งแรกของ step นั้น (ไม่ท่วม log ทุก 150ms) */
+    function noteFailure(room, label, error) {
+        const prev = failures.get(room.roomId);
+        const step = room.gameState.step;
+        const count = prev && prev.step === step ? prev.count + 1 : 1;
+        failures.set(room.roomId, { step, count });
+        if (count === 1) report(room, label, error);
+    }
+
+    function failureCount(roomId) {
+        const f = failures.get(roomId);
+        return f ? f.count : 0;
     }
 
     function label() {
@@ -109,7 +135,7 @@ module.exports = function createDummyRuntime(getDeps) {
         if (existing && existing.endsAt === state.phaseEndsAt && existing.step === state.step) return;
         clearPhaseTimer(room.roomId);
         const guard = guardOf(state);
-        const delay = Math.max(150, state.phaseEndsAt - Date.now());
+        const delay = Math.max(150, state.phaseEndsAt - Date.now(), retryDelay(room));
         const timeoutId = setTimeout(() => {
             const mine = phaseTimeouts.get(room.roomId);
             if (mine && mine.timeoutId === timeoutId) phaseTimeouts.delete(room.roomId);
@@ -123,8 +149,9 @@ module.exports = function createDummyRuntime(getDeps) {
             }
             try {
                 advance(current, guard);
+                failures.delete(current.roomId);
             } catch (error) {
-                report(current, 'auto play failed', error);
+                noteFailure(current, 'auto play failed', error);
             }
             emitRoomState(current);
         }, delay);
@@ -161,17 +188,19 @@ module.exports = function createDummyRuntime(getDeps) {
             if (!isLive(current) || current.gameState.step !== guard.step || currentBotTurn(current) !== botId) return;
             try {
                 engine.playBotTurn(current, botId, guard);
+                failures.delete(current.roomId);
             } catch (error) {
                 report(current, 'bot turn failed', error);
                 // บอทพลาด = เล่นแทนแบบหมดเวลา (ถ้ายังเป็นตาเดิม) ตาไม่ค้าง
                 try {
                     if (currentBotTurn(current) === botId) engine.autoPlayTurn(current, botId, { turnNo: guard.turnNo });
+                    failures.delete(current.roomId);
                 } catch (fallbackError) {
-                    report(current, 'bot fallback failed', fallbackError);
+                    noteFailure(current, 'bot fallback failed', fallbackError);
                 }
             }
             emitRoomState(current);
-        }, BOT_DELAY_MIN_MS + Math.floor(Math.random() * BOT_DELAY_JITTER_MS));
+        }, BOT_DELAY_MIN_MS + Math.floor(Math.random() * BOT_DELAY_JITTER_MS) + retryDelay(room));
         botTimeouts.set(room.roomId, { timeoutId, step: state.step, turnNo: state.turn.no });
     }
 
@@ -348,6 +377,7 @@ module.exports = function createDummyRuntime(getDeps) {
         clearTimers,
         clearPhaseTimer,
         clearBotTimer,
+        failureCount,
         syncPhaseTimer,
         scheduleBots,
         buildPayload,

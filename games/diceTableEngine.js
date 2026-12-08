@@ -35,7 +35,8 @@ const DEBUG_CHIPS_MAX = 1000000;
 
 const BET_MS = Number(process.env.DICE_BET_MS) || 20000;
 const ROLL_MS = Number(process.env.DICE_ROLL_MS) || 2500;
-const PAYOUT_MS = Number(process.env.DICE_PAYOUT_MS) || 4000;
+// ฉากเปิดฝา + ป้ายตอง + ริบบิ้นปังมาก ยาวราว 4.3 วิ — ช่วงจ่ายต้องยาวกว่านั้น (ไม่ตัดฉากกลางทาง)
+const PAYOUT_MS = Number(process.env.DICE_PAYOUT_MS) || 5200;
 
 const FISH_SYMBOLS = ['gourd', 'crab', 'fish', 'chicken', 'prawn', 'tiger'];
 const FISH_LABELS = { gourd: 'น้ำเต้า', crab: 'ปู', fish: 'ปลา', chicken: 'ไก่', prawn: 'กุ้ง', tiger: 'เสือ' };
