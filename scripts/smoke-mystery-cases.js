@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** ปริศนาฆาตกรรม: โครงคดี ตัวตรวจคดี คดีตั้งต้น 3 คดี และมุมมองสาธารณะที่ไม่หลุดความลับ */
+/** ปริศนาฆาตกรรม: โครงคดี ตัวตรวจคดี คดีตั้งต้นทุกคดี และมุมมองสาธารณะที่ไม่หลุดความลับ */
 const assert = require('node:assert/strict');
 const S = require('../games/mystery/caseSchema');
 
@@ -13,14 +13,14 @@ ok(S.NARRATION_MAX === 700 && S.CLUE_MAX === 220, 'length constants');
 
 // คดีตั้งต้น
 const seeds = S.loadSeedCases();
-ok(Array.isArray(seeds) && seeds.length === 3, 'three seed cases load');
+ok(Array.isArray(seeds) && seeds.length >= 7, `at least 7 seed cases load (got ${seeds.length})`);
 for (const seed of seeds) {
     const result = S.validateCase(seed);
     ok(result.ok === true, `seed ${seed.id} is valid: ${result.errors.join(' | ')}`);
     ok(['classic', 'comedy', 'ghost'].includes(seed.tone), `seed ${seed.id} tone`);
 }
 ok(new Set(seeds.map(s => s.id)).size === seeds.length, 'seed ids unique');
-ok(new Set(seeds.map(s => s.tone)).size === 3, 'one seed per tone');
+for (const tone of S.TONES) ok(seeds.some(s => s.tone === tone), `at least one ${tone} seed`);
 
 const manor = seeds.find(s => s.id === 'seed-manor');
 ok(manor, 'manor seed present');

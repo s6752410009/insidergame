@@ -21,7 +21,7 @@ const aiCase = (id) => ({ ...JSON.parse(JSON.stringify(loadSeedCases()[0])), id 
 (async () => {
     try {
         await pool.init();
-        eq(pool.list({ status: 'verified' }).filter(r => r.source === 'seed').length, 3, 'seed records created');
+        eq(pool.list({ status: 'verified' }).filter(r => r.source === 'seed').length, SEEDS.length, 'seed records created');
         eq(pool.freshAiCount(), 0, 'seeds never count as fresh');
 
         // seeds drawable with empty pool; avoid seen; all seen
@@ -71,7 +71,7 @@ const aiCase = (id) => ({ ...JSON.parse(JSON.stringify(loadSeedCases()[0])), id 
         eq(pool.report(SEEDS[1], 'c').status, 'reported', 'three reporters');
         // seed ห้ามหลุดจากคลัง (AI refill ปิดใน production = seed คือทั้งคลัง)
         let seedSeen = false;
-        for (let i = 0; i < 60; i++) if (pool.drawCase(['z' + i]).id === SEEDS[1]) seedSeen = true;
+        for (let i = 0; i < 200; i++) if (pool.drawCase(['z' + i]).id === SEEDS[1]) seedSeen = true;
         ok(seedSeen, 'reported seed stays drawable');
         // AI case ที่โดนรายงานครบ = ออกจากคลัง
         const aiIds = pool.list({ status: 'verified' }).filter(r => r.source === 'ai').map(r => r.caseId);
@@ -90,7 +90,7 @@ const aiCase = (id) => ({ ...JSON.parse(JSON.stringify(loadSeedCases()[0])), id 
         SEEDS.forEach(id => ['r1', 'r2', 'r3'].forEach(who => pool.report(id, who)));
         ok(SEEDS.every(id => pool.list({}).find(r => r.caseId === id).reporters.length >= 3), 'all seeds have 3 reports');
         const drawn = new Set();
-        for (let i = 0; i < 30; i++) { const c = pool.drawCase(['all' + i]); ok(c && SEEDS.includes(c.id), 'draw works with every seed reported'); drawn.add(c.id); }
+        for (let i = 0; i < 200; i++) { const c = pool.drawCase(['all' + i]); ok(c && SEEDS.includes(c.id), 'draw works with every seed reported'); drawn.add(c.id); }
         eq(drawn.size, SEEDS.length, 'every reported seed still in rotation');
 
         // seed refresh from repo
@@ -127,7 +127,7 @@ const aiCase = (id) => ({ ...JSON.parse(JSON.stringify(loadSeedCases()[0])), id 
             if (saved.db) require.cache[dbPath] = saved.db; else delete require.cache[dbPath];
             if (saved.models) require.cache[modelsPath] = saved.models; else delete require.cache[modelsPath];
         }
-        eq(pool.list({ status: 'verified' }).filter(r => r.source === 'seed').length, 3, 'db load failure: seeds still loaded');
+        eq(pool.list({ status: 'verified' }).filter(r => r.source === 'seed').length, SEEDS.length, 'db load failure: seeds still loaded');
         ok(pool.drawCase(['db-down']), 'db load failure: game can still draw a case');
         ok(logged.some(line => line.includes('mongo down')) && !logged.some(line => /\n\s+at /.test(line)), 'db load failure logged (message only)');
         pool.addCase(aiCase('ai-after-db-fail'), { source: 'ai', checks: { passed: true } });
