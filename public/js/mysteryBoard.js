@@ -168,7 +168,7 @@ $(function() {
   function charCard(me, peekId) {
     const person = { id: me.characterId || me.id, name: me.name, portrait: me.portrait };
     return '<section class="my-card my-char">' +
-      '<div class="my-char-head">' + portrait(person, 88, {}) + '<div style="min-width:0"><div class="my-eyebrow">คุณคือ</div><div class="my-char-name">' + esc(me.name) + '</div>' +
+      '<div class="my-char-head">' + portrait(person, 88, { decorative: true }) + '<div style="min-width:0"><div class="my-eyebrow">คุณคือ</div><div class="my-char-name">' + esc(me.name) + '</div>' +
       '<span class="my-role-chip">' + esc(me.role) + '</span>' +
       (me.publicBio ? '<p class="my-char-bio">' + esc(me.publicBio) + '</p>' : '') + '</div></div>' +
       '<button type="button" class="my-peek' + (peekHeld ? ' is-peek' : '') + '" id="' + peekId + '" aria-label="กดค้างเพื่อดูความลับ">' +
@@ -186,7 +186,7 @@ $(function() {
     const suspects = (S.characters || []).map(ch =>
       '<div class="my-suspect">' + portrait(ch, 44, { decorative: true }) + '<small>' + esc(shortName(ch.name)) + '</small></div>').join('');
     return '<section class="my-card my-case"><div class="my-eyebrow">คดีฆาตกรรม</div><h1 class="my-case-title">' + esc(c.title) + '</h1>' +
-      '<div class="my-victim">' + portrait(v, 40, { cls: 'is-victim' }) + '<span class="my-victim-tag">🕯️ ผู้ตาย</span><b>' + esc(v.name) + '</b></div>' +
+      '<div class="my-victim">' + portrait(v, 40, { cls: 'is-victim', decorative: true }) + '<span class="my-victim-tag">🕯️ ผู้ตาย</span><b>' + esc(v.name) + '</b></div>' +
       (suspects ? '<div class="my-h my-suspects-h">ผู้ต้องสงสัย</div><div class="my-suspects">' + suspects + '</div>' : '') + '</section>';
   }
   // เรื่องย่อ = การ์ดเลื่อนแนวนอน (scroll-snap) · ไม่เลื่อนเอง · บอกตำแหน่ง n/N
@@ -388,7 +388,7 @@ $(function() {
     let main = '<section class="my-result my-pop' + (innocentWin ? '' : ' is-escaped') + '"><p class="my-result-title">' + esc(title) + '</p>' +
       (sub ? '<p class="my-result-sub">' + sub + '</p>' : '') +
       (S.testGame ? '<p class="my-test-note">🤖 เกมทดสอบ · มีบอท ไม่นับสถิติ</p>' : '') + '</section>';
-    main += '<section class="my-card my-killer-card"><span class="my-pic-wrap">' + portrait(killer, 72, { cls: 'is-red' }) + '<span class="my-pic-badge" aria-hidden="true">🔪</span></span><div style="min-width:0">' +
+    main += '<section class="my-card my-killer-card"><span class="my-pic-wrap">' + portrait(killer, 72, { cls: 'is-red', decorative: true }) + '<span class="my-pic-badge" aria-hidden="true">🔪</span></span><div style="min-width:0">' +
       '<div class="my-eyebrow">ฆาตกรคือ</div><div class="my-char-name">' + esc(killer.name || '-') + '</div>' +
       '<div class="my-char-role">' + esc(killer.role || '') + (killer.playerName ? ' · ' + nameById(killer.playerId, killer.playerName) : '') + '</div></div></section>';
     let panel = '';
@@ -448,7 +448,7 @@ $(function() {
     let clues = '';
     if (S && S.case) {
       clues += '<section class="my-card"><div class="my-eyebrow">คดี</div><div class="my-char-name" style="margin-top:2px">' + esc(S.case.title) + '</div>' +
-        '<div class="my-victim">' + portrait(victimPerson(), 40, { cls: 'is-victim' }) + '<span class="my-victim-tag">🕯️ ผู้ตาย</span><b>' + esc(S.case.victim && S.case.victim.name) + '</b></div></section>';
+        '<div class="my-victim">' + portrait(victimPerson(), 40, { cls: 'is-victim', decorative: true }) + '<span class="my-victim-tag">🕯️ ผู้ตาย</span><b>' + esc(S.case.victim && S.case.victim.name) + '</b></div></section>';
       const opened = Math.max(0, ...(S.clues || []).map(c => c.chapter), ...(S.sharedClues || []).map(c => c.chapter));
       for (let ch = 1; ch <= opened; ch += 1) {
         const list = (S.clues || []).filter(c => c.chapter === ch).map((c, i) => clueCard(c, 'public', '', 'เบาะแส ' + (i + 1)))
