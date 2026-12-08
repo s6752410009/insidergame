@@ -343,7 +343,9 @@ async function run() {
                 await page.locator(`#playersTable tr[data-player-id="${victim}"] .action-btn.delete`).click();
                 await page.locator('.swal2-confirm').click();
                 await page.waitForFunction(n => document.querySelector('#totalPlayers')?.textContent === String(n), PLAYERS - 1, { timeout: TIMEOUT_MS });
-                assert(await page.locator(`#playersTable tr[data-player-id="${victim}"]`).count() === 0, `${tag} คนที่ลบหายจากตาราง`);
+                // loadData() ดึงตัวเลขสรุปกับตารางแยกกัน — ตัวเลขอาจมาก่อนตารางวาดใหม่ จึงรอแถวหายแทนการเช็กทันที
+                const rowGone = await page.waitForFunction(id => !document.querySelector(`#playersTable tr[data-player-id="${id}"]`), victim, { timeout: TIMEOUT_MS }).then(() => true, () => false);
+                assert(rowGone, `${tag} คนที่ลบหายจากตาราง`);
                 const audit = await page.evaluate(() => new Promise(resolve => window.appSocket.emit('admin_getLogs', { cat: 'admin', limit: 5 }, resolve)));
                 assert(audit.logs.some(log => log.message.includes('ลบผู้เล่น')), `${tag} การลบถูกจดใน log แอดมิน`);
             }
