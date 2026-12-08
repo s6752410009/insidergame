@@ -27,7 +27,8 @@
         { id: 'drawguess', icon: '🎨', label: 'วาดแล้วทาย' },
         { id: 'colorcards', icon: '🃏', label: 'ไพ่ทิ้งสี' },
         { id: 'setthi', icon: '💰', label: 'เศรษฐี' },
-        { id: 'slave', icon: '♠', label: 'สลาฟ' }
+        { id: 'slave', icon: '♠', label: 'สลาฟ' },
+        { id: 'mystery', icon: '🔎', label: 'ปริศนาฆาตกรรม' }
     ];
     const modeById = {};
     MODES.forEach(m => { modeById[m.id] = m; });
@@ -746,6 +747,11 @@
                                         <span>📍 <%= game.location || 'ไม่ทราบสถานที่' %></span>
                                         <span>สายลับ <%= game.spyName || '—' %></span>
                                         <span><%= game.citizensWon ? 'พลเมืองชนะ' : 'สายลับรอด' %></span>
+                                    <% } else if (game.mode === 'mystery') { %>
+                                        <% if (game.caseTitle) { %><span>🔎 คดี <%= game.caseTitle %></span><% } %>
+                                        <span><%= game.killerCaught ? 'จับฆาตกรได้' : 'ฆาตกรลอยนวล' %></span>
+                                        <% if (game.caughtAsKiller !== undefined) { %><span><%= game.caughtAsKiller ? '🔪 คุณเป็นฆาตกร โดนจับ' : '🔪 คุณเป็นฆาตกร รอดตัว' %></span><% } %>
+                                        <% if (game.votedKiller !== undefined) { %><span><%= game.votedKiller ? '✔ โหวตถูกตัว' : '✘ โหวตพลาด' %></span><% } %>
                                     <% } else if (game.mode === 'undercover') { %>
                                         <% if (game.civilianWord) { %><span>คำ “<%= game.civilianWord %>” / “<%= game.undercoverWord || '-' %>”</span><% } %>
                                         <% if (game.resultText) { %><span><%= game.resultText %></span><% } %>

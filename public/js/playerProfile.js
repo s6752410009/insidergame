@@ -14,7 +14,7 @@
         ['pokdeng', '🎴', 'ป๊อกเด้ง'], ['codenames', '🕵️', 'สายลับคำใบ้'],
         ['wavelength', '📡', 'คลื่นความคิด'], ['drawguess', '🎨', 'วาดแล้วทาย'],
         ['colorcards', '🃏', 'ไพ่ทิ้งสี'], ['setthi', '💰', 'เศรษฐี'],
-        ['slave', '♠', 'สลาฟ']
+        ['slave', '♠', 'สลาฟ'], ['mystery', '🔎', 'ปริศนาฆาตกรรม']
     ].map(([id, icon, label]) => ({ id, icon, label }));
     const ROLE_GROUPS = [
         { id: 'insider', rows: [['gameMasterCount', '👑 ผู้ดำเนินเกม', null], ['traitorCount', '😈 จอมบงการ', 'winAsTraitor'], ['citizenCount', '👤 พลเมือง', 'winAsCitizen']] },
@@ -38,6 +38,7 @@
         if (mode === 'werewolf') return 'ทีมชนะ: ' + (game.winnerLabel || (game.winner === 'werewolf' ? 'หมาป่า' : 'ชาวบ้าน'));
         if (mode === 'blackmarket') return 'เจ้าโต๊ะ: ' + (game.winnerLabel || '—');
         if (mode === 'spyfall') return [game.location ? 'สถานที่: ' + game.location : '', game.citizensWon ? 'พลเมืองชนะ' : 'สายลับรอด'].filter(Boolean).join(' · ');
+        if (mode === 'mystery') return [game.caseTitle ? 'คดี ' + game.caseTitle : '', game.caughtAsKiller === true ? 'ฆาตกรโดนจับ' : game.caughtAsKiller === false ? 'ฆาตกรรอด' : game.votedKiller === true ? 'โหวตถูกตัว' : game.votedKiller === false ? 'โหวตพลาด' : ''].filter(Boolean).join(' · ');
         if (mode === 'undercover') return [game.civilianWord, game.undercoverWord].filter(Boolean).join(' / ');
         if (mode === 'insider') return [game.word ? 'คำ: ' + game.word : '', game.traitor ? 'จอมบงการ: ' + game.traitor : ''].filter(Boolean).join(' · ');
         return game.winnerName ? 'ผู้ชนะ: ' + game.winnerName : '';

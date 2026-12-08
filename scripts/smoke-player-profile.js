@@ -27,6 +27,10 @@ async function run() {
     check(!slave.includes('>แพ้<'), 'Slave result uses place instead of only a loss badge');
     check(slave.includes('3 รอบ · คิง 1'), 'Slave games are counted as rounds and wins as king');
     check(!slave.includes('ผู้ดำเนินเกม'), 'Slave-only profile does not show empty Insider roles');
+    const mysteryGame = { mode: 'mystery', role: 'ผู้ต้องสงสัย', won: true, caseTitle: 'คดีบ้านริมคลอง', killerCaught: true, votedKiller: true, playerCount: 5, roomName: 'วงสืบ', date };
+    const mystery = render({ ...base, stats: { totalGames: 1, wins: 1, modeStats: { mystery: { games: 1, wins: 1, losses: 0 } }, gameHistory: [mysteryGame] } });
+    check(mystery.includes('data-profile-mode="mystery"') && mystery.includes('🔎 ปริศนาฆาตกรรม'), 'Mystery stats show on the profile');
+    check(mystery.includes('คดีบ้านริมคลอง') && mystery.includes('โหวตถูกตัว'), 'Mystery history shows the case and the vote');
     check(render(base).includes('ยังไม่มีเกมที่เล่นจบ'), 'New player empty state works');
     check(!render({ ...base, stats: { modeStats: { slave: { games: Infinity, wins: NaN } } } }).includes('Infinity'), 'Malformed counters do not render Infinity');
     check(!render({ ...base, stats: { modeStats: { slave: { games: 1, icon: '<svg>', label: '<svg>' } } } }).includes('<svg>'), 'Stored stats cannot override trusted mode labels');
@@ -59,6 +63,12 @@ async function run() {
     check(saved.games === 7 && saved.wins === 2 && saved.losses === 5, 'Admin editor sends Slave counters instead of dropping them');
     check(admin.includes('value="slave"') && admin.includes('value="has-slave"'), 'Admin has room and stats filters for Slave');
     check(admin.includes('Slave Rounds,Slave King,Slave Places 2-4'), 'Stats CSV includes Slave outcomes');
+    context.showEditPlayerStats('public-player', { modeStats: { mystery: { games: 4, wins: 3, losses: 1 } } });
+    check(editor.html.includes('id="editModeMysteryGames"') && editor.html.includes('value="4"'), 'Admin editor loads Mystery counters');
+    check(admin.includes('value="has-mystery"') && /mystery:\s*'ปริศนาฆาตกรรม'/.test(admin), 'Admin has a Mystery stats filter and detail label');
+    check(admin.includes('Mystery Games,Mystery Wins,Mystery Losses'), 'Stats CSV includes Mystery outcomes');
+    check(/mystery:\s*'status-/.test(admin), 'Admin room list has a Mystery status class');
+    check(fs.readFileSync(path.join(ROOT, 'views/profile.ejs'), 'utf8').includes("{ id: 'mystery', icon: '🔎', label: 'ปริศนาฆาตกรรม' }"), 'Profile page lists Mystery');
     let browser;
     try {
         browser = await chromium.launch({ headless: true });
