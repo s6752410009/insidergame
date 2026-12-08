@@ -2,7 +2,7 @@
  * โต๊ะเต๋า: ไฮโล (hilo) + น้ำเต้าปูปลา (fishprawncrab) — engine เดียว 2 แบบ · 1–10 คน แทงกับเจ้ามือ (บ้าน)
  *
  * ชิปในโต๊ะเท่านั้น (ไม่ผูกกระเป๋า ไม่มีมูลค่าจริง): ทุกคนเริ่ม 1,000 · ชิปหมดขอใหม่ 1,000 ได้ 2 ครั้ง
- * 10 รอบ แล้วเรียงอันดับตามชิป
+ * 10 รอบ แล้วเรียงอันดับตามกำไรสุทธิ (ชิป − ทุนรวมชิปที่ขอใหม่) — ขอชิปใหม่ไม่ช่วยให้ชนะ
  *
  * รอบหนึ่ง: bet (ลงชิปหลายช่อง ชิป 10/50/100/500 · สูงสุด 500 ต่อช่อง · กด ✔ ครบ = ทอยเลย)
  *   → roll (เขย่า · ผลเต๋าเก็บที่เซิร์ฟเวอร์ client ยังไม่เห็น) → payout (เปิดผล จ่ายชิป) → รอบต่อไป / finished
@@ -321,9 +321,11 @@ function settle(room) {
     return state;
 }
 
+/** อันดับตามกำไรสุทธิ (ชิป − ทุนทั้งหมดรวมชิปที่ขอใหม่) · เสมอ = ชิปมากกว่า → ลำดับที่นั่ง · คนออกไปท้าย */
 function computeStandings(room) {
     return room.gameState.players
-        .map(p => ({
+        .map((p, seat) => ({
+            seat,
             playerId: p.playerId,
             name: p.name,
             chips: p.chips,
@@ -333,7 +335,7 @@ function computeStandings(room) {
             isBot: isBotId(p.playerId),
             left: !!p.left
         }))
-        .sort((a, b) => (a.left - b.left) || (b.chips - a.chips) || (b.net - a.net))
+        .sort((a, b) => (a.left - b.left) || (b.net - a.net) || (b.chips - a.chips) || (a.seat - b.seat))
         .map((row, i) => ({ ...row, rank: i + 1 }));
 }
 

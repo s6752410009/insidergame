@@ -248,15 +248,40 @@ function deltaFor(variant, spot, amount, dice) {
     assert(gs(room).phase === 'finished' && gs(room).status === 'finished', 'ครบ 10 รอบ = finished');
     throws(() => engine.nextRound(room), /จบ/, 'จบแล้วไปต่อไม่ได้');
     const st = gs(room).standings;
-    assert(st.length === 3 && st[0].playerId === 'bot_1' && st[0].chips === 3400, 'อันดับ 1 = bot_1 3,400');
-    assert(st[1].playerId === 'bot_2' && st[1].chips === 1000, 'อันดับ 2 = bot_2 1,000');
-    assert(st[2].playerId === 'p0' && st[2].chips === 900, 'อันดับ 3 = p0 900');
+    assert(st.length === 3 && st[0].playerId === 'bot_1' && st[0].chips === 3400, 'อันดับ 1 = bot_1 3,400 (net +2,400)');
+    assert(st[1].playerId === 'bot_2' && st[1].chips === 1000, 'อันดับ 2 = bot_2 (net 0)');
+    assert(st[2].playerId === 'p0' && st[2].chips === 900, 'อันดับ 3 = p0 (net −100)');
     assert(st.every((r, i) => r.rank === i + 1), 'มี rank');
     assert(gs(room).winner.playerId === 'bot_1', 'winner');
     assert(!engine.isRanked(gs(room)), 'มีบอท = ไม่นับสถิติ');
     const cs = engine.buildClientState(room, 'p0');
     assert(cs.standings && cs.standings[0].playerId === 'bot_1', 'client เห็นตารางอันดับ');
     throws(() => bet(room, 'p0', 'low', 10), /เกม/, 'ลงหลังจบไม่ได้');
+}
+
+// ================= 7b) อันดับตามกำไรสุทธิ ไม่ใช่ชิปดิบ =================
+{
+    const room = makeRoom('hilo', 3);
+    const a = P(room, 'p0');
+    // p0 ชิปหมดแล้วขอใหม่ 2 ครั้ง (ทุนรวม 3,000) จบที่ 2,500 = ชิปมากสุดแต่ขาดทุน 500
+    a.chips = 0; engine.rebuy(room, 'p0');
+    a.chips = 0; engine.rebuy(room, 'p0');
+    assert(a.buyIn === 3000 && a.rebuys === 2, 'p0 ทุนรวม 3,000');
+    a.chips = 2500;
+    P(room, 'p1').chips = 1200; // +200
+    P(room, 'p2').chips = 1200; // +200 เท่ากัน ชิปเท่ากัน → ตามที่นั่ง
+    engine.debugAction(room, 'p0', 'finish');
+    const st = gs(room).standings;
+    assert(st.map(r => r.playerId).join(',') === 'p1,p2,p0', `อันดับตาม net แล้วที่นั่ง (${st.map(r => r.playerId)})`);
+    assert(st[2].net === -500 && st[2].chips === 2500, 'p0 ชิปมากสุดแต่ net −500 อยู่ท้าย');
+    assert(gs(room).winner.playerId === 'p1', 'คนขอชิปใหม่ 2 ครั้งไม่ชนะ');
+    // net เท่ากัน ชิปมากกว่าชนะ
+    const r2 = makeRoom('hilo', 2);
+    P(r2, 'p0').chips = 0; engine.rebuy(r2, 'p0'); // ทุนรวม 2,000
+    P(r2, 'p0').chips = 2100; // net +100 ชิป 2,100
+    P(r2, 'p1').chips = 1100; // net +100 ชิป 1,100
+    engine.debugAction(r2, 'p0', 'finish');
+    assert(gs(r2).standings[0].playerId === 'p0' && gs(r2).standings[0].net === gs(r2).standings[1].net, 'net เท่ากัน → ชิปมากกว่าขึ้นก่อน');
 }
 
 // ================= 8) นับสถิติ: คนล้วนนับ · มีบอท/ใช้ /m ไม่นับ =================
