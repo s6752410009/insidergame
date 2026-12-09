@@ -174,10 +174,10 @@ function getHolders(room) {
     return room.gameState.players.filter(p => p.alive && p.hand.length > 0);
 }
 
-function pushHistory(room, icon, text, kind = null, playerId = null) {
+function pushHistory(room, icon, text, kind = null, playerId = null, meta = null) {
     const actor=playerId ? room.gameState.players.find(p=>p.playerId===playerId) : null;
     room.gameState.history = [
-        { icon, text, kind, at: new Date().toISOString(), ...(actor ? {playerId:actor.playerId,playerName:actor.name} : {}) },
+        { icon, text, kind, at: new Date().toISOString(), ...(meta || {}), ...(actor ? {playerId:actor.playerId,playerName:actor.name} : {}) },
         ...(room.gameState.history || [])
     ].slice(0, 40);
 }
@@ -313,7 +313,7 @@ function startRound(room, starterId) {
     dealRound(room);
     if (state.roundNumber > 1) pushFx(room, { kind: 'draw' });
     const rank = describeCard(state.targetRank);
-    pushHistory(room, rank.icon, `รอบที่ ${state.roundNumber} — ไพ่บนโต๊ะคือ ${rank.thaiName}`, 'round');
+    pushHistory(room, rank.icon, `รอบที่ ${state.roundNumber} — ไพ่บนโต๊ะคือ ${rank.thaiName}`, 'round', null, { round: state.roundNumber, rank: state.targetRank });
     if (state.devilActive) {
         pushHistory(room, '😈', 'รอบนี้มีไพ่ปีศาจ 1 ใบ — ต้องลงใบเดียว ใครท้าโดน ทุกคนยกเว้นคนลงรับโทษ', 'devil');
     }
@@ -376,17 +376,17 @@ function punish(room, playerId, reason) {
         const died = player.shots >= player.bullet;
         if (died) {
             eliminate(room, player, reason || 'shot');
-            pushHistory(room, '💥', `${player.name} ลั่นไก — ปัง! ตกรอบ (นัดที่ ${player.shots})`, 'eliminated',player.playerId);
+            pushHistory(room, '💥', `${player.name} ลั่นไก — ปัง! ตกรอบ (นัดที่ ${player.shots})`, 'eliminated',player.playerId, { shots: player.shots, chambers: CHAMBERS });
         } else {
             const left = CHAMBERS - player.shots;
-            pushHistory(room, '🔫', `${player.name} ลั่นไก — แชะ… รอด (ยิงไป ${player.shots}/${CHAMBERS} · นัดหน้าโดน 1 ใน ${left})`, reason || 'shot',player.playerId);
+            pushHistory(room, '🔫', `${player.name} ลั่นไก — แชะ… รอด (ยิงไป ${player.shots}/${CHAMBERS} · นัดหน้าโดน 1 ใน ${left})`, reason || 'shot',player.playerId, { shots: player.shots, chambers: CHAMBERS });
         }
         return { playerId, died, shots: player.shots, lives: player.alive ? 1 : 0 };
     }
 
     player.lives = Math.max(0, player.lives - 1);
     if (player.lives > 0) {
-        pushHistory(room, '💔', `${player.name} เสียหัวใจ 1 ดวง เหลือ ${player.lives}`, reason || 'life',player.playerId);
+        pushHistory(room, '💔', `${player.name} เสียหัวใจ 1 ดวง เหลือ ${player.lives}`, reason || 'life',player.playerId, { lives: player.lives });
         return { playerId, died: false, shots: 0, lives: player.lives };
     }
     eliminate(room, player, reason || 'life');
@@ -464,7 +464,7 @@ function submitPlay(room, playerId, cardIds, options = {}) {
     };
     state.lastReveal = null;
     const emptied = player.hand.length === 0 ? ' · ไพ่หมดมือ' : '';
-    pushHistory(room, '🂠', `${player.name} ลง ${taken.length} ใบ บอกว่าเป็น ${rank.thaiName}${emptied}`, 'play',player.playerId);
+    pushHistory(room, '🂠', `${player.name} ลง ${taken.length} ใบ บอกว่าเป็น ${rank.thaiName}${emptied}`, 'play',player.playerId, { count: taken.length, rank: state.targetRank });
     pushFx(room, { kind: 'play', fromId: playerId, count: taken.length });
 
     return beginTurn(room, playerId);
@@ -511,11 +511,11 @@ function submitChallenge(room, playerId, options = {}) {
     state.forcedCall = false;
 
     if (outcome === 'truth') {
-        pushHistory(room, '✅', `${challenger.name} ท้าแล้วพลาด — ${actorName} ลง ${rank.thaiName} จริง (${shown})`, 'reveal-truth',challenger.playerId);
+        pushHistory(room, '✅', `${challenger.name} ท้าแล้วพลาด — ${actorName} ลง ${rank.thaiName} จริง (${shown})`, 'reveal-truth',challenger.playerId, { actorId: lastPlay.playerId, cards: [...lastPlay.cards], rank: state.targetRank });
     } else if (outcome === 'lie') {
-        pushHistory(room, '🚨', `${challenger.name} จับได้! ${actorName} โกหก (${shown})`, 'reveal-lie',challenger.playerId);
+        pushHistory(room, '🚨', `${challenger.name} จับได้! ${actorName} โกหก (${shown})`, 'reveal-lie',challenger.playerId, { actorId: lastPlay.playerId, cards: [...lastPlay.cards], rank: state.targetRank });
     } else {
-        pushHistory(room, '😈', `${challenger.name} ท้าโดนไพ่ปีศาจของ ${actorName} — ทุกคนยกเว้น ${actorName} รับโทษ`, 'reveal-devil',challenger.playerId);
+        pushHistory(room, '😈', `${challenger.name} ท้าโดนไพ่ปีศาจของ ${actorName} — ทุกคนยกเว้น ${actorName} รับโทษ`, 'reveal-devil',challenger.playerId, { actorId: lastPlay.playerId, cards: [...lastPlay.cards], rank: state.targetRank });
     }
 
     const reason = outcome === 'lie' ? 'caught' : (outcome === 'truth' ? 'challenge-fail' : 'devil');

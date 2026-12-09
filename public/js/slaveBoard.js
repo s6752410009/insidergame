@@ -99,6 +99,33 @@
       if (portrait) return '<span class="sl-portrait portrait-' + portrait + '"></span>';
       return global.PlayerAvatar ? global.PlayerAvatar.avatarArt(text) : esc(text);
     }
+    // ---------- ประวัติ (แผ่นล่างร่วม) · ใหม่สุดอยู่บน · ภาพล้วน: อวาตาร์ + ไอคอน + ไพ่จิ๋ว ----------
+    const hist = global.HistorySheet ? global.HistorySheet.mount({ button: '#slHistBtn', title: 'ประวัติ', onOpen: paintHistory }) : null;
+    const PLACE_ICON = ['👑', '💎', '🪖', '⛓️'];
+    function histCard(id) {
+      const rank = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2'][Math.floor(id / 4)];
+      const suit = ['♣', '♦', '♥', '♠'][id % 4];
+      return '<span class="hs-card-mini' + (suit === '♦' || suit === '♥' ? ' is-red' : '') + '" aria-label="' + esc(rank + suit) + '">' + esc(rank) + '<i>' + suit + '</i></span>';
+    }
+    function histRow(f) {
+      const p = state.seats.find(x => x.playerId === f.playerId);
+      const av = p ? '<span class="hs-av">' + avatar(p.avatar) + '</span>' : '';
+      const row = (ico, mid, num) => '<div class="hs-row' + (f.playerId === playerId ? ' is-self' : '') + '" data-kind="' + esc(f.kind) + '">' + av +
+        '<span class="hs-ico" aria-hidden="true">' + ico + '</span><span class="hs-mid">' + mid + '</span>' + (num || '') + '</div>';
+      if (f.kind === 'play') return row('🃏', '<span class="hs-cards">' + f.cards.map(histCard).join('') + '</span>' + (f.cards.length > 1 ? '<small>×' + f.cards.length + '</small>' : ''));
+      if (f.kind === 'pass') return row('⏭️', '');
+      if (f.kind === 'placed') return row(PLACE_ICON[f.place - 1] || '🏁', '<small>' + esc(titles[f.place - 1] || '') + '</small>', '<span class="hs-num is-up">' + f.place + '</span>');
+      if (f.kind === 'pile-clear') return '<div class="hs-row" data-kind="pile-clear"><span class="hs-ico" aria-hidden="true">🧹</span><span class="hs-mid"></span></div>';
+      if (f.kind === 'round-start') return '<div class="hs-sep">🎴 รอบ ' + esc(f.round) + '</div>';
+      if (f.kind === 'round-end') return '<div class="hs-sep">🏁 จบรอบ ' + esc(f.round) + '</div>';
+      if (f.kind === 'left') return row('🚪', '');
+      return '';
+    }
+    function paintHistory() {
+      if (!hist || !hist.isOpen()) return;
+      const list = (state.feed || []).slice().reverse().map(histRow).filter(Boolean);
+      hist.render(list.length ? list.join('') : '<div class="hs-empty">ยังไม่มี</div>', list.length);
+    }
     function seats() {
       const nextKey = JSON.stringify([state.phase, state.turnId, state.self?.exchangeCount, state.seats]);
       if (nextKey === seatKey) return;
@@ -218,7 +245,7 @@
       $('slRecordStatus').textContent = state.debugUsed ? '/m · ไม่นับสถิติ' : state.resultRecorded ? '✓ บันทึกแล้ว' + (state.ranked ? ' · 🏆' : ' · 🤖') : 'กำลังบันทึก…';
       $('slRecordStatus').title = state.ranked ? (state.continuous ? 'บันทึกผลรอบนี้แล้ว' : 'บันทึกประวัติและอันดับหนึ่งเกมแล้ว') : 'เล่นกับบอท เก็บประวัติแต่ไม่นับอันดับ';
       $('slRanks').innerHTML = (state.continuous ? state.standings || [] : state.matchStandings || []).map(p => '<div class="sl-rank role-' + roles[p.place - 1] + (p.playerId === playerId ? ' is-self' : '') + '">' + roleBadge(roles[p.place - 1], p.title) + '<span class="sl-rank-place" aria-label="อันดับ ' + p.place + '">' + p.place + '</span><div class="sl-rank-person"><div class="sl-name">' + esc(p.name) + (p.playerId === playerId ? ' (คุณ)' : '') + '</div><small class="sl-score-breakdown">' + (state.continuous ? esc(p.title) : p.roundScores.join(' + ')) + '</small></div><strong class="sl-score" aria-label="' + (state.continuous ? p.place : p.score) + (state.continuous ? ' อันดับ' : ' คะแนน') + '">' + (state.continuous ? '' : p.score) + '</strong></div>').join('');
-      $('slHistory').innerHTML = (state.history || []).slice(-8).reverse().map(t => '<li>' + esc(t) + '</li>').join('');
+      paintHistory();
       layoutHand(); tick(); tools.onState();
     }
     $('slHand').onclick = e => {

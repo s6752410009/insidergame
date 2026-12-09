@@ -152,13 +152,8 @@ const PRIMARY = ['#lrPlayBtn', '#lrChallengeBtn', '#myHand .lr-playing', '#lrBac
             if (!logShot && turns === 4) {
                 logShot = true;
                 const watcher = players.find(x => x !== p);
-                if (await watcher.page.$('#lrLogBtn')) {
-                    await watcher.page.click('#lrLogBtn');
-                    await watcher.page.waitForSelector('#lrLog.is-open .lr-feed-item', { timeout: 3000 });
-                    await watcher.page.screenshot({ path: path.join(SHOT_DIR, '03-log-sheet-' + watcher.tag + '-390.png') });
-                    await watcher.page.click('#lrLogClose');
-                    assert(!(await watcher.page.isVisible('#lrSheetBackdrop')), 'แผ่นบันทึกต้องปิดได้');
-                }
+                // ประวัติ 🕘: แถวภาพ (อวาตาร์ + ไอคอน + ไพ่จิ๋วที่หงายแล้ว) · ไม่มีประโยค · หน้าไม่เลื่อน
+                await require('./history-sheet-check')(watcher.page, { button: '#lrLogBtn', label: 'liar/' + watcher.tag, minRows: 3, shot: path.join(process.env.HISTORY_SHOT_DIR || SHOT_DIR, 'liar-history-' + watcher.tag + '-390.png'), assert });
             }
             await delay(500);
         }

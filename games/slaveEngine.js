@@ -22,8 +22,10 @@ function requireMember(room, id) {
     if (!p || p.left || !room.players.some(e => e.playerId === id)) throw new Error('คุณไม่ได้อยู่ในห้องนี้');
     return p;
 }
-function log(s, text, kind = 'action', playerId = null) {
+function log(s, text, kind = 'action', playerId = null, extra = null) {
     s.history.push(text); s.history = s.history.slice(-20);
+    // ฟีดแบบโครงสร้างสำหรับแผ่นประวัติ 🕘 (เฉพาะการกระทำที่ทุกคนเห็นบนโต๊ะ)
+    s.feed = (s.feed || []).concat({ kind, playerId, round: s.round, ...(extra || {}) }).slice(-40);
     // Only public actions belong here. Never include hands or selected exchange returns.
     s.auditSequence = (Number(s.auditSequence) || 0) + 1;
     s.auditHistory = (s.auditHistory || []).concat({ seq:s.auditSequence, at:new Date().toISOString(), round:s.round, kind, playerId, text }).slice(-100);
@@ -140,8 +142,8 @@ function playCards(room,id,ids,step) {
     if(!beats(c,s.top)) throw new Error('ต้องลงไพ่ใหญ่กว่า หรือตองตัดเดี่ยว / โฟร์ตัดคู่');
     p.hand=p.hand.filter(card=>!ids.includes(card)); s.played.push(...ids); s.firstPlay=false;
     s.top={...c,playerId:id};
-    log(s,p.name+' ลง '+ids.map(card=>describeCard(card).label).join(' '), 'play', id);
-    if(!p.hand.length) { s.finishOrder.push(id); log(s,p.name+' หมดมืออันดับ '+s.finishOrder.length, 'placed', id); }
+    log(s,p.name+' ลง '+ids.map(card=>describeCard(card).label).join(' '), 'play', id, { cards: ids.slice().sort((a,b)=>a-b) });
+    if(!p.hand.length) { s.finishOrder.push(id); log(s,p.name+' หมดมืออันดับ '+s.finishOrder.length, 'placed', id, { place: s.finishOrder.length }); }
     advance(s,id);
 }
 function passTurn(room,id,step) {
@@ -256,7 +258,7 @@ function buildClientState(room,id) {
         resultRecorded:(s.continuous ? s.statsRecordedRound===s.round && s.phase==='round-end' : s.statsRecordedGameId===s.gameId && !!s.matchComplete) && !s.debugUsed && !s.abandoned,
         ranked:!s.debugUsed && !s.abandoned && !s.seats.some(player=>isBotId(player.playerId)),
         canPlay:s.phase==='turn'&&s.turnId===id,canPass:s.phase==='turn'&&s.turnId===id&&!!s.top,
-        legalMoves:legalMoves(room,id),standings:s.standings||null,history:s.history};
+        legalMoves:legalMoves(room,id),standings:s.standings||null,history:s.history,feed:s.feed||[]};
 }
 module.exports={id:MODE,label:'สลาฟ',description:'ไพ่สลาฟ 4 คน · ลงไพ่ให้หมด ขึ้นเป็นคิง เติมบอทได้',minPlayers:4,maxPlayers:4,keepSeatOnLeave:true,
     MAX_ROUNDS,sanitizePlayMode,scoreRounds,createInitialState,createPlayerState,resetRoomGame,startGame,startRound,describeCard,combination,beats,playCards,passTurn,exchangeCards,nextRound,

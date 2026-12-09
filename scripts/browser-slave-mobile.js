@@ -116,6 +116,7 @@ async function playTurn(page) {
         console.log('1. เริ่มรอบ: มือ + กองกลาง ในจอเดียว · กติกาเปิดจากปุ่ม ? ✓');
 
         // 2. เล่นผ่าน UI จนจบรอบ — ทุกตาที่เป็นของเรา เช็กจอเดียวจบ
+        let histChecked = false;
         let myTurns = 0, exchangeWait = false, waitShot = false, roundEnd = false, exchangeSeen = false, finished = false;
         const until = Date.now() + 240000;
         while (Date.now() < until) {
@@ -152,6 +153,12 @@ async function playTurn(page) {
                 }
                 const r = await playTurn(page);
                 if (myTurns === 1 && r === 'play') { await delay(150); await page.screenshot({ path: path.join(SHOTS, '2b-after-play.png') }); }
+                if (myTurns === 2 && !histChecked) {
+                    histChecked = true;
+                    // ประวัติ 🕘: แถวภาพ (อวาตาร์ + ไอคอน + ไพ่จิ๋ว) ไม่มีประโยค · ไม่มีไพ่บนมือคนอื่น
+                    await delay(400);
+                    await require('./history-sheet-check')(page, { button: '#slHistBtn', label: 'slave/390', minRows: 2, require: [/รอบ 1/], shot: path.join(SHOTS, '7-history-390.png'), assert });
+                }
                 await delay(300);
                 continue;
             }
@@ -176,6 +183,11 @@ async function playTurn(page) {
         pages.push(small);
         await oneScreen(small, '360×740 เริ่มรอบ', ['#slHand .sl-card', '#slPile', '#slExit', '#slInfo']);
         await small.screenshot({ path: path.join(SHOTS, '6-start-360.png') });
+        assert(await small.locator('#slHistBtn').isVisible(), 'ปุ่มประวัติเห็นที่ 360');
+        await small.locator('#slHistBtn').click();
+        await small.waitForSelector('.hs:not([hidden]) .hs-card');
+        await small.screenshot({ path: path.join(SHOTS, '7-history-360.png') });
+        await small.keyboard.press('Escape');
         assert(small.jsErrors.length === 0, 'JS error (360): ' + small.jsErrors.join(' | '));
         console.log('3. 360×740: มือ + กองกลาง ในจอเดียว ✓');
 

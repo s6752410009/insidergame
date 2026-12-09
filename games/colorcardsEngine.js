@@ -226,9 +226,9 @@ function pushFx(room, event) {
     state.fx = [...(state.fx || []), { seq: state.fxSeq, at: Date.now(), ...event }].slice(-24);
 }
 
-function pushHistory(room, icon, text, kind = null) {
+function pushHistory(room, icon, text, kind = null, meta = null) {
     room.gameState.history = [
-        { icon, text, kind, at: new Date().toISOString() },
+        { icon, text, kind, ...(meta || {}), at: new Date().toISOString() },
         ...(room.gameState.history || [])
     ].slice(0, 40);
 }
@@ -593,7 +593,7 @@ function playCard(room, playerId, payload = {}, context = null, rng = Math.rando
         if (payload.callLast === true || seat.called) {
             seat.called = true;
             pushFx(room, { kind: 'call', playerId });
-            pushHistory(room, '📣', `${seat.name}: เหลือใบเดียว!`, 'call');
+            pushHistory(room, '📣', `${seat.name}: เหลือใบเดียว!`, 'call', { by: seat.playerId });
         } else {
             seat.called = false;
             openCatchWindow(room, seat, rng);
@@ -608,11 +608,11 @@ function playCard(room, playerId, payload = {}, context = null, rng = Math.rando
         let effect = '';
         if (card.kind === 'skip' || (card.kind === 'rev' && activeCount === 2)) effect = ` · ข้าม ${count} คน`;
         else if (card.kind === 'rev') effect = count % 2 ? ' · กลับทิศ' : ' · กลับคู่ = ทิศเดิม';
-        pushHistory(room, '🃏', `${seat.name} ลง ${valueLabel(card)} ${THAI_COUNT[count] || count}ใบ! · บนสุด${COLOR_NAME[chosen]}${effect}`, 'play');
+        pushHistory(room, '🃏', `${seat.name} ลง ${valueLabel(card)} ${THAI_COUNT[count] || count}ใบ! · บนสุด${COLOR_NAME[chosen]}${effect}`, 'play', { by: playerId, cards: ids.map(describeCard), color: chosen });
         pushFx(room, { kind: 'play', playerId, card: describeCard(cardId), cards: ids.map(describeCard), count, color: chosen, left: remaining });
     } else {
         const colorNote = WILD_KINDS.has(card.kind) ? ` → ${COLOR_NAME[chosen]}` : '';
-        pushHistory(room, '🃏', `${seat.name} ลง ${cardLabel(card)}${colorNote}`, 'play');
+        pushHistory(room, '🃏', `${seat.name} ลง ${cardLabel(card)}${colorNote}`, 'play', { by: playerId, cards: [describeCard(cardId)], color: chosen });
         pushFx(room, { kind: 'play', playerId, card: describeCard(cardId), color: chosen, left: remaining });
     }
 
@@ -627,13 +627,13 @@ function playCard(room, playerId, payload = {}, context = null, rng = Math.rando
             state.pendingKind = card.kind;
             if (remaining === 0) {
                 applyPenaltyDraw(room, nextSeat, state.pendingDraw, 'stack', rng);
-                pushHistory(room, '➕', `${nextSeat.name} จั่ว ${state.pendingDraw} ใบ`);
+                pushHistory(room, '➕', `${nextSeat.name} จั่ว ${state.pendingDraw} ใบ`, 'draw', { by: nextSeat.playerId, n: state.pendingDraw });
                 state.pendingDraw = 0;
                 state.pendingKind = null;
             }
         } else {
             applyPenaltyDraw(room, nextSeat, amount, card.kind, rng);
-            pushHistory(room, '➕', `${nextSeat.name} จั่ว ${amount} ใบ แล้วโดนข้าม`);
+            pushHistory(room, '➕', `${nextSeat.name} จั่ว ${amount} ใบ แล้วโดนข้าม`, 'draw', { by: nextSeat.playerId, n: amount, skipped: true });
         }
     }
 
@@ -667,7 +667,7 @@ function drawCard(room, playerId, context = null, rng = Math.random) {
         state.pendingDraw = 0;
         state.pendingKind = null;
         pushFx(room, { kind: 'penalty', playerId, count: got.length, reason: 'stack' });
-        pushHistory(room, '➕', `${seat.name} รับ ${got.length} ใบ`);
+        pushHistory(room, '➕', `${seat.name} รับ ${got.length} ใบ`, 'draw', { by: playerId, n: got.length });
         advance(room, 1);
         return state;
     }
@@ -685,11 +685,11 @@ function drawCard(room, playerId, context = null, rng = Math.random) {
         state.turnSeq = (Number(state.turnSeq) || 0) + 1;
         state.turn.seq = state.turnSeq;
         state.phaseEndsAt = Math.max(state.phaseEndsAt || 0, Date.now() + Math.min(DRAWN_MIN_MS, state.config.turnMs));
-        pushHistory(room, '📥', `${seat.name} จั่ว 1 ใบ`);
+        pushHistory(room, '📥', `${seat.name} จั่ว 1 ใบ`, 'draw', { by: playerId, n: 1 });
         bumpStep(room);
         return state;
     }
-    pushHistory(room, '📥', `${seat.name} จั่ว 1 ใบ แล้วผ่าน`);
+    pushHistory(room, '📥', `${seat.name} จั่ว 1 ใบ แล้วผ่าน`, 'draw', { by: playerId, n: 1, passed: true });
     advance(room, 1);
     return state;
 }
@@ -729,7 +729,7 @@ function callLast(room, playerId) {
         throw new Error('กดได้ตอนกำลังจะเหลือไพ่ใบเดียว');
     }
     pushFx(room, { kind: 'call', playerId });
-    pushHistory(room, '📣', `${seat.name}: เหลือใบเดียว!`, 'call');
+    pushHistory(room, '📣', `${seat.name}: เหลือใบเดียว!`, 'call', { by: seat.playerId });
     bumpStep(room);
     return state;
 }
@@ -758,7 +758,7 @@ function catchPlayer(room, catcherId, targetId, rng = Math.random) {
     state.catchWindow = null;
     applyPenaltyDraw(room, target, 2, 'caught', rng);
     pushFx(room, { kind: 'caught', playerId: target.playerId, by: catcherId });
-    pushHistory(room, '🚨', `${catcher.name} จับได้! ${target.name} ลืมกดเหลือใบเดียว — จั่ว 2`, 'caught');
+    pushHistory(room, '🚨', `${catcher.name} จับได้! ${target.name} ลืมกดเหลือใบเดียว — จั่ว 2`, 'caught', { by: catcherId, target: target.playerId });
     bumpStep(room);
     return state;
 }
@@ -796,7 +796,7 @@ function endRound(room, winnerSeat) {
             }))
             .sort((a, b) => a.value - b.value)
     };
-    pushHistory(room, '🏆', `${winnerSeat.name} ทิ้งหมดมือ! ชนะรอบ ${state.round} ได้ ${points} แต้ม`, 'round-win');
+    pushHistory(room, '🏆', `${winnerSeat.name} ทิ้งหมดมือ! ชนะรอบ ${state.round} ได้ ${points} แต้ม`, 'round-win', { by: winnerSeat.playerId, round: state.round, points });
     pushFx(room, { kind: 'roundEnd', winnerId: winnerSeat.playerId, points });
 
     const target = state.config.target;
@@ -1084,7 +1084,7 @@ function handlePlayerLeft(room, playerId, rng = Math.random) {
     if (state.catchWindow && (state.catchWindow.playerId === playerId || state.catchWindow.botId === playerId)) {
         state.catchWindow = null;
     }
-    pushHistory(room, '🚪', `${seat.name} ออกจากเกม — ไพ่ ${returned} ใบกลับใต้กองจั่ว`, 'left');
+    pushHistory(room, '🚪', `${seat.name} ออกจากเกม — ไพ่ ${returned} ใบกลับใต้กองจั่ว`, 'left', { by: playerId });
     pushFx(room, { kind: 'left', playerId });
 
     const remaining = activeSeats(room);

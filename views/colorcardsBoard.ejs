@@ -1,6 +1,7 @@
 <%- contentFor('content') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
+<link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 <style>
   html.cc-active,
   html.cc-active body.content {
@@ -402,6 +403,8 @@
   .cc-sheet-note { margin-top: 8px; text-align: center; font-size: 0.8rem; color: oklch(0.76 0.03 255); }
 
   /* ---------- feed / sidebar / guide ---------- */
+  .hs-cc { display: inline-grid; place-items: center; min-width: 26px; height: 34px; padding: 0 4px; border-radius: 6px; color: #fff; font: 800 0.95rem/1 var(--hs-display); border: 2px solid #fff; box-shadow: 0 1px 2px oklch(0 0 0 / 0.4); }
+  .hs-cc.is-y { color: oklch(0.24 0.04 258); }
   .cc-history { margin-top: 14px; border-radius: 14px; background: var(--cc-surface); border: 1px solid var(--cc-line-soft); }
   .cc-history summary { min-height: 44px; display: flex; align-items: center; padding: 0 14px; cursor: pointer; font-weight: 700; font-size: 0.9rem; color: var(--cc-soft); }
   .cc-feed { padding: 0 14px 10px; display: grid; gap: 4px; max-height: 220px; overflow-y: auto; }
@@ -513,6 +516,7 @@
       <button type="button" id="ccExitBtn" class="cc-pill cc-pill--exit" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">🚪 ออก</button>
       <button type="button" id="ccHowBtn" class="cc-pill" data-control-icon="help" aria-label="วิธีเล่น" title="วิธีเล่น">วิธีเล่น</button>
       <button type="button" id="ccSoundBtn" class="cc-pill" aria-pressed="true" data-control-icon="sound" aria-label="เสียงเกม" title="เสียงเกม">เสียง: เปิด</button>
+      <button type="button" id="ccHistBtn" class="cc-pill hs-btn" aria-label="ประวัติ" title="ประวัติ"></button>
       <button type="button" id="ccSidebarBtn" class="cc-pill" aria-expanded="false" aria-controls="playerSidebar" aria-label="ผู้เล่นและบันทึกเกม">ผู้เล่น</button>
       <% if (room.admin) { %>
       <button type="button" id="ccEndBtn" class="cc-pill cc-pill--danger" aria-label="จบเกม">จบเกม</button>
@@ -552,10 +556,6 @@
     <div class="cc-state" id="ccState"></div>
   </section>
 
-  <details class="cc-history">
-    <summary>บันทึกเกม</summary>
-    <div id="ccFeed" class="cc-feed"></div>
-  </details>
 </div>
 
 <div id="ccDock" class="cc-dock">
@@ -623,6 +623,7 @@
 
 <%- contentFor('script') %>
 <script src="/js/chatPanel.js"></script>
+<script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
 $(function() {
   document.documentElement.classList.add('cc-active');
@@ -1185,9 +1186,39 @@ $(function() {
       '<div class="cc-rows">' + rows + '</div>' + actions);
     sheet.addClass('is-on');
   }
+  // ---------- ประวัติ (แผ่นล่างร่วม) · ใหม่สุดอยู่บน · ภาพล้วน: อวาตาร์ + ไอคอน + ไพ่จิ๋ว ----------
+  const HIST_COLOR = { r: 'var(--cc-r)', y: 'var(--cc-y)', g: 'var(--cc-g)', b: 'var(--cc-b)' };
+  const HIST_MARK = { skip: '⛔', rev: '🔁', d2: '+2', wild: '🌈', d4: '+4' };
+  const hist = window.HistorySheet ? window.HistorySheet.mount({ button: '#ccHistBtn', title: 'ประวัติ', onOpen: renderFeed }) : null;
+  function histChip(c, color) {
+    const fill = HIST_COLOR[c.color] || 'var(--cc-navy)';
+    const ring = !c.color && color && HIST_COLOR[color] ? 'box-shadow:0 0 0 2px ' + HIST_COLOR[color] + ';' : '';
+    return '<span class="hs-cc' + (c.color === 'y' ? ' is-y' : '') + '" style="background:' + fill + ';' + ring + '" role="img" aria-label="' + esc(cardName(c)) + '">' + esc(c.kind === 'num' ? c.value : (HIST_MARK[c.kind] || '')) + '</span>';
+  }
+  function histAv(id) {
+    const p = (S.seats || []).find(x => x.playerId === id);
+    return p ? '<span class="hs-av">' + avatarHtml(p, 30) + '</span>' : '';
+  }
+  function histRow(h) {
+    const by = h.by ? histAv(h.by) : '';
+    const self = h.by === playerId ? ' is-self' : '';
+    const row = (ico, mid, num) => '<div class="hs-row' + self + '" data-kind="' + esc(h.kind) + '">' + by +
+      '<span class="hs-ico" aria-hidden="true">' + ico + '</span><span class="hs-mid">' + mid + '</span>' + (num || '') + '</div>';
+    if (h.kind === 'play' && h.cards) return row('🃏', '<span class="hs-cards">' + h.cards.map(c => histChip(c, h.color)).join('') + '</span>' + (h.cards.length > 1 ? '<small>×' + h.cards.length + '</small>' : ''));
+    if (h.kind === 'draw') return row(h.skipped ? '⛔' : '📥', (h.n > 1 ? '<small>×' + h.n + '</small>' : ''), h.n > 1 ? '<span class="hs-num is-down">+' + h.n + '</span>' : '');
+    if (h.kind === 'call') return row('📣', '<small>1</small>');
+    if (h.kind === 'caught') return '<div class="hs-row' + self + '" data-kind="caught">' + by + '<span class="hs-ico" aria-hidden="true">🚨</span><span class="hs-mid">' + histAv(h.target) + '</span><span class="hs-num is-down">+2</span></div>';
+    if (h.kind === 'round-win') return row('🏆', '<small>รอบ ' + esc(h.round) + '</small>', '<span class="hs-num is-up">+' + esc(h.points) + '</span>');
+    if (h.kind === 'left') return row('🚪', '');
+    if (h.kind === 'round') { const m = /รอบที่ (\d+)/.exec(h.text || ''); return '<div class="hs-sep">🎴 รอบ ' + esc(m ? m[1] : '') + '</div>'; }
+    if (h.kind === 'reshuffle') return row('🔀', '');
+    if (h.kind === 'finished') return row('🏁', '');
+    return '';
+  }
   function renderFeed() {
-    $('#ccFeed').html((S.history || []).slice(0, 30).map(item =>
-      '<div class="cc-feed-item">' + esc((item.icon || '') + ' ' + (item.text || '')) + '</div>').join(''));
+    if (!hist || !hist.isOpen()) return;
+    const list = (S.history || []).map(histRow).filter(Boolean);
+    hist.render(list.length ? list.join('') : '<div class="hs-empty">ยังไม่มี</div>', list.length);
   }
 
   // ---------- motion ----------
@@ -1692,7 +1723,6 @@ $(function() {
   $('#ccSidebarBtn').on('click', function() { setSidebarOpen(!$('#playerSidebar').hasClass('open')); });
   // มือถือ: กระดานพอดีจอเดียว — บันทึกเกมย้ายเข้าแผงผู้เล่น (ปุ่ม 👥) · ปุ่มแชทย้ายเข้าแถบบนแถวเดียว
   if (window.matchMedia('(max-width: 640px)').matches) {
-    $('.cc-history').attr('open', true).insertBefore('#leaveRoomBtn');
     $('#toggleChat').appendTo('.cc-top');
   }
   $('#closeSidebarBtn, #sidebarOverlay').on('click', function() { setSidebarOpen(false); });

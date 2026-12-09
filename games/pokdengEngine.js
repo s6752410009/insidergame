@@ -242,6 +242,7 @@ function createInitialState() {
         drawOrder: [],
         emptyHands: 0,
         lastResult: null,
+        handLog: [],
         readyIds: [],
         standings: null,
         winner: null,
@@ -331,9 +332,9 @@ function pushFx(room, event) {
     state.fx = [...(state.fx || []), { seq: state.fxSeq, ...event }].slice(-16);
 }
 
-function pushHistory(room, icon, text, kind = null) {
+function pushHistory(room, icon, text, kind = null, by = null) {
     room.gameState.history = [
-        { icon, text, kind, at: new Date().toISOString() },
+        { icon, text, kind, ...(by ? { by } : {}), at: new Date().toISOString() },
         ...(room.gameState.history || [])
     ].slice(0, 40);
 }
@@ -925,6 +926,16 @@ function settleHand(room) {
         },
         rows
     };
+    // ประวัติรอบก่อน (เปิดไพ่หมดแล้ว = ข้อมูลสาธารณะ) ใช้แสดงในแผ่น 🕘
+    state.handLog = [
+        {
+            handNumber: state.handNumber,
+            dealerId: dealer.playerId,
+            dealer: { cards: state.lastResult.dealer.cards, label: dealerEval.label, delta: dealerDelta },
+            rows: rows.map(r => ({ playerId: r.playerId, cards: r.cards, label: r.label, outcome: r.outcome, delta: r.delta, multiplier: r.multiplier }))
+        },
+        ...(state.handLog || [])
+    ].slice(0, 12);
     state.toActPlayerId = null;
     const wins = rows.filter(r => r.outcome === 'win').length;
     const losses = rows.filter(r => r.outcome === 'lose').length;
@@ -1185,7 +1196,7 @@ function handlePlayerLeft(room, playerId) {
     const player = getPlayer(room, playerId);
     if (!player || player.left) return state;
     player.left = true;
-    pushHistory(room, '🚪', `${player.name} ออกจากห้อง`);
+    pushHistory(room, '🚪', `${player.name} ออกจากห้อง`, 'left', player.playerId);
 
     const others = state.players.filter(p => !p.left && roomEntry(room, p.playerId));
     const inHandPhase = ['bet', 'deal', 'draw', 'dealer'].includes(state.phase);
@@ -1359,6 +1370,7 @@ function buildClientState(room, viewerId) {
         standings: finished ? state.standings : null,
         winner: finished ? state.winner : null,
         history: state.history || [],
+        handLog: state.handLog || [], // เพิ่มเฉพาะตอนเปิดไพ่จบรอบ = สาธารณะทั้งหมด
         returnLobbyEndsAt: state.returnLobbyEndsAt || null,
         cardBack: CARD_BACK,
         self: viewer ? {

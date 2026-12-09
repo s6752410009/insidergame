@@ -257,6 +257,8 @@ const text = (p, sel) => p.page.$eval(sel, el => el.textContent.trim()).catch(()
         await delay(500);
         assert(/\/game\//.test(p1.page.url()) && (await phaseOf(p1)) === 'result', 'กดอยู่ต่อ ยังอยู่โต๊ะ');
         await snap('30-result');
+        // ประวัติ 🕘: รอบที่จบแล้ว เป็นแถวภาพ (อวาตาร์ + ไพ่ + ±ชิป) ไม่ใช่ประโยค
+        for (const p of ps) await require('./history-sheet-check')(p.page, { button: '#pdHistBtn', label: 'pokdeng/' + p.tag, minRows: 2, require: [/รอบ 1/], shot: path.join(process.env.HISTORY_SHOT_DIR || SHOT_DIR, 'pokdeng-history-' + p.tag + '.png'), assert });
         await p1.page.tap('#pdReadyBtn');
         await waitFor(async () => /รออีก 1 คน/.test(await text(p1, '#pdActions .pd-wait')), 5000, 'p1 พร้อมแล้ว รออีก 1');
         await waitFor(async () => /พร้อมแล้ว 1\/2/.test(await text(host, '#pdActions .pd-hint')), 5000, 'หัวห้องเห็น 1/2 พร้อม');
@@ -425,7 +427,7 @@ const text = (p, sel) => p.page.$eval(sel, el => el.textContent.trim()).catch(()
         const before = await rosterCount();
         await p1.page.click('.swal2-confirm');
         await p1.page.waitForURL(/\/rooms/, { timeout: 8000 });
-        await waitFor(async () => /ออกจาก(โต๊ะ|ห้อง)/.test(await text(host, '#pdFeed')), 8000, 'บันทึกโต๊ะบอกว่า p1 ออก');
+        await waitFor(async () => (await host.page.evaluate(() => { const b = document.getElementById('pdHistBtn'); b.click(); const n = document.querySelectorAll('.hs:not([hidden]) .hs-row[data-kind="left"]').length; b.click(); return n; })) > 0, 8000, 'ประวัติโต๊ะ 🕘 มีแถว 🚪 ว่า p1 ออก');
         await delay(15000);
         assert(/\/rooms/.test(p1.page.url()) && !/\/game\/|\/room\//.test(p1.page.url()), 'ออกแล้ว 15 วิ ยังอยู่หน้ารวมห้อง: ' + p1.page.url());
         await p1.page.screenshot({ path: path.join(SHOT_DIR, '71-after-exit-p1.png') });

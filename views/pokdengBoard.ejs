@@ -1,6 +1,7 @@
 <%- contentFor('content') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
+<link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 <style>
   html.pd-active,
   html.pd-active body.content {
@@ -366,19 +367,21 @@
     .pd { height: 100dvh; display: flex; flex-direction: column; padding: 6px 12px calc(var(--pd-dock-h, 200px) + 6px); }
     .pd > * { flex: none; }
     .pd.is-finished { padding-bottom: 12px; overflow-y: auto; }
-    .pd-top { flex-wrap: nowrap; align-items: center; gap: 6px; padding: 0 0 6px; }
+    .pd-top { flex-wrap: nowrap; align-items: center; gap: 4px; padding: 0 0 6px; }
     .pd-top > :first-child { display: none; }
     .pd-tools { display: contents; }
     .pd-tools > * { flex: none; }
     .pd-tools > #pdExitBtn { margin-right: auto; }
-    .pd-tools .pd-pill { min-width: 44px; justify-content: center; padding: 0 10px; }
-    #pdRankBtn, #pdRotateBtn, #pdSidebarBtn, #pdEndBtn { font-size: 0; gap: 0; }
+    .pd-tools .pd-pill { min-width: 40px; justify-content: center; padding: 0 4px; }
+    .pd-tools .pd-pill.hs-btn { min-width: 40px; padding: 0; }
+    #pdExitBtn, #pdRankBtn, #pdRotateBtn, #pdSidebarBtn, #pdEndBtn { font-size: 0; gap: 0; }
+    #pdExitBtn::before { content: '🚪'; font-size: 1.05rem; }
     #pdRankBtn::before { content: '🃏'; font-size: 1.05rem; }
     #pdRotateBtn::before { content: '👑'; font-size: 1.05rem; }
     #pdRotateBtn[aria-pressed="true"]::before { content: '🔄'; }
     #pdSidebarBtn::before { content: '👥'; font-size: 1.05rem; }
     #pdEndBtn::before { content: '⏹'; font-size: 1.05rem; }
-    .pd-top .chat-toggle { position: relative !important; inset: auto !important; top: auto !important; flex: none; min-height: 44px; min-width: 44px; margin: 0; padding: 0 12px; box-shadow: none; }
+    .pd-top .chat-toggle { position: relative !important; inset: auto !important; top: auto !important; flex: none; min-height: 44px; min-width: 40px; margin: 0; padding: 0 4px; box-shadow: none; }
     .pd-now { padding-top: 7px; padding-bottom: 9px; }
     .pd-table { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin-top: 6px; padding: 10px 10px 12px; display: flex; flex-direction: column; justify-content: center; }
     .pd-table > * { flex: none; }
@@ -411,6 +414,7 @@
       <button type="button" id="pdRankBtn" class="pd-pill" aria-label="อันดับไพ่" title="อันดับไพ่">อันดับไพ่</button>
       <button type="button" id="pdHowBtn" class="pd-pill" data-control-icon="help" aria-label="วิธีเล่น" title="วิธีเล่น">วิธีเล่น</button>
       <button type="button" id="pdRotateBtn" class="pd-pill <%= room.admin ? '' : 'is-static' %>" aria-pressed="false">เจ้ามือ: คงที่</button>
+      <button type="button" id="pdHistBtn" class="pd-pill hs-btn" aria-label="ประวัติ" title="ประวัติ"></button>
       <button type="button" id="pdSidebarBtn" class="pd-pill" aria-expanded="false" aria-controls="playerSidebar" aria-label="ผู้เล่นและประวัติ">ผู้เล่น</button>
       <button type="button" id="pdEndBtn" class="pd-pill pd-pill--danger" aria-label="จบเกม"<%= room.admin ? '' : ' hidden' %>>จบเกม</button>
     </div>
@@ -441,11 +445,6 @@
   </section>
 
   <section id="pdResults" class="pd-results" hidden></section>
-
-  <details class="pd-history">
-    <summary>ประวัติการเล่น</summary>
-    <div id="pdFeed" class="pd-feed"></div>
-  </details>
 
   <div id="pdDock" class="pd-dock">
     <div class="pd-me">
@@ -489,6 +488,7 @@
 
 <%- contentFor('script') %>
 <script src="/js/chatPanel.js"></script>
+<script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
 $(function() {
   document.documentElement.classList.add('pd-active');
@@ -993,9 +993,29 @@ $(function() {
     );
   }
 
+  // ---------- ประวัติ (แผ่นล่างร่วม) · รอบล่าสุดอยู่บน · ไพ่เปิดแล้วเท่านั้น ----------
+  const hist = window.HistorySheet ? window.HistorySheet.mount({ button: '#pdHistBtn', title: 'ประวัติ', onOpen: renderFeed }) : null;
+  function histCards(cards) {
+    return '<span class="hs-pcards">' + (cards || []).map(c => '<img src="' + esc(c.image) + '" alt="' + esc(c.thaiName) + '">').join('') + '</span>';
+  }
+  function histRow(r, isDealer) {
+    const p = seatById(r.playerId) || { playerId: r.playerId, name: '' };
+    const num = r.outcome === 'push' ? '<span class="hs-num">เสมอ</span>' : '<span class="hs-num ' + (r.delta >= 0 ? 'is-up' : 'is-down') + '">' + signed(r.delta) + '</span>';
+    return '<div class="hs-row' + (r.playerId === playerId ? ' is-self' : '') + '"><span class="hs-av">' + avatarHtml(p, 30) + '</span>' +
+      (isDealer ? '<span class="hs-ico" aria-hidden="true">🎩</span>' : '<span class="hs-ico" aria-hidden="true">' + (r.outcome === 'win' ? '✅' : (r.outcome === 'lose' ? '❌' : '🤝')) + '</span>') +
+      '<span class="hs-mid">' + histCards(r.cards) + '<small>' + esc(niceLabel(r.label)) + (!isDealer && r.multiplier > 1 ? ' ×' + r.multiplier : '') + '</small></span>' + (isDealer ? '<span class="hs-num ' + (r.delta >= 0 ? 'is-up' : 'is-down') + '">' + signed(r.delta) + '</span>' : num) + '</div>';
+  }
   function renderFeed() {
-    $('#pdFeed').html((S.history || []).slice(0, 12).map(item =>
-      '<div class="pd-feed-item">' + esc((item.icon || '') + ' ' + (item.text || '')) + '</div>').join(''));
+    if (!hist || !hist.isOpen()) return;
+    const log = S.handLog || [];
+    const left = (S.history || []).filter(h => h.kind === 'left').slice(0, 4).map(h => {
+      const p = seatById(h.by) || { playerId: h.by };
+      return '<div class="hs-row" data-kind="left"><span class="hs-av">' + avatarHtml(p, 30) + '</span><span class="hs-ico" aria-hidden="true">🚪</span><span class="hs-mid"></span></div>';
+    }).join('');
+    hist.render(left + (log.length ? log.map(h =>
+      '<div class="hs-sep">🃏 รอบ ' + h.handNumber + '</div>' +
+      histRow({ playerId: h.dealerId, cards: h.dealer.cards, label: h.dealer.label, delta: h.dealer.delta }, true) +
+      (h.rows || []).map(r => histRow(r, false)).join('')).join('') : (left ? '' : '<div class="hs-empty">ยังไม่มีรอบที่จบ</div>')), log.length);
   }
 
   function syncDockHeight() {
@@ -1355,7 +1375,6 @@ $(function() {
   $('#pdSidebarBtn').on('click', function() { setSidebarOpen(!$('#playerSidebar').hasClass('open')); });
   // มือถือ: กระดานพอดีจอเดียว — ประวัติการเล่นย้ายเข้าแผงผู้เล่น (ปุ่ม 👥) · ปุ่มแชทย้ายเข้าแถบบนแถวเดียว
   if (window.matchMedia('(max-width: 640px)').matches) {
-    $('.pd-history').attr('open', true).insertBefore('#leaveRoomBtn');
     $('#toggleChat').appendTo('.pd-top');
   }
   $('#closeSidebarBtn, #sidebarOverlay').on('click', function() { setSidebarOpen(false); });
