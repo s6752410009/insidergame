@@ -11,6 +11,7 @@ require('./isolateTestData');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { checkPodium, dismissPodium } = require('./endgame-probe');
 const { randomUUID } = require('crypto');
 const { io } = require('socket.io-client');
 const { chromium } = require('playwright');
@@ -241,6 +242,13 @@ function fitProbe(selectors) {
         // ---------- 9. ผล (เลื่อนในกล่องผลได้ แต่หน้าไม่เลื่อน)
         for (const p of players) await p.page.waitForSelector('#vote2Result', { state: 'visible', timeout: 25000 });
         await delay(1200);
+        // หน้าจบโพเดียม (public/js/endGame.js): เฉลยบททุกคน + MVP + เล่นอีก (หัวห้อง) / กลับห้อง · จอเดียว
+        for (const p of players) {
+            await checkPodium(p.page, 'insider-podium-' + p.tag, { host: p === host });
+            const seats = await p.page.$$eval('#egEnd .eg-seat, #egEnd .eg-mvp', els => els.length);
+            assert(seats >= players.length, 'หน้าจบ Insider ต้องเฉลยบทครบ: ' + seats);
+            await dismissPodium(p.page);
+        }
         await snap('09-result');
         // ---------- 10. ประวัติ 🕘 หลังรอบจบ: มีคำลับ + จอมบงการ เป็นแถวภาพ
         const endRequire = [/รอบ 1/, new RegExp(SECRET), /ถาม 1 ข้อ/, /พลเมืองชนะ|จอมบงการชนะ/, /จอมบงการ/, /โดนชี้/, /\d+ เสียง/];

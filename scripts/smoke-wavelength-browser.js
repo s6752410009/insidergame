@@ -370,6 +370,10 @@ async function layoutProblems(page) {
         assert(broken.length === 0, 'รูปแตก: ' + broken.join(', '));
 
         // กลับห้องรอพร้อมกัน
+        // หัวห้องพาทุกคนกลับ = แตะยืนยันอีกครั้ง (ครั้งแรกปุ่มเปลี่ยนเป็น "แตะอีกครั้ง" ไม่มีใครถูกพากลับ)
+        await host.page.click('#wlBackBtn');
+        await host.page.waitForSelector('#wlBackBtn[data-eg-armed]', { timeout: 5000 });
+        if (!/แตะอีกครั้ง/.test(await host.page.textContent('#wlBackBtn'))) throw new Error('หัวห้องกดครั้งแรกต้องขอยืนยัน');
         await host.page.click('#wlBackBtn');
         await waitFor(async () => /\/room\//.test(p1.page.url()), 6000, 'p1 back to lobby');
         await delay(800);

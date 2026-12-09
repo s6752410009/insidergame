@@ -11,6 +11,7 @@ const { randomUUID } = require('node:crypto');
 const { io } = require('socket.io-client');
 const { chromium } = require('playwright');
 const checkHistory = require('./history-sheet-check');
+const { checkPodium, dismissPodium } = require('./endgame-probe');
 const ROOT = path.join(__dirname, '..');
 const SHOTS = process.env.SHOT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'party-play-'));
 const delay = ms => new Promise(r => setTimeout(r, ms));
@@ -167,6 +168,12 @@ async function main() {
     await pages[0].click('#ptEndBtn');
     await pages[0].click('.swal2-confirm');
     for (const page of pages.slice(1)) await page.waitForSelector('#ptBackBtn, .pt-chip:has-text("จบวง")', { timeout: 10000 });
+    // หน้าจบโพเดียม (public/js/endGame.js): ตัวตึงของวง + เล่นอีก (หัวห้อง) / กลับห้อง · จอเดียว
+    ok(await checkPodium(pages[0], 'party-podium-host', { host: true }), 'host podium');
+    ok(await checkPodium(pages[1], 'party-podium-guest', { host: false }), 'guest podium');
+    const podTitle = await pages[1].textContent('#egEnd .eg-title');
+    ok(/ตัวตึง|จบวง/.test(podTitle), 'podium title: ' + podTitle);
+    for (const page of pages) await dismissPodium(page);
     await pages[1].screenshot({ path: path.join(SHOTS, '06-finished-mobile.png') });
     for (const i of [1, 2, 3]) await fitsOneScreen(pages[i], `p${i} finished`);
     await pages[1].setViewportSize({ width: 360, height: 740 });

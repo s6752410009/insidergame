@@ -804,8 +804,8 @@
       (meRow && !won ? '<div class="dm-next">อันดับ ' + meRow.rank + ' · <span class="dm-net ' + tone3(meRow.total) + '">' + signed(meRow.total) + '</span></div>' : '') +
       '<div class="dm-podium">' + pod(rows[1], 'r2') + pod(rows[0], 'r1') + pod(rows[2], 'r3') + '</div>' +
       (rest ? '<div class="dm-end-list">' + rest + '</div>' : '') +
-      '<div class="dm-end-btns">' + (host ? '<button type="button" class="dm-btn dm-btn--primary" id="dmAgainBtn">🃏 เล่นอีก</button>' : '') +
-      '<button type="button" class="dm-btn" id="dmBackBtn">🏠 กลับห้อง</button></div>' +
+      '<div class="dm-end-btns">' + (host ? '<button type="button" class="dm-btn dm-btn--primary" id="dmAgainBtn" data-eg="again">🃏 เล่นอีก</button>' : '') +
+      '<button type="button" class="dm-btn" id="dmBackBtn" data-eg="back">' + (host ? '🏠 พาทุกคนกลับห้อง' : '🏠 กลับห้อง') + '</button></div>' +
       (S.lastHand ? '<button type="button" class="dm-btn dm-btn--ghost" id="dmLastHandBtn">🃏 ดูมือสุดท้าย</button>' : '') +
       '<div class="dm-end-note" id="dmEndNote">' + (host ? '' : 'รอหัวห้องกดเล่นอีก · ') + (S.hasBots ? 'มีบอท ไม่นับสถิติ' : '') + '</div>' +
       '</div>';
@@ -1177,6 +1177,13 @@
     onLeave: function() { allowNavigation = true; },
     theme: { background: '#1d2433', color: '#fff', confirmButtonColor: '#b3262e' }
   });
+  // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+  var eg = window.EndGame.create({
+    socket: socket, roomId: roomId, playerId: playerId,
+    isLeaving: exit.isLeaving,
+    onNavigate: function() { allowNavigation = true; },
+    onError: function(msg) { toast(msg, true); }
+  });
   $('#dmExitBtn').addEventListener('click', exit.confirm);
   var touched = false;
   document.addEventListener('pointerdown', function() { touched = true; }, { once: true, capture: true });
@@ -1187,17 +1194,6 @@
     if (!b) return;
     if (b.id === 'dmToPodium') { endView = 'podium'; liveFinish = false; renderEnd(); return; }
     if (b.id === 'dmLastHandBtn') { endView = 'hand'; renderEnd(); return; }
-    if (b.id === 'dmAgainBtn') {
-      b.disabled = true;
-      socket.emit('startGameFromLobby', { roomId: roomId }, function(res) {
-        if (res && !res.success) { b.disabled = false; toast(res.error || 'เริ่มใหม่ไม่สำเร็จ', true); }
-      });
-    }
-    if (b.id === 'dmBackBtn') {
-      socket.emit('returnFinishedToLobby', { roomId: roomId }, function(res) {
-        if (res && (res.canReturnSelf || res.success === false)) { allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; }
-      });
-    }
   });
 
   // ---------- socket ----------

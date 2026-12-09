@@ -522,6 +522,8 @@ function startGame(room, env = null) {
         return player;
     });
     state.order = state.players.map(p => p.playerId);
+    // กันบันทึกผลซ้ำหลังกู้ snapshot (statsManager เช็ค resultId)
+    state.resultId = `wavelength:${room.roomId || 'room'}:${Date.now()}`;
     room.gameState = state;
     if (variant === 'teams') {
         // แบ่งทีมแบบสุ่ม คนเท่ากัน (ต่างกันไม่เกิน 1) · ทีมเริ่มก่อนสุ่ม อีกทีมได้ 1 แต้มตั้งต้น

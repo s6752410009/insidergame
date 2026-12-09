@@ -32,7 +32,9 @@ async function playRound(check, box, roomId, roundNo, seen, restart) {
             const started = await ack(human.socket, 'startGameFromLobby', { roomId });
             check.assert(started?.success, 'เริ่ม Insider 1 คน + 3 บอท ' + JSON.stringify(started));
         } else {
-            human.socket.emit('resetGame');
+            // ปุ่ม "เล่นอีก" ของหน้าจบ (ชุดเดียวกับทุกโหมด) — คนเดิม + บอทเดิม สุ่มบทใหม่บนหน้าเดิม
+            const again = await ack(human.socket, 'endgame_rematch', { roomId });
+            check.assert(again?.success, `รอบ ${roundNo}: หัวห้องกดเล่นอีก ` + JSON.stringify(again));
         }
         await waitFor(() => ev.role, 15000, 'ได้บท');
         seen.add(ev.role);

@@ -16,6 +16,7 @@
  */
 require('./isolateTestData');
 const path = require('path');
+const { dismissPodium } = require('./endgame-probe');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const { randomUUID } = require('crypto');
@@ -358,6 +359,11 @@ async function waitFor(pred, message, ms = 8000) {
         /* ---- จบเกม ---- */
         await delay(800);
         for (const p of pagePlayers) await clearOverlay(p);
+        // หน้าจบโพเดียม (public/js/endGame.js) ขึ้นทับกระดาน — ปิดดูกระดาน/สรุปภารกิจ ("📜 ดูภารกิจ") ก่อนตรวจปุ่มบนกระดาน
+        for (const p of pagePlayers) {
+            await p.page.waitForSelector('#egEnd:not([hidden])', { timeout: 8000 });
+            await dismissPodium(p.page);
+        }
         const hostView = await host.page.evaluate(() => ({ back: !!document.getElementById('avBackBtn'), restart: !!document.getElementById('avRestartBtn'), recapOpen: document.getElementById('avRecapWrap').open }));
         assert(hostView.back && hostView.restart, 'หัวห้องต้องมีปุ่มเล่นอีกรอบ + พาทุกคนกลับ');
         assert(hostView.recapOpen, 'จบเกมต้องเปิดสรุปภารกิจ');

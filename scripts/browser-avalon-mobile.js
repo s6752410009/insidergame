@@ -6,6 +6,7 @@
  */
 require('./isolateTestData');
 const path = require('path');
+const { checkPodium, dismissPodium } = require('./endgame-probe');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const { randomUUID } = require('crypto');
@@ -290,6 +291,15 @@ async function layoutProblems(page) {
         await both('stab-reveal');
         for (const p of pagePlayers) await p.page.click('#avOverlay [data-close]').catch(() => {});
         await delay(300);
+        // ปิดฉากแทงแล้วขึ้นหน้าจบโพเดียม (public/js/endGame.js): ฝ่ายชนะ + บททุกคน + MVP · จอเดียว
+        for (const p of pagePlayers) {
+            await checkPodium(p.page, 'avalon-podium-' + p.role);
+            const seats = await p.page.$$eval('#egEnd .eg-seat', els => els.length);
+            assert(seats === 5, 'หน้าจบ Avalon ต้องเฉลยบทครบ 5 คน: ' + seats);
+            const title = await p.page.textContent('#egEnd .eg-title');
+            assert(/ฝ่ายดีชนะ/.test(title), 'หน้าจบต้องบอกฝ่ายชนะ: ' + title);
+            await dismissPodium(p.page);
+        }
         await both('finished', { full: true });
         // 🕘 จบเกม 360: ลอบสังหาร (แทงพลาด) อยู่บนสุด · แถบบนพอดี · รีเฟรชแล้วยังอยู่ (state ห้อง)
         await goodP.page.setViewportSize({ width: 360, height: 740 });

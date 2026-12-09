@@ -16,7 +16,8 @@
         ['colorcards', '🃏', 'ไพ่ทิ้งสี'], ['setthi', '💰', 'เศรษฐี'],
         ['slave', '♠', 'สลาฟ'], ['mystery', '🔎', 'ปริศนาฆาตกรรม'],
         ['hilo', '🎲', 'ไฮโล'], ['fishprawncrab', '🦀', 'น้ำเต้าปูปลา'],
-        ['dummy', '🃏', 'ดัมมี่'], ['liardice', '🎲', 'เต๋าโกหก']
+        ['dummy', '🃏', 'ดัมมี่'], ['liardice', '🎲', 'เต๋าโกหก'],
+        ['party', '🫵', 'ใครน่าจะ…']
     ].map(([id, icon, label]) => ({ id, icon, label }));
     const ROLE_GROUPS = [
         { id: 'insider', rows: [['gameMasterCount', '👑 ผู้ดำเนินเกม', null], ['traitorCount', '😈 จอมบงการ', 'winAsTraitor'], ['citizenCount', '👤 พลเมือง', 'winAsCitizen']] },
@@ -49,12 +50,14 @@
         data = data || {};
         const stats = data.stats || {};
         const total = count(stats.totalGames), wins = count(stats.wins);
-        const played = MODES.map(mode => { const row = (stats.modeStats || {})[mode.id] || {}; return { ...mode, games: count(row.games), wins: count(row.wins) }; });
-        const unplayed = played.filter(mode => mode.games === 0);
-        const ranked = played.filter(mode => mode.games > 0).sort((a, b) => b.games - a.games);
+        // unranked = ใครน่าจะ… / โหมดร่วมมือ: โชว์แค่ "เล่น N" ไม่มีชนะ/%
+        const played = MODES.map(mode => { const row = (stats.modeStats || {})[mode.id] || {}; return { ...mode, games: count(row.games), wins: count(row.wins), unranked: count(row.unranked) }; });
+        const unplayed = played.filter(mode => mode.games === 0 && mode.unranked === 0);
+        const ranked = played.filter(mode => mode.games > 0 || mode.unranked > 0).sort((a, b) => (b.games + b.unranked) - (a.games + a.unranked));
         const modesHtml = (ranked.length ? ranked.map(mode => {
             const games = count(mode.games), modeWins = count(mode.wins);
-            return `<div class="pp-mode" data-profile-mode="${mode.id}"><span>${mode.icon} ${mode.label}</span><span>${games} ${mode.id === 'slave' ? 'รอบ · คิง' : 'เกม · ชนะ'} ${modeWins}<small>${Math.round(modeWins / games * 100)}%</small></span></div>`;
+            if (!games) return `<div class="pp-mode" data-profile-mode="${mode.id}"><span>${mode.icon} ${mode.label}</span><span>เล่น ${count(mode.unranked)}</span></div>`;
+            return `<div class="pp-mode" data-profile-mode="${mode.id}"><span>${mode.icon} ${mode.label}</span><span>${games} ${mode.id === 'slave' ? 'รอบ · คิง' : 'เกม · ชนะ'} ${modeWins}${mode.unranked ? ' · 🤝 เล่น ' + count(mode.unranked) : ''}<small>${Math.round(modeWins / games * 100)}%</small></span></div>`;
         }).join('') : '<p class="pp-empty">ยังไม่มีเกมที่เล่นจบ</p>') + (unplayed.length ? `<p class="pp-note">ยังไม่เคยเล่น ${unplayed.length} เกม</p><div class="pp-chips">${unplayed.map(mode => `<span data-profile-unplayed="${mode.id}">${mode.icon} ${mode.label}</span>`).join('')}</div>` : '');
         const solo = (Array.isArray(data.soloGames) ? data.soloGames : []).map(row => `<div class="pp-mode${row.summary ? '' : ' is-empty'}" data-profile-solo="${escape(row.id)}"><span>${escape(row.emoji || '🎮')} ${escape(row.title)}</span><span>${escape(soloText(row.summary))}</span></div>`).join('');
         const soloHtml = solo ? `<section class="pp-card"><h3>เกมเล่นคนเดียว</h3>${solo}</section>` : '';
@@ -68,8 +71,11 @@
         const historyRow = game => {
             const meta = modeMeta(game.mode);
             const placed = game.mode === 'slave' && count(game.place) >= 1 && count(game.place) <= 4;
-            const outcome = placed ? 'อันดับ ' + count(game.place) + '/4' : (game.won ? 'ชนะ' : 'แพ้');
-            return `<li class="pp-game"><div class="pp-game-top"><strong>${meta.icon} ${meta.label}</strong><span class="pp-outcome${game.won ? ' is-win' : placed ? ' is-place' : ''}">${outcome}</span></div><p>${escape(historyDetail(game))}${game.mode !== 'slave' && game.role ? ' · ' + escape(game.role) : ''}</p><div class="pp-game-meta"><span>${escape(game.roomName || 'ห้องเกม')} · ${count(game.playerCount)} คน</span><time>${date(game.date, true)}</time></div></li>`;
+            // ไม่นับอันดับ: ใครน่าจะ… = จบวง (อันดับในวง) · โหมดร่วมมือ = ชนะ/แพ้ทั้งทีม 🤝
+            const outcome = placed ? 'อันดับ ' + count(game.place) + '/4'
+                : game.mode === 'party' ? (count(game.rank) ? '#' + count(game.rank) + ' ในวง' : 'จบวง')
+                : (game.coop ? '🤝 ' : '') + (game.won ? 'ชนะ' : 'แพ้');
+            return `<li class="pp-game"><div class="pp-game-top"><strong>${meta.icon} ${meta.label}</strong><span class="pp-outcome${game.won ? ' is-win' : placed ? ' is-place' : ''}">${outcome}</span></div><p>${escape(historyDetail(game))}${game.mode !== 'slave' && game.role && game.role !== 'ไม่ทราบ' ? ' · ' + escape(game.role) : ''}</p><div class="pp-game-meta"><span>${escape(game.roomName || 'ห้องเกม')} · ${count(game.playerCount)} คน</span><time>${date(game.date, true)}</time></div></li>`;
         };
         const historyHtml = history.length
             ? `<ol class="pp-history">${history.slice(0, 5).map(historyRow).join('')}</ol>` + (history.length > 5 ? `<details class="pp-more"><summary>ดูย้อนหลังอีก ${history.length - 5} เกม</summary><ol class="pp-history">${history.slice(5).map(historyRow).join('')}</ol></details>` : '')

@@ -445,6 +445,10 @@ async function boardState(page) {
         shots.push(await shot(p1, '12-early-return-lobby-390.png'));
 
         // หัวห้องพาทุกคนกลับตอนนี้
+        // หัวห้องพาทุกคนกลับ = แตะยืนยันอีกครั้ง (ครั้งแรกปุ่มเปลี่ยนเป็น "แตะอีกครั้ง" ไม่มีใครถูกพากลับ)
+        await host.page.click('#cnBackAllBtn');
+        await host.page.waitForSelector('#cnBackAllBtn[data-eg-armed]', { timeout: 5000 });
+        if (!/แตะอีกครั้ง/.test(await host.page.textContent('#cnBackAllBtn'))) throw new Error('หัวห้องกดครั้งแรกต้องขอยืนยัน');
         await host.page.click('#cnBackAllBtn');
         await Promise.all(players.map(p => p.page.waitForURL(/\/room\//, { timeout: 15000 })));
         await waitFor(() => host.page.evaluate(() => !document.getElementById('btnStartGameLobby').disabled), 8000, 'teams kept, start enabled');

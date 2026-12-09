@@ -1,4 +1,5 @@
 <%- contentFor('content') %>
+<%- include('partials/endGame') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
 <link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
@@ -1013,13 +1014,13 @@ $(function() {
         html += '<p class="av-muted" style="margin-bottom:12px;">คุณเป็น ' + esc(mine.role.thaiName) + ' — ' + (mine.team === w.team ? 'ชนะ!' : 'แพ้') + ' · บททุกคนเปิดบนโต๊ะด้านบนแล้ว</p>';
       }
       html += '<div class="av-stack">' +
-        (isRoomAdmin ? '<button type="button" id="avRestartBtn" class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block">เล่นอีกรอบ</button>' : '') +
+        (isRoomAdmin ? '<button type="button" id="avRestartBtn" data-eg="again" class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block">เล่นอีกรอบ</button>' : '') +
         '<div class="av-row av-row--center">' +
           (w.abandoned ? '' : '<button type="button" id="avShareBtn" class="ui-btn">แชร์ผล</button>') +
           // หัวห้อง = พาทุกคนกลับตอนนี้ · คนอื่น = กลับห้องรอก่อนคนเดียว (ที่เหลือดูบทต่อได้)
           (isRoomAdmin
-            ? '<button type="button" id="avBackBtn" class="ui-btn">พาทุกคนกลับห้องรอ</button>'
-            : '<button type="button" id="avBackSelfBtn" class="ui-btn">🏠 กลับห้องเลย</button>') +
+            ? '<button type="button" id="avBackBtn" data-eg="back" class="ui-btn">🏠 พาทุกคนกลับห้อง</button>'
+            : '<button type="button" id="avBackSelfBtn" data-eg="back" class="ui-btn">🏠 กลับห้องเลย</button>') +
         '</div><p class="av-muted" id="avBackRemain">ระบบพาทุกคนกลับห้องรอพร้อมกัน</p></div></div>';
     } else {
       html = '<p class="av-muted">กำลังโหลด...</p>';
@@ -1083,17 +1084,7 @@ $(function() {
       background: '#1b2336', color: '#fff', confirmButtonColor: '#b3303f'
     }).then(function(r) { if (r.isConfirmed) send('avalon_assassinate', { targetId: assassinPick }); });
   });
-  $(document).on('click', '#avRestartBtn', function() {
-    socket.emit('startGameFromLobby', { roomId: roomId }, function(res) {
-      if (res && !res.success) Swal.fire({ icon: 'error', title: res.error || 'เริ่มใหม่ไม่สำเร็จ', background: '#1b2336', color: '#fff' });
-    });
-  });
   // ไม่ใช่หัวห้อง = server ไม่พาทั้งวงกลับ (canReturnSelf) → กลับห้องเฉพาะตัวเอง
-  $(document).on('click', '#avBackBtn', function() { socket.emit('returnFinishedToLobby', { roomId: roomId }, function(res) { if (res && res.canReturnSelf) { allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; } }); });
-  $(document).on('click', '#avBackSelfBtn', function() {
-    allowNavigation = true;
-    window.location.href = '/room/' + roomId + '?playerId=' + playerId;
-  });
   $(document).on('click', '#avLadyBtn', function() {
     if (!ladyPick) return;
     const target = nameOf(ladyPick);
@@ -1130,6 +1121,8 @@ $(function() {
     overlayKind = null;
     $('#avOverlay').removeClass('is-on');
     $('#avSheet').empty();
+    // ปิดฉากเฉลย (แทง/ผลภารกิจสุดท้าย) แล้วค่อยขึ้นโพเดียม
+    if (S && S.phase === 'finished') renderEndPodium();
   }
   $('#avOverlay').on('click', function(e) {
     if (e.target === this || $(e.target).is('[data-close]')) closeOverlay();
@@ -1353,6 +1346,41 @@ $(function() {
   };
   window.gameCues.bindToggle('#avSoundBtn');
 
+  // หน้าจบแบบโพเดียม (ชุดเดียวกับทุกโหมด public/js/endGame.js): ฝ่ายที่ชนะ + บททุกคน + ฮีโร่ประจำเกม
+  function renderEndPodium() {
+    if (S.phase !== 'finished' || !S.winner || S.winner.abandoned) { eg.hide(); return; }
+    // ฉากเฉลยยังเปิดอยู่ (แทง/ผลภารกิจ) — รอปิดก่อน แล้ว closeOverlay จะเรียกซ้ำ
+    if (overlayKind && overlayKind !== 'role') return;
+    const w = S.winner;
+    const mine = me();
+    const roster = (S.players || []).filter(function(p) { return p.role; }).map(function(p) {
+      return {
+        playerId: p.playerId, name: p.name, avatar: p.avatar, color: p.color, avatarFrame: p.avatarFrame, avatarImage: p.avatarImage,
+        role: (p.role.icon ? p.role.icon + ' ' : '') + p.role.thaiName,
+        won: p.team === w.team, isSelf: !!p.isSelf,
+        tag: p.isAssassin ? '🗡' : (p.left ? 'ออก' : ''), tagOut: !!p.left && !p.isAssassin
+      };
+    }).sort(function(a, b) { return (b.won ? 1 : 0) - (a.won ? 1 : 0); });
+    // ฮีโร่: ฝ่ายดีชนะ = เมอร์ลิน (รอดถึงจบ) · ฝ่ายร้ายชนะ = มือสังหาร
+    const heroSrc = (S.players || []).find(function(p) {
+      return p.role && (w.team === 'good' ? p.role.id === 'merlin' : (p.isAssassin || p.role.id === 'assassin'));
+    });
+    const hero = heroSrc ? roster.find(function(r) { return r.playerId === heroSrc.playerId; }) : null;
+    const heroBadge = w.team === 'good' ? '🔮 MVP · เมอร์ลินรอด' : (w.reason === 'assassin' ? '🗡 MVP · แทงถูกตัว' : '🗡 MVP · มือสังหาร');
+    eg.show({
+      key: 'av:' + S.step,
+      tone: mine && mine.team ? (mine.team === w.team ? 'win' : 'lose') : 'neutral',
+      kicker: mine && mine.team ? (mine.team === w.team ? '🏆 คุณชนะ' : 'คุณแพ้') : 'จบเกม',
+      title: w.team === 'good' ? 'ฝ่ายดีชนะ' : 'ฝ่ายร้ายชนะ',
+      why: w.text || '',
+      mvp: hero ? Object.assign({}, hero, { badge: heroBadge, sub: hero.role }) : null,
+      roster: roster,
+      host: !!(S.isHost !== undefined ? S.isHost : isRoomAdmin),
+      detailLabel: '📜 ดูภารกิจ',
+      returnEndsAt: Number(S.returnLobbyEndsAt) || 0
+    });
+  }
+
   function render(state) {
     if (!state || !state.phase) return;
     window.gameCues.feed('avalon', state.history, AV_CUES);
@@ -1375,6 +1403,7 @@ $(function() {
     tickTimer();
     pingNeed();
     playFx();
+    renderEndPodium();
     // ถึงตาต้องกด (หัวหน้า/โหวต/ลงการ์ด/แทง) — เลื่อนแผงปุ่มขึ้นมาให้เห็นทันทีบนมือถือ
     const self = me() || {};
     const needsMe = self.canPickTeam || self.canVote || self.canPlayQuest || self.canAssassinate || self.canUseLady;
@@ -1482,8 +1511,11 @@ $(function() {
   socket.on('returnToLobby', function(data) {
     S.returnLobbyEndsAt = Number(data && data.endsAt) || (Date.now() + (Number(data && data.countdown) || 30) * 1000);
     tickTimer();
+    eg.setReturnEndsAt(S.returnLobbyEndsAt);
   });
   socket.on('restartGame', function() { if (exit.isLeaving()) return; allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; });
+  // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+  const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return exit.isLeaving(); }, onNavigate: function() { allowNavigation = true; } });
   socket.on('gameStarting', function() { if (exit.isLeaving()) return; allowNavigation = true; window.location.href = '/game/' + roomId + '?playerId=' + playerId; });
   socket.on('kickedFromRoom', function(data) {
     if (exit.isLeaving()) return;

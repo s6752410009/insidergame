@@ -50,6 +50,9 @@ const seasonManager = require('./managers/seasonManager');
 const adminMessageManager = require('./managers/adminMessageManager');
 const { getGameEngine, getAvailableGameModes, isPokerMode } = require('./games/engineRegistry');
 const insiderEngine = require('./games/insiderEngine');
+const endgame = require('./games/endgame');
+const profileModes = require('./managers/profileModes');
+const ejs = require('ejs');
 const blackMarketBots = require('./games/blackMarketBots');
 const { rankGuideForClient } = require('./games/pokerHands');
 const walletManager = require('./managers/walletManager');
@@ -123,7 +126,7 @@ const pokerBotAddInFlight = new Set();
 const pokdengRuntime = require('./games/pokdengRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
 const codenamesRuntime = require('./games/codenamesRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
 const wavelengthRuntime = require('./games/wavelengthRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
-const partyRuntime = require('./games/partyRuntime')(() => ({ io, roomManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
+const partyRuntime = require('./games/partyRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
 const partyBotKit = require('./games/partyBotKit');
 const mysteryCaseManager = require('./managers/mysteryCaseManager');
 const mysteryRuntime = require('./games/mysteryRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby, caseManager: mysteryCaseManager }));
@@ -837,6 +840,68 @@ function returnFinishedGameToLobby(roomId) {
     return true;
 }
 
+/**
+ * หัวห้องกด "กลับห้อง" ตอนจบเกม = พาทั้งวงกลับห้องรอ — ทุกโหมดผ่านทางนี้ (endgame_backToRoom)
+ * โหมดที่มีทางกลับของตัวเองอยู่แล้วใช้ของเดิม ที่เหลือ reset แล้วส่ง redirectToLobby
+ */
+function returnEndedTableToLobby(room) {
+    if (!room?.roomId) return false;
+    const roomId = room.roomId;
+    const mode = room.settings?.gameMode || 'insider';
+    if (isFinishedTableReturnMode(mode)) return returnFinishedGameToLobby(roomId);
+    if (mode === 'undercover') return returnUndercoverGameToLobby(roomId);
+    if (mode === 'insider') {
+        clearInsiderVoteTimer(roomId);
+        clearInsiderReturnTimer(roomId);
+        resetInsiderRoomAfterGame(room);
+    } else {
+        if (mode === 'blackmarket') {
+            finalizeBlackMarketGameIfNeeded(room);
+            clearBlackMarketPhaseTimer(roomId);
+        }
+        if (mode === 'spyfall') {
+            clearSpyfallPhaseTimer(roomId);
+            clearSpyfallReturnTimer(roomId);
+        }
+        if (mode === 'werewolf') {
+            clearWerewolfPhaseTimer(roomId);
+            clearWerewolfTransitionTimer(roomId);
+        }
+        if (mode === 'slave') slaveRuntime.clearTimers(roomId);
+        roomManager.resetRoomGame(roomId);
+    }
+    const refreshed = roomManager.getRoom(roomId);
+    io.to(roomId).emit('redirectToLobby', { roomId });
+    if (refreshed) io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(refreshed));
+    io.emit('roomListUpdate', roomManager.getAllRooms());
+    return true;
+}
+
+/**
+ * "เล่นอีก" ล้มกลางทาง (คนหลุดช่วงนับถอยหลัง / เริ่มไม่สำเร็จ) — ถ้าโต๊ะยังเป็นหน้าจบ เปิดตัวนับกลับห้องใหม่
+ * (returnLobbyEndsAt ใหม่ + returnToLobby) ไม่ให้วงค้างหน้าจบ
+ */
+/** แมตช์จบจริงหรือยัง (null = โหมดนี้ไม่มีแมตช์หลายรอบ) — สายลับระหว่างรอบ / สลาฟที่ตั้งแมตช์ต่อไว้ = ยังไม่จบ */
+function tableMatchOver(room) {
+    const mode = room?.settings?.gameMode;
+    const gs = room?.gameState || {};
+    if (mode === 'spyfall') return getGameEngine('spyfall').isMatchOver(room);
+    if (mode === 'slave') return !!gs.matchComplete && !gs.nextMatchAt;
+    return null;
+}
+function tableGameOver(room) {
+    return endgame.isGameOver(room, roomManager.isRoomGameFinished, { isMatchOver: tableMatchOver });
+}
+
+function resumeEndedTableReturn(room) {
+    if (!room || !room.gameState) return;
+    try {
+        if (tableGameOver(room)) scheduleFinishedGameReturnToLobby(room);
+    } catch (error) {
+        console.error('resume end-of-game return failed:', error.message);
+    }
+}
+
 function scheduleFinishedGameReturnToLobby(room) {
     if (!room?.roomId || !isFinishedTableReturnMode(room.settings?.gameMode)) {
         return;
@@ -975,7 +1040,7 @@ function endInsiderGameOnTimeout(room) {
         numTraitors: traitors.length,
         finalTraitorName: traitors.length ? traitors.map(t => t.name).join(' และ ') : 'ไม่มีจอมบงการ',
         word: gameState.word || null,
-        allRoles: getInsiderScoringPlayers(gameState).map(p => ({ name: p.name, role: p.role }))
+        allRoles: getInsiderScoringPlayers(gameState).map(insiderEngine.rosterRow)
     };
     io.to(roomId).emit('vote2Ended', gameState.resultVote2);
     recordInsiderRoundLog(room);
@@ -7034,7 +7099,9 @@ app.get('/profile', function(req, res) {
         stats: stats,
         availableColors: playerManager.AVAILABLE_COLORS,
         werewolfRoles,
-        chips
+        chips,
+        profileModes: profileModes.PROFILE_MODES,
+        historyLimit: profileModes.HISTORY_PAGE_SIZE
     });
 });
 
@@ -7424,6 +7491,29 @@ app.get('/api/seasons/:number/leaderboard', function(req, res) {
 });
 
 // Get player profile (for viewing other players)
+// ประวัติเกมทีละหน้า (โปรไฟล์ "โหลดเพิ่ม" + ชิปกรองโหมด) → JSON + html แถวชุดเดียวกับหน้าโปรไฟล์
+// ข้อมูลระดับเดียวกับ /api/player/:playerId/profile (สาธารณะ) · limit ≤ 50
+app.get('/api/player/:playerId/history', function(req, res) {
+    const { playerId } = req.params;
+    if (!playerManager.getPlayer(playerId)) {
+        return res.status(404).json({ error: 'Player not found' });
+    }
+    const mode = typeof req.query.mode === 'string' && req.query.mode ? req.query.mode.slice(0, 32) : null;
+    const page = statsManager.getGameHistoryPage(playerId, {
+        offset: req.query.offset,
+        limit: req.query.limit || profileModes.HISTORY_PAGE_SIZE,
+        mode
+    });
+    ejs.renderFile(path.join(__dirname, 'views', 'partials', 'historyRows.ejs'), { games: page.rows, modes: profileModes.PROFILE_MODES }, { cache: process.env.NODE_ENV !== 'development' }, function(error, html) {
+        if (error) {
+            console.error('history rows render failed:', error.message);
+            return res.status(500).json({ error: 'render failed' });
+        }
+        res.set('Cache-Control', 'no-store');
+        res.json({ ...page, html });
+    });
+});
+
 app.get('/api/player/:playerId/profile', function(req, res) {
     const { playerId } = req.params;
     const player = playerManager.getPlayer(playerId);
@@ -12406,7 +12496,8 @@ io.sockets.on('connection', function(socket) {
     });
 
     // Start game from lobby (redirect all players to game board)
-    socket.on('startGameFromLobby', function(data, callback) {
+    // ตั้งชื่อไว้ให้ "เล่นอีก" (endgame_rematch) ใช้ทางเริ่มเกมเดียวกันทุกโหมด
+    const startGameFromLobbyHandler = function(data, callback) {
         try {
             const roomId = socket.roomId;
             if (!roomId) {
@@ -12425,10 +12516,6 @@ io.sockets.on('connection', function(socket) {
                 if (typeof callback === 'function') callback({ success: false, error: 'ต้องเป็น admin เท่านั้น' });
                 return;
             }
-
-            clearInsiderVoteTimer(roomId);
-            clearInsiderReturnTimer(roomId);
-            clearFinishedReturnTimer(roomId);
 
             // ตรวจสอบจำนวนผู้เล่นตามโหมดเกม
             const onlinePlayers = room.players.filter(p => p.socketId);
@@ -12459,6 +12546,10 @@ io.sockets.on('connection', function(socket) {
                 return;
             }
             room.gameStarting = true;
+            // ล้างตัวนับกลับห้องหลังผ่านการตรวจแล้วเท่านั้น — กด "เล่นอีก" แล้วไม่ผ่าน หน้าจบยังกลับห้องเองตามเดิม
+            clearInsiderVoteTimer(roomId);
+            clearInsiderReturnTimer(roomId);
+            clearFinishedReturnTimer(roomId);
 
             // แจ้งให้ทุกคนรู้ว่ากำลังจะเริ่มเกม (แสดง countdown)
             io.to(roomId).emit('gameStartingCountdown', { countdown: 3 });
@@ -12482,11 +12573,13 @@ io.sockets.on('connection', function(socket) {
                 if (currentOnlinePlayers.length < requiredPlayers) {
                     io.to(roomId).emit('gameStartCancelled', { error: `ผู้เล่นไม่ครบ ${requiredPlayers} คน` });
                     room.gameStarting = false;
+                    resumeEndedTableReturn(currentRoom);
                     return;
                 }
                 if (currentOnlinePlayers.length > modeMaxPlayers) {
                     io.to(roomId).emit('gameStartCancelled', { error: `โหมดนี้เล่นได้ไม่เกิน ${modeMaxPlayers} คน` });
                     room.gameStarting = false;
+                    resumeEndedTableReturn(currentRoom);
                     return;
                 }
 
@@ -12880,6 +12973,7 @@ io.sockets.on('connection', function(socket) {
                     });
                     room.gameStarting = false;
                     io.to(roomId).emit('gameStartCancelled', { error: deferredError.message || 'เริ่มเกมไม่สำเร็จ ลองใหม่อีกครั้ง' });
+                    resumeEndedTableReturn(roomManager.getRoom(roomId));
                 }
             }, 3000); // รอ 3 วินาที
             
@@ -12891,6 +12985,57 @@ io.sockets.on('connection', function(socket) {
             });
             if (typeof callback === 'function') callback({ success: false, error: error.message });
         }
+    };
+    socket.on('startGameFromLobby', startGameFromLobbyHandler);
+
+    // ==================== จบเกม: เล่นอีก (หัวห้อง) / กลับห้อง (ทุกคน) — ทุกโหมดใช้ชุดเดียว ====================
+    // ฝั่งจอ: public/js/endGame.js (ปุ่ม data-eg="again" / data-eg="back") · กติกา: games/endgame.js
+    safeOn(socket, 'endgame_rematch', function(data, callback) {
+        const done = typeof callback === 'function' ? callback : function() {};
+        const room = getSocketRoom(socket);
+        if (room && data?.roomId && data.roomId !== room.roomId) return done({ success: false, error: 'ไม่พบห้อง' });
+        const block = endgame.rematchBlockReason(room, {
+            isHost: !!room && isAdminSocket(room, socket),
+            gameOver: tableGameOver(room),
+            starting: !!room?.gameStarting
+        });
+        if (block) return done({ success: false, error: block });
+        const mode = room.settings?.gameMode || 'insider';
+        // Insider เริ่มรอบใหม่บนหน้าเดิม (สุ่มบทใหม่ คำใหม่) ไม่ต้องย้ายหน้า
+        if (mode === 'insider') {
+            const error = startInsiderRematch(room);
+            done(error ? { success: false, error } : { success: true, rematch: true });
+            io.to(room.roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
+            return;
+        }
+        // ตลาดมืด: บันทึกผลโต๊ะที่ปิดแล้วก่อนเปิดเมืองใหม่ (กันล้างผลก่อนนับสถิติ)
+        if (mode === 'blackmarket') {
+            finalizeBlackMarketGameIfNeeded(room);
+            clearBlackMarketPhaseTimer(room.roomId);
+        }
+        if (mode === 'werewolf') {
+            clearWerewolfPhaseTimer(room.roomId);
+            clearWerewolfTransitionTimer(room.roomId);
+        }
+        startGameFromLobbyHandler({ roomId: room.roomId }, function(res) {
+            done(res && res.success ? { success: true, rematch: true } : (res || { success: false, error: 'เริ่มใหม่ไม่สำเร็จ' }));
+        });
+    });
+
+    safeOn(socket, 'endgame_backToRoom', function(data, callback) {
+        const done = typeof callback === 'function' ? callback : function() {};
+        const room = getSocketRoom(socket);
+        if (room && data?.roomId && data.roomId !== room.roomId) return done({ success: false, error: 'ไม่พบห้อง' });
+        const result = endgame.backAction(room, {
+            canReturnAll: !!room && canReturnEveryoneToLobby(room, socket),
+            gameOver: tableGameOver(room),
+            starting: !!room?.gameStarting
+        });
+        if (result.error) return done({ success: false, error: result.error });
+        if (result.action === 'self') return done({ success: true, self: true });
+        // หัวห้องพาทั้งโต๊ะกลับ = ทุกคนหลุดจากหน้าจบที่กำลังอ่าน → ต้องแตะยืนยันอีกครั้งก่อน (ภายใน 3 วิ ฝั่ง client)
+        if (data?.confirm !== true) return done({ success: false, needConfirm: true });
+        done({ success: returnEndedTableToLobby(room), all: true });
     });
 
     // Admin request word and roles
@@ -12914,34 +13059,23 @@ io.sockets.on('connection', function(socket) {
         });
     });
 
-    // Reset game (start new round)
-    safeOn(socket, 'resetGame', function() {
-        const roomId = socket.roomId;
-        if (!roomId) return;
-
-        const room = roomManager.getRoom(roomId);
-        if (!room) return;
-
-        if (!isAdminSocket(room, socket)) {
-            io.to(socket.id).emit('notAuthorized', { message: 'ต้องเป็นแอดมินเท่านั้น' });
-            return;
-        }
+    // Insider: เริ่มรอบใหม่บนหน้าเดิม (ปุ่มเล่นอีกของหัวห้อง) — คืนข้อความ error หรือ null
+    function startInsiderRematch(room) {
+        const roomId = room.roomId;
 
         // ทายถูกแล้ว (คุย/โหวต) — หัวห้องสุ่มรอบใหม่ทับไม่ได้ ผลจะหาย (แอดมินเว็บยังทำได้เผื่อห้องค้าง)
         if (['discussion', 'vote1', 'vote2', 'tiebreak'].includes(room.gameState.status) && !isSiteAdminPlayer(socket.playerId)) {
-            io.to(socket.id).emit('notAuthorized', { message: 'กำลังโหวตอยู่ รอผลโหวตก่อนค่อยเริ่มรอบใหม่' });
-            return;
+            return 'กำลังโหวตอยู่ รอผลโหวตก่อนค่อยเริ่มรอบใหม่';
         }
 
         // R1: ต้องมีคนออนไลน์อย่างน้อย 4 (เล่นอีกรอบหลังมีคนออก)
         const onlineForRematch = (room.gameState.players || []).filter(p => !!p.socketId).length;
         if (onlineForRematch < insiderEngine.minPlayers) {
-            io.to(socket.id).emit('notAuthorized', { message: `ต้องมีผู้เล่นออนไลน์อย่างน้อย ${insiderEngine.minPlayers} คน` });
-            return;
+            return `ต้องมีผู้เล่นออนไลน์อย่างน้อย ${insiderEngine.minPlayers} คน`;
         }
 
         if (!actionAllowedCooldown(room.gameState, 2)) {
-            return;
+            return 'กดถี่เกินไป รอสักครู่';
         }
 
         // Clear existing countdown
@@ -12966,6 +13100,23 @@ io.sockets.on('connection', function(socket) {
         sendChatMessageToRoom(io, roomId, 'System', `เริ่มเกมใหม่! บทบาทถูกสุ่มแล้ว${modeMsg}`, '#9b59b6');
         announceInsiderMaster(room);
         logGameStartFromRoom(room, modeMsg);
+        return null;
+    }
+
+    // Reset game (start new round)
+    safeOn(socket, 'resetGame', function() {
+        const roomId = socket.roomId;
+        if (!roomId) return;
+
+        const room = roomManager.getRoom(roomId);
+        if (!room) return;
+
+        if (!isAdminSocket(room, socket)) {
+            io.to(socket.id).emit('notAuthorized', { message: 'ต้องเป็นแอดมินเท่านั้น' });
+            return;
+        }
+        const error = startInsiderRematch(room);
+        if (error && error !== 'กดถี่เกินไป รอสักครู่') io.to(socket.id).emit('notAuthorized', { message: error });
     });
 
     // Reveal word (only GM can do this, and only after word is set)

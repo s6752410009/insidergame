@@ -510,7 +510,9 @@ function startGame(room, rng = Math.random, now = Date.now()) {
             guessSeconds: sanitizeGuessSeconds(room.settings && room.settings.codenamesGuessSeconds),
             clueFlag: sanitizeClueFlag(room.settings && room.settings.codenamesClueFlag)
         },
-        coop: coopTeam ? { team: coopTeam } : null
+        coop: coopTeam ? { team: coopTeam } : null,
+        // กันบันทึกผลซ้ำหลังกู้ snapshot (statsManager เช็ค resultId)
+        resultId: `codenames:${room.roomId || 'room'}:${now}`
     };
     state.phaseEndsAt = state.settings.clueSeconds ? now + state.settings.clueSeconds * 1000 : null;
     state.phaseStartedAt = now;
@@ -1233,7 +1235,9 @@ function buildResult(room) {
         winner: state.winner,
         winReason: state.winReason,
         coop: !!state.coop,
+        coopTeam: state.coop ? state.coop.team : null,
         coopScore: state.coop ? (state.coopScore || 0) : null,
+        resultId: state.resultId || null,
         players: (state.roster || [])
             .filter(p => isTeam(p.team) && !p.left && !isBotId(p.playerId))
             .map(p => ({ playerId: p.playerId, name: p.name, team: p.team, role: p.role, won: p.team === state.winner })),

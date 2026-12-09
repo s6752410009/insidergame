@@ -19,7 +19,8 @@ try {
 }
 
 const { STATS_FILE } = require('./dataPaths');
-const MAX_GAME_HISTORY = 20;
+// ประวัติต่อคน (โปรไฟล์โหลดทีละหน้า /api/player/:id/history) — เดิม 20 ดูย้อนได้ไม่พอ
+const MAX_GAME_HISTORY = 100;
 
 function isBotPlayerId(playerId) {
     return String(playerId || '').startsWith('bot_');
@@ -118,6 +119,9 @@ GAME_MODES.push('mystery');
 GAME_MODES.push('hilo', 'fishprawncrab');
 GAME_MODES.push('dummy');
 GAME_MODES.push('liardice');
+GAME_MODES.push('party');
+// โหมดที่ลงประวัติแบบไม่นับอันดับเท่านั้น (ไม่มีผู้ชนะ)
+const UNRANKED_ONLY_MODES = ['party'];
 
 function createDefaultModeStats() {
     return {
@@ -142,7 +146,8 @@ function createDefaultModeStats() {
         hilo: { games: 0, wins: 0, losses: 0 },
         fishprawncrab: { games: 0, wins: 0, losses: 0 },
         dummy: { games: 0, wins: 0, losses: 0 },
-        liardice: { games: 0, wins: 0, losses: 0 }
+        liardice: { games: 0, wins: 0, losses: 0 },
+        party: { games: 0, wins: 0, losses: 0 }
     };
 }
 
@@ -237,6 +242,8 @@ function normalizeStatsShape(rawStat = {}, fallbackPlayerId = null, fallbackPlay
             wins: normalizeCounter(modeStat.wins),
             losses: normalizeCounter(modeStat.losses)
         };
+        // เกมที่ไม่นับอันดับ (ใครน่าจะ… / โหมดร่วมมือ) — เก็บแยก ไม่ปนชนะ/แพ้
+        if (modeStat.unranked) stat.modeStats[mode].unranked = normalizeCounter(modeStat.unranked);
     });
 
     const hasAnyModeGames = GAME_MODES.some(mode => stat.modeStats[mode].games > 0);
@@ -251,7 +258,7 @@ function normalizeStatsShape(rawStat = {}, fallbackPlayerId = null, fallbackPlay
         ? rawStat.gameHistory.map(normalizeGameHistoryEntry).filter(Boolean).slice(0, MAX_GAME_HISTORY)
         : [];
 
-    // Internal high-water mark survives the 20-entry public history limit.
+    // Internal high-water mark survives the public history cap (MAX_GAME_HISTORY) evicting old rows.
     const latestSlave = rawStat.slaveLatestResult || stat.gameHistory.find(entry => entry.mode === 'slave' && entry.resultId);
     if (latestSlave && typeof latestSlave.resultId === 'string' && typeof latestSlave.gameId === 'string'
         && Number.isInteger(latestSlave.round) && latestSlave.round > 0
@@ -509,6 +516,10 @@ function recordGameEnd(roomId, gameResult) {
         return recordLiarDiceGameEnd(roomId, gameResult);
     }
 
+    if (gameResult?.mode === 'party') {
+        return recordPartyGameEnd(roomId, gameResult);
+    }
+
     return recordInsiderGameEnd(roomId, gameResult);
 }
 
@@ -752,6 +763,7 @@ function recordPokDengGameEnd(roomId, gameResult) {
 
 /** สายลับคำใบ้: ทีมที่ชนะได้ชนะทุกคน (หัวหน้า + ลูกทีม) อีกทีมแพ้ — ผู้ชม/คนที่ออกกลางเกมไม่นับ */
 function recordCodenamesGameEnd(roomId, gameResult) {
+    if (gameResult && gameResult.coop) return recordCodenamesCoopGameEnd(roomId, gameResult);
     const { winner, players, roomName, winReason, remaining } = gameResult;
     if ((winner !== 'red' && winner !== 'blue') || !Array.isArray(players) || players.length === 0) {
         console.warn('Invalid codenames game result data');
@@ -807,11 +819,16 @@ function recordCodenamesGameEnd(roomId, gameResult) {
 
 /** คลื่นความคิด: แต้มสูงสุดชนะ (เสมอกันชนะร่วม) — คนที่ออกกลางเกมก็นับถ้าเล่นไปแล้ว */
 function recordWavelengthGameEnd(roomId, gameResult) {
-    const { standings, roomName, rounds } = gameResult;
+    const { standings, roomName, rounds, variant, coopRank, resultId } = gameResult;
     if (!Array.isArray(standings) || standings.length === 0) {
         console.warn('Invalid wavelength game result data');
         return;
     }
+    if (resultAlreadyRecorded(resultId, standings.map(row => row && row.playerId))) {
+        console.warn(`Wavelength result ${resultId} already recorded — skipped`);
+        return;
+    }
+    const coop = variant === 'coop';
 
     const gameTimestamp = new Date().toISOString();
     const winnerNames = standings.filter(row => row.won).map(row => row.name);
@@ -820,6 +837,21 @@ function recordWavelengthGameEnd(roomId, gameResult) {
         const stat = initializeStats(row.playerId, row.name);
         if (!stat) return;
         const playerWon = !!row.won;
+
+        // ร่วมมือ: ไม่มีคู่แข่งจริง — ลงประวัติผลทีมแบบไม่นับอันดับ (ไม่แตะชนะ/แพ้รวม เหมือนสายลับคำใบ้ร่วมมือ)
+        if (coop) {
+            pushUnrankedHistory(stat, 'wavelength', {
+                roomId,
+                resultId: typeof resultId === 'string' && resultId ? resultId : null,
+                roomName: roomName || 'ไม่ทราบ',
+                won: playerWon,
+                coop: true,
+                playerCount: standings.length,
+                winnerName: playerWon ? 'ทีมเรา' : '',
+                resultText: `🤝 ร่วมมือ ${Number(row.score) || 0} แต้ม${coopRank ? ' · ' + coopRank : ''} · ${rounds || 0} การ์ด`
+            }, gameTimestamp);
+            return;
+        }
 
         stat.totalGames += 1;
         stat.modeStats.wavelength.games += 1;
@@ -836,6 +868,7 @@ function recordWavelengthGameEnd(roomId, gameResult) {
             mode: 'wavelength',
             date: gameTimestamp,
             roomId,
+            resultId: typeof resultId === 'string' && resultId ? resultId : null,
             roomName: roomName || 'ไม่ทราบ',
             won: playerWon,
             playerCount: standings.length,
@@ -1685,6 +1718,118 @@ function getGameHistory(playerId, limit = 20) {
     return stat.gameHistory.slice(0, limit);
 }
 
+/** ประวัติทีละหน้า + กรองโหมด (โปรไฟล์ "โหลดเพิ่ม") → { rows, total, offset, limit, hasMore, modes } */
+function getGameHistoryPage(playerId, { offset = 0, limit = 20, mode = null } = {}) {
+    const stat = getStats(playerId);
+    const all = stat && Array.isArray(stat.gameHistory) ? stat.gameHistory : [];
+    const safeOffset = Math.max(0, Math.floor(Number(offset) || 0));
+    const safeLimit = Math.min(50, Math.max(1, Math.floor(Number(limit) || 20)));
+    const wanted = mode && GAME_MODES.includes(mode) ? mode : null;
+    const filtered = wanted ? all.filter(entry => (entry.mode || 'insider') === wanted) : all;
+    const modes = [...new Set(all.map(entry => entry.mode || 'insider'))];
+    return {
+        rows: filtered.slice(safeOffset, safeOffset + safeLimit),
+        total: filtered.length,
+        offset: safeOffset,
+        limit: safeLimit,
+        mode: wanted,
+        hasMore: safeOffset + safeLimit < filtered.length,
+        modes
+    };
+}
+
+/** resultId นี้ลงประวัติของใครไปแล้วหรือยัง (กันนับซ้ำหลังกู้ snapshot ห้อง) */
+function resultAlreadyRecorded(resultId, playerIds) {
+    if (typeof resultId !== 'string' || !resultId) return false;
+    return playerIds.some(playerId => {
+        const existing = playerId ? stats.get(playerId) : null;
+        return existing && Array.isArray(existing.gameHistory) && existing.gameHistory.some(entry => entry && entry.resultId === resultId);
+    });
+}
+
+/**
+ * แถวประวัติแบบ "ไม่นับอันดับ" (unranked): ลงประวัติ + นับเกมของโหมด แต่ไม่แตะ ชนะ/แพ้ รวม (ลีดเดอร์บอร์ด/อัตราชนะ)
+ * ใช้กับเกมสังสรรค์ (ใครน่าจะ…) และโหมดร่วมมือ (สายลับคำใบ้ทีมเดียว) — กันปั๊มชนะจากเกมที่ไม่มีคู่แข่งจริง
+ */
+function pushUnrankedHistory(stat, mode, entry, gameTimestamp) {
+    if (!stat.modeStats[mode]) stat.modeStats[mode] = { games: 0, wins: 0, losses: 0 };
+    stat.modeStats[mode].unranked = normalizeCounter(stat.modeStats[mode].unranked) + 1;
+    stat.lastPlayedAt = gameTimestamp;
+    stat.gameHistory.unshift({ mode, date: gameTimestamp, unranked: true, ...entry });
+    if (stat.gameHistory.length > MAX_GAME_HISTORY) stat.gameHistory = stat.gameHistory.slice(0, MAX_GAME_HISTORY);
+    markStatDirty(stat.playerId);
+}
+
+/** ใครน่าจะ… : ไม่มีผู้ชนะ — ลงประวัติทุกคน (โดนเลือกกี่ครั้ง/ฉายาวง) ไม่นับอันดับ · บอทร่วม = ไม่บันทึกเลย */
+function recordPartyGameEnd(roomId, gameResult) {
+    const { standings, roomName, rounds, resultId } = gameResult || {};
+    if (!Array.isArray(standings) || standings.length === 0) {
+        console.warn('Invalid party game result data');
+        return;
+    }
+    if (standings.some(row => row && isBotPlayerId(row.playerId))) return;
+    if (resultAlreadyRecorded(resultId, standings.map(row => row && row.playerId))) {
+        console.warn(`Party result ${resultId} already recorded — skipped`);
+        return;
+    }
+    const gameTimestamp = new Date().toISOString();
+    const top = standings[0] && Number(standings[0].hits) > 0 ? standings[0] : null;
+    standings.forEach(row => {
+        if (!row || !row.playerId) return;
+        const stat = initializeStats(row.playerId, row.name);
+        if (!stat) return;
+        const hits = Number(row.hits) || 0;
+        pushUnrankedHistory(stat, 'party', {
+            roomId,
+            resultId: typeof resultId === 'string' && resultId ? resultId : null,
+            roomName: roomName || 'ไม่ทราบ',
+            won: false,
+            rank: Number(row.rank) || null,
+            hits,
+            role: row.title || '',
+            playerCount: standings.length,
+            winnerName: top ? top.name : '',
+            resultText: `โดนเลือก ${hits} ครั้ง · ${Number(rounds) || 0} ข้อ`
+        }, gameTimestamp);
+    });
+    saveStats();
+}
+
+/** สายลับคำใบ้โหมดร่วมมือ: ผลทีมเดียวกันทุกคนในทีม (ชนะ/แพ้ + คะแนน) · ไม่นับอันดับ */
+function recordCodenamesCoopGameEnd(roomId, gameResult) {
+    const { winner, players, roomName, coopScore, resultId, coopTeam } = gameResult || {};
+    if (!Array.isArray(players) || players.length === 0 || (winner !== 'red' && winner !== 'blue')) {
+        console.warn('Invalid codenames coop result data');
+        return;
+    }
+    if (players.some(row => row && isBotPlayerId(row.playerId))) return;
+    if (resultAlreadyRecorded(resultId, players.map(p => p && p.playerId))) {
+        console.warn(`Codenames coop result ${resultId} already recorded — skipped`);
+        return;
+    }
+    const gameTimestamp = new Date().toISOString();
+    const team = coopTeam || (players[0] && players[0].team);
+    const won = winner === team;
+    players.forEach(player => {
+        if (!player || !player.playerId) return;
+        const stat = initializeStats(player.playerId, player.name);
+        if (!stat) return;
+        pushUnrankedHistory(stat, 'codenames', {
+            roomId,
+            resultId: typeof resultId === 'string' && resultId ? resultId : null,
+            roomName: roomName || 'ไม่ทราบ',
+            won,
+            coop: true,
+            role: player.role === 'spymaster' ? 'หัวหน้า' : 'ลูกทีม',
+            team: player.team,
+            playerCount: players.length,
+            winnerName: won ? 'ทีมเรา' : 'ฝ่ายตรงข้าม',
+            resultText: `🤝 ร่วมมือ · ${won ? 'ชนะ' : 'แพ้'}${won ? ` · คะแนน ${Number(coopScore) || 0}` : ''}`
+        }, gameTimestamp);
+    });
+    saveStats();
+}
+
 /**
  * อัปเดตชื่อผู้เล่นในสถิติ (เมื่อผู้เล่นเปลี่ยนชื่อ)
  */
@@ -1910,6 +2055,8 @@ async function bulkDeleteStats(playerIds) {
  */
 function getLeaderboard(limit, mode) {
     const rankedMode = GAME_MODES.includes(mode) ? mode : null;
+    // โหมดที่ไม่มีผู้ชนะ (ใครน่าจะ…) ไม่มีอันดับชนะ — ลีดเดอร์บอร์ดว่างเสมอ
+    const unrankedOnly = UNRANKED_ONLY_MODES.includes(rankedMode);
 
     const rankedPlayers = Array.from(stats.values())
         .map(stat => {
@@ -1927,7 +2074,7 @@ function getLeaderboard(limit, mode) {
             return {
                 playerId: stat.playerId,
                 playerName: stat.playerName,
-                totalGames: modeStat.games,
+                totalGames: unrankedOnly ? 0 : modeStat.games,
                 wins: modeStat.wins,
                 losses: modeStat.losses
             };
@@ -1968,6 +2115,8 @@ module.exports = {
     getStats,
     initializeStats,
     getGameHistory,
+    getGameHistoryPage,
+    MAX_GAME_HISTORY,
     updatePlayerNameInStats,
     repairStatsPlayerNames,
     getAllStats,

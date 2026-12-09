@@ -335,7 +335,7 @@ function versus(seed = 1, settings = {}) {
     engine.handlePlayerLeft(quit, 'p1', 1500);
     assert(S(quit).phase === 'finished' && S(quit).winner === null && S(quit).winReason === 'abandoned', 'ลูกทีมออก = จบไม่นับผล');
 
-    // ไม่บันทึกสถิติโหมดร่วมมือ แต่ยังพากลับห้องรอ
+    // โหมดร่วมมือ: ส่งผลทีม (coop + resultId) ไปลงประวัติแบบไม่นับอันดับ แล้วพากลับห้องรอ
     const recorded = [];
     let scheduled = 0;
     const runtime = createRuntime(() => ({
@@ -348,14 +348,15 @@ function versus(seed = 1, settings = {}) {
         scheduleFinishedGameReturnToLobby() { scheduled += 1; }
     }));
     runtime.finalizeIfNeeded(win);
-    assert(recorded.length === 0 && scheduled === 1, 'ร่วมมือไม่นับสถิติ แต่กลับห้องรอ');
+    assert(recorded.length === 1 && recorded[0].coop === true && recorded[0].coopTeam === S(win).coop.team && recorded[0].resultId && scheduled === 1, 'ร่วมมือลงประวัติผลทีม (ไม่นับอันดับ) แล้วกลับห้องรอ');
+    assert(recorded[0].players.length >= 2 && recorded[0].players.every(p => p.team === S(win).coop.team), 'ร่วมมือ: ทุกคนในทีมได้ผลเดียวกัน');
     assert(/ชนะ! คะแนน 8/.test(runtime.gameEndNotification(win).chatMessage), 'แจ้งผลร่วมมือในแชท');
     const vs = versus(41);
     clue(vs, S(vs).currentTeam, 'ทดสอบ', 1);
     guess(vs, ops(vs, S(vs).currentTeam)[0].playerId, cardsOf(vs, 'assassin')[0]);
     runtime.finalizeIfNeeded(vs);
-    assert(recorded.length === 1 && recorded[0].coop === false, 'โหมดสองทีมยังบันทึกสถิติ');
-    console.log('5. โหมดร่วมมือ: ทีมเดียวเริ่มก่อน · ตาฝ่ายตรงข้ามหัวหน้าเลือกปิด · หมดเวลาสุ่มปิด · ชนะ+คะแนน · แพ้ 3 แบบ · ไม่นับสถิติ ✓');
+    assert(recorded.length === 2 && recorded[1].coop === false, 'โหมดสองทีมยังบันทึกสถิติ');
+    console.log('5. โหมดร่วมมือ: ทีมเดียวเริ่มก่อน · ตาฝ่ายตรงข้ามหัวหน้าเลือกปิด · หมดเวลาสุ่มปิด · ชนะ+คะแนน · แพ้ 3 แบบ · ลงประวัติไม่นับอันดับ ✓');
 })();
 
 // ---------- 6. หัวหน้าห้ามแชทระหว่างเกม ----------

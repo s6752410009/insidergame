@@ -163,6 +163,13 @@ function resolveVote1(gameState) {
     return { yes, no, total: voters.length, majority: voters.length > 0 && yes * 2 > voters.length };
 }
 
+/** แถวเฉลยบทของหน้าจบ (โพเดียม) — ชื่อ บท + หน้าตา · บอทไม่ส่งรูป */
+function rosterRow(p) {
+    const row = { playerId: p.playerId || null, name: p.name, role: p.role, avatar: p.avatar || '👤', color: p.color || null, avatarFrame: p.avatarFrame || 'none' };
+    if (p.avatarImage && !String(p.playerId || '').startsWith('bot_')) row.avatarImage = p.avatarImage;
+    return row;
+}
+
 function baseResult(gameState) {
     const scoring = getScoringPlayers(gameState);
     const traitors = scoring.filter(p => p.role === INSIDER_ROLE);
@@ -175,7 +182,8 @@ function baseResult(gameState) {
             numTraitors: traitors.length,
             word: gameState.word || null,
             guesserName: gameState.guesserName || null,
-            allRoles: scoring.map(p => ({ name: p.name, role: p.role }))
+            guesserId: gameState.guesserId || null,
+            allRoles: scoring.map(rosterRow)
         }
     };
 }
@@ -354,6 +362,7 @@ function processVote2Result(gameState, options = {}) {
 }
 
 module.exports = {
+    rosterRow,
     id: 'insider',
     label: 'Insider',
     description: 'เกม Insider ที่ทุกคนจะได้รับบทบาทและต้องเดาคำลับจากคำใบ้ที่ผู้เล่นคนหนึ่งรู้คำลับนั้น',

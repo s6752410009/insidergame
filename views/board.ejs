@@ -1,5 +1,6 @@
 <%- contentFor('content') %>
 <link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
+<%- include('partials/endGame') %>
 <div class="ins-exitbar"><button type="button" id="insExitBtn" class="ins-exit">🚪 ออก</button><button type="button" id="insHistBtn" class="ins-hist hs-btn" aria-label="ประวัติ" title="ประวัติ"></button></div>
 <div class="player">
     <div class="playerStatus"></div>
@@ -207,10 +208,12 @@
         <div id="insMyOutcome" class="ins-outcome"></div>
         <div id="finalResult" style="margin-top: 10px;"></div>
         <div id="vote2EndActions" class="ins-end-actions">
-            <% if (room.admin) { %>
-            <button type="button" id="insiderRematchBtn" class="ui-btn ui-btn--primary ins-cta">🎲 เล่นอีกรอบ</button>
+            <%# หัวห้องเท่านั้นที่เห็นเล่นอีก/พาทุกคนกลับ (room.admin เป็น id หัวห้อง truthy เสมอ — ใช้สิทธิ์ของผู้ชม) %>
+            <% const insHost = player && player.permission == 'admin'; %>
+            <% if (insHost) { %>
+            <button type="button" id="insiderRematchBtn" data-eg="again" class="ui-btn ui-btn--primary ins-cta">🎲 เล่นอีกรอบ</button>
             <% } %>
-            <button type="button" id="insiderBackRoomBtn" class="ui-btn ins-cta">🏠 กลับห้องเลย</button>
+            <button type="button" id="insiderBackRoomBtn" data-eg="back" class="ui-btn ins-cta"><%= insHost ? '🏠 พาทุกคนกลับห้อง' : '🏠 กลับห้อง' %></button>
             <button type="button" id="insiderShareBtn" class="ui-btn ui-btn--ghost ins-cta">📸 เซฟผล</button>
         </div>
         <p id="vote2ReturnHint" style="margin:16px 0 0; color:#f39c12; font-weight:700;">กลับห้องอัตโนมัติใน <span id="vote2ReturnCount">15</span> วิ</p>
@@ -3326,6 +3329,46 @@ $(function() {
             : { win: false, why: explainMiss(result, sortedVotes) };
     }
 
+    // หน้าจบแบบโพเดียม (ชุดเดียวกับทุกโหมด public/js/endGame.js): ฝ่ายที่ชนะ + เฉลยบททุกคน + ฮีโร่ประจำเกม
+    var insEndRound = 0;
+    function showInsiderPodium(result, myOutcome) {
+        if (!window.EndGame || !result) return;
+        insEndRound += 1;
+        var citizensWon = !!result.hasWon && !result.everyoneLoses;
+        var traitorWon = !result.hasWon && !result.everyoneLoses;
+        var roleIcon = function(role) { return role === TRAITOR_ROLE ? '😈 ' : role === GM_ROLE ? '🎙️ ' : '👤 '; };
+        var roster = (result.allRoles || []).map(function(p) {
+            var isTraitor = p.role === TRAITOR_ROLE;
+            return {
+                playerId: p.playerId, name: p.name, avatar: p.avatar, color: p.color, avatarFrame: p.avatarFrame, avatarImage: p.avatarImage,
+                role: roleIcon(p.role) + p.role,
+                won: result.everyoneLoses ? false : (isTraitor ? traitorWon : citizensWon),
+                isSelf: !!p.playerId && p.playerId === playerId,
+                tag: p.playerId && p.playerId === result.guesserId ? '🎯' : ''
+            };
+        }).sort(function(a, b) { return (b.won ? 1 : 0) - (a.won ? 1 : 0); });
+        var mvp = null;
+        if (citizensWon) {
+            var g = roster.find(function(r) { return r.playerId && r.playerId === result.guesserId && r.role.indexOf(TRAITOR_ROLE) < 0; });
+            if (g) mvp = Object.assign({}, g, { badge: '🎯 MVP · ทายคำถูก', sub: result.word ? 'คำลับ “' + result.word + '”' : '' });
+        } else if (traitorWon) {
+            var t = roster.find(function(r) { return r.role.indexOf(TRAITOR_ROLE) >= 0; });
+            if (t) mvp = Object.assign({}, t, { badge: '😈 MVP · เนียนสุด', sub: 'รอดการโหวต' });
+        }
+        eg.show({
+            key: 'ins:' + insEndRound,
+            tone: myOutcome ? (myOutcome.win ? 'win' : 'lose') : 'neutral',
+            kicker: myOutcome ? (myOutcome.win ? '🏆 คุณชนะ' : 'คุณแพ้') : 'จบเกม',
+            title: result.everyoneLoses ? '⌛ หมดเวลา ทุกคนแพ้' : (citizensWon ? 'พลเมืองชนะ' : 'จอมบงการชนะ'),
+            why: result.word && !(mvp && citizensWon) ? 'คำลับ “' + result.word + '”' : '',
+            mvp: mvp,
+            roster: roster,
+            host: !!isRoomAdmin,
+            detailLabel: '📊 ดูโหวต',
+            returnEndsAt: Date.now() + 15000
+        });
+    }
+
     function getResultIssue(result) {
         const numTraitors = result.numTraitors || 1;
         let isWin = result.hasWon;
@@ -3656,11 +3699,6 @@ $(function() {
         setTimeout(function(){ $btn.data('disabled', false); }, 2000);
     });
 
-    $('#insiderRematchBtn').on('click', function() {
-        $('#returnToLobbyModal').hide();
-        if (vote2ReturnInterval) clearInterval(vote2ReturnInterval);
-        socket.emit('resetGame');
-    });
 
     $('#insiderShareBtn').on('click', function() {
         if (!window.partyPlay || !lastVote2Result) return;
@@ -3767,10 +3805,6 @@ $(function() {
         if (!$('#chatBox').is(':visible')) $('#toggleChat').trigger('click');
     });
 
-    $('#insiderBackRoomBtn').on('click', function() {
-        allowNavigation = true;
-        window.location.href = '/room/' + roomId + '?playerId=' + playerId;
-    });
 
     // Vote1 ถูกตัดออก - ไม่ต้องใช้ displayVote1 และ vote1 handlers
 
@@ -3842,6 +3876,13 @@ $(function() {
     const playerId = '<%= player.playerId || "" %>';
     const playerName = '<%= player.name %>';
     const roomId = '<%= room.roomId %>';
+    // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+    const eg = window.EndGame.create({
+        socket: socket, roomId: roomId, playerId: playerId,
+        isLeaving: function() { return !!(insExit && insExit.isLeaving()); },
+        onNavigate: function() { allowNavigation = true; },
+        onRematch: function() { $('#returnToLobbyModal').hide(); if (vote2ReturnInterval) clearInterval(vote2ReturnInterval); }
+    });
     let isInitialized = false; // ป้องกันการ init ซ้ำ
 
     // ฟังก์ชันสำหรับ init room
@@ -4010,6 +4051,7 @@ $(function() {
         stopStartGameTimer();
         stopVote2Countdown();
         if (vote2ReturnInterval) { clearInterval(vote2ReturnInterval); vote2ReturnInterval = null; }
+        eg.hide();
         $('#reveal button').text('เปิดเผยคำ');
         $('#wordForm button[type=submit]').prop('disabled', false).text('ส่ง');
         $('#wordInput').val('');
@@ -4393,6 +4435,7 @@ $(function() {
         window.scrollTo(0, Math.max(0, ($('#vote2Result').offset() || { top: 0 }).top - 12));
         soundNotify('tada');
         startVote2ReturnCountdown(15);
+        showInsiderPodium(result, myOutcome);
         
         // ไม่มี toast ผลเกมแล้ว — การ์ดผลบอกครบ (ผลของฉัน + ผลทีม) toast ซ้ำไปบังหัวการ์ด
         
@@ -4408,6 +4451,7 @@ $(function() {
             $('#returnToLobbyModal').css('display', 'flex');
         }
         startVote2ReturnCountdown(countdown);
+        eg.setReturnEndsAt(Date.now() + countdown * 1000);
     });
 
     socket.on('redirectToLobby', function(data) {
