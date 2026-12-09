@@ -40,6 +40,8 @@ function chooseTeam(engine, state, seat, size) {
         team.push(...clean.slice(0, size - 1));
     } else {
         const good = knownGood(state, seat);
+        // เมอร์ลินบางทีก็ไม่เลี่ยงคนร้าย (ไม่งั้นทีมของเมอร์ลินสะอาดเกินจนนักฆ่าเดาออก)
+        if (seat.role === 'merlin' && Math.random() < 0.3) evil.clear();
         const ordered = [...others.filter(id => good.has(id)), ...others.filter(id => !good.has(id) && !evil.has(id)), ...others.filter(id => evil.has(id))];
         team.push(...ordered.slice(0, size - 1));
     }
@@ -56,7 +58,10 @@ function chooseVote(engine, state, seat) {
         return friendly ? 'approve' : (Math.random() < 0.35 ? 'approve' : 'reject');
     }
     if (lastChance) return 'approve';
-    if (teamIds.some(id => evil.has(id))) return 'reject';
+    // เมอร์ลินเห็นฝ่ายร้ายทั้งหมด: ถ้าค้านทุกทีมที่มีคนร้ายจะโดนนักฆ่าจับได้ง่าย → ทีมที่มีคนร้ายคนเดียวยอมผ่านบ้าง
+    const evilOnTeam = teamIds.filter(id => evil.has(id)).length;
+    if (seat.role === 'merlin' && evilOnTeam === 1 && Math.random() < 0.3) return 'approve';
+    if (evilOnTeam) return 'reject';
     if (teamIds.includes(seat.playerId)) return 'approve';
     return Math.random() < 0.7 ? 'approve' : 'reject';
 }

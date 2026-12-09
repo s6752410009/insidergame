@@ -86,6 +86,8 @@ const traitorRole = roomManager.traitorRole;
 const defaultRole = roomManager.defaultRole;
 
 let nextMessageId = 1; // สำหรับสร้าง ID ข้อความที่ไม่ซ้ำกัน
+// ใส่เวลาบูตนำหน้า: ตัวนับเริ่ม 1 ใหม่ทุกครั้งที่รีสตาร์ต แต่แชทเก่าถูกโหลดกลับจาก snapshot → id ห้ามชนของเก่า
+const MESSAGE_ID_PREFIX = `msg-${Date.now().toString(36)}-`;
 
 // เก็บ mapping ระหว่าง socket.id กับ roomId (สำหรับ lookup เร็ว)
 const socketRoomMap = new Map(); // Key: socket.id, Value: roomId
@@ -666,8 +668,14 @@ function getWord(data) {
 
 /** คำ Insider ที่วงนี้ยังไม่เคยเจอ (จำข้ามห้อง) */
 function pickInsiderWord(room, exclude = []) {
-    const pool = getInsiderWordPool();
+    let pool = getInsiderWordPool();
     if (!pool.length) return getWord(pool);
+    // ผู้ดำเนินเกมเป็นบอท: สุ่มเฉพาะคำที่บอทรู้หมวด (ตอบคำถามได้จริง) — ไม่งั้นบอทได้แต่ตอบ "ไม่แน่ใจ"
+    const master = (room?.gameState?.players || []).find(p => p.role === gameMasterRole);
+    if (master && partyBotKit.isBotId(master.playerId)) {
+        const answerable = pool.filter(word => require('./games/insiderBots').botMasterCanAnswer(word));
+        if (answerable.length >= 20) pool = answerable;
+    }
     return contentMemory.pick('insider', pool, contentMemory.playersIn(room), { exclude });
 }
 
@@ -901,7 +909,8 @@ function scheduleInsiderReturnToLobby(room) {
 function recordInsiderStatsOnce(room) {
     if (!room?.gameState || room.gameState.statsRecorded) return;
     room.gameState.statsRecorded = true;
-    statsManager.recordGameEnd(room.roomId, {
+    // มีบอทในเกม = เกมทดสอบ ไม่นับสถิติ (ไม่พึ่งว่าผลลัพธ์มี id บอทติดมา)
+    if (!isBotTestRoom(room)) statsManager.recordGameEnd(room.roomId, {
         resultVote2: room.gameState.resultVote2,
         players: getInsiderScoringPlayers(room.gameState),
         word: room.gameState.word,
@@ -1668,7 +1677,7 @@ function broadcastChatToAdmins(io, roomId, payload, channel = 'public') {
  * Send chat message to room
  */
 function sendChatMessageToRoom(io, roomId, playerName, message, color, replyTo = null, playerId = null, avatar = '👤', avatarFrame = 'none', avatarImage = null) {
-    const messageId = `msg-${nextMessageId++}`;
+    const messageId = `${MESSAGE_ID_PREFIX}${nextMessageId++}`;
     let messageType = 'player';
     const displayName = playerName === 'System' ? playerName : buildDisplayPlayerName(playerId, playerName);
     const isSiteAdmin = playerName !== 'System' && isSiteAdminPlayer(playerId);
@@ -2526,7 +2535,7 @@ function sendWerewolfNightTeamMessage(io, room, player, message, replyTo = null)
         return;
     }
 
-    const messageId = `msg-${nextMessageId++}`;
+    const messageId = `${MESSAGE_ID_PREFIX}${nextMessageId++}`;
     const displayName = buildDisplayPlayerName(player.playerId, player.playerName);
     const payload = {
         messageId,
@@ -2579,7 +2588,7 @@ function isWerewolfGhostChatMember(room, playerId) {
 
 function sendWerewolfGhostMessage(io, room, player, message, replyTo = null) {
     const payload = {
-        messageId: `msg-${nextMessageId++}`,
+        messageId: `${MESSAGE_ID_PREFIX}${nextMessageId++}`,
         message,
         playerName: player.playerName,
         displayName: buildDisplayPlayerName(player.playerId, player.playerName),
@@ -2666,7 +2675,8 @@ function finalizeSpyfallGameIfNeeded(room) {
         return;
     }
 
-    statsManager.recordGameEnd(room.roomId, {
+    // มีบอทในเกม = เกมทดสอบ ไม่นับสถิติ (ไม่พึ่งว่าผลลัพธ์มี id บอทติดมา)
+    if (!isBotTestRoom(room)) statsManager.recordGameEnd(room.roomId, {
         mode: 'spyfall',
         winner: room.gameState.winner,
         // รวมคนที่ออกกลางเกม (สายลับหนี = แพ้)
@@ -3514,7 +3524,8 @@ function finalizeUndercoverGameIfNeeded(room) {
 
     state.statsRecordedAt = new Date().toISOString();
     try {
-        statsManager.recordGameEnd(room.roomId, {
+        // มีบอทในเกม = เกมทดสอบ ไม่นับสถิติ (ไม่พึ่งว่าผลลัพธ์มี id บอทติดมา)
+        if (!isBotTestRoom(room)) statsManager.recordGameEnd(room.roomId, {
             mode: 'undercover',
             winner: state.winner,
             players: getGameEngine('undercover').getScoringPlayers(room),

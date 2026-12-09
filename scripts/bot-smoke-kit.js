@@ -142,12 +142,28 @@ async function runSmokeInner(name, extraEnv, body) {
     const check = createChecker(name);
     const port = await getPort();
     const base = `http://127.0.0.1:${port}`;
-    const server = await bootServer(port, extraEnv);
+    let server = await bootServer(port, extraEnv);
+    let pastLogs = '';
     const clients = [];
     const client = async (events, id) => { const c = await makeClient(base, events, id); clients.push(c); return c; };
+    /**
+     * รีสตาร์ตเซิร์ฟเวอร์กลางเกม (เหมือน deploy): ห้องถูกบันทึกลงไฟล์ตอนปิด แล้วโหลดกลับตอนบูต
+     * คืน client ใหม่ของ id เดิม ที่ setRoom กลับเข้าห้องแล้ว
+     */
+    const restart = async (old, roomId, events) => {
+        clients.forEach(c => { try { c.socket.disconnect(); } catch (_) {} });
+        pastLogs += server.logs();
+        await stopServer(server);
+        server = await bootServer(port, extraEnv);
+        const back = await client(events, old.id);
+        await delay(200);
+        back.socket.emit('setRoom', { roomId, playerId: old.id });
+        await delay(300);
+        return back;
+    };
     try {
-        await body({ check, base, server, client });
-        const failures = (server.logs().match(/bot action failed[^\n]*/g) || []);
+        await body({ check, base, get server() { return server; }, client, restart });
+        const failures = ((pastLogs + server.logs()).match(/bot action failed[^\n]*/g) || []);
         check.assert(!failures.length, `${name}: บอททำงานพลาดใน log: ` + failures.slice(0, 3).join(' | '));
         console.log(`${name} OK (${check.count} checks)`);
     } finally {
@@ -156,4 +172,4 @@ async function runSmokeInner(name, extraEnv, body) {
     }
 }
 
-module.exports = { delay, ack, waitFor, roomWithBots, assertUnranked, runSmoke, readStats };
+module.exports = { delay, ack, waitFor, roomWithBots, assertUnranked, runSmoke, readStats, makeClient };

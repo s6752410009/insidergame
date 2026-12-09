@@ -68,8 +68,27 @@ function createCodenamesBotPlan(engine, emit) {
             });
         }
         if (state.phase === 'guess' && state.clue) {
-            const ops = roster.filter(p => p.role === 'operative' && p.team === state.currentTeam && (room.players || []).some(r => r.playerId === p.playerId && r.socketId));
+            const online = onlineOps(room, state.currentTeam);
+            const ops = roster.filter(p => p.role === 'operative' && p.team === state.currentTeam && online.includes(p.playerId));
             if (!ops.length) return null;
+            const humans = online.filter(id => !isBotId(id));
+            if (humans.length) {
+                // มีลูกทีมคนจริงออนไลน์: บอทไม่เสนอ/เปิดเอง (ไม่งั้นบอทรวมเสียงข้างมากเปิดการ์ดแทนคน)
+                // แค่โหวตตามใบที่คนจริงเลือกไว้ · คนจริงยังไม่เลือก = รอ
+                const votes = state.votes || {};
+                const chosen = humans.map(id => votes[id]).find(index => Number.isInteger(index));
+                if (!Number.isInteger(chosen) || !state.board[chosen] || state.board[chosen].revealed) return null;
+                const followers = ops.filter(bot => votes[bot.playerId] !== chosen);
+                if (!followers.length) return null;
+                return wrap(`follow:${chosen}:${state.guessesMade || 0}`, thinkMs(1500, 3000), current => {
+                    const s = current.gameState;
+                    if (s.phase !== 'guess' || s.step !== state.step) return;
+                    const still = humans.map(id => (s.votes || {})[id]).find(index => Number.isInteger(index));
+                    if (still !== chosen || s.board[chosen].revealed) return;
+                    const bot = followers[0];
+                    if ((s.votes || {})[bot.playerId] !== chosen) engine.proposeCard(current, bot.playerId, chosen, { step: s.step });
+                });
+            }
             const op = ops[0];
             return wrap(`guess:${op.playerId}:${state.guessesMade || 0}`, thinkMs(2500, 5000), current => {
                 const s = current.gameState;
@@ -80,9 +99,7 @@ function createCodenamesBotPlan(engine, emit) {
                 const category = CATEGORY_BY_CLUE.get(clue.word);
                 const related = category ? open.filter(x => CATEGORY_OF.get(x.word) === category) : [];
                 const made = Number(s.guessesMade) || 0;
-                // มีลูกทีมคนจริงอยู่ด้วย: บอทแค่ช่วยโหวต ให้คนจริงเป็นคนกดเปิด/จบเทิร์น
-                const allBots = onlineOps(current, s.currentTeam).every(id => isBotId(id));
-                if (made > 0 && allBots && (made >= Math.max(1, number) || !related.length)) {
+                if (made > 0 && (made >= Math.max(1, number) || !related.length)) {
                     engine.endTurn(current, op.playerId, { step: s.step });
                     return;
                 }
@@ -92,9 +109,9 @@ function createCodenamesBotPlan(engine, emit) {
                     if (current.gameState.phase !== 'guess' || current.gameState.step !== s.step) return;
                     if ((current.gameState.votes || {})[bot.playerId] !== target.index) engine.proposeCard(current, bot.playerId, target.index, { step: s.step });
                 });
-                // ยังไม่เปิดด้วยเสียงข้างมาก (ลูกทีมคนเดียว/คนจริงยังไม่เลือก) → บอทกดเปิดใบที่ตัวเองเลือกไว้
+                // ลูกทีมบอทคนเดียว (ไม่มีเสียงข้างมาก) → กดเปิดใบที่ตัวเองเลือกไว้
                 const after = current.gameState;
-                if (allBots && after.phase === 'guess' && after.step === s.step && (after.votes || {})[op.playerId] === target.index) {
+                if (after.phase === 'guess' && after.step === s.step && (after.votes || {})[op.playerId] === target.index) {
                     engine.confirmReveal(current, op.playerId, target.index, { step: s.step });
                 }
             });

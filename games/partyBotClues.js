@@ -28,12 +28,8 @@ const GENERIC = ['คุ้น ๆ อยู่นะ', 'เจอได้ใ�
 const SPYFALL_QUESTIONS = ['ที่นี่คนเยอะไหม', 'มาที่นี่บ่อยหรือเปล่า', 'แต่งตัวแบบไหนมาที่นี่', 'ที่นี่เสียงดังไหม', 'ที่นี่ต้องจ่ายเงินไหม', 'มากับใครส่วนใหญ่'];
 const SPYFALL_ANSWERS = ['ก็แล้วแต่วันนะ', 'ค่อนข้างวุ่นวาย', 'ไม่ได้มาบ่อยเท่าไร', 'สบาย ๆ', 'มีคนทำงานเยอะ', 'บรรยากาศดี'];
 
-/** อินไซเดอร์: คำถามใช่/ไม่ใช่ ไล่จากกว้างไปแคบ */
-const INSIDER_QUESTIONS = ['เป็นสิ่งมีชีวิตไหม', 'กินได้ไหม', 'ใหญ่กว่ากล่องรองเท้าไหม', 'อยู่ในบ้านไหม', 'ใช้ไฟฟ้าไหม', 'เป็นสัตว์ไหม',
-    'เป็นสถานที่ไหม', 'มีขายในห้างไหม', 'ใช้ทุกวันไหม', 'เกี่ยวกับกีฬาไหม', 'อยู่ในธรรมชาติไหม', 'มีสีเขียวไหม', 'เด็ก ๆ ชอบไหม', 'ราคาแพงไหม'];
-
 function undercoverClues(category) {
     return [...(UNDERCOVER_BY_CATEGORY[category] || []), ...GENERIC];
 }
 
-module.exports = { UNDERCOVER_BY_CATEGORY, GENERIC, SPYFALL_QUESTIONS, SPYFALL_ANSWERS, INSIDER_QUESTIONS, undercoverClues };
+module.exports = { UNDERCOVER_BY_CATEGORY, GENERIC, SPYFALL_QUESTIONS, SPYFALL_ANSWERS, undercoverClues };

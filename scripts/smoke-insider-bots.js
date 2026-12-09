@@ -1,28 +1,32 @@
 /**
  * Insider + บอท: คนจริง 1 + บอท 3 เล่นจนจบ 3 รอบ (บทสุ่ม — คนจริงอาจได้เป็นผู้ดำเนินเกม จอมบงการ หรือพลเมือง)
- *  - บอทผู้ดำเนินเกมเปิดคำ ตอบตามจริง/ไม่รู้ จับคำที่ทายถูก กดไปโหวต · บอทถาม/เดา · บอทโหวต 1/2/ตัดสินเสมอ
- *  - คำตอบของผู้ดำเนินเกมบอทตรงกับหมวดของคำจริง · ไม่นับสถิติ
+ *  - บอทผู้ดำเนินเกมเปิดคำ ตอบตามจริง/ไม่แน่ใจ จับคำที่ทายถูกตรงตัว กดไปโหวต · บอทถาม/เดา · บอทโหวต 1/2/ตัดสินเสมอ
+ *  - คำตอบของผู้ดำเนินเกมบอทตรงกับข้อเท็จจริงของหมวดคำ · บอทไม่ถามคำถามซ้ำในรอบ · ไม่นับสถิติ
+ *  - รีสตาร์ตเซิร์ฟเวอร์กลางช่วงถาม–ตอบ (รอบที่คนจริงไม่ได้เป็นผู้ดำเนินเกม) แล้วรอบนั้นยังจบได้
  * รัน: node scripts/smoke-insider-bots.js
  */
 const { delay, ack, waitFor, roomWithBots, runSmoke, assertUnranked } = require('./bot-smoke-kit');
-const { masterAnswer, categoryOf } = require('../games/insiderBots');
+const { masterAnswer, isExactGuess, CATEGORY_QUESTIONS } = require('../games/insiderBots');
+const BANK = new Set(CATEGORY_QUESTIONS.map(e => e.q + '?'));
 
 const MASTER = 'ผู้ดำเนินเกม';
 const INSIDER = 'จอมบงการ';
 
-async function playRound(check, human, roomId, roundNo, seen) {
+async function playRound(check, box, roomId, roundNo, seen, restart) {
+    let human = box.human;
     const ev = { role: null, word: null, messages: [], discussion: null, v1: null, v2: null, ended: null };
-    const on = (name, fn) => { human.socket.on(name, fn); return () => human.socket.off(name, fn); };
-    const offs = [
-        on('newRole', d => { ev.role = d.role; }),
-        on('revealWord', d => { ev.word = d.word; ev.revealed = true; }),
-        on('newMessage', m => ev.messages.push(m)),
-        on('insiderDiscussion', d => { ev.discussion = d; }),
-        on('displayVote1', d => { ev.v1 = d; }),
-        on('displayVote2', d => { ev.v2 = d; ev.v2Seen = (ev.v2Seen || 0) + 1; }),
-        on('vote2Ended', d => { ev.ended = d; }),
-        on('startGame', () => { ev.clock = true; })
-    ];
+    const handlers = {
+        newRole: d => { ev.role = d.role; },
+        revealWord: d => { ev.word = d.word; ev.revealed = true; },
+        newMessage: m => ev.messages.push(m),
+        insiderDiscussion: d => { ev.discussion = d; },
+        displayVote1: d => { ev.v1 = d; },
+        displayVote2: d => { ev.v2 = d; ev.v2Seen = (ev.v2Seen || 0) + 1; },
+        vote2Ended: d => { ev.ended = d; },
+        startGame: () => { ev.clock = true; }
+    };
+    const bind = () => { Object.entries(handlers).forEach(([name, fn]) => human.socket.on(name, fn)); return () => Object.entries(handlers).forEach(([name, fn]) => human.socket.off(name, fn)); };
+    let offs = [bind()];
     try {
         if (roundNo === 1) {
             const started = await ack(human.socket, 'startGameFromLobby', { roomId });
@@ -41,14 +45,27 @@ async function playRound(check, human, roomId, roundNo, seen) {
         const deadline = Date.now() + 60000;
         let handled = 0;
         let typedWord = false;
+        const answered = new Set();
         while (!ev.discussion) {
-            check.assert(Date.now() < deadline, 'ช่วงถาม–ตอบค้าง ' + JSON.stringify({ role: ev.role, word: ev.word, msgs: ev.messages.slice(-8).map(m => [m.messageType, String(m.playerId).slice(0, 8), m.message]) }));
+            check.assert(Date.now() < deadline, 'ช่วงถาม–ตอบค้าง ' + JSON.stringify({ role: ev.role, word: ev.word, typedWord, restarted: !!seen.restarted, mine: ev.messages.filter(m => m.playerId === human.id).map(m => m.message), msgs: ev.messages.slice(-8).map(m => [m.messageType, String(m.playerId).slice(0, 8), m.message]) }));
+            if (restart && !seen.restarted && ev.role !== MASTER && ev.messages.some(m => m.messageType === 'player' && String(m.playerId).startsWith('bot_'))) {
+                // deploy กลางช่วงถาม–ตอบ: บอท (รวมผู้ดำเนินเกมบอท) ต้องกลับมาถาม/ตอบต่อเอง
+                seen.restarted = true;
+                offs.forEach(off => off());
+                human = box.human = await restart(human, roomId, []);
+                offs = [bind()];
+                continue;
+            }
             const fresh = ev.messages.slice(handled);
             handled = ev.messages.length;
             for (const m of fresh) {
-                if (m.messageType !== 'player') continue;
-                if (ev.role === MASTER && ev.word && String(m.message).includes(ev.word) && String(m.playerId).startsWith('bot_')) {
+                if (m.messageType !== 'player' || !String(m.playerId).startsWith('bot_')) continue;
+                if (ev.role === MASTER && ev.word && isExactGuess(m.message, ev.word)) {
                     human.socket.emit('wordFound', { guesserId: m.playerId });
+                } else if (ev.role === MASTER && /\?$/.test(m.message) && !answered.has(m)) {
+                    // คนจริงเป็นผู้ดำเนินเกม: ตอบ "ใช่" ให้บอทมีเบาะแส (จอมบงการบอทเดาหลังเห็น "ใช่")
+                    answered.add(m);
+                    human.socket.emit('sendMessage', { message: 'ใช่' });
                 }
             }
             const botQuestions = ev.messages.filter(m => m.messageType === 'player' && String(m.playerId).startsWith('bot_')).length;
@@ -58,16 +75,26 @@ async function playRound(check, human, roomId, roundNo, seen) {
             }
             await delay(60);
         }
-        const masterLines = ev.messages.filter(m => m.messageType === 'player' && String(m.playerId).startsWith('bot_') && /^(ใช่|ไม่ใช่|ไม่รู้)$/.test(m.message));
-        if (ev.role !== MASTER && masterLines.length) {
-            // คำตอบของผู้ดำเนินเกมบอทต้องตรงกับหมวดของคำจริง (ตอบตามจริง)
-            const word = ev.discussion.word;
-            const questions = ev.messages.filter(m => m.messageType === 'player' && /ไหม\?$/.test(m.message));
-            questions.forEach(q => {
-                const expected = masterAnswer(word, q.message);
-                if (categoryOf(word)) check.assert(['ใช่', 'ไม่ใช่', 'ไม่รู้'].includes(expected), 'คำตอบอยู่ในชุดที่กติกาอนุญาต');
+        const word = ev.discussion.word;
+        const players = ev.messages.filter(m => m.messageType === 'player');
+        const botBank = players.filter(m => String(m.playerId).startsWith('bot_') && BANK.has(m.message)).map(m => m.message);
+        check.assert(new Set(botBank).size === botBank.length, `รอบ ${roundNo}: บอทไม่ถามคำถามซ้ำ ` + botBank.join(' | '));
+        if (ev.role !== MASTER) {
+            // คำตอบของผู้ดำเนินเกมบอท = ข้อเท็จจริงของหมวดคำ (คำถามในคลังที่ถามก่อนหน้า)
+            const masterReplies = players.filter(m => String(m.playerId).startsWith('bot_') && /^(ใช่|ไม่ใช่|ไม่แน่ใจ)$/.test(m.message));
+            masterReplies.forEach(reply => {
+                const index = players.indexOf(reply);
+                const question = players.slice(0, index).reverse().find(m => m.playerId !== reply.playerId && /\?$/.test(m.message));
+                if (question && BANK.has(question.message)) {
+                    check.assert(masterAnswer(word, question.message) === reply.message, `ตอบตามจริง: ${word} / ${question.message} → ${reply.message}`);
+                }
             });
-            seen.masterAnswered = true;
+            const found = players.find(m => m.message === 'ใช่! ถูกต้อง 🎯');
+            if (found) {
+                const index = players.indexOf(found);
+                check.assert(players.slice(0, index).some(m => isExactGuess(m.message, word)), 'ยืนยันทายถูกเฉพาะเมื่อมีคนทายตรงตัว');
+            }
+            if (masterReplies.length) seen.masterAnswered = true;
         }
         seen.botAsked = (seen.botAsked || 0) + ev.messages.filter(m => m.messageType === 'player' && String(m.playerId).startsWith('bot_') && /\?$/.test(m.message)).length;
         human.socket.emit('insiderEndDiscussion');
@@ -99,20 +126,22 @@ async function playRound(check, human, roomId, roundNo, seen) {
     }
 }
 
-runSmoke('INSIDER_BOTS', {}, async ({ check, client }) => {
-    const human = await client([]);
+runSmoke('INSIDER_BOTS', {}, async ({ check, client, restart }) => {
+    const box = { human: await client([]) };
     const guest = await client([]);
     await delay(300);
-    const roomId = await roomWithBots(check, human, guest, { mode: 'insider', event: 'insider_addBots', count: 3, settings: { maxPlayers: 4 } });
+    const roomId = await roomWithBots(check, box.human, guest, { mode: 'insider', event: 'insider_addBots', count: 3, settings: { maxPlayers: 4 } });
     const seen = new Set();
-    for (let round = 1; round <= 3; round += 1) {
-        await playRound(check, human, roomId, round, seen);
-        if (round < 3) await delay(2500);
+    for (let round = 1; round <= 4; round += 1) {
+        await playRound(check, box, roomId, round, seen, restart);
+        if (round >= 3 && seen.restarted) break;
+        await delay(2500);
     }
+    check.assert(seen.restarted, 'ได้ทดสอบรีสตาร์ตกลางช่วงถาม–ตอบ');
     check.assert(seen.botAsked >= 3, 'บอทถามคำถามเอง ได้ ' + seen.botAsked);
-    // ผู้ดำเนินเกมบอทตอบตามจริงตามหมวดคำ
-    check.assert(masterAnswer('แมว', 'เป็นสัตว์ไหม?') === 'ใช่' && masterAnswer('แมว', 'กินได้ไหม?') === 'ไม่ใช่', 'ตอบตามหมวดของคำจริง');
-    check.assert(masterAnswer('คำที่ไม่มีในคลัง', 'เป็นสัตว์ไหม?') === 'ไม่รู้', 'ไม่รู้หมวด = ตอบ ไม่รู้');
+    check.assert(masterAnswer('แมว', 'เป็นสัตว์ไหม?') === 'ใช่' && masterAnswer('ช้าง', 'ใหญ่กว่ารถไหม') === 'ไม่แน่ใจ', 'ตอบเฉพาะที่รู้จริง');
+    check.assert(masterAnswer('คำที่ไม่มีในคลัง', 'เป็นสัตว์ไหม?') === 'ไม่แน่ใจ', 'ไม่รู้หมวด = ไม่แน่ใจ');
+    check.assert(!isExactGuess('อยู่ในน้ำไหม?', 'น้ำ') && !isExactGuess('เป็นสัตว์ไหม?', 'สัตว์') && isExactGuess('น้ำหรือเปล่า?', 'น้ำ'), 'ทายถูกต้องตรงตัว');
     await delay(1200);
-    assertUnranked(check, human.id, 'insider');
+    assertUnranked(check, box.human.id, 'insider');
 });

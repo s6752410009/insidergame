@@ -36,9 +36,19 @@ function createBotScheduler({ label, getRoom, isRoom, plan, report }) {
     const repeats = new Map();
     const addInFlight = new Set();
 
-    function clear(roomId) {
+    function clearTimer(roomId) {
         const timer = timers.get(roomId);
         if (timer) { clearTimeout(timer.id); timers.delete(roomId); }
+    }
+    // runtime เรียกบ่อย (ทุกครั้งที่ตั้งตัวจับเวลาเฟสใหม่) → ล้างแค่ timer ไม่ล้างตัวนับซ้ำ
+    // ตัวนับซ้ำของห้องที่ถูกลบ: ลบตอน timer หาห้องไม่เจอ / ห้องไม่มีบอทแล้ว และกันโตเกิน 500 ห้อง
+    function clear(roomId) {
+        clearTimer(roomId);
+    }
+    function remember(roomId, entry) {
+        repeats.delete(roomId);
+        repeats.set(roomId, entry);
+        if (repeats.size > 500) repeats.delete(repeats.keys().next().value);
     }
 
     function fail(room, error) {
@@ -47,26 +57,26 @@ function createBotScheduler({ label, getRoom, isRoom, plan, report }) {
     }
 
     function schedule(room) {
-        if (!room || !isRoom(room) || !hasBots(room)) { if (room) clear(room.roomId); return; }
+        if (!room || !isRoom(room) || !hasBots(room)) { if (room) { clearTimer(room.roomId); repeats.delete(room.roomId); } return; }
         let next;
         try { next = plan(room); } catch (error) { fail(room, error); next = null; }
-        if (!next) { clear(room.roomId); return; }
+        if (!next) { clearTimer(room.roomId); return; }
         const existing = timers.get(room.roomId);
         if (existing && existing.key === next.key) return;
         const seen = repeats.get(room.roomId);
         const count = seen && seen.key === next.key ? seen.count : 0;
-        if (count >= MAX_REPEAT) { clear(room.roomId); return; }
-        clear(room.roomId);
+        if (count >= MAX_REPEAT) { clearTimer(room.roomId); return; }
+        clearTimer(room.roomId);
         const roomId = room.roomId;
         const id = setTimeout(() => {
             timers.delete(roomId);
             const current = getRoom(roomId);
-            if (!current || !isRoom(current)) return;
+            if (!current || !isRoom(current)) { repeats.delete(roomId); return; }
             let fresh;
             try { fresh = plan(current); } catch (error) { fail(current, error); return; }
             if (!fresh) return;
             if (fresh.key !== next.key) { schedule(current); return; }
-            repeats.set(roomId, { key: fresh.key, count: count + 1 });
+            remember(roomId, { key: fresh.key, count: count + 1 });
             try { fresh.run(current); } catch (error) { fail(current, error); }
             // run มัก emit state เอง (ซึ่งเรียก schedule อีกที) — เรียกซ้ำเผื่อไม่ได้ emit
             const after = getRoom(roomId);
