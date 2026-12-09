@@ -838,6 +838,21 @@ function recordWavelengthGameEnd(roomId, gameResult) {
         if (!stat) return;
         const playerWon = !!row.won;
 
+        // ร่วมมือ: ไม่มีคู่แข่งจริง — ลงประวัติผลทีมแบบไม่นับอันดับ (ไม่แตะชนะ/แพ้รวม เหมือนสายลับคำใบ้ร่วมมือ)
+        if (coop) {
+            pushUnrankedHistory(stat, 'wavelength', {
+                roomId,
+                resultId: typeof resultId === 'string' && resultId ? resultId : null,
+                roomName: roomName || 'ไม่ทราบ',
+                won: playerWon,
+                coop: true,
+                playerCount: standings.length,
+                winnerName: playerWon ? 'ทีมเรา' : '',
+                resultText: `🤝 ร่วมมือ ${Number(row.score) || 0} แต้ม${coopRank ? ' · ' + coopRank : ''} · ${rounds || 0} การ์ด`
+            }, gameTimestamp);
+            return;
+        }
+
         stat.totalGames += 1;
         stat.modeStats.wavelength.games += 1;
         if (playerWon) {
@@ -856,13 +871,9 @@ function recordWavelengthGameEnd(roomId, gameResult) {
             resultId: typeof resultId === 'string' && resultId ? resultId : null,
             roomName: roomName || 'ไม่ทราบ',
             won: playerWon,
-            coop: coop || undefined,
             playerCount: standings.length,
-            winnerName: coop ? (playerWon ? 'ทีมเรา' : '') : (winnerNames.join(', ') || 'ไม่มี'),
-            // ร่วมมือ: ผลทีมเดียวกันทุกคน (แต้มรวมของวง)
-            resultText: coop
-                ? `🤝 ร่วมมือ ${Number(row.score) || 0} แต้ม${coopRank ? ' · ' + coopRank : ''} · ${rounds || 0} การ์ด`
-                : `${Number(row.score) || 0} แต้ม · อันดับ ${row.rank || '-'}/${standings.length} · ${rounds || 0} รอบ`
+            winnerName: winnerNames.join(', ') || 'ไม่มี',
+            resultText: `${Number(row.score) || 0} แต้ม · อันดับ ${row.rank || '-'}/${standings.length} · ${rounds || 0} รอบ`
         });
         if (stat.gameHistory.length > MAX_GAME_HISTORY) {
             stat.gameHistory = stat.gameHistory.slice(0, MAX_GAME_HISTORY);

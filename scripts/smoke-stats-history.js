@@ -76,6 +76,9 @@ const wl = id => ({
 stats.recordGameEnd('r4', wl('wavelength:r4:1'));
 const wlRow = stats.getStats(C).gameHistory[0];
 assert(wlRow.mode === 'wavelength' && wlRow.coop === true && /🤝 ร่วมมือ 18 แต้ม · คลื่นตรงกัน · 7 การ์ด/.test(wlRow.resultText), 'wavelength ร่วมมือ: แถวบอกผลทีม ' + JSON.stringify(wlRow));
+const cStat = stats.getStats(C);
+assert(wlRow.unranked === true && wlRow.won === true, 'wavelength ร่วมมือ: แถวไม่นับอันดับ แต่บอกผลทีม');
+assert((cStat.totalGames || 0) === 0 && (cStat.wins || 0) === 0 && cStat.modeStats.wavelength.games === 0 && cStat.modeStats.wavelength.wins === 0 && cStat.modeStats.wavelength.unranked === 1, 'wavelength ร่วมมือ: ไม่ได้ชนะรวม/ชนะโหมด');
 const before = stats.getStats(C).gameHistory.length;
 stats.recordGameEnd('r4', wl('wavelength:r4:1'));
 assert(stats.getStats(C).gameHistory.length === before, 'wavelength ร่วมมือ: ซ้ำไม่นับ');
