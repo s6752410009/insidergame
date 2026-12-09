@@ -149,7 +149,7 @@ const INSIDER_VOTE2_MS = 15000;
 const INSIDER_TIEBREAK_MS = 15000;
 // หน้าผลมีเฉลยบท + คำลับ + เหตุผลแพ้ชนะ — 5 วิอ่านไม่ทัน (มีปุ่มกลับห้องเลย/เล่นอีกรอบให้กดก่อนได้)
 const INSIDER_RETURN_MS = 15000;
-const FINISHED_RETURN_MS = 10000;
+const FINISHED_RETURN_MS = Math.max(1000, Number(process.env.FINISHED_RETURN_MS) || 10000); // env override is for browser tests only
 
 // เก็บ timeout สำหรับ disconnect notification (Key: playerId, Value: timeout)
 const disconnectTimeouts = new Map();

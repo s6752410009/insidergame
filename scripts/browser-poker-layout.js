@@ -122,7 +122,7 @@ async function portraitPapercuts(browser, baseUrl) {
         socket.emit('setRoom', { roomId, playerId });
         assert((await ack(socket, 'poker_addBots', { roomId, count: 1 }))?.success, 'เพิ่มบอทไม่ได้');
         assert((await ack(socket, 'startGameFromLobby', { roomId }))?.success, 'เริ่มเกมแนวตั้งไม่ได้');
-        socket.close();
+        // keep the host socket open: startGameFromLobby cancels after its 3s countdown if fewer than 2 players are online (finally{} closes it)
 
         context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
         await context.addInitScript(() => {
@@ -235,7 +235,7 @@ async function thirdCardStreet(browser, baseUrl, thirdCard) {
         socket.emit('setRoom', { roomId, playerId });
         assert((await ack(socket, 'poker_addBots', { roomId, count: 1 }))?.success, 'เพิ่มบอทไม่ได้');
         assert((await ack(socket, 'startGameFromLobby', { roomId }))?.success, 'เริ่มเกมไม่ได้');
-        socket.close();
+        // keep the host socket open: startGameFromLobby cancels after its 3s countdown if fewer than 2 players are online (finally{} closes it)
         context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
         await context.addInitScript(() => {
             try { sessionStorage.setItem('insiderPromoSeen', '1'); localStorage.setItem('ig-firstplay-poker4', '1'); } catch (error) { /* ignore */ }

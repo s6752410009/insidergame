@@ -54,7 +54,7 @@ const PRIMARY = ['#lrPlayBtn', '#lrChallengeBtn', '#myHand .lr-playing', '#lrBac
 
 (async () => {
     const dataSnapshot = snapshotDataFiles();
-    const server = await spawnServer({ MONGO_URL: '', MONGODB_URI: '', LIAR_AFK_MS: '600000', LIAR_PLAY_MS: '600000', LIAR_REACT_MS: '600000' });
+    const server = await spawnServer({ MONGO_URL: '', MONGODB_URI: '', LIAR_AFK_MS: '600000', LIAR_PLAY_MS: '600000', LIAR_REACT_MS: '600000', FINISHED_RETURN_MS: '600000' });
     const base = server.baseUrl;
     let browser;
     try { browser = await chromium.launch({ headless: true }); } catch (error) { await delay(2000); browser = await chromium.launch({ headless: true }); }
