@@ -52,6 +52,7 @@
     "smoke:party:bots": "node scripts/smoke-party-bots.js",
     "smoke:avalon:bots": "node scripts/smoke-avalon-bots.js",
     "smoke:undercover:bots": "node scripts/smoke-undercover-bots.js",
+    "smoke:spyfall:bots": "node scripts/smoke-spyfall-bots.js",
     "smoke:mystery:mobile": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/browser-mystery-mobile.js",
     "smoke:mystery": "node scripts/smoke-mystery-engine.js",
     "smoke:dice:engine": "node scripts/smoke-dice-engine.js",

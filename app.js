@@ -3192,6 +3192,7 @@ function syncSpyfallPhaseTimer(room) {
     if (!room || room.settings.gameMode !== 'spyfall') {
         return;
     }
+    spyfallBots.schedule(room);
 
     const phase = room.gameState.phase;
     const activePhase = SPYFALL_TIMED_PHASES.has(phase);
@@ -3684,6 +3685,13 @@ function createModeBots(mode, makePlan, emit) {
 }
 const avalonBots = createModeBots('avalon', require('./games/avalonBots').createAvalonBotPlan, room => emitAvalonRoomState(room));
 const undercoverBots = createModeBots('undercover', require('./games/undercoverBots').createUndercoverBotPlan, room => emitUndercoverRoomState(room));
+// บอทพูดในแชทห้อง (ชื่อ/อวาตาร์ของบอทเอง) — ใช้กับเกมที่คุยกันทางแชท
+function sayAsBot(room, botId, text) {
+    const player = (room?.players || []).find(entry => entry.playerId === botId);
+    if (!player || !text) return;
+    sendChatMessageToRoom(io, room.roomId, player.playerName || 'บอท', String(text).slice(0, 120), player.color || '#95a5a6', null, botId, player.avatar || '🤖', player.avatarFrame || 'none', null);
+}
+const spyfallBots = createModeBots('spyfall', (engine, emit) => require('./games/spyfallBots').createSpyfallBotPlan(engine, { emit, say: sayAsBot }), room => emitSpyfallRoomState(room));
 
 function syncAvalonPhaseTimer(room) {
     if (!room || room.settings.gameMode !== 'avalon') return;
@@ -3843,7 +3851,8 @@ const partyModeBotAddInFlight = new Set();
 const PARTY_MODE_BOT_EVENTS = [
     ['party_addBots', 'party', () => partyRuntime.engine.maxPlayers || 20],
     ['avalon_addBots', 'avalon', () => getGameEngine('avalon').maxPlayers],
-    ['undercover_addBots', 'undercover', () => getGameEngine('undercover').maxPlayers]
+    ['undercover_addBots', 'undercover', () => getGameEngine('undercover').maxPlayers],
+    ['spyfall_addBots', 'spyfall', () => getGameEngine('spyfall').maxPlayers]
 ];
 // เกมที่มีบอทนั่งอยู่ = เกมทดสอบ ไม่บันทึกสถิติ/อันดับของใครเลย (เหมือนปริศนาฆาตกรรม)
 function isBotTestRoom(room) {
