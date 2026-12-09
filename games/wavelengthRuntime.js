@@ -131,7 +131,10 @@ module.exports = function createWavelengthRuntime(getDeps) {
                 standings: state.standings || [],
                 winners: state.winners || [],
                 roomName: room.name,
-                rounds: state.round
+                rounds: state.round,
+                variant: state.variant || null,
+                coopRank: state.coopRank || null,
+                resultId: state.resultId || null
             });
         } catch (error) {
             if (typeof deps().reportGameError === 'function') deps().reportGameError(room, '[wavelength] record stats failed', error);

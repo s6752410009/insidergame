@@ -760,6 +760,7 @@ function recordPokDengGameEnd(roomId, gameResult) {
 
 /** สายลับคำใบ้: ทีมที่ชนะได้ชนะทุกคน (หัวหน้า + ลูกทีม) อีกทีมแพ้ — ผู้ชม/คนที่ออกกลางเกมไม่นับ */
 function recordCodenamesGameEnd(roomId, gameResult) {
+    if (gameResult && gameResult.coop) return recordCodenamesCoopGameEnd(roomId, gameResult);
     const { winner, players, roomName, winReason, remaining } = gameResult;
     if ((winner !== 'red' && winner !== 'blue') || !Array.isArray(players) || players.length === 0) {
         console.warn('Invalid codenames game result data');
@@ -815,11 +816,16 @@ function recordCodenamesGameEnd(roomId, gameResult) {
 
 /** คลื่นความคิด: แต้มสูงสุดชนะ (เสมอกันชนะร่วม) — คนที่ออกกลางเกมก็นับถ้าเล่นไปแล้ว */
 function recordWavelengthGameEnd(roomId, gameResult) {
-    const { standings, roomName, rounds } = gameResult;
+    const { standings, roomName, rounds, variant, coopRank, resultId } = gameResult;
     if (!Array.isArray(standings) || standings.length === 0) {
         console.warn('Invalid wavelength game result data');
         return;
     }
+    if (resultAlreadyRecorded(resultId, standings.map(row => row && row.playerId))) {
+        console.warn(`Wavelength result ${resultId} already recorded — skipped`);
+        return;
+    }
+    const coop = variant === 'coop';
 
     const gameTimestamp = new Date().toISOString();
     const winnerNames = standings.filter(row => row.won).map(row => row.name);
@@ -844,11 +850,16 @@ function recordWavelengthGameEnd(roomId, gameResult) {
             mode: 'wavelength',
             date: gameTimestamp,
             roomId,
+            resultId: typeof resultId === 'string' && resultId ? resultId : null,
             roomName: roomName || 'ไม่ทราบ',
             won: playerWon,
+            coop: coop || undefined,
             playerCount: standings.length,
-            winnerName: winnerNames.join(', ') || 'ไม่มี',
-            resultText: `${Number(row.score) || 0} แต้ม · อันดับ ${row.rank || '-'}/${standings.length} · ${rounds || 0} รอบ`
+            winnerName: coop ? (playerWon ? 'ทีมเรา' : '') : (winnerNames.join(', ') || 'ไม่มี'),
+            // ร่วมมือ: ผลทีมเดียวกันทุกคน (แต้มรวมของวง)
+            resultText: coop
+                ? `🤝 ร่วมมือ ${Number(row.score) || 0} แต้ม${coopRank ? ' · ' + coopRank : ''} · ${rounds || 0} การ์ด`
+                : `${Number(row.score) || 0} แต้ม · อันดับ ${row.rank || '-'}/${standings.length} · ${rounds || 0} รอบ`
         });
         if (stat.gameHistory.length > MAX_GAME_HISTORY) {
             stat.gameHistory = stat.gameHistory.slice(0, MAX_GAME_HISTORY);
@@ -1747,6 +1758,41 @@ function recordPartyGameEnd(roomId, gameResult) {
             resultText: `โดนเลือก ${hits} ครั้ง · ${Number(rounds) || 0} ข้อ`
         }, gameTimestamp);
         stat.modeStats.party.games = normalizeCounter(stat.modeStats.party.games) + 1;
+    });
+    saveStats();
+}
+
+/** สายลับคำใบ้โหมดร่วมมือ: ผลทีมเดียวกันทุกคนในทีม (ชนะ/แพ้ + คะแนน) · ไม่นับอันดับ */
+function recordCodenamesCoopGameEnd(roomId, gameResult) {
+    const { winner, players, roomName, coopScore, resultId, coopTeam } = gameResult || {};
+    if (!Array.isArray(players) || players.length === 0 || (winner !== 'red' && winner !== 'blue')) {
+        console.warn('Invalid codenames coop result data');
+        return;
+    }
+    if (players.some(row => row && isBotPlayerId(row.playerId))) return;
+    if (resultAlreadyRecorded(resultId, players.map(p => p && p.playerId))) {
+        console.warn(`Codenames coop result ${resultId} already recorded — skipped`);
+        return;
+    }
+    const gameTimestamp = new Date().toISOString();
+    const team = coopTeam || (players[0] && players[0].team);
+    const won = winner === team;
+    players.forEach(player => {
+        if (!player || !player.playerId) return;
+        const stat = initializeStats(player.playerId, player.name);
+        if (!stat) return;
+        pushUnrankedHistory(stat, 'codenames', {
+            roomId,
+            resultId: typeof resultId === 'string' && resultId ? resultId : null,
+            roomName: roomName || 'ไม่ทราบ',
+            won,
+            coop: true,
+            role: player.role === 'spymaster' ? 'หัวหน้า' : 'ลูกทีม',
+            team: player.team,
+            playerCount: players.length,
+            winnerName: won ? 'ทีมเรา' : 'ฝ่ายตรงข้าม',
+            resultText: `🤝 ร่วมมือ · ${won ? 'ชนะ' : 'แพ้'}${won ? ` · คะแนน ${Number(coopScore) || 0}` : ''}`
+        }, gameTimestamp);
     });
     saveStats();
 }

@@ -115,11 +115,17 @@ module.exports = function createCodenamesRuntime(getDeps) {
         if (!state || state.phase !== 'finished' || state.statsRecordedAt) return;
         const { statsManager, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby } = deps();
         state.statsRecordedAt = new Date().toISOString();
-        // โหมดร่วมมือไม่มีทีมคู่แข่งจริง — ไม่นับแพ้/ชนะในสถิติ (กันปั๊มชนะ) · มีบอทร่วมเล่น = เกมทดสอบ ไม่นับ
+        // โหมดร่วมมือไม่มีทีมคู่แข่งจริง — ลงประวัติผลทีมให้ทุกคนในทีม แต่ไม่นับอันดับ/อัตราชนะ (กันปั๊มชนะ)
+        // มีบอทร่วมเล่น = เกมทดสอบ ไม่นับ
         const withBots = (state.roster || []).some(p => botKit.isBotId(p.playerId));
-        if (state.winner && !state.coop && !withBots) {
-            const result = engine.buildResult(room);
-            statsManager.recordGameEnd(room.roomId, { ...result, roomName: room.name });
+        if (state.winner && !withBots) {
+            try {
+                const result = engine.buildResult(room);
+                statsManager.recordGameEnd(room.roomId, { ...result, roomName: room.name });
+            } catch (error) {
+                if (typeof deps().reportGameError === 'function') deps().reportGameError(room, '[codenames] record stats failed', error);
+                console.error('[codenames] record stats failed:', error.message);
+            }
         }
         clearTimers(room.roomId);
         notifyGameEndAfterRecord(room);
