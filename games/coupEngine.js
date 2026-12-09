@@ -63,6 +63,8 @@ const ASSASSINATE_COST = 3;
  * claim = การ์ดที่ต้องอ้างว่ามี (null = แอ็กชันทั่วไป ใครก็ทำได้ challenge ไม่ได้)
  * blockedBy = การ์ดที่ขวางแอ็กชันนี้ได้
  */
+const HISTORY_LIMIT = 120;
+
 const ACTIONS = {
     income: {
         id: 'income', label: 'Income', thaiLabel: 'รับรายได้', icon: '🪙',
@@ -196,12 +198,23 @@ function getAlivePlayers(room) {
  * kind บอกชนิดของเหตุการณ์ให้หน้าเว็บรู้ว่าควรเล่นอนิเมชันแบบไหน
  * (เดาจากข้อความไม่ได้ เพราะข้อความเปลี่ยนได้ตลอด)
  */
-function pushHistory(room, icon, text, kind = null) {
+// meta = ข้อมูลโครงสร้างของเหตุการณ์ให้แผ่น 🕘 วาดเป็นแถวภาพ (ใคร → ทำอะไร → ใส่ใคร · การ์ดที่อ้าง/หงาย)
+// มีแต่สิ่งที่ประกาศบนโต๊ะแล้ว (ไม่มีการ์ดคว่ำ ไม่มีการ์ดที่แลกเปลี่ยน)
+function cardMeta(cardId) {
+    const card = CARD_DEFINITIONS[cardId];
+    return card ? { id: card.id, name: card.thaiName, icon: card.icon } : null;
+}
+function actionMeta(actionId) {
+    const action = ACTIONS[actionId];
+    return action ? { id: action.id, name: action.thaiLabel, icon: action.icon } : null;
+}
+
+function pushHistory(room, icon, text, kind = null, meta = null) {
     room.gameState.history = [
         // turn = ตาที่เกิดเหตุการณ์ — หน้าเว็บสรุป "ตาที่แล้วเกิดอะไร / ทำไมเสียเหรียญ/การ์ด" จากตรงนี้
-        { icon, text, kind, at: new Date().toISOString(), turn: room.gameState.turnNumber || 0 },
+        { icon, text, kind, at: new Date().toISOString(), turn: room.gameState.turnNumber || 0, ...(meta ? { meta } : {}) },
         ...(room.gameState.history || [])
-    ].slice(0, 40);
+    ].slice(0, HISTORY_LIMIT);
 }
 
 function setPhase(room, phase, durationMs) {
@@ -267,7 +280,8 @@ function startGame(room) {
     setPhase(room, 'action', getActionMs(room));
     pushHistory(room, '🎬', twoPlayer && starter
         ? `เริ่มเกม 2 คน — ${starter.name} เริ่มก่อนได้ ${TWO_PLAYER_STARTER_COINS} เหรียญ อีกคนได้ 2 · การ์ดคนละ 2 ใบ`
-        : `เริ่มเกม — การ์ดคนละ 2 ใบ เหรียญคนละ 2${starter ? ` · ${starter.name} เริ่มก่อน` : ''}`);
+        : `เริ่มเกม — การ์ดคนละ 2 ใบ เหรียญคนละ 2${starter ? ` · ${starter.name} เริ่มก่อน` : ''}`, null,
+        { ev: 'start', by: starter ? starter.playerId : null });
     return room.gameState;
 }
 
@@ -284,7 +298,7 @@ function checkWinner(room) {
         room.gameState.phase = 'finished';
         room.gameState.status = 'coup_finished';
         room.gameState.phaseEndsAt = null;
-        pushHistory(room, '🏆', `${room.gameState.winner.name} เป็นผู้รอดคนสุดท้าย!`, 'winner');
+        pushHistory(room, '🏆', `${room.gameState.winner.name} เป็นผู้รอดคนสุดท้าย!`, 'winner', { ev: 'winner', by: room.gameState.winner.playerId || null });
         return true;
     }
     return false;
@@ -332,7 +346,7 @@ function requireInfluenceLoss(room, playerId, reason, resumeAfter) {
         const [card] = player.influence.splice(0, 1);
         player.revealed.push(card);
         eliminate(player);
-        pushHistory(room, '💀', `${player.name} หงาย ${CARD_DEFINITIONS[card].thaiName} — ตกรอบแล้ว`, 'eliminated');
+        pushHistory(room, '💀', `${player.name} หงาย ${CARD_DEFINITIONS[card].thaiName} — ตกรอบแล้ว`, 'eliminated', { ev: 'reveal', by: player.playerId, card: cardMeta(card), out: true });
         return finishLoss(room, resumeAfter);
     }
 
@@ -423,30 +437,30 @@ function resolvePendingAction(room) {
     switch (pending.actionId) {
         case 'income':
             actor.coins += 1;
-            pushHistory(room, '🪙', `${actor.name} รับรายได้ 1 เหรียญ`);
+            pushHistory(room, '🪙', `${actor.name} รับรายได้ 1 เหรียญ`, null, { ev: 'gain', by: actor.playerId, n: 1, action: actionMeta('income') });
             break;
         case 'foreign_aid':
             actor.coins += 2;
-            pushHistory(room, '💶', `${actor.name} รับเงินช่วยเหลือ 2 เหรียญ`);
+            pushHistory(room, '💶', `${actor.name} รับเงินช่วยเหลือ 2 เหรียญ`, null, { ev: 'gain', by: actor.playerId, n: 2, action: actionMeta('foreign_aid') });
             break;
         case 'tax':
             actor.coins += 3;
-            pushHistory(room, '👑', `${actor.name} เก็บภาษี 3 เหรียญ`);
+            pushHistory(room, '👑', `${actor.name} เก็บภาษี 3 เหรียญ`, null, { ev: 'gain', by: actor.playerId, n: 3, action: actionMeta('tax') });
             break;
         case 'steal': {
             if (target && target.alive) {
                 const amount = Math.min(2, target.coins);
                 target.coins -= amount;
                 actor.coins += amount;
-                pushHistory(room, '⚓', `${actor.name} ขโมย ${amount} เหรียญจาก ${target.name}`);
+                pushHistory(room, '⚓', `${actor.name} ขโมย ${amount} เหรียญจาก ${target.name}`, null, { ev: 'steal', by: actor.playerId, target: target.playerId, n: amount, action: actionMeta('steal') });
             }
             break;
         }
         case 'coup':
-            pushHistory(room, '💥', `${actor.name} ทำรัฐประหารใส่ ${target?.name || '-'}`, 'coup');
+            pushHistory(room, '💥', `${actor.name} ทำรัฐประหารใส่ ${target?.name || '-'}`, 'coup', { ev: 'hit', by: actor.playerId, target: pending.targetId || null, action: actionMeta('coup') });
             return requireInfluenceLoss(room, pending.targetId, 'coup', 'end-turn');
         case 'assassinate':
-            pushHistory(room, '🗡️', `${actor.name} ลอบสังหาร ${target?.name || '-'}`, 'assassinate');
+            pushHistory(room, '🗡️', `${actor.name} ลอบสังหาร ${target?.name || '-'}`, 'assassinate', { ev: 'hit', by: actor.playerId, target: pending.targetId || null, action: actionMeta('assassinate') });
             return requireInfluenceLoss(room, pending.targetId, 'assassinate', 'end-turn');
         case 'exchange': {
             const drawn = [drawCard(room), drawCard(room)].filter(Boolean);
@@ -459,7 +473,7 @@ function resolvePendingAction(room) {
                 keepCount: actor.influence.length
             };
             actor.influence = [];
-            pushHistory(room, '🕊️', `${actor.name} แลกเปลี่ยนการ์ดกับกองกลาง`);
+            pushHistory(room, '🕊️', `${actor.name} แลกเปลี่ยนการ์ดกับกองกลาง`, null, { ev: 'exchange', by: actor.playerId, action: actionMeta('exchange') });
             setPhase(room, 'exchange', DECIDE_MS);
             return state;
         }
@@ -509,7 +523,8 @@ function submitAction(room, playerId, actionId, targetPlayerId = null) {
     state.responses = {};
 
     pushHistory(room, action.icon,
-        `${actor.name} ประกาศ ${action.thaiLabel}${target ? ' ใส่ ' + target.name : ''}`);
+        `${actor.name} ประกาศ ${action.thaiLabel}${target ? ' ใส่ ' + target.name : ''}`, null,
+        { ev: 'declare', by: actor.playerId, target: target ? target.playerId : null, action: actionMeta(actionId), claim: cardMeta(action.claim), cost: action.cost || 0 });
 
     // แอ็กชันที่ challenge ไม่ได้และ block ไม่ได้ → ทำเลย
     if (!action.claim && action.blockedBy.length === 0) {
@@ -600,7 +615,8 @@ function submitResponse(room, playerId, response, claimCard = null, context = nu
         state.pendingBlock = { blockerId: playerId, claim: claimCard };
         state.responses = {};
         pushHistory(room, '🛡️',
-            `${responder.name} ขวางด้วย ${CARD_DEFINITIONS[claimCard].thaiName}`, 'block');
+            `${responder.name} ขวางด้วย ${CARD_DEFINITIONS[claimCard].thaiName}`, 'block',
+            { ev: 'block', by: responder.playerId, target: pending.actorId || null, card: cardMeta(claimCard) });
         setPhase(room, 'block-respond', RESPOND_MS);
         return state;
     }
@@ -640,7 +656,7 @@ function submitBlockResponse(room, playerId, response) {
 function acceptBlock(room) {
     const block = room.gameState.pendingBlock;
     const blocker = block ? getPlayer(room, block.blockerId) : null;
-    pushHistory(room, '✋', `ไม่มีใครท้า — การขวางของ ${blocker?.name || '-'} สำเร็จ`);
+    pushHistory(room, '✋', `ไม่มีใครท้า — การขวางของ ${blocker?.name || '-'} สำเร็จ`, null, { ev: 'blocked', by: block ? block.blockerId : null, card: block ? cardMeta(block.claim) : null });
     // โดนขวางสำเร็จ = แอ็กชันโมฆะ แต่เหรียญที่จ่ายไปแล้วไม่ได้คืน (ตามกติกา)
     advanceTurn(room);
 }
@@ -664,7 +680,7 @@ function autoPassOffline(room, offlinePlayerIds) {
     if (!toPass.length) return false;
     toPass.forEach(id => { state.responses[id] = 'pass'; });
     const names = toPass.map(id => getPlayer(room, id)?.name).filter(Boolean).join(', ');
-    pushHistory(room, '📴', `${names} ออฟไลน์ — ถือว่าปล่อยผ่าน`);
+    pushHistory(room, '📴', `${names} ออฟไลน์ — ถือว่าปล่อยผ่าน`, null, { ev: 'offline', ids: toPass.slice() });
 
     if (state.phase === 'respond') {
         if (everyoneResponded(room)) resolvePendingAction(room);
@@ -707,7 +723,8 @@ function resolveChallenge(room, challengerId, defenderId, claimCard, scope) {
         if (replacement) defender.influence.push(replacement);
         else defender.influence.push(claimCard);
         pushHistory(room, '✅',
-            `${challenger.name} ท้า ${defender.name} แล้วแพ้ — ${defender.name} มี ${cardName} จริง`, 'challenge');
+            `${challenger.name} ท้า ${defender.name} แล้วแพ้ — ${defender.name} มี ${cardName} จริง`, 'challenge',
+            { ev: 'challenge', by: challengerId, target: defenderId, card: cardMeta(claimCard), win: false, scope });
 
         // คนท้าเสียการ์ด แล้วเดินเรื่องต่อตามผลของ challenge
         // คนสั่งพูดจริง → แอ็กชันเดินต่อ แต่ถ้าแอ็กชันขวางได้ ต้องเปิดโอกาสให้ขวางก่อน
@@ -720,7 +737,8 @@ function resolveChallenge(room, challengerId, defenderId, claimCard, scope) {
 
     // ไม่มีจริง — คนถูกท้าแพ้
     pushHistory(room, '❌',
-        `${challenger.name} ท้า ${defender.name} แล้วชนะ — ไม่มี ${cardName} จริง`, 'challenge');
+        `${challenger.name} ท้า ${defender.name} แล้วชนะ — ไม่มี ${cardName} จริง`, 'challenge',
+        { ev: 'challenge', by: challengerId, target: defenderId, card: cardMeta(claimCard), win: true, scope });
 
     if (scope === 'action') {
         // คนสั่งโกหก → แอ็กชันเป็นโมฆะ คืนเหรียญ
@@ -748,7 +766,8 @@ function submitInfluenceLoss(room, playerId, cardId) {
     if (!player.influence.length) eliminate(player);
 
     pushHistory(room, '🃏',
-        `${player.name} หงาย ${CARD_DEFINITIONS[cardId].thaiName}${player.alive ? '' : ' — ตกรอบแล้ว'}`);
+        `${player.name} หงาย ${CARD_DEFINITIONS[cardId].thaiName}${player.alive ? '' : ' — ตกรอบแล้ว'}`, null,
+        { ev: 'reveal', by: player.playerId, card: cardMeta(cardId), out: !player.alive });
 
     return finishLoss(room, pendingLoss.resumeAfter);
 }
@@ -779,7 +798,7 @@ function submitExchange(room, playerId, keepCardIds) {
     pool.forEach(cardId => returnCardToDeck(room, cardId));
 
     state.pendingExchange = null;
-    pushHistory(room, '🔄', `${player.name} แลกเปลี่ยนการ์ดเสร็จแล้ว`);
+    pushHistory(room, '🔄', `${player.name} แลกเปลี่ยนการ์ดเสร็จแล้ว`, null, { ev: 'exchanged', by: player.playerId });
     advanceTurn(room);
     return state;
 }
@@ -800,7 +819,8 @@ function autoResolvePhase(room) {
                 : null;
             pushHistory(room, '⏰', forcedCoup
                 ? `${actor.name} หมดเวลา — มี ${actor.coins} เหรียญ จึงทำรัฐประหารใส่ ${coupTarget?.name || '-'} อัตโนมัติ`
-                : `${actor.name} หมดเวลา — รับรายได้อัตโนมัติ`);
+                : `${actor.name} หมดเวลา — รับรายได้อัตโนมัติ`, null,
+                { ev: 'timeout', by: actor.playerId, action: actionMeta(forcedCoup ? 'coup' : 'income') });
             try {
                 return submitAction(room, state.currentPlayerId,
                     forcedCoup ? 'coup' : 'income',
@@ -811,10 +831,10 @@ function autoResolvePhase(room) {
             }
         }
         case 'respond':
-            pushHistory(room, '⏰', 'หมดเวลาตอบโต้ — ถือว่าทุกคนปล่อยผ่าน');
+            pushHistory(room, '⏰', 'หมดเวลาตอบโต้ — ถือว่าทุกคนปล่อยผ่าน', null, { ev: 'timeout-pass' });
             return resolvePendingAction(room);
         case 'block-respond':
-            pushHistory(room, '⏰', 'หมดเวลา — ยอมรับการขวาง');
+            pushHistory(room, '⏰', 'หมดเวลา — ยอมรับการขวาง', null, { ev: 'timeout-block', by: state.pendingBlock ? state.pendingBlock.blockerId : null });
             advanceTurn(room);
             return state;
         case 'lose-influence': {
@@ -862,7 +882,7 @@ function handleRemovedPlayer(room, playerId) {
         snapshot.influence = [];
         eliminate(snapshot);
     }
-    pushHistory(room, '🚪', `${snapshot?.name || 'ผู้เล่น'} ออกจากเกม`);
+    pushHistory(room, '🚪', `${snapshot?.name || 'ผู้เล่น'} ออกจากเกม`, null, { ev: 'left', by: playerId, name: snapshot?.name || null });
 
     if (checkWinner(room)) return state;
     if (state.pendingLoss?.playerId === playerId) return finishLoss(room, state.pendingLoss.resumeAfter);
@@ -894,7 +914,7 @@ function handlePlayerLeft(room, playerId) {
     player.revealed.push(...player.influence);
     player.influence = [];
     eliminate(player);
-    pushHistory(room, '🚪', `${player.name} ออกจากเกม`);
+    pushHistory(room, '🚪', `${player.name} ออกจากเกม`, null, { ev: 'left', by: player.playerId, name: player.name });
 
     if (checkWinner(room)) return state;
 

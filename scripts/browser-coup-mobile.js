@@ -9,7 +9,7 @@
  *   3. ตา p1: เลือกเป้าหมาย (5 คน + ยกเลิก) → ทูต → เลือกเก็บการ์ด 4 ใบ
  *   4. ตา p0 บลัฟ → socket ท้า → p0 เลือกหงายการ์ด + ยืนยัน
  *   5. ห้อง 2 คนเล่นจนจบ → หน้าสรุปผล ปุ่มกลับห้องอยู่ในจอ
- *   + 📜 บันทึกเกมเปิดเป็นแผ่นล่าง
+ *   + 🕘 ประวัติทีละตา (แทน 📜 บนมือถือ) · ไม่มีการ์ดคว่ำ/การ์ดที่แลก · 360×740 แถบบนพอดี
  *
  * รัน: npm run smoke:coup:mobile   (SHOTS_DIR=… เก็บภาพหน้าจอ)
  */
@@ -21,6 +21,7 @@ const { randomUUID } = require('crypto');
 const { io } = require('socket.io-client');
 const { chromium } = require('playwright');
 const { spawnServer, stopServer, auditBoard } = require('./mobile-e2e-utils');
+const checkHistory = require('./history-sheet-check');
 
 const SHOTS = process.env.SHOTS_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'insider-coup-mobile-'));
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -142,14 +143,16 @@ async function shot(page, name) {
         await shot(p1, '1-action-waiting');
         console.log('1. ตาเรา: เมนู 7 ปุ่ม + การ์ดในมือ อยู่ในจอเดียว ✓');
 
-        // 1b. 📜 บันทึกเกมเป็นแผ่นล่าง เปิด/ปิดได้
-        await p1.click('#cpLogOpen');
-        await p1.waitForSelector('#cpLogCard', { state: 'visible' });
-        await assertOneScreen(p1, 'แผ่นบันทึกเกม', ['#cpLogClose']);
-        await shot(p1, '1b-log-sheet');
-        await p1.click('#cpLogClose');
-        assert(!(await p1.isVisible('#cpLogCard')), 'แผ่นบันทึกเกมต้องปิดได้');
-        console.log('1b. 📜 บันทึกเกมเปิดเป็นแผ่นล่าง ✓');
+        // 1b. มือถือ: 🕘 แทน 📜 (ทุกเหตุการณ์มีแถวภาพ) · แถบบนหัวห้อง ≥44px ไม่ล้นที่ 390/360
+        assert(!(await p1.isVisible('#cpLogOpen')), 'มือถือ: ไม่มีปุ่ม 📜 ซ้ำกับ 🕘');
+        await checkHistory.checkFit(p0, { bar: '.cp-meta', label: 'coup/host/390', assert });
+        await p0.setViewportSize({ width: 360, height: 740 });
+        await delay(300);
+        await checkHistory.checkFit(p0, { bar: '.cp-meta', label: 'coup/host/360', assert });
+        await checkHistory(p0, { button: '#cpHistBtn', label: 'coup/start/360', assert, minRows: 1, require: [/เริ่มก่อน/, /▶ ตานี้/] });
+        await p0.setViewportSize({ width: 390, height: 844 });
+        await delay(300);
+        console.log('1b. 🕘 ประวัติ + แถบบนพอดีจอ 390/360 ✓');
 
         // 2. p0 ขโมยจาก p1 → p1 ตอบโต้: ปล่อยผ่าน/ท้า/ขวาง + การ์ดในมือพร้อมกัน
         await p0.click('.cp-action[data-action="steal"]');
@@ -179,6 +182,17 @@ async function shot(page, name) {
         await shot(p1, '3b-exchange');
         await p1.click('#cpExchangeConfirm');
         console.log('3. แลกการ์ด: 4 ใบ + ปุ่มยืนยัน อยู่ในจอเดียว ✓');
+        // 🕘 หลังแลก: แถวขโมย/ทูตไม่มีการ์ดใดเลย (การ์ดที่แลกเป็นความลับ) · payload meta ของการแลกไม่มีการ์ด
+        await waitPhase(p0, "s.phase === 'action'", 'หลังแลก');
+        for (const pg of [p0, p1]) {
+            await checkHistory(pg, {
+                button: '#cpHistBtn', label: 'coup/after-exchange', assert, minRows: 5,
+                require: [/ขโมย/, /จั่ว 2 ใบมาแลก/, /แลกเสร็จ/],
+                forbidSel: ['[data-kind="exchange"] .hs-tag.is-gold', '[data-kind="exchanged"] .hs-tag.is-gold']
+            });
+        }
+        const exMeta = (await stateOf(p0)).history.filter(h => h.meta && /^exchange/.test(h.meta.ev)).map(h => h.meta);
+        assert(exMeta.length >= 2 && exMeta.every(m => !m.card && !m.cards && !m.options), 'payload: meta การแลกไม่มีการ์ด');
 
         // 4. socket 4 คนรับรายได้ → ตา p0 บลัฟ → socket ท้า → p0 เลือกหงาย
         for (const b of bots) {
@@ -205,6 +219,13 @@ async function shot(page, name) {
         await assertOneScreen(p0, 'หลังเสียการ์ด 1 ใบ', ['#myHand .cp-influence']);
         await shot(p0, '4c-after-loss');
         console.log('4. หงายการ์ด: ตัวเลือก + ปุ่มยืนยัน อยู่ในจอเดียว ✓');
+        // 🕘 ท้า + หงาย: ใครท้าใคร ผลท้า และการ์ดที่หงาย (เปิดหน้าแล้ว) · ใหม่→เก่า
+        await checkHistory(p1, {
+            button: '#cpHistBtn', label: 'coup/after-challenge', assert, minRows: 8,
+            require: [/ชนะ ไม่มี/, /เสียการ์ด/, /อ้าง /], shot: path.join(SHOTS, 'hist-after-challenge-390.png')
+        });
+        const turnOrder = await p1.evaluate(() => [...document.querySelectorAll('.hs-hand[data-turn]')].map(e => Number(e.dataset.turn)));
+        assert(turnOrder.every((t, i) => i === 0 || t < turnOrder[i - 1]), 'ตาเรียงใหม่→เก่า ' + turnOrder.join(','));
 
         assert(p0.jsErrors.length === 0 && p1.jsErrors.length === 0, 'JS error: ' + [...p0.jsErrors, ...p1.jsErrors].join(' | '));
         bots.forEach(b => b.socket.close());
@@ -241,6 +262,20 @@ async function shot(page, name) {
         await waitPhase(host, "s.phase === 'finished'", 'จบเกม');
         await assertOneScreen(host, 'จบเกม', ['#cpBackLobbyBtn', '#cpRestartBtn']);
         await shot(host, '5b-finished');
+        // 🕘 จบเกม 360: ผู้ชนะ + รัฐประหาร + ตกรอบ · รีเฟรชแล้วยังอยู่ (state ห้อง)
+        await host.setViewportSize({ width: 360, height: 740 });
+        await delay(300);
+        await checkHistory.checkFit(host, { bar: '.cp-meta', label: 'coup/finished/360', assert });
+        const finInfo = await checkHistory(host, {
+            button: '#cpHistBtn', label: 'coup/finished/360', assert, minRows: 4,
+            require: [/ผู้ชนะ/, /รัฐประหาร/, /ตกรอบ/], shot: path.join(SHOTS, 'hist-finished-360.png')
+        });
+        await host.reload({ waitUntil: 'domcontentloaded' });
+        await waitPhase(host, "s.phase === 'finished'", 'จบเกมหลังรีเฟรช');
+        await host.click('#cpHistBtn');
+        await host.waitForSelector('.hs:not([hidden]) .hs-row', { timeout: 5000 });
+        assert((await host.$$('.hs:not([hidden]) .hs-row')).length === finInfo.rows, 'รีเฟรชแล้วประวัติครบเท่าเดิม');
+        await host.keyboard.press('Escape');
         assert(host.jsErrors.length === 0, 'JS error: ' + host.jsErrors.join(' | '));
         foe.socket.close();
         console.log('5. จบเกม: ผลการแข่งขัน + ปุ่มกลับห้อง อยู่ในจอ ✓');
