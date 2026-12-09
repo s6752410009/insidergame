@@ -4,7 +4,7 @@
  *   B) 12 คน (สูงสุด, 1 ผู้ชม): โหวตเสียงข้างมาก · หัวหน้าหลุด → ตั้งใหม่ · คนออกกลางเกม · ทีมไม่มีลูกทีมออนไลน์ข้ามเทิร์น · มือสังหาร
  *   D) 2 คน โหมดร่วมมือ · หัวหน้าห้ามแชท   E) ทักท้วงคำใบ้
  * ทุก payload ที่ลูกทีม/ผู้ชมได้รับถูกตรวจว่าไม่มีกุญแจ
- * รัน: npm run smoke:codenames:play   (SMOKE_PORT=8821 เพื่อกำหนดพอร์ต)
+ * รัน: npm run smoke:codenames:play   (ค่าเริ่มต้นหาพอร์ตว่างเอง · SMOKE_PORT เพื่อกำหนดพอร์ต)
  */
 const path = require('path');
 const fs = require('fs');
@@ -21,7 +21,14 @@ const { randomUUID } = require('crypto');
 const { io } = require('socket.io-client');
 const engine = require('../games/codenamesEngine');
 
-const PORT = Number(process.env.SMOKE_PORT) || 8821;
+let PORT = Number(process.env.SMOKE_PORT) || 0; // 0 = หาพอร์ตว่างตอนเริ่ม (เดิม 8821 ชนกับโปรแกรมอื่นได้)
+function getFreePort() {
+    return new Promise((res, rej) => {
+        const s = require('net').createServer();
+        s.once('error', rej);
+        s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); });
+    });
+}
 const GRACE_MS = 1500;
 const HOST_SKIP_MS = 1500;
 const delay = ms => new Promise(r => setTimeout(r, ms));
@@ -178,6 +185,7 @@ function readStats() {
 }
 
 (async () => {
+    if (!PORT) PORT = await getFreePort();
     let server = await bootServer(PORT);
     const base = `http://127.0.0.1:${PORT}`;
     const allClients = [];
@@ -513,17 +521,18 @@ function readStats() {
         assert(r.success === false && /ค้างนานเกิน/.test(r.error), 'เพิ่งเปลี่ยนตา ข้ามทันทีไม่ได้');
         console.log('C2. หัวห้องข้ามเทิร์นที่ค้างได้ (หลังรอ) · คนอื่นข้ามไม่ได้ ✓');
 
-        // โหมดอื่นยังกลับห้องใน 10 วิเหมือนเดิม — มีแค่สายลับคำใบ้ที่ประกาศ finishedReturnMs
+        // โหมดอื่นยังกลับห้องใน 10 วิ (ค่ากลาง) — เฉพาะโหมดที่ตั้งใจให้ดูหน้าจบนานกว่าเท่านั้นที่ประกาศ finishedReturnMs
+        // อวาลอน 30 วิดูบททั้งโต๊ะ · ปริศนาฆาตกรรม 3 นาทีอ่านเฉลย (3c840ee) · ไฮโล/น้ำเต้าปูปลา/ดัมมี่/เต๋าโกหก ดูโพเดียม 20 วิ
+        const LONG_END = { codenames: 30000, avalon: 30000, mystery: 180000, hilo: 20000, fishprawncrab: 20000, dummy: 20000, liardice: 20000 };
         const { getGameEngine, getAvailableGameModes } = require('../games/engineRegistry');
         const modes = (getAvailableGameModes() || []).map(m => (typeof m === 'string' ? m : m.id || m.value || m.mode)).filter(Boolean);
         assert(modes.length >= 5 && modes.includes('codenames'), 'อ่านรายชื่อโหมดได้: ' + JSON.stringify(modes));
         modes.forEach(m => {
             const ms = (getGameEngine(m) || {}).finishedReturnMs;
-            // อวาลอนตามกติกา: หน้าจบ 30 วิ ไว้ดูบททั้งโต๊ะ (rules/avalon)
-            const longEnd = m === 'codenames' || m === 'avalon';
-            assert(longEnd ? ms === 30000 : ms === undefined, `โหมด ${m} finishedReturnMs = ${ms}`);
+            assert(ms === LONG_END[m], `โหมด ${m} finishedReturnMs = ${ms} (ควรเป็น ${LONG_END[m]})`);
         });
-        assert(/const FINISHED_RETURN_MS = 10000;/.test(fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8')), 'ค่ากลับห้องปกติยัง 10 วิ');
+        // ค่ากลางใน app.js ยัง 10 วิ (env FINISHED_RETURN_MS มีไว้ให้ browser test ย่อเวลาเท่านั้น)
+        assert(/const FINISHED_RETURN_MS = Math\.max\(1000, Number\(process\.env\.FINISHED_RETURN_MS\) \|\| 10000\);/.test(fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8')), 'ค่ากลับห้องปกติยัง 10 วิ');
         console.log('C3. หน้าจบสายลับคำใบ้ 30 วิ · โหมดอื่น 10 วิเหมือนเดิม ✓');
 
         C.clients.forEach(c => { try { c.socket.close(); } catch (e) { /* ignore */ } });
