@@ -1,6 +1,7 @@
 <%- contentFor('content') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
+<link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 <link rel="stylesheet" href="/assets/games/setthi/setthi.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 
 <div id="stConn" class="st-toast" style="display:none;">กำลังเชื่อมต่อใหม่...</div>
@@ -191,4 +192,5 @@
 <script src="/js/chatPanel.js"></script>
 <script src="/js/roomExit.js"></script>
 <script src="/assets/games/setthi/setthi-art.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
+<script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script src="/assets/games/setthi/setthi.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>

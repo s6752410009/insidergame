@@ -248,6 +248,11 @@ async function scenarioBots(base) {
         const sum = fin.handResults.reduce((acc, h) => acc + (h.rows.find(x => x.playerId === p.playerId) || { net: 0 }).net, 0);
         assert(sum === p.total, `แต้มรวม ${p.name} = ผลรวม 3 มือ`);
     });
+    // แผ่น "ประวัติ": มีรายการหลังเล่น · ไพ่ในรายการเป็นรหัสไพ่ล้วน (ไม่มีกองจั่ว/มือ) · ผลมือก่อนครบ 3 มือ
+    assert(fin.history.length > 3 && fin.history.some(h => h.by && h.cards && h.cards.length), 'ประวัติมีการเล่นพร้อมไพ่');
+    assert(fin.history.every(h => ['icon', 'text', 'kind', 'by', 'cards', 'at'].every(k => k in h) && h.kind !== 'draw'), 'ประวัติไม่บันทึกการจั่ว โครงสร้างครบ');
+    assert(fin.history.every(h => h.cards.every(c => /^(A|[2-9]|10|J|Q|K)[SHDC]$/.test(c))), 'ไพ่ในประวัติเป็นรหัสไพ่');
+    assert(fin.handResults.every(h => h.rows.length === 4 && h.rows.every(r => typeof r.net === 'number' && !('handCards' in r))), 'ผลมือก่อนมีแต่ net');
     assert(seen.draws > 3 && seen.discards > 3, 'คนจริงได้เล่นหลายตา ' + JSON.stringify({ ...seen, handEnds: [...seen.handEnds] }));
     await delay(800);
     assert(dummyGames(human.id) === 0, 'เกมที่มีบอทไม่บันทึกสถิติ');

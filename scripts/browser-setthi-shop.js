@@ -201,7 +201,7 @@ async function endScreen(browser, X) {
         [endId]: { gold: 0, skills: { start2x: 5, festival: 5, double: 3 }, loadout: ['start2x', 'festival', 'double'] }
     }));
     const server = await bootServer();
-    const browser = await chromium.launch();
+    const browser = await chromium.launch(require("./browserOptions")());
     try {
         // ---- มือถือ ----
         const m = await openShop(browser, mobileId, { width: 390, height: 844 });

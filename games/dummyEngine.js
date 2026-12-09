@@ -327,8 +327,12 @@ function pushFx(room, event) {
 }
 
 /** ประวัติสาธารณะเท่านั้น — ใส่ชื่อไพ่ได้เฉพาะใบที่ลงกองเกิดแล้ว (อยู่บนโต๊ะถาวร) ใบทิ้ง/ใบที่เก็บอาจกลับเข้ามือคนอื่น */
-function pushHistory(room, icon, text, kind = null) {
-    room.gameState.history = [{ icon, text, kind, at: new Date().toISOString() }, ...(room.gameState.history || [])].slice(0, 40);
+function pushHistory(room, icon, text, kind = null, extra = null) {
+    // by = ผู้กระทำ · cards = เฉพาะไพ่ที่ทุกคนเห็นบนโต๊ะ ณ ตอนนั้น (กองเกิด/กองทิ้ง/ใบที่เก็บจากกองทิ้ง) — ห้องใส่ไพ่มือ/กองจั่ว
+    const entry = { icon, text, kind, at: new Date().toISOString() };
+    if (extra && extra.by) entry.by = extra.by;
+    if (extra && Array.isArray(extra.cards) && extra.cards.length) entry.cards = extra.cards.slice();
+    room.gameState.history = [entry, ...(room.gameState.history || [])].slice(0, 40);
 }
 
 function labelOf(id) {
@@ -477,7 +481,7 @@ function takeDiscard(room, playerId, { index, step, cardIds } = {}) {
         : null;
     state.phase = 'play';
     bumpStep(state);
-    pushHistory(room, '🫴', `${player.name} เก็บกองทิ้ง ${taken.length} ใบ`, 'take');
+    pushHistory(room, '🫴', `${player.name} เก็บกองทิ้ง ${taken.length} ใบ`, 'take', { by: playerId, cards: taken });
     pushFx(room, { kind: 'take', playerId, cards: taken.slice() });
     if (cardIds !== undefined && cardIds !== null) meld(room, playerId, { cardIds, step: state.step });
     return state;
@@ -502,7 +506,7 @@ function creditUsed(room, player, cardIds, how) {
         if (card === state.headCard) {
             player.headBonus += HEAD_BONUS;
             pushFx(room, { kind: 'head', playerId: player.playerId, card });
-            pushHistory(room, '👑', `${player.name} หัว +${HEAD_BONUS}`, 'head');
+            pushHistory(room, '👑', `${player.name} หัว +${HEAD_BONUS}`, 'head', { by: player.playerId, cards: [card] });
         }
     });
     const turn = state.turn;
@@ -513,7 +517,7 @@ function creditUsed(room, player, cardIds, how) {
             if (fool) {
                 fool.foolPenalty += FOOL_PENALTY;
                 pushFx(room, { kind: 'fool', playerId: fool.playerId, card: check.card });
-                pushHistory(room, '🤦', `${fool.name} โง่ −${FOOL_PENALTY}`, 'fool');
+                pushHistory(room, '🤦', `${fool.name} โง่ −${FOOL_PENALTY}`, 'fool', { by: fool.playerId, cards: [check.card] });
             }
         }
         turn.mustCard = null;
@@ -532,7 +536,7 @@ function meld(room, playerId, { cardIds, step } = {}) {
     player.melded = true;
     creditUsed(room, player, cardIds, 'meld');
     bumpStep(state);
-    pushHistory(room, '✨', `${player.name} เกิด ${m.cards.map(c => labelOf(c.card)).join(' ')}`, 'meld');
+    pushHistory(room, '✨', `${player.name} เกิด ${m.cards.map(c => labelOf(c.card)).join(' ')}`, 'meld', { by: playerId, cards: m.cards.map(c => c.card) });
     pushFx(room, { kind: 'meld', playerId, meldId: m.id, cards: cardIds.slice() });
     return state;
 }
@@ -553,7 +557,7 @@ function layOff(room, playerId, { cardId, targetMeldId, step } = {}) {
     target.cards.sort((a, b) => order.indexOf(a.card) - order.indexOf(b.card));
     creditUsed(room, player, [cardId], 'layoff');
     bumpStep(state);
-    pushHistory(room, '📥', `${player.name} ฝาก ${labelOf(cardId)}`, 'layoff');
+    pushHistory(room, '📥', `${player.name} ฝาก ${labelOf(cardId)}`, 'layoff', { by: playerId, cards: [cardId] });
     pushFx(room, { kind: 'layoff', playerId, meldId: target.id, card: cardId });
     return state;
 }
@@ -573,7 +577,7 @@ function discard(room, playerId, { cardId, step } = {}) {
         endHand(room, 'knock', playerId);
         return state;
     }
-    pushHistory(room, '🗑️', `${player.name} ทิ้งไพ่`, 'discard');
+    pushHistory(room, '🗑️', `${player.name} ทิ้งไพ่`, 'discard', { by: playerId, cards: [cardId] });
     beginTurn(room, seatIndexOf(state, playerId) + 1);
     return state;
 }
@@ -628,7 +632,8 @@ function endHand(room, reason, knockerId = null) {
     state.handResults = [...(state.handResults || []), { hand: state.hand, reason, knockerId, rows: rows.map(r => ({ playerId: r.playerId, net: r.net })) }];
     state.turn = null;
     if (reason === 'knock') {
-        pushHistory(room, '💥', `${knocker.name} ${dark ? 'น็อกมืด' : 'น็อก'}!`, 'knock');
+        const lastDiscard = state.discard[state.discard.length - 1];
+        pushHistory(room, '💥', `${knocker.name} ${dark ? 'น็อกมืด' : 'น็อก'}!`, 'knock', { by: knockerId, cards: lastDiscard && lastDiscard.by === knockerId ? [lastDiscard.card] : [] });
         pushFx(room, { kind: dark ? 'darkKnock' : 'knock', playerId: knockerId });
     } else {
         // แอดมินจบมือ (/m) ต้องดูเหมือนจบมือปกติ — ห้องไม่รู้ว่ามีคนใช้ /m
@@ -1059,7 +1064,7 @@ function buildClientState(room, viewerId) {
         finishReason: state.phase === 'finished' ? state.finishReason : null,
         abandoned: !!state.abandoned,
         returnLobbyEndsAt: state.phase === 'finished' ? (state.returnLobbyEndsAt || null) : null,
-        history: state.history || [],
+        history: (state.history || []).map(h => ({ icon: h.icon, text: h.text, kind: h.kind, by: h.by || null, cards: Array.isArray(h.cards) ? h.cards.slice() : [], at: h.at })),
         self: viewer ? {
             playerId: viewer.playerId,
             hand: myHand.map(describeCard),

@@ -160,6 +160,15 @@ async function playHand(players, roomId, first, second) {
         const fiveResult = latest(five.players[0]).lastResult;
         assert(fiveResult.pot === 5000, 'กองไพ่ 5 ใบต้อง 5000 ได้ ' + fiveResult.pot);
         assert(fiveResult.show.every(row => row.cards.length === 3), 'ห้าใบต้องเปิด 3 ใบ');
+        // แผ่น "ประวัติ": รอบที่จบแล้วอยู่ใน handLog ที่ทุกคนเห็นเหมือนกัน · เปิดไพ่เฉพาะที่เปิดเทียบ
+        for (const player of five.players) {
+            const log = latest(player).handLog;
+            assert(Array.isArray(log) && log.length >= 1 && log[0].hand === 1 && log[0].pot === 5000, 'handLog มีรอบที่จบ');
+            assert(!log[0].foldWin && log[0].show.length >= 2 && log[0].show.every(row => row.cards.length === 3), 'handLog เปิดเทียบ 3 ใบ');
+            assert(log[0].nets.reduce((sum, row) => sum + row.net, 0) === 0, 'handLog กำไรขาดทุนรวม 0');
+            assert(latest(player).standings === null, 'ยังไม่จบโต๊ะ = ไม่มี standings');
+        }
+        assert(JSON.stringify(latest(five.players[0]).handLog) === JSON.stringify(latest(five.players[1]).handLog), 'handLog เหมือนกันทุกคน (ไม่มีข้อมูลเฉพาะคน)');
         console.log('1. ไพ่ 5 ใบ ทั้งตา + เกทับ 2000 ✓');
         five.players.forEach(p => p.socket.close());
 

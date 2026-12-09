@@ -5,11 +5,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
 const groups = {
-    rules: [ ['smoke-dice-engine'], ['smoke-dummy-engine'], ['smoke-liardice-engine'], ['smoke-mystery-cases'], ['smoke-mystery-engine'], ['smoke-mystery-pool'], ['smoke-mystery-generator'], ['smoke-mystery-portraits'], ['smoke-mystery-text'], ['smoke-party-engine'], ['smoke-undercover-audit'], ['test-avatar-art'], ['smoke-content-memory'], ['smoke-activity-daily'], ['smoke-activity-archive'], ['smoke-liar-engine'], ['smoke-server-logs'], ['smoke-admin-analytics'], ['smoke-release-gate'], ['smoke-slave'], ['smoke-slave-records'], ['test-blackmarket-engine'], ['smoke-blackmarket-strategy'] ],
+    rules: [ ['smoke-dice-engine'], ['smoke-dummy-engine'], ['smoke-poker-engine'], ['smoke-setthi-engine'], ['smoke-liardice-engine'], ['smoke-mystery-cases'], ['smoke-mystery-engine'], ['smoke-mystery-pool'], ['smoke-mystery-generator'], ['smoke-mystery-portraits'], ['smoke-mystery-text'], ['smoke-party-engine'], ['smoke-undercover-audit'], ['test-avatar-art'], ['smoke-content-memory'], ['smoke-activity-daily'], ['smoke-activity-archive'], ['smoke-liar-engine'], ['smoke-server-logs'], ['smoke-admin-analytics'], ['smoke-release-gate'], ['smoke-slave'], ['smoke-slave-records'], ['test-blackmarket-engine'], ['smoke-blackmarket-strategy'] ],
     integration: [ ['smoke-dummy-play'], ['smoke-dice-play'], ['smoke-mystery-play'], ['smoke-mystery-bots'], ['smoke-sweep-removal'], ['smoke-admin-startup'], ['smoke-admin-perf'], ['smoke-slave-history-e2e'], ['smoke-slave-history-e2e', { SLAVE_HISTORY_ENV: 'staging' }],
         ['smoke-blackmarket-flow'], ['smoke-blackmarket-bots'], ['integration-blackmarket-stats'], ['smoke-admin-reveal'] ],
     'slave-browser': [ ['smoke-slave-ux'], ['smoke-slave-tools'], ['smoke-slave-play'] ],
-    'website-browser': [ ['browser-dummy-mobile'], ['browser-dice-mobile'], ['browser-mystery-mobile'], ['browser-party-play'], ['browser-setthi-boot'], ['smoke-player-profile'], ['smoke-player-profile-browser'], ['smoke-admin-insights-browser'], ['smoke-admin-tables-browser'], ['browser-play-flow'], ['browser-leaderboard-rank'], ['browser-blackmarket-board'], ['smoke-seo'] ]
+    'website-browser': [ ['browser-dummy-mobile'], ['browser-poker-history'], ['browser-dice-mobile'], ['browser-mystery-mobile'], ['browser-party-play'], ['browser-setthi-boot'], ['smoke-player-profile'], ['smoke-player-profile-browser'], ['smoke-admin-insights-browser'], ['smoke-admin-tables-browser'], ['browser-play-flow'], ['browser-leaderboard-rank'], ['browser-blackmarket-board'], ['smoke-seo'] ]
 };
 const requested = process.argv.slice(2);
 const selected = requested.length ? requested : Object.keys(groups);

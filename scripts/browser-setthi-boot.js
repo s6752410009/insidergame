@@ -17,7 +17,7 @@ async function main() {
     child = spawn(process.execPath, [path.join(ROOT, 'app.js')], { cwd: ROOT, env: { ...process.env, PORT: String(port), NODE_ENV: 'test', MONGO_URL: '', MONGODB_URI: '', ALLOW_LEGACY_SOCKET_IDENTITY: '1', INSIDER_DEV_FAST: '0' } });
     child.stdout.on('data', d => { output += d; }); child.stderr.on('data', d => { output += d; });
     while (!output.includes('Server started on port ' + port)) await delay(50);
-    const browser = await chromium.launch({ headless: true });
+    const browser = await chromium.launch(require("./browserOptions")());
     try {
         // ข้อผิดพลาดเกิดตามจังหวะโหลดฟอนต์ เลยวนหลายรอบ (ก่อนแก้: พังราว 1 ใน 3)
         for (const width of [390, 390, 390, 390, 390, 390, 1280, 1280]) {

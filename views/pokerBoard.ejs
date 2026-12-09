@@ -2,6 +2,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
 <link rel="stylesheet" href="/static/css/pokerHands.css">
+<link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 <style>
   * { box-sizing: border-box; }
   html.pk-active, html.pk-active body.content {
@@ -489,6 +490,9 @@
     background:rgba(8,12,8,0.72); border:1px solid rgba(240,199,94,0.35);
     position:relative; z-index:230; flex:0 0 auto;
   }
+  .pk-now-hist { flex:0 0 auto; width:44px; height:44px; margin:-10px -4px -10px -14px; padding:0; border:0; border-radius:50%; background:none; color:var(--pk-gold); cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .pk-now-hist svg { width:20px; height:20px; }
+  .pk-now-hist:focus-visible { outline:2px solid var(--pk-gold); outline-offset:-4px; }
   .pk-now.is-mine { background:rgba(245,200,107,0.2); border-color:#f0c75e; }
   .pk-now-copy { font-size:0.88rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .pk-timer-wrap { margin-left:auto; text-align:right; display:flex; align-items:baseline; gap:6px; }
@@ -821,6 +825,7 @@
     </div>
   </div>
   <div id="pkNowBar" class="pk-now">
+    <button type="button" id="pkHistBtn" class="pk-now-hist hs-btn" title="ประวัติ" aria-label="ประวัติ"></button>
     <span id="pkNowCopy" class="pk-now-copy" role="status" aria-live="polite" aria-atomic="true">กำลังโหลด...</span>
     <div class="pk-timer-wrap" aria-hidden="true">
       <span id="pkTimer" class="pk-timer">--</span>
@@ -897,6 +902,7 @@
 </aside>
 
 <%- contentFor('script') %>
+<script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script src="/js/pokerRankChart.js?v=20261007rules"></script>
 <script src="/js/partyPlay.js?v=<%= typeof buildId !== 'undefined' ? buildId : 'release-20261106' %>"></script>
 <script src="/js/gameIcon.js"></script>
@@ -1090,6 +1096,59 @@ $(function() {
         (extra.selected ? '<span class="pk-card-tag" aria-hidden="true">ทิ้ง</span>' : '') + '</button>';
     }
     return '<div class="' + cls + '"' + key + '><img src="' + escapeHtml(src) + '" alt="' + label + '"></div>';
+  }
+  // ---------- ประวัติรอบ (แผ่นล่างร่วม HistorySheet) · ใหม่สุดอยู่บน · เปิดไพ่เฉพาะคนที่ถึงเปิดเทียบ ----------
+  function histSeat(id, name) {
+    const p = ((currentState && currentState.players) || []).find(function(x) { return x.playerId === id; });
+    return p || { playerId: id, name: name, avatar: '👤', color: '#6c7a93' };
+  }
+  function histAv(id, name) {
+    const p = histSeat(id, name);
+    return '<span class="hs-av" style="--c:' + escapeHtml(p.color || '#6c7a93') + '" title="' + escapeHtml(name || p.name || '') + '">' + avatarHtml(p, 30) + '</span>';
+  }
+  function histNum(n) {
+    n = Math.round(Number(n) || 0);
+    return '<span class="hs-num ' + (n > 0 ? 'is-up' : n < 0 ? 'is-down' : '') + '">' + (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toLocaleString('en-US') + '</span>';
+  }
+  function histHandHtml(h) {
+    const netOf = {};
+    (h.nets || []).forEach(function(r) { netOf[r.playerId] = r.net; });
+    const winIds = {};
+    (h.winners || []).forEach(function(w) { winIds[w.playerId] = true; });
+    const shown = {};
+    let rows = '';
+    (h.show || []).forEach(function(r) {
+      shown[r.playerId] = true;
+      rows += '<div class="hs-row' + (r.won ? ' is-new' : '') + (r.playerId === playerId ? ' is-self' : '') + '">' + histAv(r.playerId, r.name) +
+        '<span class="hs-pcards">' + (r.cards || []).map(function(c) { return '<img src="' + escapeHtml(c.image) + '" alt="' + escapeHtml(c.thaiName || '') + '" draggable="false">'; }).join('') + '</span>' +
+        '<span class="hs-mid"><small>' + escapeHtml(r.title || '') + '</small></span>' + histNum(netOf[r.playerId]) + '</div>';
+    });
+    (h.nets || []).forEach(function(r) {
+      if (shown[r.playerId]) return;
+      rows += '<div class="hs-row' + (winIds[r.playerId] ? ' is-new' : '') + (r.playerId === playerId ? ' is-self' : '') + '">' + histAv(r.playerId, r.name) +
+        '<span class="hs-ico" aria-hidden="true">' + (winIds[r.playerId] ? '🏆' : '🏳️') + '</span><span class="hs-mid"></span>' + histNum(r.net) + '</div>';
+    });
+    return '<div class="hs-hand"><div class="hs-hand-head"><b class="hs-hn">' + h.hand + '</b><span class="hs-ico" aria-hidden="true">' + (h.foldWin ? '🏳️' : '🏆') + '</span>' +
+      '<span class="hs-mid"><small>' + escapeHtml(h.foldWin ? 'ที่เหลือหมอบ' : (h.handName || '')) + '</small></span>' +
+      '<span class="hs-pot">🪙 ' + Math.round(Number(h.pot) || 0).toLocaleString('en-US') + '</span></div>' + rows + '</div>';
+  }
+  function histStandingsHtml(list) {
+    return '<div class="hs-sep">🏁</div>' + list.map(function(r, i) {
+      return '<div class="hs-row' + (i === 0 ? ' is-new' : '') + (r.playerId === playerId ? ' is-self' : '') + '"><b class="hs-hn">' + (i + 1) + '</b>' + histAv(r.playerId, r.name) +
+        '<span class="hs-mid"><small>🏆 ' + (r.wins || 0) + '/' + (r.hands || 0) + '</small></span>' + histNum(r.net) + '</div>';
+    }).join('');
+  }
+  function historyHtml(state) {
+    const log = (state && state.handLog) || [];
+    const stand = state && state.standings;
+    let out = '';
+    if (stand && stand.length) out += histStandingsHtml(stand);
+    if (log.length) out += (stand && stand.length ? '<div class="hs-sep">🃏</div>' : '') + log.map(histHandHtml).join('');
+    return out || '<div class="hs-empty">ยังไม่มี</div>';
+  }
+  const hist = window.HistorySheet ? window.HistorySheet.mount({ button: '#pkHistBtn', title: 'ประวัติ', onOpen: function() { paintHistory(currentState); } }) : null;
+  function paintHistory(state) {
+    if (hist && hist.isOpen() && state) hist.render(historyHtml(state), ((state.handLog) || []).length);
   }
   function backHtml() {
     return '<div class="pk-playing"><img src="' + escapeHtml((currentState && currentState.cardBack) || '/assets/games/poker/back.svg') + '" alt="ไพ่คว่ำ"></div>';
@@ -2001,6 +2060,7 @@ $(function() {
     $('#historyFeed').html((state.history || []).slice(0, 1).map(function(item) {
       return escapeHtml((item.icon || '') + ' ' + (item.text || ''));
     }).join(''));
+    paintHistory(state);
     tickTimer(state);
     if (window.partyPlay && (actions.toAct || actions.canSelect)) {
       window.partyPlay.pingTurn({

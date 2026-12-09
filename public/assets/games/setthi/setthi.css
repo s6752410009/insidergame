@@ -1293,3 +1293,18 @@ html.st-active .chat-box { top: calc(60px + env(safe-area-inset-top, 0px)); bott
   background: radial-gradient(circle at 34% 28%, oklch(1 0 0 / 0.7), transparent 40%) padding-box, linear-gradient(var(--tk), var(--tk)) padding-box, var(--pa-frame) border-box;
   /* สีเดี่ยวอยู่ได้แค่ชั้นสุดท้าย — ห่อเป็น gradient ไม่งั้นทั้งบรรทัดใช้ไม่ได้ */
 }
+
+/* ---------- ประวัติ (HistorySheet) ---------- */
+.st-icon-btn svg { width: 22px; height: 22px; }
+.hs .st-token { width: 30px; height: 30px; font-size: 15px; border-width: 1.5px; flex: 0 0 auto; }
+.hs .hs-mid .st-token { width: 24px; height: 24px; font-size: 12px; }
+.hs-dice { display: inline-flex; gap: 3px; }
+.hs-die { display: inline-grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); width: 24px; height: 24px; padding: 3px; border-radius: 6px; background: #fff; box-shadow: 0 1px 2px oklch(0 0 0 / 0.4); }
+.hs-die i { align-self: center; justify-self: center; width: 4px; height: 4px; border-radius: 50%; background: oklch(0.25 0.04 258); }
+.hs-arrow { color: var(--st-muted); font-weight: 700; }
+.hs-tile { display: inline-flex; align-items: center; gap: 4px; max-width: 9em; padding: 3px 8px; border-radius: 8px; background: var(--g, oklch(0.34 0.045 258)); color: var(--gi, #fff); font: 700 0.85rem/1.15 var(--st-display); overflow: hidden; }
+.hs-tile b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.hs-tile-ico { display: inline-grid; width: 16px; height: 16px; }
+.hs-tile-ico svg { width: 100%; height: 100%; }
+.st-lastlog-clock { flex: 0 0 auto; display: inline-grid; place-items: center; color: var(--st-gold); }
+.st-lastlog-clock svg { width: 1.15em; height: 1.15em; }

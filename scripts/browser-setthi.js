@@ -228,7 +228,7 @@ async function overlapProblems(page) {
 async function main() {
     const server = await bootServer(PORT);
     const base = `http://127.0.0.1:${PORT}`;
-    const browser = await chromium.launch();
+    const browser = await chromium.launch(require("./browserOptions")());
     const started = Date.now();
     try {
         const ids = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
@@ -317,6 +317,44 @@ async function main() {
         assert(actions >= 10, 'เล่นผ่าน UI ได้หลายจังหวะ: ' + actions);
         await skipAll(players);
         console.log(`2. เล่นจริงผ่านปุ่ม (ทอย · ซื้อ/สร้าง · ผ่าน) ${actions} จังหวะ ✓`);
+
+        // ---------- แผ่น "ประวัติ": แตะแถบ 🕘 กลางกระดาน → แถวภาพ (หน้าคน เต๋า ช่อง เงิน) ใหม่สุดก่อน · จอเดียวไม่เลื่อน ----------
+        for (const [vw, vh] of [[390, 844], [360, 740]]) {
+            await host.page.setViewportSize({ width: vw, height: vh });
+            await delay(350);
+            await skipAll([host]);
+            await host.page.click('#stLastLog');
+            await host.page.waitForFunction(() => { const h = document.querySelector('.hs'); return h && !h.hidden; });
+            await delay(450);
+            const hv = await host.page.evaluate(() => {
+                const hs = document.querySelector('.hs');
+                const card = hs.querySelector('.hs-card').getBoundingClientRect();
+                const S = window.__setthi.state();
+                const seatIds = new Set(S.seats.map(x => x.playerId));
+                const rows = Array.from(hs.querySelectorAll('.hs-body .hs-row'));
+                return {
+                    rows: rows.length,
+                    expected: Math.min(60, (S.history || []).length),
+                    dice: hs.querySelectorAll('.hs-die').length,
+                    tiles: hs.querySelectorAll('.hs-tile').length,
+                    tokens: hs.querySelectorAll('.hs-row > .st-token').length,
+                    first: rows[0] && rows[0].classList.contains('is-new'),
+                    inView: card.top >= 0 && card.bottom <= innerHeight + 0.5 && card.right <= innerWidth + 0.5 && card.left >= -0.5,
+                    pageScroll: document.scrollingElement.scrollHeight - innerHeight,
+                    badBy: (S.history || []).filter(h => h.by && !seatIds.has(h.by)).length,
+                    secret: /deck|testDice/.test(JSON.stringify(S.history || []))
+                };
+            });
+            assert(hv.rows === hv.expected && hv.rows > 5, `ประวัติ ${vw}: แถว ${hv.rows}/${hv.expected}`);
+            assert(hv.dice >= 2 && hv.tiles >= 1 && hv.tokens >= 3, `ประวัติ ${vw}: ต้องมีเต๋า/ช่อง/หน้าคน ${JSON.stringify(hv)}`);
+            assert(hv.first && hv.inView && hv.pageScroll <= 1 && hv.badBy === 0 && !hv.secret, `ประวัติ ${vw}: ${JSON.stringify(hv)}`);
+            await host.page.screenshot({ path: path.join(SHOTS, `history-sheet-${vw}x${vh}.png`), timeout: 60000 });
+            await host.page.keyboard.press('Escape');
+            await host.page.waitForFunction(() => document.querySelector('.hs').hidden);
+        }
+        await host.page.setViewportSize({ width: 390, height: 844 });
+        await delay(350);
+        console.log('2b. แผ่นประวัติ 390×844 + 360×740: แถวภาพ ใหม่สุดก่อน จอเดียวไม่เลื่อน ปิดด้วย Escape ✓');
 
         // ---------- กระดานกลางเกม: เจ้าของ ขั้น ค่าผ่านทาง แลนด์มาร์ก หมาก ----------
         const P = idx.phone1, Q = idx.phone2, R = idx.phone3, D = idx.desktop;

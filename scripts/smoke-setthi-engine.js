@@ -1612,6 +1612,41 @@ function chaosGames(count) {
     return rejected;
 }
 
+// ---------- ประวัติ (แผ่น "ประวัติ"): มีหลังเล่น · ภาพ (หน้าคน/เต๋า/ช่อง/เงิน) · ไม่มีของที่คนบนโต๊ะมองไม่เห็น ----------
+test('history: โครงสร้างสำหรับแผ่นประวัติ + ไม่หลุดข้อมูลลับ', () => {
+    const rng = mulberry(4242);
+    const room = makeRoom(['bot_0', 'bot_1', 'bot_2'], { rng });
+    let guard = 0;
+    while (S(room).phase !== 'finished' && guard < 400) {
+        T += 900;
+        if (!E.playBotTurns(room, rng, T)) E.tick(room, rng);
+        guard += 1;
+    }
+    const view = E.buildClientState(room, 'bot_0');
+    const h = view.history;
+    assert(h.length > 20, 'ประวัติมีข้อมูลหลังเล่น');
+    const KEYS = ['icon', 'text', 'kind', 'by', 'dice', 'sq', 'delta', 'to', 'at'].sort().join();
+    const ids = new Set(S(room).seats.map(x => x.playerId));
+    let rolls = 0;
+    let moneyRows = 0;
+    h.forEach(e => {
+        eq(Object.keys(e).sort().join(), KEYS, 'history entry keys');
+        if (e.by) assert(ids.has(e.by), 'history.by เป็นผู้เล่นในห้อง');
+        if (e.kind === 'roll') {
+            rolls += 1;
+            assert(Array.isArray(e.dice) && e.dice.length === 2 && e.dice.every(d => d >= 1 && d <= 6), 'roll มีเต๋า 2 ลูก');
+            assert(Number.isInteger(e.sq) && e.sq >= 0 && e.sq < B.SQUARES.length, 'roll มีช่องที่ลง');
+        }
+        if (e.delta) moneyRows += 1;
+        assert(e.kind !== 'debug', 'ไม่มีบันทึก /m');
+    });
+    assert(rolls > 5 && moneyRows > 5, 'ทอยเต๋า + เงินเปลี่ยน อยู่ในประวัติ');
+    const raw = JSON.stringify(h);
+    assert(!/"deck"|"testDice"|"skills"|"hand"/.test(raw), 'ประวัติไม่มีลำดับกองการ์ด/ลูกเต๋าทดสอบ/สกิลลับ');
+    // newest first
+    assert(h.every((e, i) => i === 0 || Date.parse(h[i - 1].at) >= Date.parse(e.at)), 'ใหม่สุดก่อน');
+});
+
 (async () => {
     const started = Date.now();
     for (const t of tests) {
