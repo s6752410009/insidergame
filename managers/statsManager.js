@@ -120,6 +120,8 @@ GAME_MODES.push('hilo', 'fishprawncrab');
 GAME_MODES.push('dummy');
 GAME_MODES.push('liardice');
 GAME_MODES.push('party');
+// โหมดที่ลงประวัติแบบไม่นับอันดับเท่านั้น (ไม่มีผู้ชนะ)
+const UNRANKED_ONLY_MODES = ['party'];
 
 function createDefaultModeStats() {
     return {
@@ -256,7 +258,7 @@ function normalizeStatsShape(rawStat = {}, fallbackPlayerId = null, fallbackPlay
         ? rawStat.gameHistory.map(normalizeGameHistoryEntry).filter(Boolean).slice(0, MAX_GAME_HISTORY)
         : [];
 
-    // Internal high-water mark survives the 20-entry public history limit.
+    // Internal high-water mark survives the public history cap (MAX_GAME_HISTORY) evicting old rows.
     const latestSlave = rawStat.slaveLatestResult || stat.gameHistory.find(entry => entry.mode === 'slave' && entry.resultId);
     if (latestSlave && typeof latestSlave.resultId === 'string' && typeof latestSlave.gameId === 'string'
         && Number.isInteger(latestSlave.round) && latestSlave.round > 0
@@ -1778,7 +1780,6 @@ function recordPartyGameEnd(roomId, gameResult) {
             winnerName: top ? top.name : '',
             resultText: `โดนเลือก ${hits} ครั้ง · ${Number(rounds) || 0} ข้อ`
         }, gameTimestamp);
-        stat.modeStats.party.games = normalizeCounter(stat.modeStats.party.games) + 1;
     });
     saveStats();
 }
@@ -2043,6 +2044,8 @@ async function bulkDeleteStats(playerIds) {
  */
 function getLeaderboard(limit, mode) {
     const rankedMode = GAME_MODES.includes(mode) ? mode : null;
+    // โหมดที่ไม่มีผู้ชนะ (ใครน่าจะ…) ไม่มีอันดับชนะ — ลีดเดอร์บอร์ดว่างเสมอ
+    const unrankedOnly = UNRANKED_ONLY_MODES.includes(rankedMode);
 
     const rankedPlayers = Array.from(stats.values())
         .map(stat => {
@@ -2060,7 +2063,7 @@ function getLeaderboard(limit, mode) {
             return {
                 playerId: stat.playerId,
                 playerName: stat.playerName,
-                totalGames: modeStat.games,
+                totalGames: unrankedOnly ? 0 : modeStat.games,
                 wins: modeStat.wins,
                 losses: modeStat.losses
             };

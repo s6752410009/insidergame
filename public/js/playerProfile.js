@@ -50,12 +50,14 @@
         data = data || {};
         const stats = data.stats || {};
         const total = count(stats.totalGames), wins = count(stats.wins);
-        const played = MODES.map(mode => { const row = (stats.modeStats || {})[mode.id] || {}; return { ...mode, games: count(row.games), wins: count(row.wins) }; });
-        const unplayed = played.filter(mode => mode.games === 0);
-        const ranked = played.filter(mode => mode.games > 0).sort((a, b) => b.games - a.games);
+        // unranked = ใครน่าจะ… / โหมดร่วมมือ: โชว์แค่ "เล่น N" ไม่มีชนะ/%
+        const played = MODES.map(mode => { const row = (stats.modeStats || {})[mode.id] || {}; return { ...mode, games: count(row.games), wins: count(row.wins), unranked: count(row.unranked) }; });
+        const unplayed = played.filter(mode => mode.games === 0 && mode.unranked === 0);
+        const ranked = played.filter(mode => mode.games > 0 || mode.unranked > 0).sort((a, b) => (b.games + b.unranked) - (a.games + a.unranked));
         const modesHtml = (ranked.length ? ranked.map(mode => {
             const games = count(mode.games), modeWins = count(mode.wins);
-            return `<div class="pp-mode" data-profile-mode="${mode.id}"><span>${mode.icon} ${mode.label}</span><span>${games} ${mode.id === 'slave' ? 'รอบ · คิง' : 'เกม · ชนะ'} ${modeWins}<small>${Math.round(modeWins / games * 100)}%</small></span></div>`;
+            if (!games) return `<div class="pp-mode" data-profile-mode="${mode.id}"><span>${mode.icon} ${mode.label}</span><span>เล่น ${count(mode.unranked)}</span></div>`;
+            return `<div class="pp-mode" data-profile-mode="${mode.id}"><span>${mode.icon} ${mode.label}</span><span>${games} ${mode.id === 'slave' ? 'รอบ · คิง' : 'เกม · ชนะ'} ${modeWins}${mode.unranked ? ' · 🤝 เล่น ' + count(mode.unranked) : ''}<small>${Math.round(modeWins / games * 100)}%</small></span></div>`;
         }).join('') : '<p class="pp-empty">ยังไม่มีเกมที่เล่นจบ</p>') + (unplayed.length ? `<p class="pp-note">ยังไม่เคยเล่น ${unplayed.length} เกม</p><div class="pp-chips">${unplayed.map(mode => `<span data-profile-unplayed="${mode.id}">${mode.icon} ${mode.label}</span>`).join('')}</div>` : '');
         const solo = (Array.isArray(data.soloGames) ? data.soloGames : []).map(row => `<div class="pp-mode${row.summary ? '' : ' is-empty'}" data-profile-solo="${escape(row.id)}"><span>${escape(row.emoji || '🎮')} ${escape(row.title)}</span><span>${escape(soloText(row.summary))}</span></div>`).join('');
         const soloHtml = solo ? `<section class="pp-card"><h3>เกมเล่นคนเดียว</h3>${solo}</section>` : '';

@@ -34,7 +34,7 @@ fs.writeFileSync(path.join(dir, 'players.json'), JSON.stringify({
     [PID]: { playerId: PID, playerName: 'คนมีประวัติ', color: '#00bcd4', avatar: '🦊', avatarFrame: 'none', createdAt: new Date(now - 86400000).toISOString(), lastSeen: new Date(now).toISOString() }
 }));
 fs.writeFileSync(path.join(dir, 'playerStats.json'), JSON.stringify({
-    [PID]: { playerId: PID, playerName: 'คนมีประวัติ', totalGames: 15, wins: 5, losses: 10, modeStats: { coup: { games: 15, wins: 5, losses: 10 }, party: { games: 15, unranked: 15 }, codenames: { games: 0, unranked: 15 } }, gameHistory: history, lastPlayedAt: history[0].date }
+    [PID]: { playerId: PID, playerName: 'คนมีประวัติ', totalGames: 15, wins: 5, losses: 10, modeStats: { coup: { games: 15, wins: 5, losses: 10 }, party: { games: 0, unranked: 15 }, codenames: { games: 0, unranked: 15 } }, gameHistory: history, lastPlayedAt: history[0].date }
 }));
 
 runSmoke('PROFILE_HISTORY', {}, async ({ check, base }) => {
@@ -74,6 +74,13 @@ runSmoke('PROFILE_HISTORY', {}, async ({ check, base }) => {
     check.assert(page.includes('id="pfHistoryMore"') && !/id="pfHistoryMore"[^>]*hidden/.test(page), 'หน้าโปรไฟล์มีปุ่มโหลดเพิ่ม');
     check.assert(page.includes('data-history-mode="party"') && page.includes('data-history-mode="codenames"'), 'หน้าโปรไฟล์มีชิปโหมด');
     check.assert((page.match(/class="pf-game"/g) || []).length === 20, 'หน้าโปรไฟล์แสดง 20 แถวแรก');
+    const partyStat = (page.match(/data-unranked>[^<]*/) || [''])[0];
+    check.assert(/เล่น 15/.test(partyStat), 'สถิติใครน่าจะ… = "เล่น 15" ' + partyStat);
+    const partyItem = page.slice(page.indexOf('ใครน่าจะ…</span>'), page.indexOf('ใครน่าจะ…</span>') + 400);
+    check.assert(!/pf-mode-rate|แพ้ 15|ชนะ 0/.test(partyItem), 'สถิติใครน่าจะ… ไม่มีชนะ/แพ้/%');
+    const lb = await fetch(base + '/api/leaderboard?mode=party').then(r => r.json()).catch(() => null);
+    const lbRows = Array.isArray(lb) ? lb : (lb && (lb.leaderboard || lb.players || lb.rows)) || [];
+    check.assert(!lbRows.some(r => r.playerId === PID), 'ใครน่าจะ… ไม่อยู่ในลีดเดอร์บอร์ดรายโหมด');
 
     // เบราว์เซอร์: แท็บประวัติ → โหลดเพิ่ม → กรองโหมด (390×844 + ภาพ 360×740)
     if (process.env.SKIP_BROWSER) return;

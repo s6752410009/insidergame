@@ -19,15 +19,17 @@
     const modeById = {};
     MODES.forEach(m => { modeById[m.id] = m; });
 
+    // games/wins = เกมที่นับอันดับ · unranked = ใครน่าจะ… และโหมดร่วมมือ (โชว์แค่ "เล่น N" ไม่มีชนะ/แพ้/%)
     const modeRows = MODES.map(m => {
         const row = modeStats[m.id] || {};
         const games = row.games || 0;
         const wins = row.wins || 0;
-        return { ...m, games, wins, losses: row.losses || Math.max(0, games - wins), rate: games > 0 ? Math.round((wins / games) * 100) : 0 };
+        const unranked = row.unranked || 0;
+        return { ...m, games, wins, unranked, losses: row.losses || Math.max(0, games - wins), rate: games > 0 ? Math.round((wins / games) * 100) : 0 };
     });
-    const playedModes = modeRows.filter(m => m.games > 0).sort((a, b) => b.games - a.games);
-    const untriedModes = modeRows.filter(m => m.games === 0);
-    const favorite = playedModes[0] || null;
+    const playedModes = modeRows.filter(m => m.games > 0 || m.unranked > 0).sort((a, b) => (b.games + b.unranked) - (a.games + a.unranked));
+    const untriedModes = modeRows.filter(m => m.games === 0 && m.unranked === 0);
+    const favorite = modeRows.filter(m => m.games > 0).sort((a, b) => b.games - a.games)[0] || null;
 
     const insiderRoles = [
         { icon: '👑', label: 'ผู้ดำเนินเกม', times: roleStats.gameMasterCount || 0, wins: null },
@@ -627,10 +629,16 @@
                                     <span class="pf-mode-icon<%= m.tone === 'red' ? ' is-red' : '' %>" aria-hidden="true"><%= m.icon %></span>
                                     <span>
                                         <span class="pf-mode-name"><%= m.label %></span>
-                                        <span class="pf-mode-count"> · <%= m.games %> <%= m.id === 'slave' ? 'รอบ · คิง' : 'เกม · ชนะ' %> <%= m.wins %><% if (m.id !== 'slave') { %> แพ้ <%= m.losses %><% } %></span>
+                                        <% if (m.games > 0) { %>
+                                            <span class="pf-mode-count"> · <%= m.games %> <%= m.id === 'slave' ? 'รอบ · คิง' : 'เกม · ชนะ' %> <%= m.wins %><% if (m.id !== 'slave') { %> แพ้ <%= m.losses %><% } %><% if (m.unranked) { %> · 🤝 เล่น <%= m.unranked %><% } %></span>
+                                        <% } else { %>
+                                            <span class="pf-mode-count" data-unranked> · เล่น <%= m.unranked %></span>
+                                        <% } %>
                                     </span>
-                                    <span class="pf-mode-rate"><%= m.rate %>%</span>
-                                    <span class="pf-meter" role="img" aria-label="อัตราชนะ <%= m.rate %>%"><span style="--rate: <%= m.rate %>%;"></span></span>
+                                    <% if (m.games > 0) { %>
+                                        <span class="pf-mode-rate"><%= m.rate %>%</span>
+                                        <span class="pf-meter" role="img" aria-label="อัตราชนะ <%= m.rate %>%"><span style="--rate: <%= m.rate %>%;"></span></span>
+                                    <% } %>
                                 </li>
                             <% }); %>
                         </ul>
