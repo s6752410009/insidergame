@@ -92,8 +92,12 @@ async function partyFlow(check, client) {
     check.assert((await ack(host.socket, 'party_end', {})).success, 'จบวงรอบสอง');
     await waitFor(() => { req(host); return host.state && host.state.phase === 'finished'; }, 8000, 'จบวงรอบสอง');
     guest.events.redirectToLobby = null;
-    const hostBack = await ack(host.socket, 'endgame_backToRoom', { roomId });
-    check.assert(hostBack.success && hostBack.all, 'หัวห้องกดกลับห้อง = พาทั้งวง ' + JSON.stringify(hostBack));
+    const unconfirmed = await ack(host.socket, 'endgame_backToRoom', { roomId });
+    check.assert(unconfirmed.success === false && unconfirmed.needConfirm === true, 'หัวห้องกดครั้งแรก = ขอยืนยันก่อน ' + JSON.stringify(unconfirmed));
+    await delay(300);
+    check.assert(!guest.events.redirectToLobby, 'ยังไม่ยืนยัน = ไม่มีใครถูกพากลับ');
+    const hostBack = await ack(host.socket, 'endgame_backToRoom', { roomId, confirm: true });
+    check.assert(hostBack.success && hostBack.all, 'หัวห้องยืนยัน = พาทั้งวง ' + JSON.stringify(hostBack));
     await waitFor(() => !!guest.events.redirectToLobby, 5000, 'ทั้งวงได้ redirectToLobby');
     return roomId;
 }

@@ -12986,6 +12986,8 @@ io.sockets.on('connection', function(socket) {
         });
         if (result.error) return done({ success: false, error: result.error });
         if (result.action === 'self') return done({ success: true, self: true });
+        // หัวห้องพาทั้งโต๊ะกลับ = ทุกคนหลุดจากหน้าจบที่กำลังอ่าน → ต้องแตะยืนยันอีกครั้งก่อน (ภายใน 3 วิ ฝั่ง client)
+        if (data?.confirm !== true) return done({ success: false, needConfirm: true });
         done({ success: returnEndedTableToLobby(room), all: true });
     });
 

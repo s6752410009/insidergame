@@ -4401,7 +4401,7 @@
           <div class="bm-footer-actions">
             ${isRoomAdmin ? '<button id="restartBlackMarket" data-eg="again" class="bm-btn gold">🎩 เล่นอีกรอบ</button>' : '<div class="bm-card-note" style="margin:0;">รอหัวห้องกด「เล่นอีกรอบ」 หรือกลับห้องได้เลย</div>'}
             <button id="shareBlackMarketResult" class="bm-btn alt">📸 เซฟผล</button>
-            <button id="backToBlackMarketLobby" data-eg="back" class="bm-btn alt">🏠 กลับห้อง</button>
+            <button id="backToBlackMarketLobby" data-eg="back" class="bm-btn alt">${isRoomAdmin ? '🏠 พาทุกคนกลับห้อง' : '🏠 กลับห้อง'}</button>
           </div>
         </div>
       `;

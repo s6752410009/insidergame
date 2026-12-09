@@ -222,6 +222,8 @@
   .pd-actions { margin-top: 10px; display: grid; gap: 8px; }
   .pd-actions-row { display: flex; gap: 8px; }
   .pd-actions-row > * { flex: 1 1 0; min-width: 0; }
+  .pd-actions-row > .pd-btn--icon { flex: 0 0 52px; padding: 0; font-size: 1.2rem; }
+  .pd-actions-row > #pdBackBtn { white-space: normal; line-height: 1.15; padding: 0 10px; }
   .pd-btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 0 16px;
     border-radius: 14px; border: 1px solid var(--pd-line); background: var(--pd-surface-2); color: var(--pd-ink);
@@ -961,9 +963,10 @@ $(function() {
         (S.isHost ? '<button type="button" id="pdAgainBtn" data-eg="again" class="pd-btn pd-btn--primary">🔁 เล่นอีก</button>' : '') +
         // หัวห้องพาทุกคนกลับ · คนอื่นกลับเฉพาะตัวเอง (ไม่ลากทั้งวง)
         (S.isHost
-          ? '<button type="button" id="pdBackBtn" data-eg="back" class="pd-btn">พาทุกคนกลับ</button>'
+          ? '<button type="button" id="pdBackBtn" data-eg="back" class="pd-btn">🏠 พาทุกคนกลับห้อง</button>'
           : '<button type="button" id="pdBackSelfBtn" data-eg="back" class="pd-btn pd-btn--primary">กลับห้องรอ</button>') +
-        '<button type="button" id="pdShareBtn" class="pd-btn">แชร์ผล</button>' +
+        // หัวห้องมี 3 ปุ่ม: แชร์เป็นปุ่มไอคอนแคบ ๆ ให้ "พาทุกคนกลับห้อง" อ่านได้เต็มคำ
+        (S.isHost ? '<button type="button" id="pdShareBtn" class="pd-btn pd-btn--icon" aria-label="แชร์ผล" title="แชร์ผล">📤</button>' : '<button type="button" id="pdShareBtn" class="pd-btn">แชร์ผล</button>') +
       '</div><div class="pd-hint" id="pdBackRemain">ทุกคนกลับห้องรอพร้อมกัน</div>';
   }
 

@@ -410,7 +410,7 @@ $(function() {
       const host = !!S.isHost;
       dock = '<div class="my-dock-row">' +
         (host ? '<button type="button" id="myAgainBtn" data-eg="again" class="my-btn">↻ เล่นอีก</button>' : '') +
-        '<button type="button" id="myBackBtn" data-eg="back" class="my-btn' + (host ? ' is-ghost' : '') + '">กลับห้อง</button></div>';
+        '<button type="button" id="myBackBtn" data-eg="back" class="my-btn' + (host ? ' is-ghost' : '') + '">' + (host ? '🏠 พาทุกคนกลับห้อง' : 'กลับห้อง') + '</button></div>';
       if (S.me && !S.testGame) {
         const label = reportStage === 'done' ? '✓ รายงานแล้ว ขอบคุณ' : (reportStage === 'confirm' ? 'แตะอีกครั้งเพื่อยืนยันรายงาน' : '⚑ คดีนี้ไขไม่ได้');
         dock += '<div class="my-dock-row"><button type="button" id="myReportBtn" class="my-btn is-quiet"' + (reportStage === 'done' ? ' disabled' : '') + '>' + label + '</button></div>';

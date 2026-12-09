@@ -1383,7 +1383,7 @@ $(function() {
     if (S.phase === 'finished') {
       html = '<div class="wl-row-btns">' +
         (S.isHost ? '<button type="button" id="wlAgainBtn" data-eg="again" class="wl-btn wl-btn--primary">🔁 เล่นอีก</button>' : '') +
-        '<button type="button" id="wlBackBtn" data-eg="back" class="wl-btn' + (S.isHost ? '' : ' wl-btn--primary') + '">🏠 กลับห้อง</button>' +
+        '<button type="button" id="wlBackBtn" data-eg="back" class="wl-btn' + (S.isHost ? '' : ' wl-btn--primary') + '">' + (S.isHost ? '🏠 พาทุกคนกลับห้อง' : '🏠 กลับห้อง') + '</button>' +
         '<button type="button" id="wlShareBtn" class="wl-btn">แชร์ผล</button>' +
         '</div><div class="wl-hint" id="wlBackRemain" style="margin-top:6px;">ทุกคนกลับห้องรอพร้อมกัน</div>';
     } else if (S.phase === 'clue' && self.isGiver) {

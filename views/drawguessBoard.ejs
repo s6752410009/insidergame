@@ -1123,7 +1123,7 @@ $(function() {
       '<ol class="dg-final">' + list + '</ol>' + note +
       '<div class="dg-res-actions">' +
         (isHost() ? '<button type="button" class="ui-btn ui-btn--primary" id="dgAgainBtn" data-eg="again">🎨 เล่นอีกรอบ</button>' : '') +
-        '<button type="button" class="ui-btn" id="dgBackBtn" data-eg="back">🏠 กลับห้อง</button>' +
+        '<button type="button" class="ui-btn" id="dgBackBtn" data-eg="back">' + (isHost() ? '🏠 พาทุกคนกลับห้อง' : '🏠 กลับห้อง') + '</button>' +
         '<button type="button" class="ui-btn ui-btn--ghost" id="dgShareBtn">แชร์ผล</button>' +
       '</div>' +
       '<p class="dg-note" id="dgReturnNote">' + (isHost() ? '' : 'รอหัวห้องกดเล่นอีกรอบ หรือกลับห้องรอ') + '</p>';

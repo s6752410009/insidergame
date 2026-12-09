@@ -18,6 +18,8 @@
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
+    // ปุ่มกลับห้องของหัวห้อง = พาทั้งโต๊ะกลับ (ต่างจากคนอื่นที่กลับคนเดียว) — ต้องแตะยืนยันอีกครั้ง
+    var HOST_BACK_LABEL = '🏠 พาทุกคนกลับห้อง';
     function safeColor(c) { return /^#[0-9a-f]{3,8}$/i.test(String(c || '')) ? c : '#6c7a93'; }
 
     function ava(p, big) {
@@ -35,7 +37,7 @@
         var prim = o.primaryClass ? ' ' + o.primaryClass : '';
         return '<div class="eg-acts">' +
             (o.host ? '<button type="button" class="eg-btn eg-btn--primary' + prim + '" data-eg="again"' + (o.againId ? ' id="' + esc(o.againId) + '"' : '') + '>' + esc(o.again || '🔁 เล่นอีก') + '</button>' : '') +
-            '<button type="button" class="eg-btn' + btn + '" data-eg="back"' + (o.backId ? ' id="' + esc(o.backId) + '"' : '') + '>' + esc(o.back || '🏠 กลับห้อง') + '</button>' +
+            '<button type="button" class="eg-btn' + btn + '" data-eg="back"' + (o.backId ? ' id="' + esc(o.backId) + '"' : '') + '>' + esc(o.back || (o.host ? HOST_BACK_LABEL : '🏠 กลับห้อง')) + '</button>' +
             '</div>';
     }
 
@@ -110,15 +112,36 @@
                 if (typeof o.onRematch === 'function') o.onRematch(res);
             });
         }
+        // หัวห้อง "พาทุกคนกลับห้อง": แตะครั้งแรก server ขอให้ยืนยัน → ปุ่มเปลี่ยนเป็น "แตะอีกครั้ง" 3 วิ
+        var CONFIRM_MS = 3000;
+        function disarm(btn) {
+            if (!btn || !btn.hasAttribute('data-eg-armed')) return;
+            clearTimeout(btn.__egArmTimer);
+            btn.removeAttribute('data-eg-armed');
+            btn.classList.remove('is-armed');
+            if (btn.__egLabel != null) btn.textContent = btn.__egLabel;
+        }
+        function arm(btn) {
+            if (!btn) return;
+            btn.__egLabel = btn.textContent;
+            btn.setAttribute('data-eg-armed', String(Date.now() + CONFIRM_MS));
+            btn.classList.add('is-armed');
+            btn.textContent = '⚠️ แตะอีกครั้ง · พาทุกคนกลับ';
+            btn.__egArmTimer = setTimeout(function() { disarm(btn); }, CONFIRM_MS);
+        }
         function back(btn) {
+            var armedUntil = btn ? Number(btn.getAttribute('data-eg-armed')) || 0 : 0;
+            var confirm = armedUntil > Date.now();
+            disarm(btn);
             busy(btn, true);
             var answered = false;
             // server ไม่ตอบใน 4 วิ ก็กลับคนเดียว (หน้าห้องเข้าได้เพราะเกมจบแล้ว)
             var fallback = setTimeout(function() { if (!answered) goRoom(); }, 4000);
-            socket.emit('endgame_backToRoom', { roomId: o.roomId }, function(res) {
+            socket.emit('endgame_backToRoom', { roomId: o.roomId, confirm: confirm }, function(res) {
                 answered = true;
                 clearTimeout(fallback);
                 if (res && res.self) { goRoom(); return; }
+                if (res && res.needConfirm) { busy(btn, false); arm(btn); return; }
                 if (!res || !res.success) { busy(btn, false); fail((res && res.error) || 'กลับห้องไม่สำเร็จ'); }
                 // all: server ส่ง redirectToLobby ให้ทั้งวงเอง
             });
@@ -232,5 +255,5 @@
         };
     }
 
-    global.EndGame = { create: create, buttons: buttonsHtml, contentHtml: contentHtml, avatar: ava };
+    global.EndGame = { create: create, buttons: buttonsHtml, contentHtml: contentHtml, avatar: ava, HOST_BACK_LABEL: HOST_BACK_LABEL };
 })(window);

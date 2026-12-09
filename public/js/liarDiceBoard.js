@@ -643,7 +643,7 @@
       '<div class="ld-podium">' + pod(rows[1], 'r2') + pod(rows[0], 'r1') + pod(rows[2], 'r3') + '</div>' +
       (rest ? '<div class="ld-end-list">' + rest + '</div>' : '') +
       '<div class="ld-end-btns">' + (host ? '<button type="button" class="ld-btn ld-btn--primary" id="ldAgainBtn" data-eg="again">🎲 เล่นอีก</button>' : '') +
-      '<button type="button" class="ld-btn" id="ldBackBtn" data-eg="back">🏠 กลับห้อง</button></div>' +
+      '<button type="button" class="ld-btn" id="ldBackBtn" data-eg="back">' + (host ? '🏠 พาทุกคนกลับห้อง' : '🏠 กลับห้อง') + '</button></div>' +
       (nr ? '<button type="button" class="ld-btn ld-btn--ghost" id="ldEndHistBtn">🕘 ประวัติ ' + nr + ' รอบ</button>' : '') +
       '<div class="ld-end-note">' + (S.hasBots ? '<span class="ld-end-bots">🤖 มีบอท ไม่นับสถิติ</span>' : '') + '<span id="ldEndNote">' + (host ? '' : 'รอหัวห้องกดเล่นอีก') + '</span></div>' +
       '</div>';

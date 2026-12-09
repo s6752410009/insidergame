@@ -5069,7 +5069,7 @@
 
       const winnerText = winner === 'village' ? 'ชาวบ้านชนะ!' : (winner === 'werewolf' ? 'หมาป่าชนะ!' : (winner === 'serialKiller' ? 'ฆาตกรต่อเนื่องชนะ!' : 'คนบ้าชนะ!'));
       const actionHtml = isRoomAdmin
-        ? '<div class="winner-actions"><button id="restartWerewolfGame" data-eg="again" class="werewolf-btn">🎲 เล่นอีกรอบ</button><button id="shareWerewolfResult" class="ghost-btn">📸 เซฟผล</button><button id="backToRoomLobby" data-eg="back" class="ghost-btn">🏠 กลับห้อง</button></div>'
+        ? '<div class="winner-actions"><button id="restartWerewolfGame" data-eg="again" class="werewolf-btn">🎲 เล่นอีกรอบ</button><button id="shareWerewolfResult" class="ghost-btn">📸 เซฟผล</button><button id="backToRoomLobby" data-eg="back" class="ghost-btn">🏠 พาทุกคนกลับห้อง</button></div>'
         : '<div class="winner-actions"><button id="shareWerewolfResult" class="ghost-btn">📸 เซฟผล</button><button id="backToRoomLobby" data-eg="back" class="ghost-btn">🏠 กลับห้อง</button></div>';
       $banner.html('<div>' + (winner === 'village' ? '🏡 ' : (winner === 'werewolf' ? '🐺 ' : (winner === 'serialKiller' ? '🔪 ' : '🤪 '))) + winnerText + '</div>' + actionHtml);
       if (!$banner.is(':visible')) {
@@ -6083,7 +6083,7 @@
         actionsHtml += '<button id="winRestartGame" data-eg="again" class="werewolf-btn">🎲 เล่นอีกรอบ</button>';
       }
       actionsHtml += '<button id="winShareResult" class="ghost-btn">📸 เซฟผล</button>';
-      actionsHtml += '<button id="winBackToLobby" data-eg="back" class="ghost-btn">🏠 กลับห้อง</button>';
+      actionsHtml += '<button id="winBackToLobby" data-eg="back" class="ghost-btn">' + (isRoomAdmin ? '🏠 พาทุกคนกลับห้อง' : '🏠 กลับห้อง') + '</button>';
       actionsHtml += '<button id="winDismiss" class="ghost-btn">✕ ปิด</button>';
       $('#winActions').html(actionsHtml);
 

@@ -805,7 +805,7 @@
       '<div class="dm-podium">' + pod(rows[1], 'r2') + pod(rows[0], 'r1') + pod(rows[2], 'r3') + '</div>' +
       (rest ? '<div class="dm-end-list">' + rest + '</div>' : '') +
       '<div class="dm-end-btns">' + (host ? '<button type="button" class="dm-btn dm-btn--primary" id="dmAgainBtn" data-eg="again">🃏 เล่นอีก</button>' : '') +
-      '<button type="button" class="dm-btn" id="dmBackBtn" data-eg="back">🏠 กลับห้อง</button></div>' +
+      '<button type="button" class="dm-btn" id="dmBackBtn" data-eg="back">' + (host ? '🏠 พาทุกคนกลับห้อง' : '🏠 กลับห้อง') + '</button></div>' +
       (S.lastHand ? '<button type="button" class="dm-btn dm-btn--ghost" id="dmLastHandBtn">🃏 ดูมือสุดท้าย</button>' : '') +
       '<div class="dm-end-note" id="dmEndNote">' + (host ? '' : 'รอหัวห้องกดเล่นอีก · ') + (S.hasBots ? 'มีบอท ไม่นับสถิติ' : '') + '</div>' +
       '</div>';

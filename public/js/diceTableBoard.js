@@ -718,7 +718,7 @@
       '<div class="dt-podium">' + pod(rows[1], 'r2') + pod(rows[0], 'r1') + pod(rows[2], 'r3') + '</div>' +
       (rest ? '<div class="dt-end-list">' + rest + '</div>' : '') +
       '<div class="dt-end-btns">' + (host ? '<button type="button" class="dt-btn dt-btn--primary" id="dtAgainBtn" data-eg="again">🎲 เล่นอีก</button>' : '') +
-      '<button type="button" class="dt-btn" id="dtBackBtn" data-eg="back">🏠 กลับห้อง</button></div>' +
+      '<button type="button" class="dt-btn" id="dtBackBtn" data-eg="back">' + (host ? '🏠 พาทุกคนกลับห้อง' : '🏠 กลับห้อง') + '</button></div>' +
       '<div class="dt-end-note" id="dtEndNote">' + (host ? '' : 'รอหัวห้องกดเล่นอีก · ') + (S.hasBots ? 'มีบอท ไม่นับสถิติ · ' : '') + 'ชิปในเกม ไม่มีมูลค่าจริง</div>' +
       '</div>';
     if (endShownFor === key && !el.end.hidden) return;

@@ -207,10 +207,12 @@
         <div id="insMyOutcome" class="ins-outcome"></div>
         <div id="finalResult" style="margin-top: 10px;"></div>
         <div id="vote2EndActions" class="ins-end-actions">
-            <% if (room.admin) { %>
+            <%# หัวห้องเท่านั้นที่เห็นเล่นอีก/พาทุกคนกลับ (room.admin เป็น id หัวห้อง truthy เสมอ — ใช้สิทธิ์ของผู้ชม) %>
+            <% const insHost = player && player.permission == 'admin'; %>
+            <% if (insHost) { %>
             <button type="button" id="insiderRematchBtn" data-eg="again" class="ui-btn ui-btn--primary ins-cta">🎲 เล่นอีกรอบ</button>
             <% } %>
-            <button type="button" id="insiderBackRoomBtn" data-eg="back" class="ui-btn ins-cta">🏠 กลับห้อง</button>
+            <button type="button" id="insiderBackRoomBtn" data-eg="back" class="ui-btn ins-cta"><%= insHost ? '🏠 พาทุกคนกลับห้อง' : '🏠 กลับห้อง' %></button>
             <button type="button" id="insiderShareBtn" class="ui-btn ui-btn--ghost ins-cta">📸 เซฟผล</button>
         </div>
         <p id="vote2ReturnHint" style="margin:16px 0 0; color:#f39c12; font-weight:700;">กลับห้องอัตโนมัติใน <span id="vote2ReturnCount">15</span> วิ</p>

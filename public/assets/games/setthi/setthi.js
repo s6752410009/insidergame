@@ -1634,7 +1634,7 @@
       title = w ? (w.playerId === playerId ? 'คุณชนะ!' : w.name + ' ชนะ!') : 'จบเกม';
       sub = S.finishReason || '';
       token = w;
-      actions = btn('stShowEnd', 'ดูผล', { primary: true }) + btn('stBackBtn', '🏠 กลับห้อง', { eg: 'back' });
+      actions = btn('stShowEnd', 'ดูผล', { primary: true }) + btn('stBackBtn', (S.isHost === undefined ? BOOT.isRoomAdmin : S.isHost) ? '🏠 พาทุกคนกลับห้อง' : '🏠 กลับห้อง', { eg: 'back' });
     } else if (!me || isOut(me)) {
       title = me && me.bankrupt ? 'คุณล้มละลาย' : 'กำลังดูเกม';
       sub = actor ? 'ตาของ ' + actor.name : '';
@@ -2122,7 +2122,7 @@
       goldHtml(S.reward) +
       '<div class="st-podium">' + pod + '</div>' +
       '<div class="st-ranks">' + list + '</div>' +
-      '<div class="st-end-btns">' + ((S.isHost === undefined ? BOOT.isRoomAdmin : S.isHost) ? btn('stEndAgain', '🔁 เล่นอีก', { primary: true, eg: 'again' }) : '') + btn('stEndBack', '🏠 กลับห้อง', { primary: !(S.isHost === undefined ? BOOT.isRoomAdmin : S.isHost), eg: 'back' }) + btn('stEndShare', 'แชร์ผล') + btn('stEndExit', '🚪 ออก') + '</div>' +
+      '<div class="st-end-btns">' + ((S.isHost === undefined ? BOOT.isRoomAdmin : S.isHost) ? btn('stEndAgain', '🔁 เล่นอีก', { primary: true, eg: 'again' }) : '') + btn('stEndBack', (S.isHost === undefined ? BOOT.isRoomAdmin : S.isHost) ? '🏠 พาทุกคนกลับห้อง' : '🏠 กลับห้อง', { primary: !(S.isHost === undefined ? BOOT.isRoomAdmin : S.isHost), eg: 'back' }) + btn('stEndShare', 'แชร์ผล') + btn('stEndExit', '🚪 ออก') + '</div>' +
       btn('stEndClose', 'ดูกระดาน', {}) +
       '<div class="st-end-note" id="stEndNote">เงินในเกม ไม่มีมูลค่าจริง</div></div>';
     el.end.classList.add('is-on');

@@ -19,6 +19,7 @@
 
 require('./isolateTestData');
 const path = require('path');
+const { dismissPodium } = require('./endgame-probe');
 const { spawn } = require('child_process');
 const { randomUUID } = require('crypto');
 const { io } = require('socket.io-client');
@@ -351,7 +352,17 @@ async function main() {
         assert(ended.payload.voteDetail.every(v => Object.keys(v).every(k => ['name', 'role', 'nbVote2', 'isGhost'].includes(k))), 'voteDetail มีฟิลด์เกิน');
         results.push('ผลจบเกม: ไม่มี socketId/ฟิลด์ภายใน');
 
-        // 7. ผลเกม: ไม่มี modal บัง ปุ่มกดได้ + บอกผลของฉัน
+        // 7. ผลเกม: หน้าจบโพเดียมขึ้นก่อน (ปุ่มกลับห้องบนโพเดียมกดได้) → ปิดดูโหวต แล้วการ์ดผลไม่มี modal บัง ปุ่มกดได้ + บอกผลของฉัน
+        await citizenPage.waitForSelector('#egEnd:not([hidden])', { timeout: 8000 });
+        const podBack = await citizenPage.evaluate(() => {
+            const b = document.querySelector('#egEnd [data-eg="back"]');
+            if (!b) return false;
+            const r = b.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return !!hit && (hit === b || b.contains(hit));
+        });
+        assert(podBack, 'ปุ่มกลับห้องบนหน้าจบโพเดียมโดนบัง');
+        await dismissPodium(citizenPage);
         const end = await citizenPage.evaluate(() => {
             const modal = document.querySelector('#returnToLobbyModal');
             const back = document.querySelector('#insiderBackRoomBtn');

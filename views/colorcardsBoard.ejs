@@ -1167,7 +1167,7 @@ $(function() {
     if (finished) {
       actions = '<div class="cc-sheet-actions">' +
         (S.isHost ? '<button type="button" class="cc-btn cc-btn--primary" id="ccAgainBtn" data-eg="again">🔁 เล่นอีก</button>' : '') +
-        '<button type="button" class="cc-btn' + (S.isHost ? '' : ' cc-btn--primary') + '" id="ccBackBtn" data-eg="back">🏠 กลับห้อง</button>' +
+        '<button type="button" class="cc-btn' + (S.isHost ? '' : ' cc-btn--primary') + '" id="ccBackBtn" data-eg="back">' + (S.isHost ? '🏠 พาทุกคนกลับห้อง' : '🏠 กลับห้อง') + '</button>' +
         '<button type="button" class="cc-btn" id="ccShareBtn">แชร์ผล</button>' +
         '<button type="button" class="cc-btn cc-btn--ghost cc-exit-btn" id="ccSheetExitBtn">🚪 ออก</button>' +
         '</div><div class="cc-sheet-note" id="ccSheetNote">ทุกคนกลับห้องรอพร้อมกัน</div>';
