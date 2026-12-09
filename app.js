@@ -3942,7 +3942,8 @@ const PARTY_MODE_BOT_EVENTS = [
     ['spyfall_addBots', 'spyfall', () => getGameEngine('spyfall').maxPlayers],
     ['insider_addBots', 'insider', () => insiderEngine.maxPlayers],
     // สายลับคำใบ้: บอทลงทีมที่คนน้อยกว่าให้เลย (ไม่งั้นเริ่มเกมไม่ได้เพราะ "ยังไม่ได้เลือกทีม")
-    ['codenames_addBots', 'codenames', () => codenamesRuntime.engine.maxPlayers, (room, botId) => codenamesRuntime.seatBots(room, [botId])]
+    ['codenames_addBots', 'codenames', () => codenamesRuntime.engine.maxPlayers, (room, botId) => codenamesRuntime.seatBots(room, [botId])],
+    ['wavelength_addBots', 'wavelength', () => wavelengthRuntime.engine.maxPlayers]
 ];
 // เกมที่มีบอทนั่งอยู่ = เกมทดสอบ ไม่บันทึกสถิติ/อันดับของใครเลย (เหมือนปริศนาฆาตกรรม)
 function isBotTestRoom(room) {
