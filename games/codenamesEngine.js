@@ -585,7 +585,7 @@ function submitClue(room, playerId, payload = {}, context = null, now = Date.now
     state.phaseEndsAt = state.settings.guessSeconds ? now + state.settings.guessSeconds * 1000 : null;
     state.phaseStartedAt = now;
     state.clueLog = (state.clueLog || []).concat([{
-        team: me.team, word, number, byName: me.name, turn: state.turnNumber, picks: [], endedBy: null
+        team: me.team, word, number, byName: me.name, byId: me.playerId, turn: state.turnNumber, picks: [], endedBy: null
     }]);
     const numberText = number === INFINITE ? '∞' : String(number);
     pushHistory(state, '💬', `${TEAM_LABEL[me.team]} ใบ้ "${word}" ${numberText}`, 'clue', now);
@@ -685,7 +685,7 @@ function revealCard(room, index, actor, now = Date.now(), how = 'confirm') {
     state.votes = {};
     const entry = lastClueEntry(state);
     if (entry && entry.turn === state.turnNumber) {
-        entry.picks = (entry.picks || []).concat([{ index, word: card.word, color: card.color }]);
+        entry.picks = (entry.picks || []).concat([{ index, word: card.word, color: card.color, byId: actor ? actor.playerId : null, byName: actor ? actor.name : null }]);
     }
     const who = actor ? actor.name : 'ลูกทีมส่วนใหญ่';
     pushFx(state, { type: 'reveal', index, color: card.color, team, how });
@@ -1175,6 +1175,7 @@ function buildClientState(room, viewerId, now = Date.now()) {
             color: card.revealed || showKey ? card.color : null,
             revealedBy: card.revealed ? card.revealedBy || null : null,
             covered: card.revealed ? card.covered || null : null,
+            revealedTurn: card.revealed ? card.revealedTurn || null : null,
             // ส่วนของคำประสม (ข้อมูลสาธารณะจากตัวคำ) — ให้ช่องพิมพ์คำใบ้เตือนได้ทันที
             parts: card.revealed ? [] : compoundParts(card.word),
             votes: card.revealed ? [] : (voterNames[index] || []),
@@ -1194,8 +1195,9 @@ function buildClientState(room, viewerId, now = Date.now()) {
             word: entry.word,
             number: entry.number,
             byName: entry.byName,
+            byId: entry.byId || null,
             turn: entry.turn,
-            picks: (entry.picks || []).map(pick => ({ word: pick.word, color: pick.color })),
+            picks: (entry.picks || []).map(pick => ({ word: pick.word, color: pick.color, byId: pick.byId || null, byName: pick.byName || null })),
             endedBy: entry.endedBy
         })),
         teams,

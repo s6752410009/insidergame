@@ -1,6 +1,19 @@
 <%- contentFor('content') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
+<link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
+<style>
+  /* 🕘 แผ่นประวัติ: ชิปคำสีตามการ์ดที่เปิด */
+  .hs .cn-hs-word { display: inline-flex; align-items: center; min-height: 26px; padding: 2px 9px; border-radius: 8px; font: 700 0.92rem/1.2 var(--hs-display); color: #fff; overflow-wrap: anywhere; }
+  .hs .cn-hs-word.c-red { background: oklch(0.5 0.17 27); }
+  .hs .cn-hs-word.c-blue { background: oklch(0.48 0.14 255); }
+  .hs .cn-hs-word.c-neutral { background: oklch(0.83 0.05 80); color: #2a2418; }
+  .hs .cn-hs-word.c-assassin { background: oklch(0.16 0.01 260); box-shadow: inset 0 0 0 2px oklch(0.78 0.15 30); }
+  .hs .cn-hs-team { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font: 700 0.82rem/1.3 var(--hs-display); color: #fff; }
+  .hs .cn-hs-team.is-red { background: oklch(0.5 0.17 27); }
+  .hs .cn-hs-team.is-blue { background: oklch(0.48 0.14 255); }
+  .hs .cn-hs-clue { color: var(--hs-gold); font-size: 1.05rem; overflow-wrap: anywhere; }
+</style>
 <style>
   html.cn-active, html.cn-active body.content {
     overflow-x: hidden;
@@ -437,6 +450,7 @@
     /* คำใบ้ที่ผ่านมา/ทีม/บันทึก = แผ่นล่าง */
     .cn-side { display: none; }
     .cn.side-open .cn-side { display: grid; position: fixed; left: 0; right: 0; bottom: 0; margin: 0; max-height: 88dvh; overflow-y: auto; z-index: 9001; padding: 12px 12px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0; background: var(--cn-bg); border-top: 1px solid var(--cn-line); box-shadow: 0 -12px 40px oklch(0 0 0 / 0.5); }
+    .cn-side #cnEndBtn.cn-end-in-sheet { width: 100%; min-height: 48px; justify-content: center; }
     .cn-side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--cn-display); }
     .cn-side-backdrop.is-open { display: block; position: fixed; inset: 0; z-index: 9000; background: oklch(0 0 0 / 0.6); }
   }
@@ -466,6 +480,7 @@
     <button type="button" id="cnHowBtn" class="cn-pill" data-control-icon="help" aria-label="วิธีเล่น" title="วิธีเล่น">วิธีเล่น</button>
     <button type="button" id="cnSkipBtn" class="cn-pill" hidden>ข้ามเทิร์น</button>
     <button type="button" id="cnEndBtn" class="cn-pill is-danger"<%= room.admin ? '' : ' hidden' %>>จบเกม</button>
+    <button type="button" id="cnHistBtn" class="cn-pill hs-btn" aria-label="ประวัติ" title="ประวัติ"></button>
     <button type="button" id="cnSideBtn" class="cn-pill cn-side-open" aria-label="คำใบ้ที่ผ่านมา ทีม และบันทึกเกม" aria-expanded="false">📜</button>
   </div>
   </div>
@@ -537,6 +552,7 @@
 <%- contentFor('script') %>
 <script src="/js/chatPanel.js"></script>
 <script src="/js/roomExit.js"></script>
+<script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
 $(function() {
   document.documentElement.classList.add('cn-active');
@@ -880,6 +896,61 @@ $(function() {
     $('#cnSpect').text(spect.length ? '👀 ผู้ชม: ' + spect.map(m => m.name).join(', ') : '');
   }
 
+  // ---------- 🕘 ประวัติคำใบ้ (แผ่นล่างร่วม) · เทิร์นใหม่→เก่า · มีแค่ข้อมูลที่ทุกคนเห็นแล้ว (คำใบ้ + การ์ดที่เปิดแล้ว) ----------
+  const HS = window.HistorySheet;
+  const hist = HS ? HS.mount({ button: '#cnHistBtn', title: 'ประวัติ', onOpen: function() { renderHistory(); } }) : null;
+  function rosterPeople() {
+    const t = S.teams || {};
+    return [].concat((t.red || {}).members || [], (t.blue || {}).members || [], S.spectators || []);
+  }
+  function histWho(id, name) {
+    const people = rosterPeople();
+    const m = (id && people.find(p => p.playerId === id)) || (name && people.find(p => p.name === name)) || null;
+    if (!m && !name) return HS.who('<span class="hs-av" aria-hidden="true">🗳️</span>', 'ทีมโหวต');
+    const av = m && typeof window.renderPlayerAvatar === 'function'
+      ? window.renderPlayerAvatar({ playerId: m.playerId, avatar: m.avatar, avatarFrame: m.avatarFrame, avatarImage: m.avatarImage, color: m.color, playerName: m.name }, { size: 30 })
+      : '👤';
+    return HS.who('<span class="hs-av">' + av + '</span>', (m && m.name) || name);
+  }
+  function pickTag(color, team) {
+    if (color === team) return HS.tag('✅ ถูก', 'up');
+    if (color === 'assassin') return HS.tag('💀 มือสังหาร', 'down');
+    if (color === 'neutral') return HS.tag('🚶 คนเดินถนน', 'muted');
+    return HS.tag('❌ ของ' + (TEAM[color] || 'อีกทีม'), 'down');
+  }
+  function histTurn(turn, entry, covers) {
+    const team = entry ? entry.team : (covers[0] && covers[0].color);
+    const live = entry && !entry.endedBy && S.phase === 'guess' && entry.turn === S.turnNumber;
+    let out = '<div class="hs-hand" data-turn="' + turn + '"><div class="hs-hand-head"><span class="hs-hn">' + turn + '</span>' +
+      (team === 'red' || team === 'blue' ? '<span class="cn-hs-team is-' + team + '">' + (team === 'red' ? '🟥 ' : '🟦 ') + TEAM[team] + '</span>' : '') +
+      (live ? HS.tag('▶ กำลังทาย', 'gold') : (entry && entry.endedBy && END_TEXT[entry.endedBy] ? HS.tag(END_TEXT[entry.endedBy], 'muted') : '')) + '</div>';
+    if (entry) {
+      out += '<div class="hs-row' + (entry.byId === playerId ? ' is-self' : '') + '" data-kind="clue">' + histWho(entry.byId, entry.byName) +
+        '<span class="hs-ico" aria-hidden="true">💬</span><span class="hs-mid"><b class="cn-hs-clue">' + esc(entry.word) + '</b></span>' +
+        HS.tag('× ' + numText(entry.number), 'gold') + '</div>';
+      (entry.picks || []).forEach(function(p) {
+        out += '<div class="hs-row' + (p.byId && p.byId === playerId ? ' is-self' : '') + '" data-kind="pick" data-color="' + esc(p.color) + '">' + histWho(p.byId, p.byName) +
+          '<span class="hs-ico" aria-hidden="true">🔍</span><span class="hs-mid"><span class="cn-hs-word c-' + esc(p.color) + '">' + esc(p.word) + '</span></span>' + pickTag(p.color, entry.team) + '</div>';
+      });
+    }
+    covers.forEach(function(c) {
+      out += '<div class="hs-row" data-kind="cover" data-color="' + esc(c.color) + '">' + histWho(null, c.revealedBy || '?') +
+        '<span class="hs-ico" aria-hidden="true">' + (c.covered === 'flag' ? '🎁' : '🕶️') + '</span><span class="hs-mid"><span class="cn-hs-word c-' + esc(c.color) + '">' + esc(c.word) + '</span></span>' +
+        HS.tag(c.covered === 'flag' ? 'โบนัสทักท้วง' : 'ปิดให้ฝั่งโน้น', 'muted') + '</div>';
+    });
+    return out + '</div>';
+  }
+  function renderHistory() {
+    if (!hist || !hist.isOpen()) return;
+    const byTurn = {};
+    (S.clueLog || []).forEach(function(e) { (byTurn[e.turn] = byTurn[e.turn] || { entry: null, covers: [] }).entry = e; });
+    (S.board || []).forEach(function(c) {
+      if (c.revealed && c.covered && c.revealedTurn) (byTurn[c.revealedTurn] = byTurn[c.revealedTurn] || { entry: null, covers: [] }).covers.push(c);
+    });
+    const turns = Object.keys(byTurn).map(Number).sort(function(a, b) { return b - a; });
+    hist.render(turns.map(function(t) { return histTurn(t, byTurn[t].entry, byTurn[t].covers); }).join('') || '<div class="hs-empty">ยังไม่มีคำใบ้</div>', true);
+  }
+
   function renderFeed() {
     $('#cnFeed').html((S.history || []).slice().reverse().slice(0, 20).map(h => '<div>' + esc((h.icon || '') + ' ' + (h.text || '')) + '</div>').join(''));
   }
@@ -1020,6 +1091,9 @@ $(function() {
     function place() {
       if (mq.matches) $('#toggleChat').appendTo('.cn-tools');
       else $('#toggleChat').insertAfter('#chatBox');
+      // มือถือ: ⏹ จบเกม (หัวห้อง) ย้ายเข้าแผ่น 📜 ให้แถบบนมีที่พอสำหรับ 🕘 (ปุ่มละ ≥44px ที่ 360) · จอกว้างอยู่แถบบนเหมือนเดิม
+      if (mq.matches) $('#cnEndBtn').addClass('cn-end-in-sheet').appendTo('#cnSide');
+      else $('#cnEndBtn').removeClass('cn-end-in-sheet').insertBefore('#cnHistBtn');
       syncDockHeight();
     }
     place();
@@ -1142,6 +1216,7 @@ $(function() {
     renderLog();
     renderTeams();
     renderFeed();
+    renderHistory();
     renderDock();
     renderHostTools();
     consumeFx();
