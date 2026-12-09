@@ -114,7 +114,7 @@ function createGame(room, opts = {}) {
         fx: [],
         players: players.map(createPlayerState)
     };
-    room.gameState.players.forEach(p => { p.dice = new Array(START_DICE).fill(WILD); }); // ทอยจริงใน beginRound
+    room.gameState.players.forEach(p => { p.dice = new Array(START_DICE).fill(0); }); // ทอยจริงใน beginRound
     const first = Number(rng(0, players.length));
     beginRound(room, Number.isInteger(first) && first >= 0 && first < players.length ? first : 0, rng);
     return room.gameState;
@@ -332,13 +332,13 @@ function call(room, playerId, { step } = {}) {
 
 /**
  * ปิดช่วงเปิดถ้วย: เหลือคนเดียว = จบเกม · ไม่งั้นเริ่มรอบใหม่ (ผู้แพ้เริ่ม)
- * idempotent: ไม่ได้อยู่ในช่วง reveal (หรือ guard.round ไม่ตรง) = ไม่ทำอะไร คืน false · ทำแล้ว = true
+ * ใช้ guard { round, rng } เท่านั้น · idempotent: ไม่ได้อยู่ในช่วง reveal (หรือ guard.round ไม่ตรง) = ไม่ทำอะไร คืน false · ทำแล้ว = true
  */
 function resolveReveal(room, guard = {}) {
     const state = room && room.gameState;
     if (!state || state.mode !== MODE || state.status !== 'playing' || state.phase !== 'reveal' || !state.reveal) return false;
     if (guard.round !== undefined && guard.round !== null && Number(guard.round) !== Number(state.reveal.round)) return false;
-    if (guard.step !== undefined && guard.step !== null && Number(guard.step) !== Number(state.step)) return false;
+    // guard.round เท่านั้น (ไม่มี step guard: คนออก//skipTimer เพิ่ม step ระหว่างเปิดถ้วยได้)
     const rng = guard.rng || defaultRng;
     const alive = alivePlayers(state);
     if (alive.length <= 1) {
@@ -356,7 +356,7 @@ function computeStandings(stateOrRoom) {
     const state = stateOrRoom && stateOrRoom.gameState ? stateOrRoom.gameState : stateOrRoom;
     const alive = (state.players || [])
         .map((p, seat) => ({ p, seat }))
-        .filter(({ p }) => !p.left && p.dice.length > 0)
+        .filter(({ p }) => p.dice.length > 0)
         .sort((a, b) => (b.p.dice.length - a.p.dice.length) || (a.seat - b.seat));
     const order = alive.map(x => x.p.playerId).concat((state.eliminated || []).slice().reverse());
     // ผู้เล่นที่ไม่อยู่ในลำดับใดเลย (ไม่น่าเกิด) ต่อท้าย
@@ -402,12 +402,22 @@ function handlePlayerLeft(room, playerId, opts = {}) {
     const turnSeat = state.turn ? seatIndexOf(state, state.turn.playerId) : -1;
     player.left = true;
     pushHistory(room, '🚪', `${player.name} ออกจากโต๊ะ`, 'left');
-    const present = state.players.filter(p => !p.left);
-    if (state.players.length <= 2 || present.length < 2) return finishGame(room, 'มีคนออก', { abandoned: true });
-    if (!present.some(p => !isBotId(p.playerId))) return finishGame(room, 'คนจริงออกหมดแล้ว — จบเกม', { abandoned: true });
     const hadDice = player.dice.length > 0;
+    const aliveNow = state.players.filter(p => p.dice.length > 0).length;
+    // ผลตัดสินแล้วระหว่างเปิดถ้วย (เหลือผู้มีเต๋าคนเดียว) — คนออกไม่ล้มผล: ผู้ชนะยังชนะ ไม่ abandoned
+    if (state.phase === 'reveal' && aliveNow <= 1) {
+        bumpStep(state);
+        return state;
+    }
+    if (state.players.length <= 2) return finishGame(room, 'มีคนออก', { abandoned: true });
+    if (!state.players.some(p => !p.left && !isBotId(p.playerId))) return finishGame(room, 'คนจริงออกหมดแล้ว — จบเกม', { abandoned: true });
+    // ตกรอบอยู่แล้ว (ไม่มีเต๋า) = แค่ทำเครื่องหมายว่าออก ไม่แตะรอบที่เล่นอยู่
+    if (!hadDice) {
+        bumpStep(state);
+        return state;
+    }
     player.dice = [];
-    if (hadDice && !state.eliminated.includes(playerId)) state.eliminated.push(playerId);
+    if (!state.eliminated.includes(playerId)) state.eliminated.push(playerId);
     const alive = alivePlayers(state);
     if (alive.length <= 1 && state.phase !== 'reveal') return finishGame(room, alive.length === 1 ? 'เหลือผู้ชนะคนเดียว' : 'มีคนออก', { abandoned: alive.length === 0 });
     if (state.phase === 'bidding') {
@@ -531,6 +541,7 @@ function debugAction(room, actorId, action, args = {}) {
             assertBidding(state);
             const player = debugTarget(room, actorId, args.target);
             if (player.dice.length === 0) throw new Error('ผู้เล่นนี้ไม่มีเต๋าแล้ว');
+            if (state.bid && state.bid.by === player.playerId && player.dice.length === 1) throw new Error('เอาเต๋าลูกสุดท้ายของคนที่ทายอยู่ไม่ได้ — จบรอบก่อน');
             state.debugUsed = true;
             removeDie(state, player);
             if (alivePlayers(state).length <= 1) {

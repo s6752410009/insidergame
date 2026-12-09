@@ -230,14 +230,12 @@ function assertNoLeak(room, label) {
     callAs(room, 'p2');
     // โต๊ะ 3: นับ 3 = 5 < 6 → p1 เสีย
     eq(gs(room).reveal.loserId, 'p1', 'p1 เสีย');
-    const stepAtReveal = gs(room).step;
     rejectsUnchanged(room, () => bidAs(room, 'p0', 9, 3), /เปิดถ้วย/, 'ทายระหว่างเปิดถ้วยไม่ได้');
     rejectsUnchanged(room, () => callAs(room, 'p0'), /เปิดถ้วย/, 'โกหกระหว่างเปิดถ้วยไม่ได้');
     throws(() => engine.autoPlayTurn(room, 'p2'), /ไม่ถึงตา/, 'เล่นแทนระหว่างเปิดถ้วยไม่ได้');
     // guard ผิดรอบ = ไม่ทำอะไร
     eq(engine.resolveReveal(room, { round: 99 }), false, 'resolve ผิดรอบ = ไม่ทำ');
-    eq(engine.resolveReveal(room, { step: stepAtReveal - 1 }), false, 'resolve step เก่า = ไม่ทำ');
-    eq(gs(room).phase, 'reveal', 'ยังอยู่ในเปิดถ้วย');
+        eq(gs(room).phase, 'reveal', 'ยังอยู่ในเปิดถ้วย');
     // client เห็นเต๋าทุกคนตอนเปิดถ้วย
     const cs = engine.buildClientState(room, 'p0');
     eq(cs.reveal.dice.length, 3, 'reveal มีเต๋าทุกคน');
@@ -433,8 +431,8 @@ function assertNoLeak(room, label) {
     // ออกคนสุดท้ายเหลือ 2 → เล่นต่อ 2 คน แล้ว ... ออกอีก → ผู้ชนะปกติ
     engine.handlePlayerLeft(r2, 'p2', { rng: seeded(8) });
     eq(gs(r2).phase, 'finished', 'เหลือคนเดียว = จบ');
-    eq(gs(r2).abandoned, true, 'เหลือคนเดียวบนโต๊ะเพราะคนออก = abandoned ไม่นับสถิติ');
-    eq(gs(r2).winner, null, 'ไม่มีผู้ชนะ');
+    eq(gs(r2).abandoned, false, 'เหลือผู้มีเต๋าคนเดียวเพราะคนออก = ชนะปกติ');
+    eq(gs(r2).winner.playerId, 'p0', 'p0 ชนะ');
     // คนที่ตกรอบแล้วยังนั่งดูอยู่ + ผู้เล่นที่มีเต๋าออก → เหลือคนมีเต๋าคนเดียว = ชนะปกติ
     const r5 = mkRoom(3);
     setup(r5, [[2, 2, 2, 2, 2], [3, 3, 3, 3, 3], []], 0);
@@ -591,6 +589,69 @@ function assertNoLeak(room, label) {
     callAs(b, 'p1');
     throws(() => engine.debugAction(b, 'p0', 'endRound'), /ระหว่างรอบทาย/, 'ช่วงเปิดถ้วย endRound ไม่ได้');
     throws(() => engine.debugAction(b, 'p0', 'takeDie', { target: 'p1' }), /ระหว่างรอบทาย/, 'ช่วงเปิดถ้วย takeDie ไม่ได้');
+})();
+
+// ---------- regression: คนออก (รีวิวรอบ 1) ----------
+(function () {
+    // 1) คนที่ตกรอบแล้วออก ต้องไม่ล้มรอบที่เล่นอยู่
+    const room = mkRoom(3);
+    setup(room, [[2, 2, 2, 2, 2], [3, 3, 3, 3, 3], []], 0);
+    gs(room).eliminated.push('p2');
+    bidAs(room, 'p0', 3, 4);
+    const diceBefore = JSON.stringify(gs(room).players.map(p => p.dice));
+    const round = gs(room).round;
+    engine.handlePlayerLeft(room, 'p2', { rng: seeded(5) });
+    eq(gs(room).round, round, 'ตกรอบแล้วออก: รอบเดิม');
+    eq(gs(room).bid.quantity, 3, 'bid ยังอยู่');
+    eq(JSON.stringify(gs(room).players.map(p => p.dice)), diceBefore, 'เต๋าไม่ถูกทอยใหม่');
+    eq(cur(room), 'p1', 'ตาเดิม');
+    eq(player(room, 'p2').left, true, 'ทำเครื่องหมายว่าออก');
+    eq(gs(room).eliminated.filter(x => x === 'p2').length, 1, 'ไม่ลงบัญชีซ้ำ');
+    callAs(room, 'p1'); // เล่นต่อได้ตามปกติ
+    eq(gs(room).phase, 'reveal', 'เล่นต่อได้');
+
+    // 2) 2 คน: ผู้แพ้ที่ตกรอบออกระหว่างเปิดถ้วยสุดท้าย ผู้ชนะยังชนะ ไม่ abandoned
+    const two = mkRoom(2);
+    setup(two, [[2, 2, 2], [3]], 0);
+    bidAs(two, 'p0', 3, 2);
+    callAs(two, 'p1'); // p0 มี 2,2,2 = 3 ≥ 3 → ผู้โกหก p1 แพ้ ตกรอบ
+    eq(gs(two).reveal.loserId, 'p1', 'p1 แพ้');
+    eq(gs(two).reveal.loserOut, true, 'p1 ตกรอบ');
+    engine.handlePlayerLeft(two, 'p1');
+    eq(gs(two).phase, 'reveal', 'ยังเปิดถ้วย');
+    eq(gs(two).abandoned, false, 'ไม่ abandoned');
+    eq(engine.resolveReveal(two, { round: 1 }), true, 'resolve');
+    eq(gs(two).phase, 'finished', 'จบเกม');
+    eq(gs(two).winner.playerId, 'p0', 'ผู้ชนะยังชนะ');
+    eq(gs(two).abandoned, false, 'ยังไม่ abandoned');
+    eq(engine.isRanked(gs(two)), true, 'ยังนับสถิติ');
+    eq(JSON.stringify(gs(two).standings.map(r => r.playerId)), JSON.stringify(['p0', 'p1']), 'อันดับถูก');
+    // ออกก่อนผลตัดสิน (2 คน ระหว่างทาย) ยัง abandoned
+    const two2 = mkRoom(2);
+    engine.handlePlayerLeft(two2, 'p1');
+    eq(gs(two2).abandoned, true, 'ออกก่อนผลตัดสิน = abandoned');
+    // คนทายที่ตกรอบออกระหว่างเปิดถ้วยสุดท้าย
+    const two3 = mkRoom(2);
+    setup(two3, [[3, 3, 3, 3, 3], [2]], 1);
+    bidAs(two3, 'p1', 2, 6); // จริง 0 → p1 แพ้ ตกรอบ
+    callAs(two3, 'p0');
+    engine.handlePlayerLeft(two3, 'p1');
+    engine.resolveReveal(two3, { round: 1 });
+    eq(gs(two3).winner.playerId, 'p0', 'คนทายที่ตกรอบออก ผู้ชนะยังชนะ');
+    eq(engine.isRanked(gs(two3)), true, 'ยังนับสถิติ');
+    // /m takeDie ลูกสุดท้ายของคนที่ทายอยู่ถูกปฏิเสธ
+    const t = mkRoom(3);
+    setup(t, [[2], [3, 3, 3, 3, 3], [4, 4, 4, 4, 4]], 0);
+    bidAs(t, 'p0', 1, 2);
+    throws(() => engine.debugAction(t, 'p0', 'takeDie', { target: 'p0' }), /จบรอบก่อน/, 'takeDie คนทายลูกสุดท้ายไม่ได้');
+    // ผู้เล่นออกจนเหลือคนเดียวที่ยังมีเต๋า (ออกทีละคน) = ชนะปกติ ไม่ขึ้นกับว่าออกหรือตกรอบ
+    const l = mkRoom(3);
+    setup(l, [[2, 2, 2, 2, 2], [3, 3, 3, 3, 3], [4, 4, 4, 4, 4]], 0);
+    engine.handlePlayerLeft(l, 'p1', { rng: seeded(3) });
+    engine.handlePlayerLeft(l, 'p2', { rng: seeded(3) });
+    eq(gs(l).phase, 'finished', 'ออกจนเหลือคนเดียว');
+    eq(gs(l).winner.playerId, 'p0', 'คนสุดท้ายชนะเหมือนตกรอบ');
+    eq(gs(l).abandoned, false, 'ไม่ abandoned');
 })();
 
 // ---------- รูปร่าง client ----------
