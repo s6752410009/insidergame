@@ -1,6 +1,7 @@
 <%- contentFor('content') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
+<link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 <style>
   /* ปริศนาฆาตกรรม — โครงสีตาม Material Design 3 dark theme color roles (m3.material.io/styles/color/roles, Apache-2.0):
      พื้นเทาเย็น · การ์ดยกระดับ · สีหลักแดงสีเดียว · ทองเฉพาะ "ตาคุณ"/เวลา · การ์ดหลักฐานสีเทาอ่อนเย็น
@@ -269,6 +270,7 @@
   }
   @keyframes myPop { from { transform: scale(.85); opacity: 0; } }
   .my-pop { animation: myPop .3s cubic-bezier(.2,.9,.3,1.2); }
+  .my-hs-clue { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @media (prefers-reduced-motion: reduce) { .my-pop { animation: none; } }
 </style>
 
@@ -277,6 +279,7 @@
   <div class="my-top">
     <button type="button" id="myExitBtn" class="my-icon" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">ออก</button>
     <span id="myChip" class="my-chip">🔎 ปริศนาฆาตกรรม</span>
+    <button type="button" id="myHistBtn" class="my-icon hs-btn" aria-label="ประวัติคดี" title="ประวัติคดี"></button>
     <button type="button" id="myCardOpen" class="my-icon" aria-label="ตัวละครของฉัน" aria-controls="myCardSheet" aria-expanded="false" title="ตัวละครของฉัน">🕵️</button>
     <button type="button" id="myCluesOpen" class="my-icon" aria-label="เบาะแสทั้งหมด" aria-controls="myCluesSheet" aria-expanded="false" title="เบาะแส">🔎<span id="myClueBadge" class="my-badge" hidden></span></button>
   </div>
@@ -328,4 +331,5 @@
 <script src="/js/chatPanel.js"></script>
 <script src="/js/roomExit.js"></script>
 <script src="/js/mysteryText.js?v=2"></script>
+<script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script src="/js/mysteryBoard.js?v=5"></script>

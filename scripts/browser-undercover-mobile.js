@@ -12,6 +12,7 @@ const { spawn } = require('child_process');
 const { randomUUID } = require('crypto');
 const { io } = require('socket.io-client');
 const { chromium } = require('playwright');
+const checkHistory = require('./history-sheet-check');
 
 const SHOT_DIR = process.env.UNDERCOVER_SHOT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'undercover-shots-'));
 fs.mkdirSync(SHOT_DIR, { recursive: true });
@@ -196,6 +197,8 @@ async function layoutProblems(page) {
                 await v.page.setViewportSize({ width: 360, height: 740 });
                 await delay(120);
                 const small = await v.page.evaluate(fitCheck);
+                // แถบบน (🚪 🕘 📋 🔊 📖 👥 แชท + 🃏) ทุกปุ่ม ≥44px ไม่ล้นจอ 360 ทุกเฟส
+                await checkHistory.checkFit(v.page, { bar: '.uc-tools', label: `${label}/${v.tag}/360`, assert });
                 await v.page.setViewportSize({ width: 390, height: 844 });
                 await delay(120);
                 assert(small.scroll <= 1 && small.hidden.length === 0, `${label}/${v.tag}: 360×740 ต้องพอดีจอ (เกิน ${small.scroll}px · ${small.hidden.join(', ')})`);
@@ -295,6 +298,14 @@ async function layoutProblems(page) {
         const civTarget = liveBots().find(b => roleOf(b) === 'civilian' && b !== host) || liveBots().find(b => roleOf(b) === 'civilian');
         for (const v of viewers) await pageVote(v.page, civTarget.id);
         await snap('05-vote-picked');
+        // 🕘 ระหว่างโหวตรอบแรก: ยังไม่มีผลโหวต/บทของใคร (ทุกบท) · payload ไม่มี voteLog
+        for (const b of bots) assert(!(view(b).voteLog || []).length, 'ระหว่างโหวต: payload ยังไม่มีผลโหวต');
+        for (const v of viewers) {
+            await checkHistory(v.page, {
+                button: '#ucHistBtn', label: 'undercover/vote1/' + v.tag, assert, minRows: 0,
+                forbid: [/สายแฝง/, /Mr\. White/, /พลเมือง/, /เสียง/], forbidSel: ['[data-kind="votes"]', '[data-kind="out"]', '[data-kind="tie"]']
+            });
+        }
         // มือถือ: ลืมคำ → 🃏 เปิดแผ่นล่าง · 📋 วง/คำใบ้/บันทึก เป็นแผ่นล่าง
         {
             const p0 = viewers.find(v => v.bot !== mw) || viewers[0];
@@ -311,6 +322,7 @@ async function layoutProblems(page) {
             assert(seatCount === 6, 'แผ่น 📋 ต้องมีผู้เล่นครบ 6 คน: ' + seatCount);
             const closeBox = await p0.page.$eval('#ucInfo .uc-sheet-close', el => { const r = el.getBoundingClientRect(); return { h: r.height, top: r.top }; });
             assert(closeBox.h >= 44 && closeBox.top >= 0, 'ปุ่มปิดแผ่นต้องกดง่ายและอยู่ในจอ');
+            assert(await p0.page.isVisible('#ucInfo .uc-sheet-head #ucHowTo'), 'มือถือ: 📖 วิธีเล่น อยู่ในหัวแผ่น 📋');
             await p0.page.screenshot({ path: path.join(SHOT_DIR, '05b-info-sheet-' + p0.tag + '-390.png') });
             await p0.page.click('#ucSheetBackdrop', { position: { x: 20, y: 20 } });
             assert(!(await p0.page.isVisible('#ucInfo')), 'แตะพื้นหลังต้องปิดแผ่น');
@@ -329,6 +341,12 @@ async function layoutProblems(page) {
             const txt = await v.page.textContent('.uc-votelist');
             assert(/โหวตโดย/.test(txt), `${v.tag}: หน้าเฉลยต้องบอกว่าใครโหวตใคร`);
         }
+        // 🕘 หลังเฉลยรอบ 1: คนออก + บท + ใครโหวตใคร (อวาตาร์) + จำนวนเสียง
+        await checkHistory(viewers[0].page, {
+            button: '#ucHistBtn', label: 'undercover/elim1', assert, minRows: 2,
+            require: [/โดนโหวตออก/, /พลเมือง/, /\d เสียง/], forbid: [/สายแฝง/, /Mr\. White/],
+            shot: path.join(SHOT_DIR, 'hist-elim1-390.png')
+        });
         await pageOf(host).click('#ucContinueBtn');
         await waitFor(() => hostView().phase === 'clue', 5000, 'round 2');
 
@@ -421,6 +439,15 @@ async function layoutProblems(page) {
             assert(/เสมอกัน: /.test(await v.page.textContent('#ucNowSub')), `${v.tag}: โหวตใหม่ต้องบอกว่าใครเสมอกัน`);
         }
         await snap('09b-revote');
+        // 🕘 โหวตเสมอ: บอกแค่ว่าใครเสมอ (ไม่มีคะแนนรอบแรกระหว่างรอโหวตใหม่ · ไม่บอกว่าใครโหวตใคร) · คำใบ้เพิ่มอยู่บนแถวเสมอ (ใหม่→เก่า)
+        {
+            assert((hostView().voteLog || []).filter(e => e.kind === 'tie').every(e => !Object.keys(e.counts || {}).length && !Object.keys(e.votes || {}).length), 'payload: แถวเสมอไม่มีคะแนนรอบแรก');
+            const info = await checkHistory(viewers[0].page, {
+                button: '#ucHistBtn', label: 'undercover/revote', assert, minRows: 2, forbidSel: ['[data-kind="tie"] .hs-num'],
+                require: [/เสมอ · ใบ้เพิ่ม/, /ใบ้เพิ่ม/], shot: path.join(SHOT_DIR, 'hist-revote-390.png')
+            });
+            assert(/▶ รอบนี้/.test(info.text), 'รอบที่กำลังเล่นมีป้าย ▶ รอบนี้');
+        }
         for (const v of viewers) {
             if (!(await v.page.$('#ucVoteConfirm'))) continue;
             await pageVote(v.page, v.bot === uc ? yId : uc.id);
@@ -432,6 +459,25 @@ async function layoutProblems(page) {
         await waitFor(() => hostView().phase === 'finished', 5000, 'finished');
         await delay(1200);
         await snap('10-finished');
+        // 🕘 จบเกม 360: ทุกรอบใหม่→เก่า · Mr. White ทายผิด · รีเฟรชแล้วยังอยู่ (state ห้อง)
+        {
+            const hp = viewers[0].page;
+            await hp.setViewportSize({ width: 360, height: 740 });
+            await delay(300);
+            const info = await checkHistory(hp, {
+                button: '#ucHistBtn', label: 'undercover/finished/360', assert, minRows: 6,
+                require: [/ทายผิด/, /Mr\. White/, /สายแฝง/, /โดนโหวตออก/], shot: path.join(SHOT_DIR, 'hist-finished-360.png')
+            });
+            const order = await hp.evaluate(() => [...document.querySelectorAll('.hs-hand[data-round]')].map(e => Number(e.dataset.round)));
+            assert(order.join() === '3,2,1', 'รอบเรียงใหม่→เก่า ' + order.join());
+            await hp.reload({ waitUntil: 'domcontentloaded' });
+            await delay(1800);
+            await hp.click('#ucHistBtn');
+            await hp.waitForSelector('.hs:not([hidden]) .hs-row', { timeout: 5000 });
+            assert((await hp.$$('.hs:not([hidden]) .hs-row')).length === info.rows, 'รีเฟรชแล้วประวัติครบเท่าเดิม');
+            await hp.keyboard.press('Escape');
+            await hp.setViewportSize({ width: 390, height: 844 });
+        }
         for (const v of viewers) {
             const txt = await v.page.textContent('#ucStage');
             assert(/พลเมืองชนะ/.test(txt) && /คำสายแฝง/.test(txt), `${v.tag}: หน้าจบต้องบอกผู้ชนะและเปิดคำ`);

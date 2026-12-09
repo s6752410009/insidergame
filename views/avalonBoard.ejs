@@ -1,6 +1,12 @@
 <%- contentFor('content') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
+<link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
+<style>
+  /* 🕘 แผ่นประวัติ: อวาตาร์เรียง (ทีม/คนโหวต) */
+  .hs .av-hs-strip { display: inline-flex; flex-wrap: wrap; gap: 3px; min-width: 0; }
+  .hs .av-hs-strip .hs-av { width: 24px; height: 24px; font-size: 0.85rem; box-shadow: 0 0 0 1.5px var(--c, oklch(0.85 0.12 82)); }
+</style>
 <style>
   html.av-active,
   html.av-active body.content {
@@ -409,6 +415,7 @@
     .av-logsheet { display: none; }
     .av.log-open .av-logsheet { display: block; position: fixed; left: 0; right: 0; bottom: 0; max-height: 88dvh; overflow-y: auto; z-index: 9001; padding: 12px 14px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0; background: var(--av-surface); border-top: 1px solid var(--av-line); box-shadow: 0 -12px 40px rgb(0 0 0 / 0.5); }
     .av-logsheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--display); }
+    .av-logsheet-head #avHowBtn { margin-left: auto; }
     .av-logsheet .av-log { margin-top: 8px; }
     .av-logsheet .av-log-list { max-height: none; }
     .av-logsheet-backdrop.is-open { display: block; position: fixed; inset: 0; z-index: 9000; background: rgb(0 0 0 / 0.6); }
@@ -431,6 +438,7 @@
     <div class="av-top-actions">
       <button type="button" id="avExitBtn" class="av-chip av-chip--exit" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">🚪 ออก</button>
       <button type="button" id="avRoleBtn" class="av-chip" aria-label="ดูบทของฉัน" title="บทของฉัน">🎭<span class="av-role-text"> บทของฉัน</span></button>
+      <button type="button" id="avHistBtn" class="av-chip hs-btn" aria-label="ประวัติ" title="ประวัติ"></button>
       <button type="button" id="avLogBtn" class="av-chip av-log-open" aria-label="สรุปภารกิจและบันทึกเกม" aria-expanded="false" aria-controls="avLogSheet">📜</button>
       <button type="button" id="avSoundBtn" class="av-chip" aria-pressed="true" data-control-icon="sound" aria-label="เสียงเกม" title="เสียงเกม">🔊 เสียง</button>
       <button type="button" id="avHowBtn" class="av-chip" aria-label="วิธีเล่น" data-control-icon="help" title="วิธีเล่น">?<span class="av-chip-label">วิธีเล่น</span></button>
@@ -518,6 +526,7 @@
 <%- contentFor('script') %>
 <script src="/js/chatPanel.js"></script>
 <script src="/js/roomExit.js"></script>
+<script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
 $(function() {
   document.documentElement.classList.add('av-active');
@@ -1160,9 +1169,15 @@ $(function() {
   // มือถือ: ปุ่มแชทอยู่ในแถบบน ไม่ลอยทับปุ่มหลักล่างจอ · จอกว้างคงปุ่มลอยเดิม
   (function placeChatToggle() {
     const mq = window.matchMedia('(max-width: 640px)');
+    // มือถือ: ? วิธีเล่น ย้ายเข้าหัวแผ่น 📜 ให้แถบบนมีที่พอสำหรับ 🕘 (ปุ่มละ ≥44px ที่ 360) · จอกว้างอยู่แถบบนเหมือนเดิม
+    const howAnchor = document.createComment('howto');
+    const howBtn = document.getElementById('avHowBtn');
+    howBtn.parentNode.insertBefore(howAnchor, howBtn);
     function place() {
       if (mq.matches) $('#toggleChat').appendTo('.av-top-actions');
       else $('#toggleChat').insertAfter('#chatBox');
+      if (mq.matches) $('#avLogClose').before(howBtn);
+      else howAnchor.parentNode.insertBefore(howBtn, howAnchor.nextSibling);
     }
     place();
     if (mq.addEventListener) mq.addEventListener('change', place); else if (mq.addListener) mq.addListener(place);
@@ -1251,6 +1266,62 @@ $(function() {
     }
   }
 
+  /* ------------------------------------------------------------ 🕘 ประวัติภารกิจ (แผ่นล่างร่วม) */
+  // ใหม่→เก่า ทีละภารกิจ: ผลภารกิจ (ทีม + การ์ดล้ม) · ทุกครั้งที่โหวตทีม (ใครเห็นด้วย/คัดค้าน) · นางแห่งทะเลสาบ (ใครส่องใคร ไม่บอกผล)
+  // ทุกอย่างเปิดเผยแล้วตอนเกิด — ระหว่างโหวต/ลงการ์ดยังไม่มีอะไรของรอบนั้นในแผ่น
+  const HS = window.HistorySheet;
+  const hist = HS ? HS.mount({ button: '#avHistBtn', title: 'ประวัติ', onOpen: function() { renderHistory(); } }) : null;
+  function histWho(id) {
+    const p = player(id) || { playerId: id, name: '?' };
+    return HS.who('<span class="hs-av">' + avatarHtml(p, 30) + '</span>', p.name);
+  }
+  function histStrip(ids) {
+    return '<span class="av-hs-strip">' + (ids || []).map(function(id) { const p = player(id) || { playerId: id, name: '?' }; return '<span class="hs-av" title="' + esc(p.name) + '">' + avatarHtml(p, 24) + '</span>'; }).join('') + '</span>';
+  }
+  function histVote(v) {
+    const yes = (v.votes || []).filter(function(x) { return x.vote === 'approve'; }).map(function(x) { return x.playerId; });
+    const no = (v.votes || []).filter(function(x) { return x.vote !== 'approve'; }).map(function(x) { return x.playerId; });
+    let out = '<div class="hs-row" data-kind="proposal">' + histWho(v.leaderId) + '<span class="hs-ico" aria-hidden="true">👑</span>' +
+      '<span class="hs-mid">' + histStrip(v.teamIds) + '</span>' + HS.tag((v.approved ? '✅ ผ่าน ' : '❌ ไม่ผ่าน ') + v.approveCount + ':' + v.rejectCount, v.approved ? 'up' : 'down') + '</div>';
+    if (yes.length) out += '<div class="hs-row" data-kind="approve"><span class="hs-ico" aria-hidden="true">👍</span><span class="hs-mid">' + histStrip(yes) + '</span>' + HS.tag('เห็นด้วย ' + yes.length, 'up') + '</div>';
+    if (no.length) out += '<div class="hs-row" data-kind="reject"><span class="hs-ico" aria-hidden="true">👎</span><span class="hs-mid">' + histStrip(no) + '</span>' + HS.tag('คัดค้าน ' + no.length, 'down') + '</div>';
+    return out;
+  }
+  function renderHistory() {
+    if (!hist || !hist.isOpen() || !S) return;
+    const votes = S.voteLog || [];
+    const checks = (S.lady && S.lady.checks) || [];
+    const quests = (S.quests || []).filter(function(q) {
+      return q.result || votes.some(function(v) { return v.questNumber === q.number; }) || checks.some(function(c) { return c.afterQuest === q.number; });
+    }).slice().reverse();
+    let out = '';
+    const w = S.winner;
+    if (S.phase === 'finished' && w && S.assassinId && S.assassinTargetId) {
+      const hit = w.reason === 'assassin';
+      out += '<div class="hs-hand" data-kind="end"><div class="hs-hand-head">' + HS.tag('🗡️ ลอบสังหาร', 'gold') + '</div>' +
+        '<div class="hs-row" data-kind="assassin">' + histWho(S.assassinId) + '<span class="hs-ico" aria-hidden="true">🗡️</span><span class="hs-mid">' + histWho(S.assassinTargetId) + '</span>' +
+        HS.tag(hit ? 'แทงโดนเมอร์ลิน' : 'แทงพลาด', hit ? 'down' : 'up') + '</div></div>';
+    }
+    quests.forEach(function(q) {
+      const isLive = !q.result && S.phase !== 'finished';
+      const head = q.result
+        ? HS.tag(q.result === 'success' ? '🏆 สำเร็จ' : '💥 ล้มเหลว', q.result === 'success' ? 'up' : 'down')
+        : HS.tag(isLive ? '▶ ภารกิจนี้' : 'ไม่ได้ออก', isLive ? 'gold' : 'muted');
+      let rows = '';
+      checks.filter(function(c) { return c.afterQuest === q.number; }).reverse().forEach(function(c) {
+        rows += '<div class="hs-row" data-kind="lady">' + histWho(c.holderId) + '<span class="hs-ico" aria-hidden="true">🌊</span><span class="hs-mid">' + histWho(c.targetId) + '</span>' + HS.tag('ส่องฝ่าย', 'muted') + '</div>';
+      });
+      if (q.result) {
+        rows += '<div class="hs-row" data-kind="quest">' + (q.leaderId ? histWho(q.leaderId) : '') + '<span class="hs-ico" aria-hidden="true">' + (q.result === 'success' ? '🏆' : '💥') + '</span>' +
+          '<span class="hs-mid">' + histStrip(q.teamIds) + '</span>' + HS.tag('ล้ม ' + (q.failCount || 0) + ' ใบ', (q.failCount || 0) ? 'down' : 'muted') + '</div>';
+      }
+      votes.filter(function(v) { return v.questNumber === q.number; }).slice().reverse().forEach(function(v) { rows += histVote(v); });
+      out += '<div class="hs-hand" data-quest="' + q.number + '"><div class="hs-hand-head"><span class="hs-hn">' + q.number + '</span>' + head +
+        HS.tag(q.size + ' คน' + (q.failsNeeded > 1 ? ' · ต้องล้ม ' + q.failsNeeded : ''), 'muted') + '</div>' + rows + '</div>';
+    });
+    hist.render(out || '<div class="hs-empty">ยังไม่มี</div>', true);
+  }
+
   /* ------------------------------------------------------------ misc */
   function renderLog() {
     $('#avLog').html((S.history || []).map(function(h) {
@@ -1300,6 +1371,7 @@ $(function() {
     renderSeats();
     renderAction();
     renderLog();
+    renderHistory();
     tickTimer();
     pingNeed();
     playFx();
@@ -1317,6 +1389,7 @@ $(function() {
 
   /* ------------------------------------------------------------ chrome */
   $('#avHowBtn').on('click', function() {
+    setLogSheet(false);
     Swal.fire({
       title: 'อวาลอน เล่นยังไง',
       html: '<div style="text-align:left; line-height:1.6; font-size:0.95rem;">' +

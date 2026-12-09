@@ -14,6 +14,8 @@ const fs = require('fs');
 const os = require('os');
 const { randomUUID } = require('crypto');
 const { chromium } = require('playwright');
+const checkHistory = require('./history-sheet-check');
+const reLit = text => new RegExp(String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 
 const PORT = Number(process.env.DRAWGUESS_MOBILE_PORT) || 8812;
 const SHOT_DIR = process.env.DRAWGUESS_SHOT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'drawguess-shots-'));
@@ -363,6 +365,13 @@ async function oneScreenProblems(page) {
         await waitFor(async () => /1\/3/.test(await guessers1[1].page.$eval('.dg-count', el => el.textContent).catch(() => '')), 3000, 'ตัวนับทายถูก 1/3');
         await guess(guessers1[0], 'ง่ายมากเลย');
         await snap('12-solved', [guessers1[0], desk === d1 ? guessers1[2] : desk], { wait: 300 });
+        // 🕘 ระหว่างวาด: คนที่ยังไม่ถูกเห็นแค่แถว "ตานี้" (คนวาด + ใครถูกแล้ว) — ไม่มีคำ ไม่มีตาที่จบ
+        const histWatcher = guessers1.find(p => !p.desktop && p !== guessers1[0]) || guessers1[1];
+        await checkHistory(histWatcher.page, {
+            button: '#dgHistBtn', label: 'drawguess/draw-unsolved', assert, minRows: 2,
+            forbid: [reLit(word1)], forbidSel: ['[data-kind="turn"]'], require: [/ตานี้/, /ทายถูกที่ 1/],
+            shot: path.join(SHOT_DIR, 'hist-draw-unsolved-390.png')
+        });
         const unsolvedFeed = await guessers1[1].page.textContent('#dgFeed');
         assert(/ทายถูก/.test(unsolvedFeed) && !/ง่ายมากเลย/.test(unsolvedFeed), 'คนยังไม่ถูกเห็น ✅ แต่ไม่เห็นแชทคนที่ถูก');
         // คีย์บอร์ดเปิด (จอเตี้ย) — ภาพกับช่องทายต้องยังอยู่ครบ
@@ -377,6 +386,12 @@ async function oneScreenProblems(page) {
         const revealText = await guessers1[0].page.textContent('#dgOverlay');
         assert(revealText.includes(word1) && /\+\d+/.test(revealText), 'เฉลยคำ + แต้มตานี้');
         assert(/ต่อไป/.test(revealText), 'เฉลยบอกคนวาดตาถัดไป');
+        // 🕘 หลังเฉลย: ตาที่จบมีคำ + คนวาด + ใครถูกลำดับไหนได้กี่แต้ม
+        await checkHistory(guessers1[0].page, {
+            button: '#dgHistBtn', label: 'drawguess/reveal', assert, minRows: 1 + guessers1.length,
+            require: [reLit(word1), /ถูก \d+ คน/, /ทายถูกที่ 1/, /\+\d+/],
+            shot: path.join(SHOT_DIR, 'hist-reveal-390.png')
+        });
 
         // ---------- ตาที่เหลือ
         let guard = 0;
@@ -432,6 +447,27 @@ async function oneScreenProblems(page) {
         assert(doneTested, 'ได้ทดสอบปุ่มวาดเสร็จแล้ว');
         assert((await host.page.$$('.dg-final .tl')).length === players.length && /ทายถูก \d+\/\d+ ตา/.test(finalText), 'สรุปรายคน: ทายถูกกี่ตา · วาดแล้วมีคนถูกกี่ครั้ง');
         assert(await host.page.$('#dgAgainBtn') && !(await b.page.$('#dgAgainBtn')), 'ปุ่มเล่นอีกรอบเฉพาะหัวห้อง');
+        // 🕘 จบเกม: ทุกตามีหัวรอบ เรียงใหม่→เก่า · 360×740 ปุ่มแถบบน ≥44 ไม่ล้น · หน้าไม่เลื่อน
+        const histPhone = players.find(p => !p.desktop);
+        await checkHistory.checkFit(histPhone.page, { bar: '.dg-tools', label: 'drawguess/finished/390', assert });
+        await histPhone.page.setViewportSize({ width: 360, height: 740 });
+        await delay(400);
+        await checkHistory.checkFit(histPhone.page, { bar: '.dg-tools', label: 'drawguess/finished/360', assert });
+        const finInfo = await checkHistory(histPhone.page, {
+            button: '#dgHistBtn', label: 'drawguess/finished/360', assert, minRows: players.length,
+            require: [/รอบ 1/], shot: path.join(SHOT_DIR, 'hist-finished-360.png')
+        });
+        assert(!/ตานี้/.test(finInfo.text), 'จบเกมแล้วไม่มีแถว "ตานี้"');
+        const turnOrder = await histPhone.page.evaluate(() => [...document.querySelectorAll('.hs-row[data-kind="turn"]')].map(r => Number(r.dataset.turn)));
+        assert(turnOrder.length >= players.length && turnOrder.every((t, i) => i === 0 || t < turnOrder[i - 1]), 'ตาเรียงใหม่→เก่า ' + turnOrder.join(','));
+        await histPhone.page.setViewportSize({ width: 390, height: 844 });
+        // รีเฟรชแล้วประวัติยังอยู่ (เก็บใน state ห้อง ไม่ใช่ในเครื่อง)
+        await histPhone.page.reload();
+        await histPhone.page.waitForSelector('#dgRoot[data-phase="finished"]', { timeout: 15000 });
+        await histPhone.page.click('#dgHistBtn');
+        await histPhone.page.waitForSelector('.hs:not([hidden]) .hs-row[data-kind="turn"]', { timeout: 5000 });
+        assert((await histPhone.page.$$('.hs:not([hidden]) .hs-row[data-kind="turn"]')).length === turnOrder.length, 'รีเฟรชแล้วประวัติครบเท่าเดิม');
+        await histPhone.page.keyboard.press('Escape');
 
         // ---------- เล่นอีกรอบ
         await host.page.click('#dgAgainBtn');

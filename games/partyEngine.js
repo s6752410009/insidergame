@@ -60,6 +60,8 @@ function createInitialState() {
         phaseEndsAt: null,
         tally: {},
         history: [],
+        // ผลรอบที่เปิดแล้ว (ใหม่→เก่า) สำหรับแผ่น 🕘 · มีแต่ข้อมูลที่เปิดบนจอทุกคนแล้ว (ไม่มีว่าใครโหวตใคร)
+        rounds: [],
         step: 0,
         fx: [],
         fxSeq: 0
@@ -97,6 +99,10 @@ function pushFx(room, event) {
 }
 function pushHistory(room, icon, text) {
     room.gameState.history = [{ icon, text, round: room.gameState.round, at: new Date().toISOString() }, ...(room.gameState.history || [])].slice(0, 40);
+}
+const ROUND_LOG_LIMIT = 40;
+function pushRound(room, entry) {
+    room.gameState.rounds = [{ round: room.gameState.round, at: Date.now(), ...entry }, ...(room.gameState.rounds || [])].slice(0, ROUND_LOG_LIMIT);
 }
 function assertPlaying(room) {
     if (!room?.gameState || room.gameState.mode !== MODE || room.gameState.status !== 'playing') throw new Error('เกมยังไม่เริ่มหรือจบไปแล้ว');
@@ -167,6 +173,7 @@ function startRound(room, env = null) {
         state.phaseEndsAt = null;
         const turn = getPlayer(room, state.turnId);
         pushHistory(room, '🃏', `${turn ? turn.name : ''} เปิด ${card.rank}${card.suit} · ${rule.title}`);
+        pushRound(room, { kind: 'cards', rank: card.rank, suit: card.suit, title: rule.title, turnId: state.turnId, turnName: turn ? turn.name : '', text: state.question ? state.question.text : null });
     } else {
         state.question = pickQuestion(room, state.kind);
         state.phase = 'question';
@@ -222,6 +229,14 @@ function revealRound(room, env = null) {
     state.phase = 'reveal';
     state.phaseEndsAt = null;
     const names = hitIds.map(id => getPlayer(room, id)?.name).filter(Boolean);
+    pushRound(room, {
+        kind: state.question.kind,
+        text: state.question.text,
+        hits: hitIds.map(id => ({ playerId: id, name: getPlayer(room, id)?.name || 'ผู้เล่น' })),
+        counts: Object.entries(counts).map(([id, n]) => ({ playerId: id, name: getPlayer(room, id)?.name || 'ผู้เล่น', n })).sort((a, b) => b.n - a.n),
+        voters: state.result.voters,
+        penalty: state.result.penalty
+    });
     pushHistory(room, state.question.kind === 'never' ? '🙊' : '🫵', names.length ? `${names.join(', ')} โดน — ${state.question.text}` : `ไม่มีใครโดน — ${state.question.text}`);
     pushFx(room, { kind: 'reveal', hitIds });
     bumpStep(room);
@@ -364,6 +379,7 @@ function buildClientState(room, viewerId) {
         players,
         tally: Object.entries(state.tally || {}).map(([playerId, hits]) => ({ playerId, hits, name: getPlayer(room, playerId)?.name || 'ผู้เล่น' })).sort((a, b) => b.hits - a.hits),
         history: (state.history || []).slice(0, 12),
+        rounds: state.rounds || [],
         fx: state.fx || [],
         fxSeq: state.fxSeq || 0,
         finishReason: state.finishReason || null

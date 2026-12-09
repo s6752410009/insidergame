@@ -60,6 +60,8 @@ function createInitialState() {
         skips: {},
         votes: {},
         sharedClues: [],
+        // บทที่เล่าจบแล้ว (เก่า→ใหม่) สำหรับแผ่น 🕘: ใครเล่า · คุยจบเพราะโหวตข้ามหรือหมดเวลา — ข้อมูลที่เห็นบนจอทุกคนอยู่แล้ว
+        chapterLog: [],
         result: null,
         finishReason: null,
         step: 0
@@ -157,6 +159,9 @@ function enterDiscuss(room, env) {
     const state = room.gameState;
     state.phase = 'discuss';
     state.openedChapters = state.chapter;
+    const narrator = getPlayer(room, state.narratorId);
+    state.chapterLog = (state.chapterLog || []).filter(c => c.chapter !== state.chapter)
+        .concat({ chapter: state.chapter, narratorId: state.narratorId || null, narratorName: narrator ? narrator.name : null, ended: null });
     state.skips = {};
     state.phaseEndsAt = now(env) + state.discussMinutes * 60000;
     bumpStep(room);
@@ -228,6 +233,8 @@ function skipMajority(room) {
 
 function advanceFromDiscuss(room, env) {
     const state = room.gameState;
+    const log = (state.chapterLog || []).find(c => c.chapter === state.chapter);
+    if (log && !log.ended) log.ended = skipMajority(room) ? 'skip' : 'time';
     return state.chapter < CHAPTER_COUNT ? enterNarrate(room, state.chapter + 1, env) : enterVote(room, env);
 }
 
@@ -334,7 +341,7 @@ function shareClue(room, playerId, clueId, context = null) {
         if (!clue || clue.id !== clueId) continue;
         if (i + 1 > state.openedChapters) throw new Error('บทนี้ยังไม่เปิด');
         if (state.sharedClues.some(s => s.id === clueId)) throw new Error('เปิดเบาะแสนี้ให้ทุกคนแล้ว');
-        state.sharedClues.push({ chapter: i + 1, id: clue.id, text: clue.text, byPlayerId: playerId, byName: player.name });
+        state.sharedClues.push({ chapter: i + 1, id: clue.id, text: clue.text, byPlayerId: playerId, byName: player.name, during: state.chapter });
         // ไม่เพิ่ม step — ไม่ใช่การเปลี่ยนเฟส
         return state;
     }
@@ -499,6 +506,7 @@ function buildClientState(room, viewerId) {
         witnesses: pub.witnesses.map(w => ({ ...w, seated: seatedChars.has(w.id) })),
         clues: pub.clues,
         sharedClues: state.sharedClues.slice(),
+        chapterLog: (state.chapterLog || []).slice(),
         me: isSeat(self) && !self.left ? ownCard(state, self) : null,
         voteOptions: isSeat(self) && !self.left && state.phase === 'vote' ? voteOptions(room, viewerId) : [],
         myVote: state.phase === 'vote' ? (state.votes[viewerId] ?? null) : null,

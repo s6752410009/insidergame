@@ -12,6 +12,7 @@ const { randomUUID } = require('crypto');
 const { io } = require('socket.io-client');
 const { chromium } = require('playwright');
 const { auditBoard } = require('./mobile-e2e-utils');
+const checkHistory = require('./history-sheet-check');
 
 const OUT = process.argv[2] || path.join(process.env.GAME_DATA_DIR, 'shots');
 fs.mkdirSync(OUT, { recursive: true });
@@ -207,6 +208,16 @@ async function layoutProblems(page) {
                 // จอเล็ก 360×740 ก็ต้องจบในจอเดียว
                 await goodP.page.setViewportSize({ width: 360, height: 740 });
                 await shot(goodP, 'vote-360');
+                // 🕘 ระหว่างโหวตทีมแรก: แถบบน ≥44px ไม่ล้น · แผ่นยังว่าง (ไม่มีผลโหวต/บท) · payload ไม่มี voteLog
+                await checkHistory.checkFit(goodP.page, { bar: '.av-top-actions', label: 'avalon/vote/360', assert });
+                assert(!(any().voteLog || []).length, 'ระหว่างโหวต: payload ยังไม่มีผลโหวต');
+                for (const p of pagePlayers) {
+                    await checkHistory(p.page, {
+                        button: '#avHistBtn', label: 'avalon/vote1/' + p.role, assert, minRows: 0,
+                        forbidSel: ['[data-kind="proposal"]', '[data-kind="approve"]', '[data-kind="quest"]'],
+                        forbid: [/เมอร์ลิน|มอร์กานา|มือสังหาร|มอร์เดรด|โอเบรอน|เพอร์ซิวัล/]
+                    });
+                }
                 await goodP.page.setViewportSize({ width: 390, height: 844 });
             }
             for (const p of pagePlayers) await p.page.click('[data-vote="approve"]');
@@ -236,6 +247,20 @@ async function layoutProblems(page) {
             await delay(700 + size * 600);
             if (st.questIndex <= 1) await both(`quest-reveal-q${st.questIndex + 1}`);
             for (const p of pagePlayers) await p.page.click('#avOverlay [data-close]').catch(() => {});
+            if (st.questIndex === 1) {
+                // 🕘 หลังภารกิจ 2 (ฝ่ายร้ายลงล้ม): ผลภารกิจ + ทีม + การ์ดล้ม · โหวตทีม (เห็นด้วย/คัดค้าน) · ใหม่→เก่า · ไม่มีบทของใคร
+                await delay(300);
+                for (const p of pagePlayers) {
+                    await checkHistory(p.page, {
+                        button: '#avHistBtn', label: 'avalon/after-q2/' + p.role, assert, minRows: 6,
+                        require: [/ล้มเหลว/, /ล้ม 1 ใบ/, /สำเร็จ/, /✅ ผ่าน 5:0/, /เห็นด้วย 5/],
+                        forbid: [/เมอร์ลิน|มอร์กานา|มือสังหาร|มอร์เดรด|โอเบรอน|เพอร์ซิวัล/],
+                        shot: path.join(OUT, 'hist-after-q2-' + p.role + '-390.png')
+                    });
+                    const order = await p.page.evaluate(() => [...document.querySelectorAll('.hs-hand[data-quest]')].map(e => Number(e.dataset.quest)));
+                    assert(order[0] >= order[order.length - 1] && order.join() === order.slice().sort((a, b) => b - a).join(), 'ภารกิจเรียงใหม่→เก่า ' + order.join());
+                }
+            }
         }
         assert(any().phase === 'assassin', 'ต้องถึงเฟสลอบสังหาร ได้ ' + any().phase);
         await delay(400);
@@ -266,9 +291,27 @@ async function layoutProblems(page) {
         for (const p of pagePlayers) await p.page.click('#avOverlay [data-close]').catch(() => {});
         await delay(300);
         await both('finished', { full: true });
+        // 🕘 จบเกม 360: ลอบสังหาร (แทงพลาด) อยู่บนสุด · แถบบนพอดี · รีเฟรชแล้วยังอยู่ (state ห้อง)
+        await goodP.page.setViewportSize({ width: 360, height: 740 });
+        await delay(300);
+        await checkHistory.checkFit(goodP.page, { bar: '.av-top-actions', label: 'avalon/finished/360', assert });
+        const finHist = await checkHistory(goodP.page, {
+            button: '#avHistBtn', label: 'avalon/finished/360', assert, minRows: 9,
+            require: [/แทงพลาด/, /ล้มเหลว/], shot: path.join(OUT, 'hist-finished-360.png')
+        });
+        await goodP.page.reload({ waitUntil: 'domcontentloaded' });
+        await goodP.page.waitForSelector('#avSeats .av-seat');
+        await delay(600);
+        await goodP.page.click('#avHistBtn');
+        await goodP.page.waitForSelector('.hs:not([hidden]) .hs-row', { timeout: 5000 });
+        assert((await goodP.page.$$('.hs:not([hidden]) .hs-row')).length === finHist.rows, 'รีเฟรชแล้วประวัติครบเท่าเดิม');
+        await goodP.page.keyboard.press('Escape');
+        await goodP.page.setViewportSize({ width: 390, height: 844 });
+        await delay(300);
         // มือถือ: สรุปภารกิจ/บันทึกเกม เป็นแผ่นล่างจากปุ่ม 📜 — เปิดแล้วหน้าไม่เลื่อน ปิดได้
         await goodP.page.click('#avLogBtn');
         await goodP.page.waitForSelector('#avLogSheet', { state: 'visible' });
+        assert(await goodP.page.isVisible('.av-logsheet-head #avHowBtn'), 'มือถือ: ? วิธีเล่น อยู่ในหัวแผ่น 📜');
         await delay(300);
         await shot(goodP, 'log-sheet');
         await goodP.page.click('#avLogClose');

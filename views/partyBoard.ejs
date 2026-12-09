@@ -1,5 +1,6 @@
 <%- contentFor('content') %>
 <link rel="stylesheet" href="/static/css/chatPanel.css">
+<link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 <style>
   /* ใครน่าจะ… — ธีมมืดเพราะเล่นในวงตอนกลางคืน (โครงสีตาม Material Design 3 dark theme, Apache-2.0): พื้นเทาเย็น การ์ดยก สีหลักแดงสีเดียว */
   html.pt-active, html.pt-active body.content { overflow-x: hidden; margin: 0 !important; padding: 0 !important; background: #121418 !important; }
@@ -129,7 +130,11 @@
     .pt-info.is-open { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 88dvh; overflow-y: auto; padding: 0 12px calc(14px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: var(--bg); border-top: 1px solid var(--line); box-shadow: 0 -12px 40px rgba(0,0,0,.55); }
     .pt-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: sticky; top: 0; z-index: 1; padding: 12px 0 8px; background: var(--bg); font-size: 1.05rem; }
     .pt-sheet-backdrop.is-open { display: block; position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.6); }
+    /* วิธีเล่นย้ายเข้าหัวแผ่น 📋 บนมือถือ (แถบบนเหลือที่ให้ 🕘) */
+    .pt-sheet-head #ptHowBtn { margin-left: auto; }
+    #ptHistBtn { padding: 0; }
   }
+  .pt-hs-q { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @keyframes ptPop { from { transform: scale(.6); opacity: 0; } }
   .pt-pop { animation: ptPop .35s cubic-bezier(.2,.9,.3,1.3); }
   @media (prefers-reduced-motion: reduce) { .pt-pop { animation: none; } .pt-sidebar { transition: none; } }
@@ -145,6 +150,7 @@
       <button type="button" id="ptExitBtn" class="pt-pill" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">ออก</button>
       <button type="button" id="toggleChat" class="chat-toggle pt-pill" aria-expanded="false" aria-controls="chatBox" data-control-icon="chat" aria-label="แชท" title="แชท">แชท <span id="chatUnreadDot" class="unread-dot" style="display:none;"></span></button>
       <button type="button" id="ptHowBtn" class="pt-pill" data-control-icon="help" aria-label="วิธีเล่น" title="วิธีเล่น">วิธีเล่น</button>
+      <button type="button" id="ptHistBtn" class="pt-pill hs-btn" aria-label="ประวัติรอบ" title="ประวัติรอบ"></button>
       <button type="button" id="ptInfoBtn" class="pt-pill pt-info-btn" aria-expanded="false" aria-controls="ptInfo" aria-label="โดนบ่อยสุด และบันทึกวง" title="โดนบ่อยสุด · บันทึกวง">📋</button>
       <button type="button" id="ptMenuBtn" class="pt-pill" aria-expanded="false" aria-controls="playerSidebar">ผู้เล่น</button>
     </div>
@@ -218,6 +224,7 @@
 <%- contentFor('script') %>
 <script src="/js/chatPanel.js"></script>
 <script src="/js/roomExit.js"></script>
+<script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
 $(function() {
   document.documentElement.classList.add('pt-active');
@@ -355,6 +362,7 @@ $(function() {
     $('#ptTallyCard').prop('hidden', !tally.length);
     $('#ptTally').html(tally.map(t => { const p = byId(t.playerId); return '<div>' + (p ? avatar(p, 28) : '') + '<span>' + esc(t.name) + '</span><b>' + t.hits + '</b></div>'; }).join(''));
     $('#ptFeed').html((S.history || []).map(h => '<li>' + esc(h.icon) + ' ' + esc(h.text) + '</li>').join(''));
+    renderHistory();
     $('#ptHostTools').prop('hidden', !S.isHost || ghost || S.status !== 'playing');
     $('#ptKind').val(S.kind); $('#ptLevel').val(S.level); $('#ptPenalty').val(S.penalty);
     if ((S.fxSeq || 0) > lastFx) {
@@ -364,6 +372,53 @@ $(function() {
       lastFx = S.fxSeq;
     }
     tickTimer();
+  }
+
+  // ---------- 🕘 ประวัติรอบ (แผ่นล่างร่วม · Material Design 3 bottom sheet) · ใหม่→เก่า ----------
+  // แสดงแค่ผลที่เปิดบนจอทุกคนแล้ว: ใครโดน / นับเสียงต่อคน / ใครเคย · ไม่มีว่าใครโหวตใคร (เซิร์ฟเวอร์ไม่ส่งมาด้วย)
+  const HS = window.HistorySheet;
+  const hist = HS ? HS.mount({ button: '#ptHistBtn', title: 'ประวัติรอบ', onOpen: function() { renderHistory(); } }) : null;
+  const KIND_TAG = { mostlikely: '🫵 ใครน่าจะ', never: '🙊 ไม่เคย', cards: '🃏 ไพ่' };
+  function hWho(id, name) {
+    const p = byId(id) || { playerId: id, name: name || 'ผู้เล่น' };
+    return HS.who('<span class="hs-av">' + avatar(p, 30) + '</span>', name || p.name);
+  }
+  function hRow(kind, id, name, ico, mid, end) {
+    return '<div class="hs-row' + (id && id === playerId ? ' is-self' : '') + '" data-kind="' + kind + '">' + (id ? hWho(id, name) : '') +
+      '<span class="hs-ico" aria-hidden="true">' + esc(ico) + '</span><span class="hs-mid">' + (mid || '') + '</span>' + (end || '') + '</div>';
+  }
+  function hQuestion(text, ico) {
+    return text ? '<div class="hs-row" data-kind="question" title="' + esc(text) + '"><span class="hs-ico" aria-hidden="true">' + ico + '</span><span class="hs-mid pt-hs-q">' + HS.tag(HS.shortName(text, 30), 'muted') + '</span></div>' : '';
+  }
+  function hRound(r, live) {
+    let rows = '';
+    let head = '';
+    if (r.kind === 'cards') {
+      rows += hRow('card', r.turnId, r.turnName, '🃏', HS.tag(r.rank + r.suit, 'gold') + HS.tag(r.title, 'muted'));
+      rows += hQuestion(r.text, '❓');
+    } else {
+      rows += hQuestion(r.text, '❓');
+      if (!live && r.kind === 'mostlikely') {
+        const hitSet = new Set((r.hits || []).map(h => h.playerId));
+        rows += (r.counts || []).map(c => hRow('count', c.playerId, c.name, '🫵', hitSet.has(c.playerId) ? HS.tag('โดน', 'down') : '', '<span class="hs-num' + (hitSet.has(c.playerId) ? ' is-up' : '') + '">' + c.n + ' เสียง</span>')).join('') ||
+          hRow('none', null, '', '🤷', HS.tag('ไม่มีใครโหวต', 'muted'));
+      } else if (!live) {
+        rows += (r.hits || []).map(h => hRow('has', h.playerId, h.name, '🙋', HS.tag('เคย · โดน', 'down'))).join('') ||
+          hRow('none', null, '', '🙅', HS.tag('ไม่มีใครเคย', 'muted'));
+        head = HS.tag('เคย ' + (r.hits || []).length + '/' + (r.voters || 0), 'muted');
+      }
+      if (!live && r.penalty && (r.hits || []).length) rows += hRow('penalty', null, '', S.penalty === 'drink' && /ดื่ม/.test(r.penalty) ? '🍺' : '🎯', HS.tag(HS.shortName(r.penalty, 26), 'gold'));
+    }
+    return '<div class="hs-hand" data-round="' + esc(r.round) + '"><div class="hs-hand-head"><span class="hs-hn">รอบ ' + esc(r.round) + '</span>' +
+      HS.tag(KIND_TAG[r.kind] || '', 'muted') + (live ? HS.tag('▶ รอบนี้', 'gold') : head) + '</div>' + rows + '</div>';
+  }
+  function renderHistory() {
+    if (!hist || !hist.isOpen()) return;
+    const done = S.rounds || [];
+    // รอบที่กำลังโหวต: เห็นแค่คำถาม (ผลยังลับ) · รอบไพ่บันทึกตอนเปิดไพ่อยู่แล้ว
+    const live = S.status === 'playing' && S.phase === 'question' && S.question && !done.some(r => r.round === S.round)
+      ? hRound({ round: S.round, kind: S.question.kind, text: S.question.text }, true) : '';
+    hist.render(live + done.map(r => hRound(r, false)).join('') || '<div class="hs-empty">ยังไม่มีผลรอบ</div>', true);
   }
 
   $(document).on('click', '[data-vote]', function() { haptic(10); send('party_vote', { value: this.getAttribute('data-vote') }); });
@@ -386,6 +441,7 @@ $(function() {
   $('#ptTipClose').on('click', function() { $('#ptTip').prop('hidden', true); try { localStorage.setItem(TIP_KEY, '1'); } catch (e) { /* ignore */ } });
   $('#ptTipMore').on('click', function() { $('#ptHowBtn').trigger('click'); });
   $('#ptHowBtn').on('click', function() {
+    setInfoSheet(false);
     Swal.fire({ title: '🫵 เล่นยังไง', background: '#1d2026', color: '#fff', confirmButtonColor: '#c62828', confirmButtonText: 'เข้าใจแล้ว',
       html: '<div style="text-align:left;line-height:1.7">นั่งวงเดียวกัน ถือมือถือคนละเครื่อง<ul><li><b>ใครน่าจะ…</b> โหวตลับว่าใครน่าจะทำตามคำถามที่สุด เปิดพร้อมกัน คนได้มากสุดโดน (เสมอโดนทุกคน)</li><li><b>ไม่เคย</b> กด เคย/ไม่เคย ตามจริง คนที่เคยโดน</li><li><b>ไพ่วงเหล้า</b> เปิดทีละใบ ทำตามกติกาบนจอ</li></ul>ใครในวงก็กด “ข้อต่อไป” ได้ · หัวห้องเปลี่ยนเกม/ระดับได้ที่ปุ่ม “ผู้เล่น”</div>' });
   });
@@ -399,6 +455,17 @@ $(function() {
   $('#ptInfoBtn').on('click', function() { setInfoSheet(!$('#ptInfo').hasClass('is-open')); });
   $('#ptInfoClose, #ptSheetBackdrop').on('click', function() { setInfoSheet(false); });
   $(document).on('keydown', function(e) { if (e.key === 'Escape') setInfoSheet(false); });
+  // มือถือ: ❔ วิธีเล่น ย้ายเข้าหัวแผ่น 📋 ให้แถบบนมีที่พอสำหรับ 🕘 (ปุ่มละ ≥44px ที่ 360) · จอกว้างอยู่แถบบนเหมือนเดิม
+  const howBtn = document.getElementById('ptHowBtn');
+  const howAnchor = document.createComment('howto');
+  howBtn.parentNode.insertBefore(howAnchor, howBtn);
+  const compactMq = window.matchMedia('(max-width: 640px)');
+  function placeHowBtn() {
+    if (compactMq.matches) document.getElementById('ptInfoClose').before(howBtn);
+    else howAnchor.parentNode.insertBefore(howBtn, howAnchor.nextSibling);
+  }
+  placeHowBtn();
+  compactMq.addEventListener('change', placeHowBtn);
   function setSidebarOpen(open) {
     if (open && $('#chatBox').is(':visible')) $('#closeChat').trigger('click');
     $('#playerSidebar').toggleClass('open', open).attr('aria-hidden', open ? 'false' : 'true');

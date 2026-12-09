@@ -287,6 +287,8 @@ function createInitialState() {
         dealLedger: [],
         history: [],
         lastRoundReport: [],
+        // ผลสาธารณะทีละยก (ใหม่→เก่า) สำหรับแผ่น 🕘 — เฉพาะรายงานที่ทุกคนเห็นอยู่แล้ว ไม่มีโน้ตลับ/ของในมือ/บท
+        roundLog: [],
         // ผลยกลงมือล่าสุด เก็บไว้จนกว่ายกถัดไปจะเฉลย — เดิม lastRoundReport ถูกแทนด้วยสรุปตลาดทันทีที่ตลาดปิด
         // คนที่อ่านช้าเลยไม่ทันเห็นว่าตัวเองโดนอะไร (โดยเฉพาะโน้ตลับที่ถูกล้างไปด้วย)
         lastActionReport: null,
@@ -651,7 +653,14 @@ function fillMissingActionChoices(room) {
     });
 }
 
+const ROUND_LOG_LIMIT = 24;
+function pushRoundLog(room, phase, report) {
+    const items = (report || []).map(entry => ({ kind: entry.kind || null, a: entry.a || null, t: entry.t || null, role: entry.role || null, icon: entry.icon, text: entry.text, tone: entry.tone || 'neutral' }));
+    room.gameState.roundLog = [{ round: room.gameState.roundNumber, phase, items }, ...(room.gameState.roundLog || [])].slice(0, ROUND_LOG_LIMIT);
+}
+
 function moveToActionPhase(room, report = []) {
+    pushRoundLog(room, 'market', report);
     room.gameState.phase = 'action';
     room.gameState.status = 'blackmarket_action';
     room.gameState.actionChoices = {};
@@ -758,6 +767,7 @@ function maybeFinishGame(room) {
 }
 
 function startNextRound(room, report = []) {
+    pushRoundLog(room, 'action', report);
     room.gameState.lastRoundReport = report;
     if (maybeFinishGame(room)) {
         return;
@@ -781,7 +791,7 @@ function resolveMarketPhase(room) {
         const itemId = room.gameState.marketChoices[player.playerId];
         if (!itemId || itemId === PASS_CHOICE) {
             player.lastMove = 'ผ่านตลาด';
-            report.push({ icon: '🤐', text: `${player.name} ไม่แตะของในยกนี้`, tone: 'neutral' });
+            report.push({ kind: 'pass', a: player.playerId, icon: '🤐', text: `${player.name} ไม่แตะของในยกนี้`, tone: 'neutral' });
             return;
         }
 
@@ -789,7 +799,7 @@ function resolveMarketPhase(room) {
         const price = getPurchasePrice(player, itemId);
         if (!item || player.cash < price) {
             player.lastMove = 'เงินไม่พอ';
-            report.push({ icon: '🤐', text: `${player.name} กลับจากตลาดมือเปล่า`, tone: 'neutral' });
+            report.push({ kind: 'broke', a: player.playerId, icon: '🤐', text: `${player.name} กลับจากตลาดมือเปล่า`, tone: 'neutral' });
             notePrivate(player, '🚫', `เงินไม่พอซื้อ ${item?.name || 'ของชิ้นนั้น'}`, 'red');
             return;
         }
@@ -798,7 +808,7 @@ function resolveMarketPhase(room) {
         player.inventory.push(itemId);
         player.lastMove = `ซื้อ ${item.name}`;
         // สาธารณะบอกแค่ว่าซื้อของ ไม่บอกว่าชิ้นไหน (ของในมือเป็นความลับ)
-        report.push({ icon: '🛒', text: `${player.name} ซื้อของเถื่อนไป 1 ชิ้น`, tone: 'gold' });
+        report.push({ kind: 'buy', a: player.playerId, icon: '🛒', text: `${player.name} ซื้อของเถื่อนไป 1 ชิ้น`, tone: 'gold' });
         notePrivate(player, item.icon, `คุณได้ ${item.name} เข้ากระเป๋า (จ่าย 💵 ${price})`, 'gold');
     });
 
@@ -850,7 +860,7 @@ function resolveActionPhase(room) {
                 ...actor.intelNotes.filter(note => Number(note.roundNumber) !== Number(room.gameState.roundNumber))
             ].slice(0, 5);
             actor.lastMove = `สืบ ${target.name}`;
-            report.push({ icon: '👁️', text: `${actor.name} ได้ข่าววงในของ ${target.name}`, tone: 'blue' });
+            report.push({ kind: 'intel', a: actor.playerId, t: target.playerId, icon: '👁️', text: `${actor.name} ได้ข่าววงในของ ${target.name}`, tone: 'blue' });
             notePrivate(actor, '👁️', `ข่าวลับ: ${intel}`, 'blue');
         }
     });
@@ -895,7 +905,7 @@ function resolveActionPhase(room) {
 
             const dealText = `${actor.name} กับ ${target.name} ปิดดีลกันสำเร็จ รับ 👑 คนละ ${DEAL_BONUS_INFLUENCE} และ 💵 เพิ่ม`;
             rememberDeal(room, '🤝', dealText, 'gold');
-            report.push({ icon: '🤝', text: dealText, tone: 'gold' });
+            report.push({ kind: 'deal', a: actor.playerId, t: target.playerId, icon: '🤝', text: dealText, tone: 'gold' });
             return;
         }
 
@@ -912,7 +922,7 @@ function resolveActionPhase(room) {
 
             const betrayalText = `${actor.name} รับดีลจาก ${target.name} ก่อนพลิกโต๊ะ ชิงเงินไป`;
             rememberDeal(room, '🗡️', betrayalText, 'red');
-            report.push({ icon: '🗡️', text: betrayalText, tone: 'red' });
+            report.push({ kind: 'betray', a: actor.playerId, t: target.playerId, icon: '🗡️', text: betrayalText, tone: 'red' });
             notePrivate(actor, '🗡️', `หักหลัง ${target.name} ได้ 💵 ${stolenCash}${actor.role === 'doubleAgent' ? ' + โบนัสสองหน้า 💵 1 👑 1 (🔥 +1)' : ''}`, 'gold');
             notePrivate(target, '🗡️', `โดน ${actor.name} หักหลัง เสีย 💵 ${stolenCash} และ 🔥 +1`, 'red');
             return;
@@ -931,7 +941,7 @@ function resolveActionPhase(room) {
 
             const betrayalText = `${target.name} รับดีลจาก ${actor.name} ก่อนพลิกโต๊ะ ชิงเงินไป`;
             rememberDeal(room, '🗡️', betrayalText, 'red');
-            report.push({ icon: '🗡️', text: betrayalText, tone: 'red' });
+            report.push({ kind: 'betray', a: target.playerId, t: actor.playerId, icon: '🗡️', text: betrayalText, tone: 'red' });
             notePrivate(target, '🗡️', `หักหลัง ${actor.name} ได้ 💵 ${stolenCash}${target.role === 'doubleAgent' ? ' + โบนัสสองหน้า 💵 1 👑 1 (🔥 +1)' : ''}`, 'gold');
             notePrivate(actor, '🗡️', `โดน ${target.name} หักหลัง เสีย 💵 ${stolenCash} และ 🔥 +1`, 'red');
             return;
@@ -943,7 +953,7 @@ function resolveActionPhase(room) {
         target.lastMove = `หักหลังชน ${actor.name}`;
         const crossText = `${actor.name} กับ ${target.name} ต่างฝ่ายต่างชักมีดใส่กัน ดีลพังทั้งคู่`;
         rememberDeal(room, '⚠️', crossText, 'amber');
-        report.push({ icon: '⚠️', text: crossText, tone: 'amber' });
+        report.push({ kind: 'clash', a: actor.playerId, t: target.playerId, icon: '⚠️', text: crossText, tone: 'amber' });
     });
 
     aliveAtStart.forEach(playerId => {
@@ -961,12 +971,12 @@ function resolveActionPhase(room) {
 
         if (action.actionType === 'deal') {
             actor.lastMove = target ? `เปิดดีลให้ ${target.name}` : 'เปิดดีลลอย';
-            report.push({ icon: '🤲', text: `${actor.name} เปิดดีล แต่ไม่มีใครรับกลับ`, tone: 'neutral' });
+            report.push({ kind: 'deal-open', a: actor.playerId, icon: '🤲', text: `${actor.name} เปิดดีล แต่ไม่มีใครรับกลับ`, tone: 'neutral' });
             return;
         }
 
         actor.lastMove = target ? `หักหลัง ${target.name} ไม่ติด` : 'หักหลังลอย';
-        report.push({ icon: '🫥', text: `${actor.name} วางมีดดักไว้ แต่เหยื่อไม่เปิดดีลใส่`, tone: 'neutral' });
+        report.push({ kind: 'trap', a: actor.playerId, icon: '🫥', text: `${actor.name} วางมีดดักไว้ แต่เหยื่อไม่เปิดดีลใส่`, tone: 'neutral' });
     });
 
     const hitAttempts = [];
@@ -982,7 +992,7 @@ function resolveActionPhase(room) {
         // target.alive === false ต้องพลาดแบบไม่เสียปืน/เงิน — ไม่งั้นยิงศพแล้วเสียของฟรี
         if (!target || target.alive === false || target.playerId === actor.playerId || !hasItem(actor, 'gun') || actor.cash < hitCost) {
             actor.lastMove = 'สั่งเก็บพลาด';
-            report.push({ icon: '🚫', text: `${actor.name} เปิดงานสั่งเก็บไม่สำเร็จ`, tone: 'red' });
+            report.push({ kind: 'hit-fail', a: actor.playerId, icon: '🚫', text: `${actor.name} เปิดงานสั่งเก็บไม่สำเร็จ`, tone: 'red' });
             return;
         }
 
@@ -1006,7 +1016,7 @@ function resolveActionPhase(room) {
         if (blockedReason) {
             actor.heat += 1;
             actor.lastMove = 'สั่งเก็บโดนกัน';
-            report.push({ icon: '🛡️', text: `${target.name} รอดจากคำสั่งเก็บ${publicReason}`, tone: 'amber' });
+            report.push({ kind: 'survive', a: target.playerId, icon: '🛡️', text: `${target.name} รอดจากคำสั่งเก็บ${publicReason}`, tone: 'amber' });
             notePrivate(target, '🛡️', `คุณรอดจากคำสั่งเก็บของ ${actor.name}: ${blockedReason}`, 'blue');
             notePrivate(actor, '🛡️', `สั่งเก็บ ${target.name} ไม่เข้า เสียปืนและเงิน 🔥 +1`, 'amber');
             return;
@@ -1031,7 +1041,7 @@ function resolveActionPhase(room) {
             extraActor.inventory.push('gun');
             extraActor.cash += (extraActor.role === 'hitman' ? 2 : 3);
             extraActor.lastMove = 'งานซ้ำ ได้ของคืน';
-            report.push({ icon: '↩️', text: `${extraActor.name} ไปถึงช้ากว่า มีคนเก็บ ${target ? target.name : 'เป้า'} ไปก่อน — คืนปืนและเงินให้`, tone: 'neutral' });
+            report.push({ kind: 'late', a: extraActor.playerId, t: target ? target.playerId : null, icon: '↩️', text: `${extraActor.name} ไปถึงช้ากว่า มีคนเก็บ ${target ? target.name : 'เป้า'} ไปก่อน — คืนปืนและเงินให้`, tone: 'neutral' });
         });
 
         if (!target || target.alive === false) {
@@ -1060,7 +1070,7 @@ function resolveActionPhase(room) {
             }
         }
 
-        report.push({ icon: '💀', text: `${target.name} ถูกเก็บ และบท ${target.revealedRole} หลุดออกมา`, tone: 'red' });
+        report.push({ kind: 'killed', a: target.playerId, role: target.revealedRole, icon: '💀', text: `${target.name} ถูกเก็บ และบท ${target.revealedRole} หลุดออกมา`, tone: 'red' });
     });
 
     aliveAtStart.forEach(playerId => {
@@ -1078,7 +1088,7 @@ function resolveActionPhase(room) {
 
             if (guardSet.has(target.playerId)) {
                 actor.lastMove = 'ปล้นไม่เข้า';
-                report.push({ icon: '🦺', text: `${actor.name} เข้าใกล้ ${target.name} ไม่ได้ เพราะมีคนกันทาง`, tone: 'amber' });
+                report.push({ kind: 'raid-block', a: actor.playerId, t: target.playerId, icon: '🦺', text: `${actor.name} เข้าใกล้ ${target.name} ไม่ได้ เพราะมีคนกันทาง`, tone: 'amber' });
                 return;
             }
 
@@ -1093,7 +1103,7 @@ function resolveActionPhase(room) {
                 }
                 actor.lastMove = `ปล้น ${target.name}`;
                 // จำนวนเงินบอกบท (สองหน้าได้ 3) และเงินในมือเป้า — เก็บไว้ในโน้ตส่วนตัว
-                report.push({ icon: '💣', text: `${actor.name} ล้วงเงินจาก ${target.name}`, tone: 'amber' });
+                report.push({ kind: 'raid', a: actor.playerId, t: target.playerId, icon: '💣', text: `${actor.name} ล้วงเงินจาก ${target.name}`, tone: 'amber' });
                 notePrivate(actor, '💣', `ปล้น ${target.name} ได้ 💵 ${transferred}${actor.role === 'doubleAgent' ? ' + 👑 1 (🔥 +1)' : ''}`, 'gold');
                 notePrivate(target, '💣', `โดน ${actor.name} ล้วงไป 💵 ${transferred}`, 'red');
                 return;
@@ -1108,14 +1118,14 @@ function resolveActionPhase(room) {
                 }
                 actor.lastMove = `ปล้นของจาก ${target.name}`;
                 const lootedName = ITEM_DEFINITIONS[lootedItem]?.name || 'ของเถื่อน';
-                report.push({ icon: '🎒', text: `${actor.name} ชิงของจาก ${target.name} ไป 1 ชิ้น`, tone: 'amber' });
+                report.push({ kind: 'loot', a: actor.playerId, t: target.playerId, icon: '🎒', text: `${actor.name} ชิงของจาก ${target.name} ไป 1 ชิ้น`, tone: 'amber' });
                 notePrivate(actor, '🎒', `ปล้นได้ ${lootedName} จาก ${target.name}${actor.role === 'doubleAgent' ? ' + 👑 1 (🔥 +1)' : ''}`, 'gold');
                 notePrivate(target, '🎒', `โดน ${actor.name} ชิง ${lootedName} ไป`, 'red');
                 return;
             }
 
             actor.lastMove = 'ปล้นมือเปล่า';
-            report.push({ icon: '🤷', text: `${actor.name} งมหาอะไรจาก ${target.name} ไม่เจอ`, tone: 'neutral' });
+            report.push({ kind: 'raid-miss', a: actor.playerId, t: target.playerId, icon: '🤷', text: `${actor.name} งมหาอะไรจาก ${target.name} ไม่เจอ`, tone: 'neutral' });
         }
     });
 
@@ -1131,7 +1141,7 @@ function resolveActionPhase(room) {
             // ปล้น/เก็บงานคิดผลก่อนส่งของ ถ้าของถูกชิงไปในยกเดียวกัน การส่งต้องล้มแบบมีรายงาน ไม่ใช่เงียบหาย
             if (!item || item.type !== 'cargo' || !consumeItem(actor, action.itemId)) {
                 actor.lastMove = 'ส่งของไม่สำเร็จ';
-                report.push({ icon: '📦', text: `${actor.name} ส่งของไม่สำเร็จ ของหายระหว่างทาง`, tone: 'amber' });
+                report.push({ kind: 'ship-fail', a: actor.playerId, icon: '📦', text: `${actor.name} ส่งของไม่สำเร็จ ของหายระหว่างทาง`, tone: 'amber' });
                 notePrivate(actor, '🚫', `ส่ง ${item?.name || 'ของ'} ไม่สำเร็จ — ของถูกชิงไปก่อนถึงคิวส่งในยกนี้`, 'red');
                 return;
             }
@@ -1159,7 +1169,7 @@ function resolveActionPhase(room) {
             addSecretInfluence(actor, secretGain);
             actor.lastMove = `ส่ง ${item.name}`;
             // ไม่บอกชื่อของ/ของพ่วง/โบนัส ในที่สาธารณะ — เผยบทเจ้าพ่อ/คนส่งของ
-            report.push({ icon: '📦', text: `${actor.name} ส่งของเถื่อนถึงมือลูกค้า`, tone: 'gold' });
+            report.push({ kind: 'ship', a: actor.playerId, icon: '📦', text: `${actor.name} ส่งของเถื่อนถึงมือลูกค้า`, tone: 'gold' });
             notePrivate(actor, '📦', `ส่ง ${item.name}${extraDeliveryText} รับ 👑 ${influenceGain}${actor.role === 'boss' ? ' (รวมโบนัสเจ้าพ่อ 1)' : ''}`, 'gold');
         }
     });
@@ -1180,13 +1190,13 @@ function resolveActionPhase(room) {
             }
             actor.heat = Math.max(0, actor.heat - heatDrop);
             actor.lastMove = 'หมอบต่ำ';
-            report.push({ icon: '🫥', text: `${actor.name} หมอบต่ำ`, tone: 'blue' });
+            report.push({ kind: 'lay-low', a: actor.playerId, icon: '🫥', text: `${actor.name} หมอบต่ำ`, tone: 'blue' });
             notePrivate(actor, '🫥', `หมอบต่ำ ล้าง 🔥 ได้ ${heatDrop}`, 'blue');
         }
 
         if (action.actionType === 'guard') {
             actor.lastMove = 'ตั้งการ์ด';
-            report.push({ icon: '🦺', text: `${actor.name} ตั้งการ์ดรอรับทุกทาง`, tone: 'blue' });
+            report.push({ kind: 'guard', a: actor.playerId, icon: '🦺', text: `${actor.name} ตั้งการ์ดรอรับทุกทาง`, tone: 'blue' });
         }
     });
 
@@ -1195,7 +1205,7 @@ function resolveActionPhase(room) {
             player.cash = Math.max(0, player.cash - 1);
             player.influence = Math.max(0, player.influence - 1);
             player.secretInfluence = Math.min(player.secretInfluence || 0, player.influence);
-            report.push({ icon: '🔥', text: `${player.name} ค่าหัวสูงเกินไป โดนริบแต้มและเงินอย่างละ 1`, tone: 'red' });
+            report.push({ kind: 'heat', a: player.playerId, icon: '🔥', text: `${player.name} ค่าหัวสูงเกินไป โดนริบแต้มและเงินอย่างละ 1`, tone: 'red' });
         }
     });
 
@@ -1360,6 +1370,7 @@ function buildClientState(room, playerId) {
         marketOffers,
         dealLedger: (room.gameState.dealLedger || []).map(enrichFeedEntry),
         history: (room.gameState.history || []).map(enrichFeedEntry),
+        roundLog: room.gameState.roundLog || [],
         lastRoundReport: [
             ...(self.privateReport || []).map(entry => ({ ...entry, private: true })),
             ...(room.gameState.lastRoundReport || [])

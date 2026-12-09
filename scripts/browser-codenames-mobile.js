@@ -18,6 +18,7 @@ require('./isolateTestData');
 const { spawn } = require('child_process');
 const { randomUUID } = require('crypto');
 const { chromium } = require('playwright');
+const checkHistory = require('./history-sheet-check');
 const { WORDS } = require('../games/codenamesWords');
 
 const SHOT_DIR = process.env.CODENAMES_SHOT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'codenames-shots-'));
@@ -249,6 +250,21 @@ async function boardState(page) {
             await sm0.page.setViewportSize({ width: 360, height: 740 });
             await delay(400);
             shots.push(await shot(sm0, '03b-spymaster-clue-360.png'));
+            // 🕘 ก่อนใบ้คำแรก: แถบบน (หัวห้อง: ออก/วิธีเล่น/จบเกม/🕘/📜/แชท) ≥44px ไม่ล้นที่ 360 · แผ่นว่าง ไม่มีการ์ดใดเลย
+            await checkHistory.checkFit(sm0.page, { bar: '.cn-tools', label: 'codenames/clue/sm/360', assert });
+            // หัวห้องบนมือถือ: ⏹ จบเกม อยู่ในแผ่น 📜 (แถบบนเหลือที่ให้ 🕘)
+            await host.page.setViewportSize({ width: 360, height: 740 });
+            await delay(300);
+            await checkHistory.checkFit(host.page, { bar: '.cn-tools', label: 'codenames/host/360', assert });
+            await host.page.click('#cnSideBtn');
+            await host.page.waitForSelector('#cnSide .cn-side-head #cnEndBtn', { state: 'visible', timeout: 4000 });
+            await host.page.click('#cnSideClose');
+            await host.page.setViewportSize({ width: 390, height: 844 });
+            await delay(300);
+            await checkHistory(sm0.page, {
+                button: '#cnHistBtn', label: 'codenames/before-clue/spymaster/360', assert, minRows: 0,
+                forbidSel: ['[data-kind="pick"]', '[data-kind="clue"]', '.cn-hs-word'], require: [/ยังไม่มีคำใบ้/]
+            });
             await sm0.page.setViewportSize({ width: 390, height: 844 });
             await delay(300);
         }
@@ -365,6 +381,14 @@ async function boardState(page) {
             if (turns === 0 && !(await boardState(watcher.page)).finished) {
                 // ใบ้ 9 เปิดถูก 2 แล้วพลาด → ประวัติบอก "ค้าง 7"
                 assert(/ค้าง 7/.test(await watcher.page.$eval('#cnLog', e => e.textContent)), 'ประวัติคำใบ้บอกจำนวนที่ค้าง');
+                // 🕘 หลังเทิร์นแรก: คำใบ้ + ×9 + ใครเปิดคำไหน สีอะไร + เหตุจบเทิร์น
+                // หัวหน้าเห็นสีทุกใบบนกระดาน แต่ในแผ่นมีแค่ใบที่เปิดแล้ว (3 ใบ) — ลูกทีมฝั่งตรงข้ามเห็นเท่ากัน
+                const histReq = { assert, minRows: 4, require: [new RegExp(clue), /× 9/, /✅ ถูก/, /คนเดินถนน/, /เจอคนเดินถนน/] };
+                const otherOp = team[turnTeam === 'red' ? 'blue' : 'red'];
+                for (const [who, label] of [[sm, 'spymaster'], [otherOp.op, 'other-operative']]) {
+                    const info = await checkHistory(who.page, { ...histReq, button: '#cnHistBtn', label: 'codenames/turn1/' + label, shot: path.join(SHOT_DIR, 'hist-turn1-' + label + '-390.png') });
+                    assert(info.rows === 4, `codenames/turn1/${label}: แผ่นมีแค่คำใบ้ + 3 ใบที่เปิด (${info.rows})`);
+                }
                 shots.push(await shot(watcher, '07c-cluelog-owe-1280.png'));
             }
             turns += 1;
@@ -385,6 +409,15 @@ async function boardState(page) {
         assert(await host.page.$('#cnBackAllBtn') && !(await host.page.$('#cnBackBtn')), 'หัวห้องเห็น "พาทุกคนกลับห้อง"');
         assert(/กลับห้องเลย/.test(await p1.page.$eval('#cnBackBtn', b => b.textContent)) && !(await p1.page.$('#cnBackAllBtn')), 'คนอื่นเห็น "กลับห้องเลย"');
         shots.push(await shot(p1, '08-finished-390.png'));
+        // 🕘 จบเกม 360×740: ทุกเทิร์นเรียงใหม่→เก่า · แถบบนพอดี · รีเฟรชแล้วยังอยู่ (state ห้อง)
+        await p1.page.setViewportSize({ width: 360, height: 740 });
+        await delay(400);
+        await checkHistory.checkFit(p1.page, { bar: '.cn-tools', label: 'codenames/finished/360', assert });
+        await checkHistory(p1.page, { button: '#cnHistBtn', label: 'codenames/finished/360', assert, minRows: turns + 1, require: [/✅ ถูก/], shot: path.join(SHOT_DIR, 'hist-finished-360.png') });
+        const turnOrder = await p1.page.evaluate(() => [...document.querySelectorAll('.hs-hand[data-turn]')].map(e => Number(e.dataset.turn)));
+        assert(turnOrder.length >= turns && turnOrder.every((t, i) => i === 0 || t < turnOrder[i - 1]), 'เทิร์นเรียงใหม่→เก่า ' + turnOrder.join(','));
+        await p1.page.setViewportSize({ width: 390, height: 844 });
+        await delay(300);
         shots.push(await shot(p1, '09-finished-390-full.png', { full: true }));
         shots.push(await shot(watcher, '10-finished-1280.png'));
 

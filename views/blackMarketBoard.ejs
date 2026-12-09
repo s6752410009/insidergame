@@ -1,5 +1,6 @@
 <%- contentFor('content') %>
 <link rel="stylesheet" href="/static/css/chatPanel.css">
+<link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; }
@@ -2096,6 +2097,7 @@
   /* ปุ่มแชท/ออก ย้ายเข้าแถบบนบนมือถือ (JS) — ไม่ลอยทับปุ่มล็อก */
   .bm-top-meta .chat-toggle { position: relative !important; inset: auto !important; flex: none; min-height: 44px; min-width: 44px; margin: 0; padding: 0 12px; box-shadow: none; }
   .bm-rs-backdrop { display: none; }
+  .bm-top-meta > .bm-hist-btn { flex: none; min-width: 44px; min-height: 44px; padding: 0 10px; color: var(--bm-gold); }
 
   @media (max-width: 640px) {
     /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง ===== */
@@ -2230,6 +2232,7 @@
         <div id="phaseChip" class="bm-chip phase-market">🛒 เปิดตลาด</div>
         <div id="roundChip" class="bm-chip">🌒 ยก 1 / 5</div>
         <div id="bmTimerChip" class="bm-chip bm-timer-chip" style="display:none;" title="เวลาที่เหลือในเฟสนี้ หมดเวลาแล้วระบบจะปิดยกให้อัตโนมัติ">⏳ --:--</div>
+        <button id="bmHistBtn" type="button" class="bm-chip hs-btn bm-hist-btn" aria-label="ประวัติทีละยก" title="ประวัติทีละยก"></button>
         <details class="bm-table-menu"><summary aria-label="เมนูโต๊ะ" title="เมนูโต๊ะ">⋯</summary><div class="bm-table-tools">
         <button id="bmExitBtn" type="button" class="bm-chip bm-chip-exit" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">🚪 ออก</button>
         <div class="bm-chip">🆔 <span><%= room.roomId %></span></div>
@@ -2463,6 +2466,7 @@
 <script src="/js/gameIcon.js"></script>
 <script src="/js/chatPanel.js"></script>
 <script src="/js/roomExit.js"></script>
+<script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
   document.documentElement.classList.add('bm-active');
   window.addEventListener('pagehide', function() {
@@ -4335,6 +4339,57 @@
       `).join('') : '<div class="bm-empty">ข่าวยังไม่เดิน</div>');
     }
 
+    // ---------- 🕘 ประวัติทีละยก (แผ่นล่างร่วม · Material Design 3 bottom sheet) · ใหม่→เก่า ----------
+    // ใช้แค่รายงานสาธารณะของแต่ละยก (roundLog) — ไม่มีโน้ตลับ ของในมือ หรือบทที่ยังไม่เปิด
+    const HS = window.HistorySheet;
+    const bmHist = HS ? HS.mount({ button: '#bmHistBtn', title: 'ประวัติทีละยก', onOpen: function() { renderRoundSheet(); } }) : null;
+    const BM_KIND = {
+      pass: ['ไม่ซื้อของ', 'muted'], broke: ['เงินไม่พอ', 'muted'], buy: ['ซื้อ 1 ชิ้น', 'gold'],
+      intel: ['สืบข่าว', 'muted'], deal: ['ดีลสำเร็จ', 'up'], betray: ['หักหลัง', 'down'], clash: ['ชักมีดชน', 'down'],
+      'deal-open': ['ดีลไม่มีคนรับ', 'muted'], trap: ['ดักไม่ติด', 'muted'], 'hit-fail': ['สั่งเก็บพลาด', 'down'],
+      survive: ['รอดคำสั่งเก็บ', 'up'], late: ['มาช้า · คืนของ', 'muted'], killed: ['ถูกเก็บ', 'down'],
+      'raid-block': ['ปล้นไม่เข้า', 'muted'], raid: ['ล้วงเงิน', 'gold'], loot: ['ชิงของ 1 ชิ้น', 'gold'], 'raid-miss': ['ปล้นไม่เจอ', 'muted'],
+      'ship-fail': ['ส่งของพลาด', 'muted'], ship: ['ส่งของถึง', 'up'], 'lay-low': ['หมอบต่ำ', 'muted'], guard: ['ตั้งการ์ด', 'muted'], heat: ['ค่าหัวเกิน −1', 'down']
+    };
+    function bmWho(id) {
+      const p = (currentState.players || []).find(x => x.playerId === id) || (currentState.standings || []).find(x => x.playerId === id) || { playerId: id, name: '?' };
+      return HS.who('<span class="hs-av">' + bmFace(p, 30) + '</span>', p.name);
+    }
+    function bmRow(kind, id, ico, mid, end) {
+      return '<div class="hs-row' + (id && id === playerId ? ' is-self' : '') + '" data-kind="' + escapeHtml(kind) + '">' + (id ? bmWho(id) : '') +
+        '<span class="hs-ico" aria-hidden="true">' + escapeHtml(ico) + '</span><span class="hs-mid">' + (mid || '') + '</span>' + (end || '') + '</div>';
+    }
+    function bmItemRow(it) {
+      const k = BM_KIND[it.kind];
+      if (!k || !it.a) return bmRow('note', null, it.icon || '•', HS.tag(HS.shortName(it.text || '', 26), 'muted'));
+      return bmRow(it.kind, it.a, it.icon, (it.t ? bmWho(it.t) : '') + HS.tag(k[0], k[1]) + (it.kind === 'killed' && it.role ? HS.tag(HS.shortName(it.role, 10), 'muted') : ''));
+    }
+    function renderRoundSheet() {
+      if (!bmHist || !bmHist.isOpen()) return;
+      const log = currentState.roundLog || [];
+      const byRound = new Map();
+      log.forEach(entry => { if (!byRound.has(entry.round)) byRound.set(entry.round, []); byRound.get(entry.round).push(entry); });
+      const playing = currentState.phase === 'market' || currentState.phase === 'action';
+      const current = Number(currentState.roundNumber || 0);
+      if (playing && current && !byRound.has(current)) byRound.set(current, []);
+      let html = '';
+      if (currentState.phase === 'finished' && (currentState.standings || []).length) {
+        const medals = ['🥇', '🥈', '🥉'];
+        html += '<div class="hs-hand" data-round="final"><div class="hs-hand-head"><span class="hs-hn">จบเกม</span>' + HS.tag('👑 อันดับ', 'gold') + '</div>' +
+          currentState.standings.map(row => bmRow('rank', row.playerId, medals[row.rank - 1] || ('#' + row.rank), HS.tag(HS.shortName(row.roleTitle || '', 10), row.alive ? 'muted' : 'down'),
+            '<span class="hs-num' + (row.rank === 1 ? ' is-up' : '') + '">👑 ' + Number(row.influence || 0) + '</span>')).join('') + '</div>';
+      }
+      [...byRound.keys()].sort((a, b) => b - a).forEach(round => {
+        const entries = byRound.get(round);
+        const live = playing && round === current;
+        let rows = entries.map(entry => '<div class="hs-sep">' + (entry.phase === 'action' ? '🎯 ผลลงมือ' : '🛒 ผลตลาด') + '</div>' +
+          (entry.items.length ? entry.items.map(bmItemRow).join('') : bmRow('none', null, '🤐', HS.tag('ไม่มีความเคลื่อนไหว', 'muted')))).join('');
+        if (live) rows = bmRow('wait', null, '⏳', HS.tag(currentState.phase === 'market' ? 'ตลาดเปิดอยู่ · รอผล' : 'กำลังลงมือ · รอผล', 'muted')) + rows;
+        html += '<div class="hs-hand" data-round="' + round + '"><div class="hs-hand-head"><span class="hs-hn">ยก ' + round + '</span>' + (live ? HS.tag('▶ ยกนี้', 'gold') : '') + '</div>' + rows + '</div>';
+      });
+      bmHist.render(html || '<div class="hs-empty">ยังไม่มีผลยก</div>', true);
+    }
+
     function buildRecapHtml() {
       const winner = currentState.winner;
       if (!winner) {
@@ -4437,6 +4492,7 @@
       renderDeals();
       renderIntel();
       renderHistory();
+      renderRoundSheet();
       renderWinner();
       // จบเกม: เอาการ์ดสรุปผลขึ้นก่อนการ์ดบท (มือถือจะเห็นอันดับทันที)
       const $roleCard = $('.bm-card-role');

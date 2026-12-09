@@ -1,7 +1,15 @@
 <%- contentFor('content') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
+<link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 <style>
+  /* 🕘 แผ่นประวัติ: หน้าปัดจิ๋ว (เป้า vs เข็ม) */
+  .hs .wl-hs-dial { flex: 0 0 auto; width: 64px; height: 36px; display: block; }
+  .hs .wl-hs-card { min-width: 0; display: grid; gap: 1px; font-family: var(--hs-display); }
+  .hs .wl-hs-card small { color: var(--hs-muted); font: 600 0.78rem/1.25 var(--hs-body); overflow-wrap: anywhere; }
+  .hs .wl-hs-card b { color: var(--hs-gold); font-size: 0.98rem; overflow-wrap: anywhere; }
+  .hs .wl-hs-team { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--hs-navy-3); box-shadow: 0 0 0 2px var(--c, var(--hs-gold)); font-size: 1rem; }
+  .wl-final-hist { display: flex; justify-content: center; margin-top: 12px; }
   html.wl-active,
   html.wl-active body.content {
     overflow-x: hidden;
@@ -302,9 +310,6 @@
 
   .wl-recap { margin-top: 14px; }
   .wl-recap summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-family: var(--wl-display); font-weight: 700; color: var(--wl-gold); }
-  .wl-recap-row { padding: 8px 0; border-top: 1px solid var(--wl-line-soft); font-size: 0.86rem; color: var(--wl-soft); }
-  .wl-recap-row strong { color: var(--wl-ink); }
-  .wl-recap-meta { display: block; font-size: 0.78rem; color: var(--wl-muted); }
 
   /* ---------- history / sidebar ---------- */
   .wl-history { margin-top: 12px; }
@@ -457,6 +462,8 @@
     .wl.sheet-open .wl-sheet { display: block; position: fixed; left: 0; right: 0; bottom: 0; max-height: 88dvh; overflow-y: auto; z-index: 9001; padding: 12px 14px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0; background: var(--wl-bg); border-top: 1px solid var(--wl-line); box-shadow: 0 -12px 40px oklch(0 0 0 / 0.5); }
     .wl-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--wl-display); }
     .wl-sheet .wl-board { margin-top: 8px; }
+    /* วิธีเล่นย้ายเข้าหัวแผ่น 📜 บนมือถือ (แถบบนของหัวห้องมีปุ่มข้าม + 🕘 · ต้องพอดี 360) */
+    .wl-sheet-head #wlHowBtn { margin-left: auto; }
     .wl-sheet-backdrop.is-open { display: block; position: fixed; inset: 0; z-index: 9000; background: oklch(0 0 0 / 0.6); }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -482,6 +489,7 @@
       <button type="button" id="wlSidebarBtn" class="wl-pill" aria-expanded="false" aria-controls="playerSidebar">ผู้เล่น</button>
       <button type="button" id="wlSkipBtn" class="wl-pill" hidden>ข้ามตานี้</button>
       <button type="button" id="wlEndBtn" class="wl-pill wl-pill--danger" <%= room.admin ? '' : 'hidden' %>>จบเกม</button>
+      <button type="button" id="wlHistBtn" class="wl-pill hs-btn" aria-label="ประวัติ" title="ประวัติ"></button>
       <button type="button" id="wlSheetBtn" class="wl-pill wl-sheet-open" aria-label="คะแนนและบันทึกเกม" aria-expanded="false" aria-controls="wlSheet">📜</button>
     </div>
   </div>
@@ -610,6 +618,7 @@
 <%- contentFor('script') %>
 <script src="/js/chatPanel.js"></script>
 <script src="/js/roomExit.js"></script>
+<script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
 $(function() {
   document.documentElement.classList.add('wl-active');
@@ -715,9 +724,12 @@ $(function() {
     const a = polar(50 - halfUnits, r), b = polar(50 + halfUnits, r);
     return 'M' + CX + ' ' + CY + ' L' + a.x.toFixed(2) + ' ' + a.y.toFixed(2) + ' A' + r + ' ' + r + ' 0 0 1 ' + b.x.toFixed(2) + ' ' + b.y.toFixed(2) + ' Z';
   }
+  // แถบแต้มบนหน้าปัด: ใช้ชุดเดียวกันทั้งหน้าปัดใหญ่และหน้าปัดย่อในแผ่น 🕘 (4 ฟ้า · 3 ส้มปะการัง · 2 ทอง)
+  const BAND_COLORS = { 2: '#f2c66d', 3: '#f08a5d', 4: '#7cc4ff' };
+  function dialBands() { return S.bands && S.bands.length ? S.bands : [{ points: 4, halfWidth: 4 }, { points: 3, halfWidth: 11 }, { points: 2, halfWidth: 18 }]; }
   function buildBands() {
-    const bands = S.bands && S.bands.length ? S.bands : [{ points: 4, halfWidth: 4 }, { points: 3, halfWidth: 11 }, { points: 2, halfWidth: 18 }];
-    const colors = { 2: '#f2c66d', 3: '#f08a5d', 4: '#7cc4ff' };
+    const bands = dialBands();
+    const colors = BAND_COLORS;
     const sorted = bands.slice().sort((x, y) => y.halfWidth - x.halfWidth);
     let html = '';
     sorted.forEach(b => { html += '<path d="' + wedge(b.halfWidth, 196) + '" fill="' + colors[b.points] + '"/>'; });
@@ -1316,15 +1328,80 @@ $(function() {
       (pendingPlayers.length ? '<p class="wl-hint" style="text-align:left; margin:6px 0 0;">' + (S.phase === 'clue' ? 'เข้าร่วมเมื่อผู้ใบ้ส่งคำใบ้: ' : 'รอเข้าร่วมรอบหน้า: ') + pendingPlayers.map(p => esc(p.name)).join(', ') + '</p>' : ''));
   }
 
-  function sharedRecapHtml() {
-    return (S.rounds || []).map(x =>
-      '<div class="wl-recap-row"><strong>รอบ ' + x.round + '</strong> · ' + (x.team ? esc(teamLabel(x.team)) + ' · ' : '') + esc(x.giverName || 'ผู้ใบ้') + ' ใบ้ <strong>“' + esc(x.clue || '') + '”</strong>' +
-        '<span class="wl-recap-meta">' + (x.card ? esc(x.card.left) + ' ↔ ' + esc(x.card.right) + ' · ' : '') + 'เป้า ' + x.target + ' · เข็ม ' + Math.round(x.dial) + ' · +' + x.gained +
-        (x.lrPoints ? ' · ทีมโน้น +1' : '') + '</span></div>').join('');
+  // ---------- 🕘 ประวัติทีละรอบ (แผ่นล่างร่วม) · มีแค่รอบที่เปิดเป้าแล้ว — เป้ารอบที่กำลังเล่นไม่เคยอยู่ใน S.rounds ----------
+  const HS = window.HistorySheet;
+  const hist = HS ? HS.mount({ button: '#wlHistBtn', title: 'ประวัติ', onOpen: function() { renderHistory(); } }) : null;
+  function finalHistBtnHtml() {
+    return (S.rounds || []).length && hist ? '<div class="wl-final-hist"><button type="button" class="wl-btn" data-open-hist="1">🕘 ย้อนดูทีละรอบ (' + S.rounds.length + ')</button></div>' : '';
+  }
+  $(document).on('click', '[data-open-hist]', function() { if (hist) hist.open(); });
+  // หน้าปัดจิ๋ว: ครึ่งวงกลม 0–100 · แถบเป้า (เฉียด/ใกล้/เป๊ะ) · เข็มทุกเข็ม (ทอง = ของเรา/ของทีม)
+  function miniDialSvg(target, pins) {
+    const cx = 32, cy = 33, r = 29;
+    const pt = function(v, rr) { const a = Math.PI * (1 - Math.max(0, Math.min(100, Number(v))) / 100); return [cx + rr * Math.cos(a), cy - rr * Math.sin(a)]; };
+    const wedge = function(lo, hi, fill) {
+      const a = pt(lo, r), b = pt(hi, r);
+      return '<path d="M' + cx + ' ' + cy + ' L' + a[0].toFixed(1) + ' ' + a[1].toFixed(1) + ' A' + r + ' ' + r + ' 0 0 1 ' + b[0].toFixed(1) + ' ' + b[1].toFixed(1) + ' Z" fill="' + fill + '"/>';
+    };
+    let out = '<svg class="wl-hs-dial" viewBox="0 0 64 36" aria-hidden="true"><path d="M3 33 A29 29 0 0 1 61 33 Z" fill="#22344f"/>';
+    if (target != null) {
+      dialBands().slice().sort(function(x, y) { return y.halfWidth - x.halfWidth; }).forEach(function(b) { out += wedge(Number(target) - b.halfWidth, Number(target) + b.halfWidth, BAND_COLORS[b.points] || '#94a3b8'); });
+    }
+    (pins || []).forEach(function(p) {
+      if (p.pin == null) return;
+      const e = pt(p.pin, r - 1);
+      out += '<line x1="' + cx + '" y1="' + cy + '" x2="' + e[0].toFixed(1) + '" y2="' + e[1].toFixed(1) + '" stroke="' + (p.mine ? '#ffd166' : '#e2e8f0') + '" stroke-width="' + (p.mine ? 2.6 : 1.6) + '" stroke-linecap="round"/>';
+    });
+    return out + '<circle cx="32" cy="33" r="2.6" fill="#f5c86b"/></svg>';
+  }
+  function histWho(id, name) {
+    const p = playerById(id) || { playerId: id, name: name };
+    return HS.who('<span class="hs-av">' + avatarHtml(p, 30) + '</span>', p.name || name || '?');
+  }
+  function bandTone(points) { return points >= 3 ? 'up' : (points === 2 ? 'gold' : 'down'); }
+  function bandLabel(points) { return points === 4 ? 'เป๊ะ!' : points === 3 ? 'ใกล้มาก' : points === 2 ? 'เฉียด' : 'พลาด'; }
+  function histRound(x) {
+    const myTeamId = myTeam();
+    const pins = x.skipped ? [] : (x.pins ? x.pins.map(function(p) { return { pin: p.pin, mine: p.playerId === playerId }; })
+      : (x.dial != null ? [{ pin: x.dial, mine: !x.team || x.team === myTeamId }] : []));
+    const card = x.card ? esc(x.card.left) + ' ↔ ' + esc(x.card.right) : '';
+    let out = '<div class="hs-hand" data-round="' + x.round + '" data-kind="' + (x.skipped ? 'skip' : 'round') + '"><div class="hs-hand-head"><span class="hs-hn">' + x.round + '</span>' +
+      miniDialSvg(x.skipped ? null : x.target, pins) +
+      '<span class="wl-hs-card">' + (x.clue ? '<b>“' + esc(x.clue) + '”</b>' : '') + (card ? '<small>' + card + '</small>' : '') + '</span></div>';
+    const giverPts = x.pins ? x.giverPoints : null;
+    out += '<div class="hs-row' + (x.giverId === playerId ? ' is-self' : '') + '" data-kind="giver">' + histWho(x.giverId, x.giverName) +
+      '<span class="hs-ico" aria-hidden="true">📡</span><span class="hs-mid">' + (x.skipped ? HS.tag('⏭ ข้ามรอบ', 'muted') : HS.tag('ผู้ใบ้', 'gold')) +
+      (x.skipped ? '' : HS.tag('เป้า ' + x.target, 'muted')) + '</span>' +
+      (giverPts ? '<span class="hs-num is-up">+' + giverPts + '</span>' : '') + '</div>';
+    if (x.skipped) return out + '</div>';
+    if (x.pins) {
+      x.pins.forEach(function(p) {
+        out += '<div class="hs-row' + (p.playerId === playerId ? ' is-self' : '') + '" data-kind="pin">' + histWho(p.playerId, p.name) +
+          '<span class="hs-ico" aria-hidden="true">🎯</span><span class="hs-mid">' + (p.pin == null ? HS.tag('ไม่ได้ทาย', 'muted') : HS.tag(bandLabel(p.points), bandTone(p.points))) + '</span>' +
+          '<span class="hs-num' + (p.points ? ' is-up' : '') + '">+' + (p.points || 0) + '</span></div>';
+      });
+    } else {
+      const t = x.team ? teamById(x.team) : null;
+      const who = t ? '<span class="hs-who"><span class="wl-hs-team" style="--c:' + esc(t.color) + '" aria-hidden="true">' + esc(t.icon) + '</span><span class="hs-name">' + esc(HS.shortName(t.name)) + '</span></span>'
+        : '<span class="hs-who"><span class="wl-hs-team" aria-hidden="true">🤝</span><span class="hs-name">ทุกคน</span></span>';
+      out += '<div class="hs-row' + (!x.team || x.team === myTeamId ? ' is-self' : '') + '" data-kind="pin">' + who +
+        '<span class="hs-ico" aria-hidden="true">🎯</span><span class="hs-mid">' + HS.tag(bandLabel(x.points), bandTone(x.points)) + '</span>' +
+        '<span class="hs-num' + (x.gained ? ' is-up' : '') + '">+' + (x.gained || 0) + '</span></div>';
+      if (x.lrPoints) {
+        const o = x.team ? teamById(otherTeamId(x.team)) : null;
+        out += '<div class="hs-row" data-kind="lr"><span class="hs-who"><span class="wl-hs-team" style="--c:' + esc(o ? o.color : '') + '" aria-hidden="true">' + esc(o ? o.icon : '↔') + '</span><span class="hs-name">' + esc(HS.shortName(o ? o.name : 'ทีมโน้น')) + '</span></span>' +
+          '<span class="hs-ico" aria-hidden="true">↔️</span><span class="hs-mid">' + HS.tag('ทายซ้าย/ขวาถูก', 'up') + '</span><span class="hs-num is-up">+' + x.lrPoints + '</span></div>';
+      }
+    }
+    return out + '</div>';
+  }
+  function renderHistory() {
+    if (!hist || !hist.isOpen()) return;
+    const rounds = (S.rounds || []).slice().reverse();
+    hist.render(rounds.map(histRound).join('') || '<div class="hs-empty">ยังไม่มี</div>', true);
   }
   function renderSharedFinal(box, animate) {
-    const recap = sharedRecapHtml();
-    const recapHtml = recap ? '<details class="wl-recap"><summary>ย้อนดูทีละรอบ (' + (S.rounds || []).length + ')</summary>' + recap + '</details>' : '';
+    const recapHtml = finalHistBtnHtml();
     if (S.variant === 'coop') {
       const score = S.coop ? S.coop.score : 0;
       box.innerHTML = '<p class="wl-final-title">🤝 ร่วมมือกันได้</p><div class="wl-final-big">' + score + ' แต้ม</div>' +
@@ -1367,12 +1444,7 @@ $(function() {
       '<span class="wl-score-rank">' + r.rank + '</span>' + avatarHtml(r, 28) +
       '<span class="wl-score-name">' + esc(r.name) + (r.left ? ' <small>· ออกแล้ว</small>' : '') + (r.bullseyes ? ' <small>· เป๊ะ ' + r.bullseyes + ' ครั้ง</small>' : '') + '</span>' +
       '<span class="wl-score-val">' + r.score + '</span></div>').join('');
-    const recap = (S.rounds || []).map(x =>
-      '<div class="wl-recap-row"><strong>รอบ ' + x.round + '</strong> · ' + esc(x.giverName || 'ผู้ใบ้') + ' ใบ้ <strong>“' + esc(x.clue || '') + '”</strong>' +
-        '<span class="wl-recap-meta">' + (x.card ? esc(x.card.left) + ' ↔ ' + esc(x.card.right) + ' · ' : '') + 'เป้า ' + x.target + ' · ผู้ใบ้ +' + x.giverPoints +
-        (x.best && x.best.points ? ' · ใกล้สุด ' + esc(x.best.name) + ' +' + x.best.points : '') + '</span></div>').join('');
-    box.innerHTML = '<p class="wl-final-title">' + title + '</p>' + podium + list +
-      (recap ? '<details class="wl-recap"><summary>ย้อนดูทีละรอบ (' + (S.rounds || []).length + ')</summary>' + recap + '</details>' : '');
+    box.innerHTML = '<p class="wl-final-title">' + title + '</p>' + podium + list + finalHistBtnHtml();
   }
 
   function renderDock() {
@@ -1642,6 +1714,7 @@ $(function() {
     renderFinal(finalAnim);
     renderDock();
     renderFeed();
+    renderHistory();
     tickTimer();
     pingNeed();
     revealDialIfHidden();
@@ -1807,6 +1880,7 @@ $(function() {
       '</div>';
   }
   $('#wlHowBtn').on('click', function() {
+    if (typeof setSheetOpen === 'function') setSheetOpen(false);
     Swal.fire({ title: 'คลื่นความคิด เล่นยังไง', html: howToHtml(), background: '#13213a', color: '#fff', confirmButtonText: 'เข้าใจแล้ว', confirmButtonColor: '#0f766e', width: 'min(520px, 94vw)' });
   });
 
@@ -1829,9 +1903,14 @@ $(function() {
   $('#wlSheetBtn').on('click', function() { setSheetOpen(!$('#wlRoot').hasClass('sheet-open')); });
   $('#wlSheetClose, #wlSheetBackdrop').on('click', function() { setSheetOpen(false); });
   const phoneMq = window.matchMedia('(max-width: 640px)');
+  const howAnchor = document.createComment('howto');
+  document.getElementById('wlHowBtn').before(howAnchor);
   function placeChatToggle() {
     if (phoneMq.matches) $('#toggleChat').appendTo('.wl-tools');
     else $('#toggleChat').insertAfter('#chatBox');
+    // มือถือ: วิธีเล่น ย้ายเข้าหัวแผ่น 📜 ให้แถบบนพอดี 360 ทุกช่วง (หัวห้องมีปุ่มข้าม/จบเกม/🕘)
+    if (phoneMq.matches) document.getElementById('wlSheetClose').before(document.getElementById('wlHowBtn'));
+    else howAnchor.after(document.getElementById('wlHowBtn'));
     fitDial();
   }
   placeChatToggle();

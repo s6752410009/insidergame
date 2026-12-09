@@ -9,6 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
+const checkHistory = require('./history-sheet-check');
 const {
     assert,
     attachStateEvent,
@@ -81,6 +82,10 @@ function botActionPayload(state) {
     return { actionType: 'pass' };
 }
 
+async function checkFit390(session) {
+    await checkHistory.checkFit(session.page, { bar: '.bm-top-meta', label: 'bm/390', assert });
+}
+
 async function main() {
     const dataSnapshot = snapshotDataFiles();
     const artifactDir = process.env.BM_SHOTS_DIR || createArtifactDir('blackmarket');
@@ -143,6 +148,26 @@ async function main() {
                         await delay(250);
                     }
                 }
+            }
+            // 🕘 ประวัติทีละยก: แถบบน ≥44px พอดี 360 · ยกแรกยังไม่มีผล · ยกต่อไปเห็นผลตลาด/ลงมือของยกก่อน (ไม่มีโน้ตลับ/ชื่อของ)
+            if (round === 1) {
+                await hostPage.page.setViewportSize({ width: 360, height: 740 });
+                await delay(300);
+                await checkHistory.checkFit(hostPage.page, { bar: '.bm-top-meta', label: 'bm/r1/360', assert });
+                await checkHistory(hostPage.page, { button: '#bmHistBtn', label: 'bm/r1/360', assert, minRows: 1, require: [/▶ ยกนี้/, /ตลาดเปิดอยู่/] });
+                assert((clients[0].lastState.roundLog || []).length === 0, 'roundLog empty before the first market closes');
+                await hostPage.page.setViewportSize({ width: 390, height: 844 });
+                await delay(300);
+            }
+            if (round === 2) {
+                await checkFit390(guestPage);
+                const h = await checkHistory(guestPage.page, { button: '#bmHistBtn', label: 'bm/r2/390', assert, minRows: 8,
+                    require: [/ผลลงมือ/, /ผลตลาด/, /ซื้อ 1 ชิ้น/, /สืบข่าว/, /ยก 2[\s\S]*ยก 1[\s\S]*ผลลงมือ[\s\S]*ผลตลาด/],
+                    forbid: [/ข่าวลับ/, /เข้ากระเป๋า/, /💵 \d/], shot: path.join(artifactDir, 'hist-r2-390.png') });
+                assert(h.rows >= 8, 'round 1 market + action rows shown');
+                const payload = JSON.stringify(clients[1].lastState.roundLog || []);
+                assert(!/ข่าวลับ|เข้ากระเป๋า|privateReport|inventory/.test(payload), 'roundLog payload carries only public report entries');
+                assert((clients[1].lastState.roundLog || []).every(e => e.items.every(it => Object.keys(it).every(k => ['kind', 'a', 't', 'role', 'icon', 'text', 'tone'].includes(k)))), 'roundLog item shape');
             }
             // หัวห้องซื้อของชิ้นแรกที่ซื้อได้ · แขกผ่าน
             const buy = hostPage.page.locator('.bm-card-stage .bm-offer .offer-buy:not([disabled])').first();
@@ -222,6 +247,19 @@ async function main() {
         await Promise.all(sessions.map(session => waitUiPhase(session, 'finished')));
         await oneScreen(hostPage, 'finished-host', '#restartBlackMarket, #backToBlackMarketLobby', artifactDir, shots);
         await oneScreen(guestPage, 'finished-guest', '#backToBlackMarketLobby', artifactDir, shots);
+        await hostPage.page.setViewportSize({ width: 360, height: 740 });
+        await delay(300);
+        await checkHistory.checkFit(hostPage.page, { bar: '.bm-top-meta', label: 'bm/finished/360', assert });
+        const hFin = await checkHistory(hostPage.page, { button: '#bmHistBtn', label: 'bm/finished/360', assert, minRows: 20,
+            require: [/จบเกม/, /👑 \d/, /จบเกม[\s\S]*ยก 5[\s\S]*ยก 4[\s\S]*ยก 3[\s\S]*ยก 2[\s\S]*ยก 1/], forbid: [/▶ ยกนี้/],
+            shot: path.join(artifactDir, 'hist-finished-360.png') });
+        // อยู่ในสถานะห้อง: โหลดหน้าใหม่ยังครบ
+        await hostPage.page.reload();
+        await waitUiPhase(hostPage, 'finished');
+        await delay(300);
+        const hRe = await checkHistory(hostPage.page, { button: '#bmHistBtn', label: 'bm/finished/reload', assert, minRows: 20 });
+        assert(hRe.rows === hFin.rows, `history survives a refresh (${hRe.rows} vs ${hFin.rows})`);
+        await hostPage.page.setViewportSize({ width: 390, height: 844 });
 
         for (const session of sessions) {
             const errors = session.errors.filter(text => !/favicon|ERR_INTERNET|fonts\.g|autoplay|AudioContext/i.test(text));

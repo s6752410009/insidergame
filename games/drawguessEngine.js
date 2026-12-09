@@ -69,6 +69,7 @@ const GUESS_MAX_LENGTH = 40;
 const GUESS_COOLDOWN_MS = 350;
 const FEED_LIMIT = 80;
 const FEED_CLIENT_LIMIT = 50;
+const TURN_LOG_LIMIT = 60;
 const HINT_MAX_RATIO = 0.4;
 // อักษรที่เปิดแล้วช่วยน้อย (สระหน้า/สระหลัง/ไม้ยมก) — เปิดหลังสุด
 const WEAK_HINT_START = /^[เแโใไาะำๆฯ]/;
@@ -383,6 +384,7 @@ function createInitialState() {
         endReason: null,
         recoveredAt: 0,
         history: [],
+        turnLog: [],
         fx: [],
         fxSeq: 0,
         statsRecordedAt: null,
@@ -925,6 +927,21 @@ function endTurn(room, reason, now) {
         guessedCount: guessedIds.length,
         deltas
     };
+    // ประวัติรายตา (แผ่น 🕘): บันทึกตอนตาจบเท่านั้น — คำถูกเฉลยในฟีดไปแล้ว ณ จุดนี้ · ตาที่ข้ามก่อนเลือกคำไม่มีคำ
+    // ไม่เก็บภาพวาด (ภาพตาเก่าไม่ได้เก็บไว้ในเซิร์ฟเวอร์ — ไม่เริ่มเก็บรูปใหญ่เพิ่ม)
+    state.turnLog = [{
+        turnNo: state.turnNo,
+        round: state.round,
+        word: drew ? state.word : null,
+        drawerId,
+        drawerName: nameOf(state, drawerId),
+        reason,
+        voided,
+        drawerPoints: voided ? 0 : (state.turnScores[drawerId] || 0),
+        guessers: guessedIds
+            .map(id => ({ playerId: id, name: nameOf(state, id), order: state.guessed[id]?.order || 0, points: voided ? 0 : (state.guessed[id]?.points || 0) }))
+            .sort((a, b) => a.order - b.order)
+    }, ...(Array.isArray(state.turnLog) ? state.turnLog : [])].slice(0, TURN_LOG_LIMIT);
     if (drew) {
         state.turnsPlayed = (Number(state.turnsPlayed) || 0) + 1;
         if (voided) {
@@ -1375,6 +1392,7 @@ function buildClientState(room, viewerId, now = Date.now()) {
             ...state.lastTurn,
             deltas: (state.lastTurn.deltas || []).map(d => ({ ...d }))
         } : null,
+        turnLog: (state.turnLog || []).map(t => ({ ...t, guessers: (t.guessers || []).map(g => ({ ...g })) })),
         standings: phase === 'finished' ? (state.standings || []).map(row => ({ ...row })) : [],
         winnerIds: phase === 'finished' ? [...(state.winnerIds || [])] : [],
         endReason: phase === 'finished' ? state.endReason : null,

@@ -126,6 +126,12 @@ console.log('bug 1: public report is role-neutral');
     const feedIcons = engine.buildClientState(room, 'p2').history.map(e => e.iconId);
     const roleIds = Object.keys(engine.ROLE_DEFINITIONS);
     check(!feedIcons.some(id => roleIds.includes(id)), 'feed icons never map to role images');
+    // 🕘 roundLog: ผลสาธารณะทีละยก (ใหม่→เก่า) · เหมือนรายงานสาธารณะ ไม่มีโน้ตลับ/บท
+    const log = engine.buildClientState(room, 'p2').roundLog;
+    check(log.length === 1 && log[0].phase === 'action' && log[0].round === 1, 'roundLog: action result of round 1 logged (test skips the market)');
+    const logText = JSON.stringify(log);
+    check(!logText.includes('สองหน้า') && !logText.includes('โบนัสเจ้าพ่อ') && !logText.includes('ข่าวลับ'), 'roundLog has no private notes or role bonuses');
+    check(log[0].items.some(it => it.kind === 'betray' && it.a === 'p1' && it.t === 'p2') && log[0].items.some(it => it.kind === 'intel' && it.a === 'p0' && it.t === 'p1'), 'roundLog items carry actor/target ids');
     const bossView = engine.buildClientState(room, 'p3');
     check(bossView.lastRoundReport.some(e => e.private && e.text.includes('โบนัสเจ้าพ่อ')), 'boss sees own bonus privately');
     // role bonus points must not show up on the public scoreboard (score jumps would reveal the role)
