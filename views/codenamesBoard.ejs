@@ -1,4 +1,5 @@
 <%- contentFor('content') %>
+<%- include('partials/endGame') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
 <style>
@@ -926,10 +927,12 @@ $(function() {
     }
     if (key.startsWith('fin')) {
       // หัวห้อง = พาทุกคนกลับตอนนี้ · คนอื่น = กลับห้องรอก่อนคนเดียว (ที่เหลือดูกุญแจต่อได้)
-      inner.innerHTML = '<div class="cn-row"><button type="button" id="cnShareBtn" class="cn-btn">แชร์ผล</button>' +
+      inner.innerHTML = '<div class="cn-row">' +
+        (S.isHost ? '<button type="button" id="cnAgainBtn" data-eg="again" class="cn-btn cn-btn--primary">🔁 เล่นอีก</button>' : '') +
         (S.isHost
-          ? '<button type="button" id="cnBackAllBtn" class="cn-btn cn-btn--primary">พาทุกคนกลับห้อง</button>'
-          : '<button type="button" id="cnBackBtn" class="cn-btn cn-btn--primary">กลับห้องเลย</button>') + '</div>' +
+          ? '<button type="button" id="cnBackAllBtn" data-eg="back" class="cn-btn">พาทุกคนกลับห้อง</button>'
+          : '<button type="button" id="cnBackBtn" data-eg="back" class="cn-btn cn-btn--primary">กลับห้องเลย</button>') +
+        '<button type="button" id="cnShareBtn" class="cn-btn">แชร์ผล</button></div>' +
         '<p class="cn-hint" id="cnBackRemain">' + backRemainText() + '</p>';
       return;
     }
@@ -1271,19 +1274,6 @@ $(function() {
     });
   });
   // กลับห้องรอคนเดียวก่อน — คนอื่นยังดูหน้าจบต่อ จนหมดเวลา/หัวห้องพากลับ
-  $(document).on('click', '#cnBackBtn', function() {
-    goLobby();
-  });
-  $(document).on('click', '#cnBackAllBtn', function() {
-    const btn = this;
-    btn.disabled = true;
-    allowNavigation = true;
-    socket.emit('returnFinishedToLobby', { roomId: roomId }, function(res) {
-      // ไม่ใช่หัวห้อง = server ไม่พาทั้งวงกลับ → กลับห้องเฉพาะตัวเอง
-      if (res && res.canReturnSelf) { goLobby(); return; }
-      if (res && res.success === false) { allowNavigation = false; btn.disabled = false; toast(res.error || 'กลับห้องรอไม่สำเร็จ', 'error'); }
-    });
-  });
   $(document).on('click', '#cnShareBtn', function() {
     if (!window.partyPlay) return;
     const t = S.teams || {};
@@ -1372,6 +1362,8 @@ $(function() {
     S.returnLobbyEndsAt = Number(data && data.endsAt) || (Date.now() + (Number(data && data.countdown) || 10) * 1000);
     tickTimer();
   });
+  // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+  const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return exit.isLeaving(); }, onNavigate: function() { allowNavigation = true; } });
   socket.on('gameStarting', function() { if (exit.isLeaving()) return; allowNavigation = true; window.location.href = '/game/' + roomId + '?playerId=' + playerId; });
   socket.on('kickedFromRoom', function(data) {
     if (exit.isLeaving()) return;

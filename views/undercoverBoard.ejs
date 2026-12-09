@@ -1,4 +1,5 @@
 <%- contentFor('content') %>
+<%- include('partials/endGame') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
 <style>
@@ -843,9 +844,9 @@ $(function() {
       (board ? '<p class="uc-clues-head">คะแนนสะสมในห้องนี้</p><ol class="uc-board" aria-label="คะแนนสะสม">' + board + '</ol>' : '') +
       (self.isHost ? '' : '<p class="uc-hint">รอหัวห้องกด “เล่นอีกรอบ” หรือกลับห้องรอได้เลย</p>') +
       '<div class="uc-actions">' +
-        (self.isHost ? '<button type="button" id="ucRestartBtn" class="ui-btn ui-btn--primary">เล่นอีกรอบ (คำใหม่)</button>' : '') +
+        (self.isHost ? '<button type="button" id="ucRestartBtn" data-eg="again" class="ui-btn ui-btn--primary">เล่นอีกรอบ (คำใหม่)</button>' : '') +
         '<button type="button" id="ucShareBtn" class="ui-btn">แชร์ผล</button>' +
-        '<button type="button" id="ucBackLobbyBtn" class="ui-btn ui-btn--ghost">กลับห้องรอ</button></div>' +
+        '<button type="button" id="ucBackLobbyBtn" data-eg="back" class="ui-btn ui-btn--ghost">กลับห้องรอ</button></div>' +
       '<p class="uc-hint" id="ucBackRemain">ทุกคนกลับห้องรอพร้อมกัน</p>';
   }
 
@@ -1078,17 +1079,7 @@ $(function() {
   });
   $(document).on('keydown', '#ucGuessInput', function(e) { if (e.key === 'Enter') { e.preventDefault(); $('#ucGuessBtn').trigger('click'); } });
   $(document).on('click', '#ucContinueBtn', function() { this.disabled = true; send('undercover_continue'); });
-  $(document).on('click', '#ucRestartBtn', function() {
-    this.disabled = true;
-    socket.emit('startGameFromLobby', { roomId: roomId }, function(res) {
-      if (res && !res.success) {
-        $('#ucRestartBtn').prop('disabled', false);
-        Swal.fire({ icon: 'error', title: res.error || 'เริ่มใหม่ไม่สำเร็จ', background: '#151d2a', color: '#fff' });
-      }
-    });
-  });
   // ไม่ใช่หัวห้อง = server ไม่พาทั้งวงกลับ (canReturnSelf) → กลับห้องเฉพาะตัวเอง
-  $(document).on('click', '#ucBackLobbyBtn', function() { socket.emit('undercover_backToLobby', { roomId: roomId }, function(res) { if (res && res.canReturnSelf) { allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; } }); });
   $(document).on('click', '#ucShareBtn', function() {
     if (!window.partyPlay || !state.winner) return;
     const pair = state.pair || {};
@@ -1245,6 +1236,8 @@ $(function() {
     state.returnLobbyEndsAt = Number(data && data.endsAt) || (Date.now() + (Number(data && data.countdown) || 20) * 1000);
     tickTimer();
   });
+  // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+  const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return leaving; }, onNavigate: function() { allowNavigation = true; } });
   socket.on('gameStarting', function() { if (leaving) return; allowNavigation = true; window.location.href = '/game/' + roomId + '?playerId=' + playerId; });
   socket.on('kickedFromRoom', function(data) {
     if (leaving) return;

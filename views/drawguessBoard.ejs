@@ -1,4 +1,5 @@
 <%- contentFor('content') %>
+<%- include('partials/endGame') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
   html.dg-active, html.dg-active body.content {
@@ -1121,8 +1122,8 @@ $(function() {
       (rows.length ? '<div class="dg-podium">' + podHtml + '</div>' : '') +
       '<ol class="dg-final">' + list + '</ol>' + note +
       '<div class="dg-res-actions">' +
-        (isHost() ? '<button type="button" class="ui-btn ui-btn--primary" id="dgAgainBtn">🎨 เล่นอีกรอบ</button>' : '') +
-        '<button type="button" class="ui-btn" id="dgBackBtn">กลับห้องรอ</button>' +
+        (isHost() ? '<button type="button" class="ui-btn ui-btn--primary" id="dgAgainBtn" data-eg="again">🎨 เล่นอีกรอบ</button>' : '') +
+        '<button type="button" class="ui-btn" id="dgBackBtn" data-eg="back">🏠 กลับห้อง</button>' +
         '<button type="button" class="ui-btn ui-btn--ghost" id="dgShareBtn">แชร์ผล</button>' +
       '</div>' +
       '<p class="dg-note" id="dgReturnNote">' + (isHost() ? '' : 'รอหัวห้องกดเล่นอีกรอบ หรือกลับห้องรอ') + '</p>';
@@ -1362,23 +1363,6 @@ $(function() {
   });
 
   // results buttons
-  $(document).on('click', '#dgAgainBtn', function() {
-    this.disabled = true;
-    const btn = this;
-    socket.emit('startGameFromLobby', { roomId: roomId }, function(res) {
-      if (res && !res.success) {
-        btn.disabled = false;
-        showError(res.error || 'เริ่มใหม่ไม่สำเร็จ');
-        Swal.fire({ icon: 'error', title: res.error || 'เริ่มใหม่ไม่สำเร็จ', background: '#151d2a', color: '#fff' });
-      }
-    });
-  });
-  $(document).on('click', '#dgBackBtn', function() {
-    this.disabled = true;
-    socket.emit('returnFinishedToLobby', { roomId: roomId }, function(res) {
-      if (res && !res.success) { allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; }
-    });
-  });
   $(document).on('click', '#dgShareBtn', function() {
     if (!window.partyPlay || !S.standings) return;
     const winners = S.standings.filter(r => (S.winnerIds || []).includes(r.playerId)).map(r => r.name);
@@ -1480,6 +1464,8 @@ $(function() {
     S.returnLobbyEndsAt = Number(data && data.endsAt) || (Date.now() + (Number(data && data.countdown) || 10) * 1000);
     tickTimer();
   });
+  // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+  const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return exit.isLeaving(); }, onNavigate: function() { allowNavigation = true; } });
   socket.on('gameStarting', function() { if (exit.isLeaving()) return; allowNavigation = true; window.location.href = '/game/' + roomId + '?playerId=' + playerId; });
   socket.on('kickedFromRoom', function(data) {
     if (exit.isLeaving()) return;

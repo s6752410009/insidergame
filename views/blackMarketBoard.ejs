@@ -1,4 +1,5 @@
 <%- contentFor('content') %>
+<%- include('partials/endGame') %>
 <link rel="stylesheet" href="/static/css/chatPanel.css">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -4398,9 +4399,9 @@
           <div class="bm-recap-rule">จัดอันดับ: คนที่ยังรอด → 👑 มากกว่า → เสมอดู 💵 มากกว่า → เสมอดู 🔥 น้อยกว่า · แต้มรวมโบนัสลับของบทแล้ว</div>
           ${finalReportHtml}
           <div class="bm-footer-actions">
-            ${isRoomAdmin ? '<button id="restartBlackMarket" class="bm-btn gold">🎩 เล่นอีกรอบ</button>' : '<div class="bm-card-note" style="margin:0;">รอหัวห้องกด「เล่นอีกรอบ」 หรือกลับห้องได้เลย</div>'}
+            ${isRoomAdmin ? '<button id="restartBlackMarket" data-eg="again" class="bm-btn gold">🎩 เล่นอีกรอบ</button>' : '<div class="bm-card-note" style="margin:0;">รอหัวห้องกด「เล่นอีกรอบ」 หรือกลับห้องได้เลย</div>'}
             <button id="shareBlackMarketResult" class="bm-btn alt">📸 เซฟผล</button>
-            <button id="backToBlackMarketLobby" class="bm-btn alt">🚪 กลับห้อง</button>
+            <button id="backToBlackMarketLobby" data-eg="back" class="bm-btn alt">🏠 กลับห้อง</button>
           </div>
         </div>
       `;
@@ -4600,6 +4601,8 @@
       theme: { background: '#111', color: '#fff', confirmButtonColor: '#b3262e' }
     });
     document.getElementById('bmExitBtn').addEventListener('click', exit.confirm);
+    // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+    const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return exit.isLeaving(); }, onNavigate: function() { allowNavigation = true; }, followRedirect: true });
 
     socket.on('connect', function() {
       if (exit.isLeaving()) return;
@@ -4833,13 +4836,6 @@
       });
     });
 
-    $(document).on('click', '#restartBlackMarket', function() {
-      socket.emit('blackmarket_restartGame', { roomId }, function(response) {
-        if (!response || !response.success) {
-          Swal.fire({ icon: 'error', title: 'ยังเปิดโต๊ะใหม่ไม่ได้', text: response?.error || 'ลองอีกครั้ง', background: '#111', color: '#fff' });
-        }
-      });
-    });
 
     $(document).on('click', '#bmAudioToggle', function() {
       if (audioEnabled) { audioEnabled = false; updateAudioToggle(); }
@@ -4903,10 +4899,6 @@
       renderSpotlightStep();
     });
 
-    $(document).on('click', '#backToBlackMarketLobby', function() {
-      allowNavigation = true;
-      window.location.href = '/room/' + roomId + '?playerId=' + playerId;
-    });
 
     $(window).on('resize', function() {
       positionSpotlight();

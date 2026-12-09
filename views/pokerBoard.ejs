@@ -1,4 +1,5 @@
 <%- contentFor('content') %>
+<%- include('partials/endGame') %>
 <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
 <link rel="stylesheet" href="/static/css/pokerHands.css">
@@ -2057,6 +2058,7 @@ $(function() {
         '<div id="pkMorePanel" class="pk-more-panel"' + (betMoreOpen ? '' : ' hidden') + '>' + moreButtons + '</div>';
     }
     if (actions.canNext && isRoomAdmin) buttons += '<button type="button" id="pkNextBtn" class="pk-btn pk-btn-play">รอบถัดไป</button>';
+    if (state.phase === 'finished') buttons += window.EndGame.buttons({ host: isRoomAdmin, againId: 'pkAgainBtn', backId: 'pkBackBtn' });
     const actionSig = [state.phase, !!actions.toAct, !!actions.canSelect, selectedIds.length, maxPick, !!actions.canFold, !!actions.canCheck, !!actions.canCall, actions.callAmount || 0, !!actions.canBet, !!actions.canRaise, !!actions.canAllIn, chipAmount, actions.minRaiseTo || 0, actions.minBet || 0, betMoreOpen].join('|');
     if (actionSig !== lastActionSig) {
       lastActionSig = actionSig;
@@ -2385,6 +2387,8 @@ $(function() {
   // กำลังออกแล้ว ห้ามอีเวนต์ห้องเก่าดึงกลับ
   socket.on('redirectToLobby', function() { if (!leaving) goToWaitingRoom(); });
   socket.on('restartGame', function() { if (!leaving) goToWaitingRoom(); });
+  // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+  const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return leaving; }, onNavigate: function() { allowNavigation = true; } });
   socket.on('gameStarting', function() { if (leaving) return; allowNavigation = true; window.location.href = '/game/' + roomId + '?playerId=' + playerId; });
   socket.on('kickedFromRoom', function(data) {
     allowNavigation = true;

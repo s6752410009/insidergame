@@ -1,4 +1,5 @@
 <%- contentFor('content') %>
+<%- include('partials/endGame') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
 <style>
@@ -852,9 +853,9 @@ $(function() {
         return '<li class="' + (r.id === playerId ? 'is-me' : '') + '"><span class="rank">' + (i + 1) + '</span><span class="who">' + escapeHtml(r.name) + '</span><span class="why">' + escapeHtml(r.why) + '</span></li>';
       }).join('') + '</ol>' +
       '<div class="lr-actions">' +
-        (isRoomAdmin ? '<button type="button" id="lrRestartBtn" class="ui-btn lr-btn-play is-wide">🔁 เล่นอีกรอบ</button>' : '') +
+        (isRoomAdmin ? '<button type="button" id="lrRestartBtn" data-eg="again" class="ui-btn lr-btn-play is-wide">🔁 เล่นอีกรอบ</button>' : '') +
         '<button type="button" id="lrShareBtn" class="ui-btn">แชร์ผล</button>' +
-        (isRoomAdmin ? '<button type="button" id="lrBackLobbyBtn" class="ui-btn">🏠 กลับห้องรอ</button>' : '') +
+        (isRoomAdmin ? '<button type="button" id="lrBackLobbyBtn" data-eg="back" class="ui-btn">🏠 กลับห้อง</button>' : '<button type="button" id="lrBackSelfBtn" data-eg="back" class="ui-btn">🏠 กลับห้อง</button>') +
       '</div>' +
       '<div class="lr-hint" id="lrBackRemain"></div></div>'
     );
@@ -1174,16 +1175,6 @@ $(function() {
     if (pending) return;
     sendCommand('liar_challenge');
   });
-  $(document).on('click', '#lrRestartBtn', function() {
-    const btn = $(this);
-    btn.prop('disabled', true);
-    socket.emit('startGameFromLobby', { roomId: roomId }, function(res) {
-      if (res && !res.success) {
-        btn.prop('disabled', false);
-        toast(res.error || 'เริ่มใหม่ไม่สำเร็จ', 'error');
-      }
-    });
-  });
   $(document).on('click', '#lrShareBtn', function() {
     if (!window.partyPlay || !currentState) return;
     const rows = standings(currentState);
@@ -1195,12 +1186,6 @@ $(function() {
       accent: '#ef4444',
       fileName: 'liar-result'
     });
-  });
-  $(document).on('click', '#lrBackLobbyBtn', function() {
-    if (!isRoomAdmin) return;
-    $(this).prop('disabled', true);
-    // ถ้าสิทธิ์หัวห้องเพิ่งย้ายไป server จะตอบ canReturnSelf → กลับห้องเฉพาะตัวเอง
-    socket.emit('returnFinishedToLobby', { roomId: roomId }, function(res) { if (res && res.canReturnSelf) { allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; } });
   });
 
   $('#lrHowToOpen').on('click', function() {
@@ -1342,6 +1327,8 @@ $(function() {
     tickTimer(currentState);
   });
   socket.on('restartGame', function() { if (exit.isLeaving()) return; allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; });
+  // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+  const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return exit.isLeaving(); }, onNavigate: function() { allowNavigation = true; } });
   socket.on('gameStarting', function() { if (exit.isLeaving()) return; allowNavigation = true; window.location.href = '/game/' + roomId + '?playerId=' + playerId; });
   socket.on('kickedFromRoom', function(data) {
     if (exit.isLeaving()) return;

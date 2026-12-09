@@ -1,4 +1,5 @@
 <%- contentFor('content') %>
+<%- include('partials/endGame') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
 <style>
@@ -957,11 +958,12 @@ $(function() {
           '<span class="pd-row-hand">เหลือ ' + fmt(r.chips) + ' จากทุน ' + fmt(r.buyIn) + '</span></div>';
       }).join('') + '</div>' +
       '<div class="pd-actions-row">' +
-        '<button type="button" id="pdShareBtn" class="pd-btn">แชร์ผล</button>' +
+        (S.isHost ? '<button type="button" id="pdAgainBtn" data-eg="again" class="pd-btn pd-btn--primary">🔁 เล่นอีก</button>' : '') +
         // หัวห้องพาทุกคนกลับ · คนอื่นกลับเฉพาะตัวเอง (ไม่ลากทั้งวง)
         (S.isHost
-          ? '<button type="button" id="pdBackBtn" class="pd-btn pd-btn--primary">พาทุกคนกลับ</button>'
-          : '<button type="button" id="pdBackSelfBtn" class="pd-btn pd-btn--primary">กลับห้องรอ</button>') +
+          ? '<button type="button" id="pdBackBtn" data-eg="back" class="pd-btn">พาทุกคนกลับ</button>'
+          : '<button type="button" id="pdBackSelfBtn" data-eg="back" class="pd-btn pd-btn--primary">กลับห้องรอ</button>') +
+        '<button type="button" id="pdShareBtn" class="pd-btn">แชร์ผล</button>' +
       '</div><div class="pd-hint" id="pdBackRemain">ทุกคนกลับห้องรอพร้อมกัน</div>';
   }
 
@@ -1256,10 +1258,6 @@ $(function() {
     send('pokdeng_bet', { amount: amount });
   });
   $(document).on('click', '#pdReadyBtn', function() { send('pokdeng_ready'); });
-  $(document).on('click', '#pdBackSelfBtn', function() {
-    allowNavigation = true;
-    window.location.href = '/room/' + roomId + '?playerId=' + playerId;
-  });
   $(document).on('click', '#pdSkipBtn', function() { send('pokdeng_skip'); });
   $(document).on('click', '#pdDrawBtn', function() { send(S.availableActions.canDealerDecide ? 'pokdeng_dealer' : 'pokdeng_draw', { draw: true }); });
   $(document).on('click', '#pdStayBtn', function() { send(S.availableActions.canDealerDecide ? 'pokdeng_dealer' : 'pokdeng_draw', { draw: false }); });
@@ -1269,7 +1267,6 @@ $(function() {
   $(document).on('click', '#pdCatch3Btn', function() { send('pokdeng_dealer_catch', { group: 3 }); });
   $(document).on('click', '#pdCatch2Btn', function() { send('pokdeng_dealer_catch', { group: 2 }); });
   // ไม่ใช่หัวห้อง = server ไม่พาทั้งวงกลับ (canReturnSelf) → กลับห้องเฉพาะตัวเอง
-  $(document).on('click', '#pdBackBtn', function() { socket.emit('returnFinishedToLobby', { roomId: roomId }, function(res) { if (res && res.canReturnSelf) { allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; } }); });
   $(document).on('click', '#pdShareBtn', function() {
     if (!window.partyPlay || !S.standings) return;
     window.partyPlay.shareResult({
@@ -1432,6 +1429,8 @@ $(function() {
     tickTimer();
   });
   socket.on('restartGame', function() { if (leaving) return; allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; });
+  // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+  const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return leaving; }, onNavigate: function() { allowNavigation = true; } });
   socket.on('gameStarting', function() { if (leaving) return; allowNavigation = true; window.location.href = '/game/' + roomId + '?playerId=' + playerId; });
   socket.on('kickedFromRoom', function(data) {
     allowNavigation = true;

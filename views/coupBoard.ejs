@@ -1,4 +1,5 @@
 <%- contentFor('content') %>
+<%- include('partials/endGame') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
 <link rel="stylesheet" href="/static/css/coupGuide.css">
@@ -1031,9 +1032,9 @@ $(function() {
     return '<div class="cp-result"><h3>🏆 ' + escapeHtml(winnerName) + ' ชนะ!</h3>' +
       (meLine ? '<p class="cp-result-me">' + escapeHtml(meLine) + '</p>' : '') +
       '<div class="cp-result-actions">' +
-        (isRoomAdmin ? '<button type="button" id="cpRestartBtn" class="cp-btn cp-btn-primary">🎲 เล่นอีกรอบ</button>' : '') +
+        (isRoomAdmin ? '<button type="button" id="cpRestartBtn" data-eg="again" class="cp-btn cp-btn-primary">🎲 เล่นอีกรอบ</button>' : '') +
         '<button type="button" id="cpShareBtn" class="cp-btn cp-btn-outline">📸 เซฟผล</button>' +
-        '<button type="button" id="cpBackLobbyBtn" class="cp-btn cp-btn-outline">🏠 กลับห้อง</button>' +
+        '<button type="button" id="cpBackLobbyBtn" data-eg="back" class="cp-btn cp-btn-outline">🏠 กลับห้อง</button>' +
       '</div>' +
       '<p class="cp-hint">การ์ดที่เหลือในมือทุกคนเปิดให้ดูแล้วในรายชื่อผู้เล่น · ย้อนดูได้ในบันทึกเกม</p>' +
       '<p class="cp-empty" id="cpBackRemain" style="margin-top:6px;">' +
@@ -1646,17 +1647,7 @@ $(function() {
     });
   });
 
-  $(document).on('click', '#cpRestartBtn', function() {
-    socket.emit('startGameFromLobby', { roomId }, function(res) {
-      if (res && !res.success) {
-        Swal.fire({ icon: 'error', title: res.error || 'เริ่มใหม่ไม่สำเร็จ', background: '#1b0f2b', color: '#fff' });
-      }
-    });
-  });
 
-  $(document).on('click', '#cpBackLobbyBtn', function() {
-    socket.emit('returnFinishedToLobby', { roomId: roomId }, function(res) { if (res && res.canReturnSelf) { allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; } });
-  });
 
   $('#cpHowToOpen').on('click', function() {
     if (typeof window.showCoupGuide === 'function') {
@@ -1778,6 +1769,8 @@ $(function() {
     const cardChips = list => (list.length
       ? list.map(c => '<span class="cpr-chip">' + escapeHtml(c.icon + ' ' + c.name) + '</span>').join('')
       : '<span class="cpr-empty">—</span>');
+  // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+  const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return exit.isLeaving(); }, onNavigate: function() { allowNavigation = true; } });
 
     const rows = players.map(p => {
       const isTurn = p.playerId === data.turnPlayerId;

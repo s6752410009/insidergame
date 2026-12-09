@@ -1,0 +1,85 @@
+/**
+ * จบเกม "เล่นอีก" / "กลับห้อง" ชุดเดียวกันทุกโหมด (endgame_rematch / endgame_backToRoom · games/endgame.js)
+ *  - คนที่ไม่ใช่หัวห้องกดเล่นอีกไม่ได้ · เกมยังไม่จบกดไม่ได้ · เล่นอีกแล้วคนเดิม + บอทเดิมครบ
+ *  - กลับห้อง: คนอื่น = กลับคนเดียว (self) · หัวห้อง = พาทั้งวง (redirectToLobby)
+ * รัน: node scripts/smoke-endgame-rematch.js
+ */
+const endgame = require('../games/endgame');
+const { delay, ack, waitFor, runSmoke } = require('./bot-smoke-kit');
+
+function unitChecks(check) {
+    const over = { gameState: { phase: 'finished' } };
+    const playing = { gameState: { status: 'playing', phase: 'question' } };
+    check.assert(endgame.isGameOver(over) === true, 'phase finished = จบแล้ว');
+    check.assert(endgame.isGameOver(playing, () => false) === false, 'กำลังเล่น = ยังไม่จบ');
+    check.assert(endgame.isGameOver({ gameState: { status: 'end' } }, room => room.gameState.status === 'end'), 'Insider status end = จบแล้ว');
+    check.assert(endgame.rematchBlockReason(over, { isHost: false, gameOver: true }) !== null, 'ไม่ใช่หัวห้อง = เล่นอีกไม่ได้');
+    check.assert(endgame.rematchBlockReason(over, { isHost: true, gameOver: false }) === 'เกมยังไม่จบ', 'ยังไม่จบ = เล่นอีกไม่ได้');
+    check.assert(endgame.rematchBlockReason(over, { isHost: true, gameOver: true, starting: true }) !== null, 'กำลังเริ่ม = กดซ้ำไม่ได้');
+    check.assert(endgame.rematchBlockReason(over, { isHost: true, gameOver: true }) === null, 'หัวห้อง + จบแล้ว = เล่นอีกได้');
+    check.assert(endgame.backAction(over, { canReturnAll: false, gameOver: true }).action === 'self', 'คนอื่นกลับคนเดียว');
+    check.assert(endgame.backAction(over, { canReturnAll: true, gameOver: true }).action === 'all', 'หัวห้องพาทั้งวง');
+    check.assert(!!endgame.backAction(playing, { canReturnAll: true, gameOver: false }).error, 'กลางเกมใช้กลับห้องไม่ได้');
+}
+
+async function joinRoom(check, host, guest, mode, extra = {}) {
+    const created = await ack(host.socket, 'createRoom', { playerId: host.id, name: mode + '-endgame', gameMode: mode, maxPlayers: 6, ...extra });
+    check.assert(created?.success, 'สร้างห้อง ' + mode + ' ' + JSON.stringify(created));
+    const roomId = created.roomId;
+    host.socket.emit('setRoom', { roomId, playerId: host.id });
+    check.assert((await ack(guest.socket, 'joinRoom', { roomId, playerId: guest.id }))?.success, 'guest เข้าห้อง');
+    guest.socket.emit('setRoom', { roomId, playerId: guest.id });
+    await delay(300);
+    return roomId;
+}
+
+async function partyFlow(check, client) {
+    const host = await client(['partyState']);
+    const guest = await client(['partyState']);
+    await delay(200);
+    const roomId = await joinRoom(check, host, guest, 'party');
+    const bot = await ack(host.socket, 'party_addBots', { roomId, count: 1 });
+    check.assert(bot.success && bot.added === 1, 'เติมบอท 1 ตัว ' + JSON.stringify(bot));
+
+    const early = await ack(host.socket, 'endgame_rematch', { roomId });
+    check.assert(early.success === false, 'ยังไม่เริ่ม/ไม่จบ = เล่นอีกไม่ได้');
+    check.assert((await ack(host.socket, 'startGameFromLobby', { roomId }))?.success, 'เริ่มวง');
+    const req = c => c.socket.emit('party_requestState', { roomId });
+    await waitFor(() => { req(host); return host.state && host.state.status === 'playing'; }, 15000, 'วงเริ่ม');
+    const ids = host.state.players.map(p => p.playerId).sort();
+    check.assert(ids.length === 3 && ids.some(id => id.startsWith('bot_')), 'วงแรก: คน 2 + บอท 1');
+
+    const mid = await ack(host.socket, 'endgame_rematch', { roomId });
+    check.assert(mid.success === false && /ยังไม่จบ/.test(mid.error), 'กลางเกม = เล่นอีกไม่ได้ ' + JSON.stringify(mid));
+    const midBack = await ack(guest.socket, 'endgame_backToRoom', { roomId });
+    check.assert(midBack.success === false, 'กลางเกม = กลับห้องผ่านปุ่มจบเกมไม่ได้');
+
+    check.assert((await ack(host.socket, 'party_end', {})).success, 'หัวห้องจบวง');
+    await waitFor(() => { req(host); return host.state && host.state.phase === 'finished'; }, 8000, 'จบวง');
+
+    const guestAgain = await ack(guest.socket, 'endgame_rematch', { roomId });
+    check.assert(guestAgain.success === false, 'คนที่ไม่ใช่หัวห้องกดเล่นอีกไม่ได้');
+    const guestBack = await ack(guest.socket, 'endgame_backToRoom', { roomId });
+    check.assert(guestBack.success && guestBack.self === true, 'คนอื่นกด "กลับห้อง" = กลับคนเดียว ' + JSON.stringify(guestBack));
+
+    const again = await ack(host.socket, 'endgame_rematch', { roomId });
+    check.assert(again.success && again.rematch, 'หัวห้องกดเล่นอีก ' + JSON.stringify(again));
+    const double = await ack(host.socket, 'endgame_rematch', { roomId });
+    check.assert(double.success === false, 'กดเล่นอีกซ้ำระหว่างนับถอยหลังไม่ได้');
+    await waitFor(() => { req(host); return host.state && host.state.status === 'playing' && host.state.round <= 1; }, 15000, 'วงใหม่เริ่ม');
+    const ids2 = host.state.players.map(p => p.playerId).sort();
+    check.assert(JSON.stringify(ids2) === JSON.stringify(ids), 'เล่นอีก: คนเดิม + บอทเดิมครบ');
+
+    check.assert((await ack(host.socket, 'party_end', {})).success, 'จบวงรอบสอง');
+    await waitFor(() => { req(host); return host.state && host.state.phase === 'finished'; }, 8000, 'จบวงรอบสอง');
+    guest.events.redirectToLobby = null;
+    const hostBack = await ack(host.socket, 'endgame_backToRoom', { roomId });
+    check.assert(hostBack.success && hostBack.all, 'หัวห้องกดกลับห้อง = พาทั้งวง ' + JSON.stringify(hostBack));
+    await waitFor(() => !!guest.events.redirectToLobby, 5000, 'ทั้งวงได้ redirectToLobby');
+    return roomId;
+}
+
+runSmoke('ENDGAME_REMATCH', {}, async ({ check, client }) => {
+    unitChecks(check);
+    await partyFlow(check, client);
+});

@@ -1,4 +1,5 @@
 <%- contentFor('content') %>
+<%- include('partials/endGame') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
 <style>
@@ -1165,7 +1166,8 @@ $(function() {
     let actions = '';
     if (finished) {
       actions = '<div class="cc-sheet-actions">' +
-        '<button type="button" class="cc-btn cc-btn--primary" id="ccBackBtn">กลับห้องรอ · เล่นอีกตา</button>' +
+        (S.isHost ? '<button type="button" class="cc-btn cc-btn--primary" id="ccAgainBtn" data-eg="again">🔁 เล่นอีก</button>' : '') +
+        '<button type="button" class="cc-btn' + (S.isHost ? '' : ' cc-btn--primary') + '" id="ccBackBtn" data-eg="back">🏠 กลับห้อง</button>' +
         '<button type="button" class="cc-btn" id="ccShareBtn">แชร์ผล</button>' +
         '<button type="button" class="cc-btn cc-btn--ghost cc-exit-btn" id="ccSheetExitBtn">🚪 ออก</button>' +
         '</div><div class="cc-sheet-note" id="ccSheetNote">ทุกคนกลับห้องรอพร้อมกัน</div>';
@@ -1626,13 +1628,6 @@ $(function() {
   $('#ccPicker').on('click', function(e) { if (e.target === this) closePicker(); });
   $(document).on('click', '#ccNextBtn', function() { send('colorcards_nextRound'); });
   // ไม่ใช่หัวห้อง = server ไม่พาทั้งวงกลับ (canReturnSelf) → กลับห้องเฉพาะตัวเอง
-  $(document).on('click', '#ccBackBtn', function() {
-    const btn = $(this).prop('disabled', true).text('กำลังพากลับห้องรอ…');
-    socket.emit('returnFinishedToLobby', { roomId: roomId }, function(res) {
-      if (res && res.canReturnSelf) { allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; return; }
-      if (res && res.success === false) { toastError(res.error); btn.prop('disabled', false).text('กลับห้องรอ · เล่นอีกตา'); }
-    });
-  });
   $(document).on('click', '#ccReadyBtn', function() { send('colorcards_ready'); });
   $(document).on('click', '#ccShareBtn', function() {
     if (!window.partyPlay || !S.standings) return;
@@ -1770,6 +1765,8 @@ $(function() {
     tickTimer();
   });
   socket.on('restartGame', function() { if (leaving) return; allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; });
+  // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+  const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return leaving; }, onNavigate: function() { allowNavigation = true; } });
   socket.on('gameStarting', function() { if (leaving) return; allowNavigation = true; window.location.href = '/game/' + roomId + '?playerId=' + playerId; });
   socket.on('kickedFromRoom', function(data) {
     allowNavigation = true;

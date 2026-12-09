@@ -1,4 +1,5 @@
 <%- contentFor('content') %>
+<%- include('partials/endGame') %>
 <link rel="stylesheet" href="/static/css/chatPanel.css">
 <style>
   /* ใครน่าจะ… — ธีมมืดเพราะเล่นในวงตอนกลางคืน (โครงสีตาม Material Design 3 dark theme, Apache-2.0): พื้นเทาเย็น การ์ดยก สีหลักแดงสีเดียว */
@@ -320,7 +321,7 @@ $(function() {
   }
   function dockView() {
     if (ghost) return '';
-    if (S.status !== 'playing') return S.phase === 'finished' ? '<button type="button" class="pt-btn" id="ptBackBtn">กลับห้องรอ</button>' : '';
+    if (S.status !== 'playing') return S.phase === 'finished' ? window.EndGame.buttons({ host: !!S.isHost, backId: 'ptBackBtn', againId: 'ptAgainBtn', btnClass: 'pt-btn', primaryClass: 'pt-btn' }) : '';
     if (S.phase === 'reveal') return '<button type="button" class="pt-btn" id="ptNextBtn">ข้อต่อไป ›</button>';
     if (S.phase === 'card') return '<button type="button" class="pt-btn" id="ptNextBtn">🃏 เปิดใบต่อไป</button>';
     return '';
@@ -368,9 +369,6 @@ $(function() {
 
   $(document).on('click', '[data-vote]', function() { haptic(10); send('party_vote', { value: this.getAttribute('data-vote') }); });
   $(document).on('click', '#ptNextBtn', function() { send('party_next'); });
-  $(document).on('click', '#ptBackBtn', function() {
-    socket.emit('returnFinishedToLobby', { roomId: roomId }, function(res) { if (res && res.canReturnSelf) { allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; } });
-  });
   $('#ptKind, #ptLevel, #ptPenalty').on('change', function() {
     send('party_configure', { kind: $('#ptKind').val(), level: $('#ptLevel').val(), penalty: $('#ptPenalty').val() });
   });
@@ -436,6 +434,8 @@ $(function() {
   const goLobby = function() { if (exit.isLeaving()) return; allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; };
   socket.on('redirectToLobby', goLobby);
   socket.on('restartGame', goLobby);
+  // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+  const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return exit.isLeaving(); }, onNavigate: function() { allowNavigation = true; } });
   socket.on('gameStarting', function() { if (exit.isLeaving()) return; allowNavigation = true; window.location.href = '/game/' + roomId + '?playerId=' + playerId; });
   socket.on('kickedFromRoom', function(data) {
     if (exit.isLeaving()) return;

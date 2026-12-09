@@ -1,4 +1,5 @@
 <%- contentFor('content') %>
+<%- include('partials/endGame') %>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; }
@@ -5068,8 +5069,8 @@
 
       const winnerText = winner === 'village' ? 'ชาวบ้านชนะ!' : (winner === 'werewolf' ? 'หมาป่าชนะ!' : (winner === 'serialKiller' ? 'ฆาตกรต่อเนื่องชนะ!' : 'คนบ้าชนะ!'));
       const actionHtml = isRoomAdmin
-        ? '<div class="winner-actions"><button id="restartWerewolfGame" class="werewolf-btn">🎲 เล่นอีกรอบ</button><button id="shareWerewolfResult" class="ghost-btn">📸 เซฟผล</button><button id="backToRoomLobby" class="ghost-btn">🏠 กลับห้อง</button></div>'
-        : '<div class="winner-actions"><button id="shareWerewolfResult" class="ghost-btn">📸 เซฟผล</button><button id="backToRoomLobby" class="ghost-btn">🏠 กลับห้อง</button></div>';
+        ? '<div class="winner-actions"><button id="restartWerewolfGame" data-eg="again" class="werewolf-btn">🎲 เล่นอีกรอบ</button><button id="shareWerewolfResult" class="ghost-btn">📸 เซฟผล</button><button id="backToRoomLobby" data-eg="back" class="ghost-btn">🏠 กลับห้อง</button></div>'
+        : '<div class="winner-actions"><button id="shareWerewolfResult" class="ghost-btn">📸 เซฟผล</button><button id="backToRoomLobby" data-eg="back" class="ghost-btn">🏠 กลับห้อง</button></div>';
       $banner.html('<div>' + (winner === 'village' ? '🏡 ' : (winner === 'werewolf' ? '🐺 ' : (winner === 'serialKiller' ? '🔪 ' : '🤪 '))) + winnerText + '</div>' + actionHtml);
       if (!$banner.is(':visible')) {
         $banner.addClass('win-pop');
@@ -5467,17 +5468,6 @@
     });
 
     // Delegate winner/restart buttons from mobile panels
-    $(document).on('click', '#mobileActionPanels #restartWerewolfGame, #mobileWinnerBanner #restartWerewolfGame, #mobileInlineActions #restartWerewolfGame', function() {
-      socket.emit('werewolf_restartGame', { roomId: roomId }, function(response) {
-        if (!response || !response.success) {
-          Swal.fire({ icon: 'error', title: 'เริ่มรอบใหม่ไม่สำเร็จ', text: response?.error || 'เกิดข้อผิดพลาด', background: '#1e1e1e', color: '#fff' });
-        }
-      });
-    });
-    $(document).on('click', '#mobileActionPanels #backToRoomLobby, #mobileWinnerBanner #backToRoomLobby, #mobileInlineActions #backToRoomLobby', function() {
-      allowNavigation = true;
-      window.location.href = '/room/' + roomId + '?playerId=' + playerId;
-    });
 
     $(document).on('keydown', '.target-card-actionable[role="button"], .seat-target[role="button"]', function(event) {
       if (event.key === 'Enter' || event.key === ' ') {
@@ -5725,18 +5715,7 @@
       showRoleCatalogPopup();
     });
 
-    $(document).on('click', '#restartWerewolfGame', function() {
-      socket.emit('werewolf_restartGame', { roomId: roomId }, function(response) {
-        if (!response || !response.success) {
-          Swal.fire({ icon: 'error', title: 'เริ่มรอบใหม่ไม่สำเร็จ', text: response?.error || 'เกิดข้อผิดพลาด', background: '#1e1e1e', color: '#fff' });
-        }
-      });
-    });
 
-    $(document).on('click', '#backToRoomLobby', function() {
-      allowNavigation = true;
-      window.location.href = '/room/' + roomId + '?playerId=' + playerId;
-    });
 
     $('#sendWerewolfChat').on('click', function() {
       const $input = $('#werewolfChatInput');
@@ -6101,10 +6080,10 @@
       // Action buttons
       var actionsHtml = '';
       if (isRoomAdmin) {
-        actionsHtml += '<button id="winRestartGame" class="werewolf-btn">🎲 เล่นอีกรอบ</button>';
+        actionsHtml += '<button id="winRestartGame" data-eg="again" class="werewolf-btn">🎲 เล่นอีกรอบ</button>';
       }
       actionsHtml += '<button id="winShareResult" class="ghost-btn">📸 เซฟผล</button>';
-      actionsHtml += '<button id="winBackToLobby" class="ghost-btn">🏠 กลับห้อง</button>';
+      actionsHtml += '<button id="winBackToLobby" data-eg="back" class="ghost-btn">🏠 กลับห้อง</button>';
       actionsHtml += '<button id="winDismiss" class="ghost-btn">✕ ปิด</button>';
       $('#winActions').html(actionsHtml);
 
@@ -6115,20 +6094,10 @@
       $('#winOverlay').removeClass('open');
     }
 
+    // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+    const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return false; }, onNavigate: function() { allowNavigation = true; }, followRedirect: true, onRematch: function() { if (typeof hideWinScreen === 'function') hideWinScreen(); } });
     $(document).on('click', '#winDismiss', hideWinScreen);
     $(document).on('click', '#shareWerewolfResult, #winShareResult', shareWerewolfResult);
-    $(document).on('click', '#winRestartGame', function() {
-      socket.emit('werewolf_restartGame', { roomId: roomId }, function(response) {
-        if (!response || !response.success) {
-          Swal.fire({ icon: 'error', title: 'เริ่มรอบใหม่ไม่สำเร็จ', text: response?.error || 'เกิดข้อผิดพลาด', background: '#1e1e1e', color: '#fff' });
-        }
-      });
-      hideWinScreen();
-    });
-    $(document).on('click', '#winBackToLobby', function() {
-      allowNavigation = true;
-      window.location.href = '/room/' + roomId + '?playerId=' + playerId;
-    });
 
   });
 </script>

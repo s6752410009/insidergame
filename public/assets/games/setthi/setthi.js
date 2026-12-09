@@ -881,7 +881,7 @@
   }
   function btn(id, label, opts) {
     opts = opts || {};
-    return '<button type="button" class="st-btn' + (opts.primary ? ' st-btn--primary' + (opts.pulse ? ' is-pulse' : '') : '') + (opts.cls ? ' ' + opts.cls : '') + '" id="' + id + '"' + (opts.disabled ? ' disabled' : '') + '>' +
+    return '<button type="button" class="st-btn' + (opts.primary ? ' st-btn--primary' + (opts.pulse ? ' is-pulse' : '') : '') + (opts.cls ? ' ' + opts.cls : '') + '" id="' + id + '"' + (opts.eg ? ' data-eg="' + opts.eg + '"' : '') + (opts.disabled ? ' disabled' : '') + '>' +
       (opts.icon ? '<span class="st-btn-ico">' + iconHtml(opts.icon) + '</span>' : '') + '<span class="st-btn-label">' + label + '</span></button>';
   }
 
@@ -1634,7 +1634,7 @@
       title = w ? (w.playerId === playerId ? 'คุณชนะ!' : w.name + ' ชนะ!') : 'จบเกม';
       sub = S.finishReason || '';
       token = w;
-      actions = btn('stShowEnd', 'ดูผล', { primary: true }) + btn('stBackBtn', 'กลับห้องรอ');
+      actions = btn('stShowEnd', 'ดูผล', { primary: true }) + btn('stBackBtn', '🏠 กลับห้อง', { eg: 'back' });
     } else if (!me || isOut(me)) {
       title = me && me.bankrupt ? 'คุณล้มละลาย' : 'กำลังดูเกม';
       sub = actor ? 'ตาของ ' + actor.name : '';
@@ -2080,7 +2080,6 @@
     if (id === 'stRollBtn') { if (e.detail === 0 && !hold) { haptic(10); send('setthi_roll', seq()); } return; }
     if (id === 'stLastLog') { if (hist) hist.open(); return; }
     if (id === 'stShowEnd') { showEnd(false, true); return; }
-    if (id === 'stBackBtn' || id === 'stEndBack') { socket.emit('returnFinishedToLobby', { roomId: roomId }); return; }
     if (id === 'stEndClose') { el.end.classList.remove('is-on'); return; }
     if (id === 'stEndShare') { shareResult(); return; }
     if (id === 'stEndExit') { exit.confirm(); return; }
@@ -2123,7 +2122,7 @@
       goldHtml(S.reward) +
       '<div class="st-podium">' + pod + '</div>' +
       '<div class="st-ranks">' + list + '</div>' +
-      '<div class="st-end-btns">' + btn('stEndBack', 'เล่นอีกตา', { primary: true }) + btn('stEndShare', 'แชร์ผล') + btn('stEndExit', '🚪 ออก') + '</div>' +
+      '<div class="st-end-btns">' + ((S.isHost === undefined ? BOOT.isRoomAdmin : S.isHost) ? btn('stEndAgain', '🔁 เล่นอีก', { primary: true, eg: 'again' }) : '') + btn('stEndBack', '🏠 กลับห้อง', { primary: !(S.isHost === undefined ? BOOT.isRoomAdmin : S.isHost), eg: 'back' }) + btn('stEndShare', 'แชร์ผล') + btn('stEndExit', '🚪 ออก') + '</div>' +
       btn('stEndClose', 'ดูกระดาน', {}) +
       '<div class="st-end-note" id="stEndNote">เงินในเกม ไม่มีมูลค่าจริง</div></div>';
     el.end.classList.add('is-on');
@@ -2289,6 +2288,13 @@
     consequences: exitConsequences,
     onLeave: function() { allowNavigation = true; },
     theme: { background: '#1d2433', color: '#fff', confirmButtonColor: '#b3262e' }
+  });
+  // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+  window.EndGame.create({
+    socket: socket, roomId: roomId, playerId: playerId,
+    isLeaving: exit.isLeaving,
+    onNavigate: function() { allowNavigation = true; },
+    onError: function(msg) { toast(msg); }
   });
   $('#stExitBtn').addEventListener('click', exit.confirm);
   $('#leaveRoomBtn').addEventListener('click', function() { setSidebar(false); exit.confirm(); });

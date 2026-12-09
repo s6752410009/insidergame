@@ -1,4 +1,5 @@
 <%- contentFor('content') %>
+<%- include('partials/endGame') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
 <style>
@@ -1211,9 +1212,9 @@ $(function() {
             ? '<button type="button" id="sfNextRoundBtn" class="ui-btn ui-btn--primary">▶ เริ่มรอบ ' + (m.round + 1) + '/' + m.totalRounds + ' เลย</button>'
             : '<div class="sf-return-note">สายลับรอบนี้จะเป็นเจ้ามือรอบหน้า</div>')
           : (isRoomAdmin
-            ? '<button type="button" id="sfRematchBtn" class="ui-btn ui-btn--primary">🎲 เล่นใหม่' + (multi ? 'ทั้งเกม' : 'อีกรอบ') + ' (สุ่มสถานที่ใหม่)</button>' +
-              '<button type="button" id="sfBackLobbyBtn" class="ui-btn">🏠 กลับห้องรอเลย</button>'
-            : '<div class="sf-return-note">รอหัวหน้าห้องกดเล่นอีกรอบ</div>')) +
+            ? '<button type="button" id="sfRematchBtn" data-eg="again" class="ui-btn ui-btn--primary">🎲 เล่นใหม่' + (multi ? 'ทั้งเกม' : 'อีกรอบ') + ' (สุ่มสถานที่ใหม่)</button>' +
+              '<button type="button" id="sfBackLobbyBtn" data-eg="back" class="ui-btn">🏠 กลับห้องรอเลย</button>'
+            : '<button type="button" id="sfBackSelfBtn" data-eg="back" class="ui-btn">🏠 กลับห้อง</button><div class="sf-return-note">รอหัวหน้าห้องกดเล่นอีกรอบ</div>')) +
         '<button type="button" id="sfShareBtn" class="ui-btn ui-btn--ghost">📸 เซฟผล</button>' +
       '</div>' +
       '<div class="sf-return-note" id="sfReturnNote"></div>' +
@@ -1377,6 +1378,8 @@ $(function() {
     renderState(state);
   });
 
+  // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+  const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return leaving; }, onNavigate: function() { allowNavigation = true; } });
   socket.on('gameStarting', function() {
     if (leaving) return;
     allowNavigation = true;
@@ -1638,11 +1641,6 @@ $(function() {
     });
   });
 
-  $(document).on('click', '#sfBackLobbyBtn', function() {
-    socket.emit('spyfall_restartGame', {}, function(res) {
-      if (res && !res.success) swalError(res.error);
-    });
-  });
 
   $('#sfHowToOpen, #sfHowToClose').on('click', function() {
     const open = $('#sfHowToOverlay').is(':hidden');
@@ -1660,13 +1658,6 @@ $(function() {
 
   $('#sfSidebarBtn, #closeSidebarBtn, #sidebarOverlay').on('click', toggleSidebar);
 
-  $(document).on('click', '#sfRematchBtn', function() {
-    socket.emit('spyfall_restartGame', { rematch: true }, function(res) {
-      if (res && !res.success) {
-        Swal.fire({ icon: 'error', title: res.error || 'เริ่มใหม่ไม่สำเร็จ', background: '#111', color: '#fff' });
-      }
-    });
-  });
 
   $(document).on('click', '#sfShareBtn', function() {
     if (!window.partyPlay || !currentState || !currentState.winner) return;

@@ -1,0 +1,112 @@
+/* EndGame — หน้าจบเกม + ปุ่มเล่นอีก/กลับห้อง ใช้ร่วมทุกโหมด
+ * แบบอย่าง: โพเดียมโต๊ะเต๋า/ดัมมี่/เต๋าโกหก/เศรษฐี ที่อ้าง Material Design 3 (https://m3.material.io, Apache-2.0)
+ * — full-screen dialog, filled/tonal buttons, chips · โทเคน --st-* ถ้าหน้านั้นมี ไม่งั้นใช้ค่ากรมท่า/ทองชุดเดียวกัน
+ * จอเดียวไม่เลื่อน (390×844, 360×740) · ปุ่มสูง ≥ 48px · โมชันใช้ transform/opacity · ปิดได้ด้วย prefers-reduced-motion */
+.eg, .eg * { box-sizing: border-box; }
+.eg, .eg-acts {
+  --eg-bg: var(--st-bg, oklch(0.19 0.03 258));
+  --eg-navy: var(--st-navy, oklch(0.24 0.035 258));
+  --eg-navy-2: var(--st-navy-2, oklch(0.29 0.04 258));
+  --eg-navy-3: var(--st-navy-3, oklch(0.34 0.045 258));
+  --eg-line: var(--st-line, oklch(1 0 0 / 0.1));
+  --eg-gold: var(--st-gold, oklch(0.85 0.12 82));
+  --eg-gold-2: var(--st-gold-2, oklch(0.74 0.13 75));
+  --eg-gold-ink: var(--st-gold-ink, oklch(0.25 0.05 70));
+  --eg-text: var(--st-text, oklch(0.97 0.01 250));
+  --eg-muted: var(--st-muted, oklch(0.78 0.03 255));
+  --eg-red: var(--st-red, oklch(0.62 0.19 27));
+  --eg-up: var(--st-up, oklch(0.86 0.16 150));
+  --eg-down: var(--st-down, oklch(0.78 0.15 30));
+  --eg-pop: var(--st-pop, cubic-bezier(0.34, 1.56, 0.64, 1));
+  --eg-display: var(--st-display, 'Chakra Petch', 'Bai Jamjuree', sans-serif);
+  --eg-body: var(--st-body, 'Bai Jamjuree', 'Kanit', system-ui, sans-serif);
+}
+
+/* ---------- ปุ่มเล่นอีก / กลับห้อง (ใช้ในหน้าจบของทุกบอร์ดได้) ---------- */
+.eg-acts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; width: 100%; }
+.eg-acts > :only-child { grid-column: 1 / -1; }
+.eg-btn {
+  min-height: 48px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--eg-line);
+  background: var(--eg-navy-2); color: var(--eg-text); font: 700 1rem/1.1 var(--eg-display);
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.eg-btn:active { transform: scale(0.97); }
+.eg-btn:focus-visible { outline: 2px solid var(--eg-gold); outline-offset: 2px; }
+.eg-btn[disabled] { opacity: 0.6; cursor: progress; }
+.eg-btn--primary { border: 0; background: linear-gradient(180deg, oklch(0.9 0.12 86), oklch(0.75 0.13 76)); color: var(--eg-gold-ink); box-shadow: 0 6px 16px oklch(0.6 0.13 76 / 0.35); }
+.eg-btn--ghost { min-height: 44px; background: transparent; border-color: oklch(0.85 0.12 82 / 0.35); color: var(--eg-muted); font-size: 0.92rem; }
+.eg-note { margin: 0; text-align: center; font-size: 0.85rem; color: var(--eg-muted); min-height: 1.1em; }
+
+/* ---------- หน้าจบเกม (overlay) ---------- */
+.eg {
+  position: fixed; inset: 0; z-index: 10040; display: flex; flex-direction: column; overflow: hidden;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  background: radial-gradient(ellipse at 50% 18%, oklch(0.3 0.06 258), oklch(0.15 0.03 258) 70%);
+  color: var(--eg-text); font-family: var(--eg-body);
+}
+.eg[hidden] { display: none; }
+.eg-in { flex: 1 1 auto; min-height: 0; width: min(100%, 520px); margin: 0 auto; display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.eg-top { flex: 0 0 auto; display: grid; gap: 4px; }
+.eg-kicker { justify-self: center; display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font: 700 0.85rem/1.4 var(--eg-display); letter-spacing: 0.08em; background: var(--eg-navy-2); color: var(--eg-muted); }
+.eg.is-win .eg-kicker { background: oklch(0.36 0.07 80 / 0.6); color: var(--eg-gold); box-shadow: inset 0 0 0 1px oklch(0.85 0.12 82 / 0.5); }
+.eg.is-lose .eg-kicker { background: oklch(0.32 0.08 27 / 0.6); color: #ffd9d2; }
+.eg-title { margin: 0; font: 700 1.7rem/1.15 var(--eg-display); overflow-wrap: anywhere; }
+.eg-why { margin: 0; color: var(--eg-muted); font-size: 0.92rem; line-height: 1.3; }
+
+/* ฮีโร่ประจำเกม (MVP) */
+.eg-mvp { flex: 0 0 auto; justify-self: center; align-self: center; display: inline-flex; align-items: center; gap: 12px; max-width: 100%; padding: 8px 16px 8px 10px; border-radius: 18px; text-align: left;
+  background: linear-gradient(160deg, oklch(0.36 0.07 80 / 0.55), oklch(0.24 0.035 258 / 0.9)); border: 1px solid oklch(0.85 0.12 82 / 0.55); animation: egPop 0.5s var(--eg-pop) 0.2s both; }
+.eg-mvp-badge { display: block; font: 700 0.8rem/1.2 var(--eg-display); color: var(--eg-gold); letter-spacing: 0.06em; }
+.eg-mvp-name { display: block; font: 700 1.15rem/1.2 var(--eg-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60vw; }
+.eg-mvp-sub { display: block; font-size: 0.85rem; color: var(--eg-muted); }
+
+/* โพเดียม 1-2-3 */
+.eg-podium { flex: 0 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 8px; }
+.eg-pod { display: grid; justify-items: center; align-content: end; gap: 3px; min-width: 0; }
+.eg-pod.is-empty { visibility: hidden; }
+.eg-crown { font-size: 1.6rem; line-height: 1; animation: egCrown 1.6s ease-in-out infinite alternate; }
+@keyframes egCrown { to { transform: translateY(-4px) rotate(-6deg); } }
+.eg-pod-name { font-weight: 700; font-size: 0.9rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eg-pod-val { font: 700 1.1rem/1.1 var(--eg-display); color: var(--eg-gold); white-space: nowrap; }
+.eg-pod-sub { font-size: 0.78rem; color: var(--eg-muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eg-pod-block { width: 100%; border-radius: 12px 12px 4px 4px; display: grid; place-items: start center; padding-top: 4px; font: 700 1.5rem/1 var(--eg-display); color: var(--eg-gold-ink); transform-origin: 50% 100%; animation: egRise 0.6s var(--eg-pop) both; }
+.eg-pod.r1 .eg-pod-block { height: 84px; background: linear-gradient(180deg, oklch(0.88 0.12 84), oklch(0.7 0.13 72)); animation-delay: 0.35s; }
+.eg-pod.r2 .eg-pod-block { height: 60px; background: linear-gradient(180deg, oklch(0.88 0.02 250), oklch(0.68 0.02 250)); animation-delay: 0.15s; }
+.eg-pod.r3 .eg-pod-block { height: 44px; background: linear-gradient(180deg, oklch(0.76 0.13 45), oklch(0.6 0.15 38)); }
+@keyframes egRise { from { transform: scaleY(0); } }
+@keyframes egPop { from { transform: scale(0.8); opacity: 0; } }
+
+/* โต๊ะทุกคน: บทเปิดหมด ฝั่งชนะทอง ฝั่งแพ้จาง */
+.eg-roster { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; align-content: start; padding: 2px; }
+.eg-seat { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px; min-height: 52px; padding: 5px 7px; border-radius: 12px; text-align: left; background: var(--eg-navy-2); border: 1px solid var(--eg-line); }
+.eg-seat.is-won { background: linear-gradient(160deg, oklch(0.34 0.06 80 / 0.55), var(--eg-navy-2)); border-color: oklch(0.85 0.12 82 / 0.55); }
+.eg-seat.is-lost { opacity: 0.78; }
+.eg-seat.is-self { box-shadow: inset 0 0 0 2px var(--eg-gold); }
+.eg-seat-txt { min-width: 0; display: grid; }
+.eg-seat-name { font-weight: 700; font-size: 0.86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eg-seat-role { font-size: 0.76rem; color: var(--eg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eg-seat.is-won .eg-seat-role { color: var(--eg-gold); }
+.eg-seat-tag { position: absolute; top: -6px; right: -4px; padding: 0 6px; border-radius: 999px; font: 700 0.7rem/1.5 var(--eg-display); background: var(--eg-gold); color: var(--eg-gold-ink); }
+.eg-seat-tag.is-out { background: var(--eg-navy-3); color: var(--eg-muted); }
+
+.eg-ava { flex: 0 0 auto; display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; font-size: 19px; background: var(--eg-navy-3); border: 2px solid var(--c, var(--eg-line)); overflow: hidden; }
+.eg-ava--lg { width: 52px; height: 52px; font-size: 27px; border-width: 3px; }
+.eg-ava img { width: 100%; height: 100%; object-fit: cover; }
+
+.eg-foot { flex: 0 0 auto; display: grid; gap: 6px; margin-top: auto; }
+
+@media (max-height: 760px) {
+  .eg { padding-top: calc(10px + env(safe-area-inset-top, 0px)); padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .eg-in { gap: 7px; }
+  .eg-title { font-size: 1.45rem; }
+  .eg-pod.r1 .eg-pod-block { height: 66px; }
+  .eg-pod.r2 .eg-pod-block { height: 48px; }
+  .eg-pod.r3 .eg-pod-block { height: 36px; }
+  .eg-seat { min-height: 46px; }
+  .eg-ava { width: 32px; height: 32px; font-size: 17px; }
+  .eg-ava--lg { width: 44px; height: 44px; font-size: 23px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eg-crown, .eg-pod-block, .eg-mvp { animation: none; }
+}

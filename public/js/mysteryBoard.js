@@ -409,8 +409,8 @@ $(function() {
     if (!ghost) {
       const host = !!S.isHost;
       dock = '<div class="my-dock-row">' +
-        (host ? '<button type="button" id="myAgainBtn" class="my-btn">↻ เล่นอีก</button>' : '') +
-        '<button type="button" id="myBackBtn" class="my-btn' + (host ? ' is-ghost' : '') + '">กลับห้อง</button></div>';
+        (host ? '<button type="button" id="myAgainBtn" data-eg="again" class="my-btn">↻ เล่นอีก</button>' : '') +
+        '<button type="button" id="myBackBtn" data-eg="back" class="my-btn' + (host ? ' is-ghost' : '') + '">กลับห้อง</button></div>';
       if (S.me && !S.testGame) {
         const label = reportStage === 'done' ? '✓ รายงานแล้ว ขอบคุณ' : (reportStage === 'confirm' ? 'แตะอีกครั้งเพื่อยืนยันรายงาน' : '⚑ คดีนี้ไขไม่ได้');
         dock += '<div class="my-dock-row"><button type="button" id="myReportBtn" class="my-btn is-quiet"' + (reportStage === 'done' ? ' disabled' : '') + '>' + label + '</button></div>';
@@ -607,17 +607,7 @@ $(function() {
     if (reportStage !== 'confirm') return;
     send('mystery_report', null, function(res) { reportStage = res.success ? 'done' : 'idle'; });
   });
-  $(document).on('click', '#myAgainBtn', function() {
-    this.disabled = true;
-    socket.emit('startGameFromLobby', { roomId: roomId }, function(res) {
-      if (res && !res.success) { toast(res.error || 'เริ่มใหม่ไม่สำเร็จ'); render(S); }
-    });
-  });
   const goLobby = function() { if (exit.isLeaving()) return; allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; };
-  $(document).on('click', '#myBackBtn', function() {
-    this.disabled = true;
-    socket.emit('returnFinishedToLobby', { roomId: roomId }, function(res) { if (!res || !res.success) goLobby(); });
-  });
 
   // แตะรูปผู้ต้องสงสัย → แผ่นเบาะแส แล้วเลื่อนไปที่คนนั้น
   $(document).on('click', '.my-cast-item', function() {
@@ -646,6 +636,13 @@ $(function() {
     },
     onLeave: function() { allowNavigation = true; },
     theme: { background: '#1d2026', color: '#fff', confirmButtonColor: '#c62828' }
+  });
+  // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+  window.EndGame.create({
+    socket: socket, roomId: roomId, playerId: playerId,
+    isLeaving: exit.isLeaving,
+    onNavigate: function() { allowNavigation = true; },
+    onError: function(msg) { toast(msg); render(S); }
   });
   $('#myExitBtn').on('click', exit.confirm);
   window.addEventListener('beforeunload', function(e) { if (!allowNavigation && !ghost && S && S.status === 'playing') e.preventDefault(); });

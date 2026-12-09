@@ -86,6 +86,9 @@
     soundLabel();
     let navigating = false;
     const tools = global.mountSlaveTools({ socket, playerId, roomId, getState: () => state, canDebug, audio, onLeaving: () => { navigating = true; } });
+    // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — โชว์ตอนจบเกมที่ไม่ต่อเกมถัดไปเอง
+    const endGame = global.EndGame ? global.EndGame.create({ socket, roomId, playerId, isLeaving: () => tools.isLeaving(), onNavigate: () => { navigating = true; } }) : null;
+    let endActsKey = '';
     function card(c, button, index, count) {
       const tag = button ? 'button' : 'div';
       return '<' + tag + (button ? ' type="button" data-card="' + c.id + '" aria-label="' + esc(c.label) + '" aria-pressed="false"' : ' aria-label="' + esc(c.label) + '"') +
@@ -218,6 +221,10 @@
       $('slRecordStatus').textContent = state.debugUsed ? '/m · ไม่นับสถิติ' : state.resultRecorded ? '✓ บันทึกแล้ว' + (state.ranked ? ' · 🏆' : ' · 🤖') : 'กำลังบันทึก…';
       $('slRecordStatus').title = state.ranked ? (state.continuous ? 'บันทึกผลรอบนี้แล้ว' : 'บันทึกประวัติและอันดับหนึ่งเกมแล้ว') : 'เล่นกับบอท เก็บประวัติแต่ไม่นับอันดับ';
       $('slRanks').innerHTML = (state.continuous ? state.standings || [] : state.matchStandings || []).map(p => '<div class="sl-rank role-' + roles[p.place - 1] + (p.playerId === playerId ? ' is-self' : '') + '">' + roleBadge(roles[p.place - 1], p.title) + '<span class="sl-rank-place" aria-label="อันดับ ' + p.place + '">' + p.place + '</span><div class="sl-rank-person"><div class="sl-name">' + esc(p.name) + (p.playerId === playerId ? ' (คุณ)' : '') + '</div><small class="sl-score-breakdown">' + (state.continuous ? esc(p.title) : p.roundScores.join(' + ')) + '</small></div><strong class="sl-score" aria-label="' + (state.continuous ? p.place : p.score) + (state.continuous ? ' อันดับ' : ' คะแนน') + '">' + (state.continuous ? '' : p.score) + '</strong></div>').join('');
+      const endActs = !!(endGame && state.matchComplete && !state.nextMatchAt);
+      const actsKey = endActs ? (state.isHost ? 'host' : 'guest') : '';
+      if (actsKey !== endActsKey) { endActsKey = actsKey; $('slEndActs').innerHTML = endActs ? endGame.buttons({ host: !!state.isHost }) : ''; }
+      $('slEndActs').hidden = !endActs;
       $('slHistory').innerHTML = (state.history || []).slice(-8).reverse().map(t => '<li>' + esc(t) + '</li>').join('');
       layoutHand(); tick(); tools.onState();
     }
