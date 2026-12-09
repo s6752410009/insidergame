@@ -1601,7 +1601,7 @@
         <button type="button" id="btnColorCardsAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'colorcards' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
         <button type="button" id="btnLiarAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'liar' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
         <button type="button" id="btnCoupAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'coup' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
-        <% const groupBotModes = ['party', 'avalon', 'undercover', 'spyfall']; %>
+        <% const groupBotModes = ['party', 'avalon', 'undercover', 'spyfall', 'insider']; %>
         <button type="button" id="btnGroupAddBots" class="btn-admin-small btn-add-bots <%= (groupBotModes.includes(room.gameMode) && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
         <button type="button" id="btnWerewolfAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'werewolf' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
         <button type="button" id="btnSetthiAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'setthi' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
@@ -1697,7 +1697,7 @@
     const pokerRankGuide = <%- safeJson(typeof pokerRankGuide !== 'undefined' ? pokerRankGuide : []) %>;
     let currentGameMode = '<%= room.gameMode %>';
     // โหมดเกมวงที่เพิ่มบอทได้ → ชื่อ event ฝั่งเซิร์ฟเวอร์ (ตรงกับ PARTY_MODE_BOT_EVENTS ใน app.js)
-    const GROUP_BOT_EVENTS = { party: 'party_addBots', avalon: 'avalon_addBots', undercover: 'undercover_addBots', spyfall: 'spyfall_addBots' };
+    const GROUP_BOT_EVENTS = { party: 'party_addBots', avalon: 'avalon_addBots', undercover: 'undercover_addBots', spyfall: 'spyfall_addBots', insider: 'insider_addBots' };
     let currentWerewolfRoles = <%- safeJson(typeof room !== 'undefined' && Array.isArray(room.werewolfRoles) ? room.werewolfRoles : []) %>;
     const initialRoomPayload = <%- safeJson(typeof initialRoomPayload !== 'undefined' ? initialRoomPayload : null) %>;
     let latestRoomPayload = initialRoomPayload ? { ...initialRoomPayload } : null;
