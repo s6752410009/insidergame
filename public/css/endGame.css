@@ -35,6 +35,8 @@
 .eg-btn:focus-visible { outline: 2px solid var(--eg-gold); outline-offset: 2px; }
 .eg-btn[disabled] { opacity: 0.6; cursor: progress; }
 .eg-btn--primary { border: 0; background: linear-gradient(180deg, oklch(0.9 0.12 86), oklch(0.75 0.13 76)); color: var(--eg-gold-ink); box-shadow: 0 6px 16px oklch(0.6 0.13 76 / 0.35); }
+/* บอร์ดที่มีสไตล์ปุ่มรวม (เช่น .slave button) — ให้ปุ่มหลักยังเป็นทองเด่นกว่าปุ่มรอง */
+.eg-acts > .eg-btn.eg-btn--primary { border: 0; background: linear-gradient(180deg, oklch(0.9 0.12 86), oklch(0.75 0.13 76)); color: var(--eg-gold-ink); }
 .eg-btn--ghost { min-height: 44px; background: transparent; border-color: oklch(0.85 0.12 82 / 0.35); color: var(--eg-muted); font-size: 0.92rem; }
 .eg-note { margin: 0; text-align: center; font-size: 0.85rem; color: var(--eg-muted); min-height: 1.1em; }
 

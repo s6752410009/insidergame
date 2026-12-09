@@ -102,7 +102,8 @@ function ruleChecks() {
 }
 function markup(payload, id) {
   const template = fs.readFileSync(path.join(root, 'views/slaveBoard.ejs'), 'utf8');
-  const body = ejs.render(template, { contentFor: () => '', slaveDebugAllowed: true, room: initialRoom, playerInfo: { playerId: id }, slaveState: payload, safeJson: v => JSON.stringify(v).replace(/</g, '\\u003c') });
+  // filename: ให้ include('partials/endGame') หาไฟล์เจอ (Express ส่งให้เองตอนใช้งานจริง)
+  const body = ejs.render(template, { filename: path.join(root, 'views/slaveBoard.ejs'), contentFor: () => '', slaveDebugAllowed: true, room: initialRoom, playerInfo: { playerId: id }, slaveState: payload, safeJson: v => JSON.stringify(v).replace(/</g, '\\u003c') });
   return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/css/ui-kit.css"></head><body class="content">' + body + '</body></html>';
 }
 const mockSocket = `window.__commands=[];window.__socket={connected:true,handlers:{},on(e,fn){this.handlers[e]=fn;return this},emit(e,data,cb){window.__commands.push({event:e,data});if(cb)cb(null,{success:true})},timeout(){return this}};window.io=()=>window.__socket;const emit=window.__socket.emit;window.__socket.emit=function(e,data,cb){if(e==='slave_debug'){window.__commands.push({event:e,data});const s=window.__debugState;cb(null,{success:true,step:s.step,phase:s.phase,hands:s.seats.map(p=>({playerId:p.playerId,name:p.name,cards:window.__fixtureHands.find(h=>h.playerId===p.playerId).cards.slice(0,p.count)}))});return;}return emit.call(this,e,data,cb)};`;
@@ -472,6 +473,22 @@ async function browserChecks() {
     ok(await p.locator('#slRanks .sl-score').count() === 4 && (await p.locator('#slResultNext').innerText()).includes('⌂'), 'all four totals and lobby countdown are visible');
     await geometry(p,'match result');
     await p.screenshot({path:path.join(shots,'match-final-mobile.png')});
+    // จบแมตช์ (ไม่มีแมตช์ต่อ): แถวเล่นอีก/กลับห้อง (public/js/endGame.js) อยู่ในจอ ≥44px ไม่โดนทับ — 390×844 และ 360×740
+    const endShots = process.env.ENDGAME_SHOTS || path.resolve(root, '..', '..', '.superpowers', 'sdd', 'audit-fixes', 'screens', '5');
+    for (const [w, h] of [[390, 844], [360, 740]]) {
+      await p.setViewportSize({ width: w, height: h });
+      await p.waitForTimeout(150);
+      ok(await p.locator('#slEndActs').isVisible(), w + ': end actions visible when the match is complete');
+      const acts = await p.evaluate(() => [...document.querySelectorAll('#slEndActs [data-eg]')].map(b => {
+        const r = b.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { kind: b.dataset.eg, h: r.height, inView: r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.left >= 0 && r.right <= innerWidth + 0.5, free: !!hit && (hit === b || b.contains(hit)) };
+      }));
+      ok(acts.some(a => a.kind === 'back'), w + ': back-to-room button present');
+      ok(acts.every(a => a.inView && a.free && a.h >= 43.5), w + ': end action buttons on screen, uncovered, >=44px ' + JSON.stringify(acts));
+      ok(await p.evaluate(() => document.scrollingElement.scrollHeight - innerHeight) <= 1, w + ': no page scroll with end actions');
+      try { fs.mkdirSync(endShots, { recursive: true }); await p.screenshot({ path: path.join(endShots, 'slave-end-actions-' + w + '.png') }); } catch (e) { /* shots optional */ }
+    }
     await context.close();
   }
   // Real motion must settle into the live guidance, rather than the deal animation's final frame.
