@@ -16,7 +16,7 @@
         ['colorcards', '🃏', 'ไพ่ทิ้งสี'], ['setthi', '💰', 'เศรษฐี'],
         ['slave', '♠', 'สลาฟ'], ['mystery', '🔎', 'ปริศนาฆาตกรรม'],
         ['hilo', '🎲', 'ไฮโล'], ['fishprawncrab', '🦀', 'น้ำเต้าปูปลา'],
-        ['dummy', '🃏', 'ดัมมี่']
+        ['dummy', '🃏', 'ดัมมี่'], ['liardice', '🎲', 'เต๋าโกหก']
     ].map(([id, icon, label]) => ({ id, icon, label }));
     const ROLE_GROUPS = [
         { id: 'insider', rows: [['gameMasterCount', '👑 ผู้ดำเนินเกม', null], ['traitorCount', '😈 จอมบงการ', 'winAsTraitor'], ['citizenCount', '👤 พลเมือง', 'winAsCitizen']] },

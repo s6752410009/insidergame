@@ -117,6 +117,7 @@ GAME_MODES.push('slave');
 GAME_MODES.push('mystery');
 GAME_MODES.push('hilo', 'fishprawncrab');
 GAME_MODES.push('dummy');
+GAME_MODES.push('liardice');
 
 function createDefaultModeStats() {
     return {
@@ -140,7 +141,8 @@ function createDefaultModeStats() {
         mystery: { games: 0, wins: 0, losses: 0 },
         hilo: { games: 0, wins: 0, losses: 0 },
         fishprawncrab: { games: 0, wins: 0, losses: 0 },
-        dummy: { games: 0, wins: 0, losses: 0 }
+        dummy: { games: 0, wins: 0, losses: 0 },
+        liardice: { games: 0, wins: 0, losses: 0 }
     };
 }
 
@@ -501,6 +503,10 @@ function recordGameEnd(roomId, gameResult) {
 
     if (gameResult?.mode === 'dummy') {
         return recordDummyGameEnd(roomId, gameResult);
+    }
+
+    if (gameResult?.mode === 'liardice') {
+        return recordLiarDiceGameEnd(roomId, gameResult);
     }
 
     return recordInsiderGameEnd(roomId, gameResult);
@@ -1045,6 +1051,69 @@ function recordDummyGameEnd(roomId, gameResult) {
             winnerName: winner.name || 'ไม่ทราบ',
             playerCount: standings.length,
             resultText: `ดัมมี่ อันดับ ${Number(row.rank) || '-'} · ${total > 0 ? '+' : ''}${total} แต้ม · ${Number(hands) || 0} มือ`
+        });
+        if (stat.gameHistory.length > MAX_GAME_HISTORY) {
+            stat.gameHistory = stat.gameHistory.slice(0, MAX_GAME_HISTORY);
+        }
+    });
+
+    saveStats();
+}
+
+/**
+ * เต๋าโกหก: อันดับตามลำดับตกรอบ — อันดับ 1 (คนสุดท้ายที่มีเต๋า) ชนะ คนอื่นแพ้
+ * runtime ส่งมาเฉพาะเกมคนล้วน ไม่ใช้ /m ไม่ล้มเพราะคนออก · กันบอทซ้ำอีกชั้นที่นี่ · resultId กันนับซ้ำหลังกู้ snapshot เก่า
+ */
+function recordLiarDiceGameEnd(roomId, gameResult) {
+    const { winner, standings, roomName, rounds, resultId } = gameResult;
+    const mode = 'liardice';
+    if (!winner || !winner.playerId || !Array.isArray(standings) || standings.length === 0) {
+        console.warn('Invalid liardice game result data');
+        return;
+    }
+    if (standings.some(row => row && isBotPlayerId(row.playerId))) return;
+    if (typeof resultId === 'string' && resultId && standings.some(row => {
+        const existing = row && row.playerId ? stats.get(row.playerId) : null;
+        return existing && Array.isArray(existing.gameHistory) && existing.gameHistory.some(entry => entry && entry.resultId === resultId);
+    })) {
+        console.warn(`Liar dice result ${resultId} already recorded — skipped`);
+        return;
+    }
+
+    const gameTimestamp = new Date().toISOString();
+    standings.forEach(row => {
+        if (!row || !row.playerId) return;
+        const stat = initializeStats(row.playerId, row.name);
+        if (!stat) return;
+        if (!stat.modeStats[mode]) stat.modeStats[mode] = { games: 0, wins: 0, losses: 0 };
+        const playerWon = row.playerId === winner.playerId;
+        const rank = Number(row.rank) || null;
+
+        stat.totalGames += 1;
+        stat.modeStats[mode].games += 1;
+        if (playerWon) {
+            stat.wins += 1;
+            stat.modeStats[mode].wins += 1;
+        } else {
+            stat.losses += 1;
+            stat.modeStats[mode].losses += 1;
+        }
+
+        stat.lastPlayedAt = gameTimestamp;
+        stat.gameHistory.unshift({
+            mode,
+            date: gameTimestamp,
+            roomId,
+            resultId: typeof resultId === 'string' && resultId ? resultId : null,
+            roomName: roomName || 'ไม่ทราบ',
+            won: playerWon,
+            rank,
+            dice: Number(row.dice) || 0,
+            left: !!row.left,
+            winnerName: winner.name || 'ไม่ทราบ',
+            playerCount: standings.length,
+            rounds: Number(rounds) || 0,
+            resultText: `เต๋าโกหก อันดับ ${rank || '-'}/${standings.length} · ${Number(rounds) || 0} รอบ`
         });
         if (stat.gameHistory.length > MAX_GAME_HISTORY) {
             stat.gameHistory = stat.gameHistory.slice(0, MAX_GAME_HISTORY);

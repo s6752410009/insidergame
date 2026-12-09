@@ -952,7 +952,8 @@ $(function() {
         { id: 'setthi', label: 'เศรษฐี', description: 'ทอยเต๋าซื้อเมืองทั่วไทย สร้างจนเป็นแลนด์มาร์ก ซื้อต่อ 2 เท่า ผูกขาดชนะทันที — 2–6 คน ใส่บอทได้', minPlayers: 2, maxPlayers: 6 },
         { id: 'hilo', label: 'ไฮโล', description: 'เขย่าเต๋า 3 ลูก แทงต่ำ สูง ไฮ 11 เต็ง โต๊ด ตอง — 10 รอบ ชิปในโต๊ะ · 1–10 คน ใส่บอทได้', minPlayers: 1, maxPlayers: 10 },
         { id: 'fishprawncrab', label: 'น้ำเต้าปูปลา', description: 'แทงน้ำเต้า ปู ปลา ไก่ กุ้ง เสือ ออกกี่ลูกได้เท่านั้นเท่า — 10 รอบ ชิปในโต๊ะ · 1–10 คน ใส่บอทได้', minPlayers: 1, maxPlayers: 10 },
-        { id: 'dummy', label: 'ดัมมี่', description: 'จั่ว เก็บ เกิด ฝาก น็อก สเปโต หัว — 3 มือ รวมแต้ม · 2–4 คน ใส่บอทได้', minPlayers: 2, maxPlayers: 4 }
+        { id: 'dummy', label: 'ดัมมี่', description: 'จั่ว เก็บ เกิด ฝาก น็อก สเปโต หัว — 3 มือ รวมแต้ม · 2–4 คน ใส่บอทได้', minPlayers: 2, maxPlayers: 4 },
+        { id: 'liardice', label: 'เต๋าโกหก', description: 'ทายจำนวนเต๋าใต้ถ้วย บลัฟหรือจับโกหก เต๋า 1 เป็นไวลด์ · 2–6 คน ใส่บอทได้', minPlayers: 2, maxPlayers: 6 }
     ];
     const serverModeDefaults = <%- safeJson(typeof gameModeDefaults !== 'undefined' ? gameModeDefaults : []) %>;
     const gameModes = defaultGameModes.reduce(function(result, fallbackMode) {
@@ -1316,6 +1317,16 @@ $(function() {
                 title: 'ดัมมี่',
                 summary: 'จั่วหรือเก็บกองทิ้ง เกิดตองหรือเรียง ฝากไพ่ แล้วทิ้งจนหมดมือ สเปโตกับหัวได้ +50 · 3 มือ รวมแต้มสูงสุดชนะ',
                 bullets: ['2-4 คน', 'ตาละ 30 วิ', 'สเปโต · หัว · น็อกมืด', 'ใส่บอทได้']
+            },
+            // ปกจริงมาใน Task 3 (public/assets/games/liardice/cover.jpg)
+            liardice: {
+                tone: 'linear-gradient(135deg, rgba(229,57,53,0.26), rgba(16,24,48,0.95) 60%)',
+                border: 'rgba(245,200,107,0.45)',
+                cover: '/assets/games/liardice/cover.jpg',
+                badge: '🎲 ทาย · บลัฟ · โกหก!',
+                title: 'เต๋าโกหก',
+                summary: 'ทุกคนเขย่าเต๋า 5 ลูกใต้ถ้วย ผลัดกันทายว่าทั้งโต๊ะมีหน้านั้นกี่ลูก ทายสูงขึ้นหรือจับโกหก แพ้เสียเต๋า 1 ลูก คนสุดท้ายที่มีเต๋าชนะ',
+                bullets: ['2-6 คน', 'ตาละ 20 วิ', 'เต๋า 1 เป็นไวลด์', 'ใส่บอทได้']
             }
         };
 
@@ -1346,7 +1357,8 @@ $(function() {
             setthi: 'เศรษฐี',
             hilo: 'วงไฮโล',
             fishprawncrab: 'วงน้ำเต้าปูปลา',
-            dummy: 'วงดัมมี่'
+            dummy: 'วงดัมมี่',
+            liardice: 'วงเต๋าโกหก'
         };
         return {
             roomName: roomNames[modeId] || roomNames.insider,
@@ -1409,10 +1421,11 @@ $(function() {
         setthi: ['board'],
         hilo: ['board'],
         fishprawncrab: ['board'],
-        dummy: ['cards']
+        dummy: ['cards'],
+        liardice: ['bluff', 'board']
     };
     const NEW_MODE_IDS = ['drawguess', 'codenames', 'wavelength', 'colorcards'];
-    NEW_MODE_IDS.push('setthi', 'slave', 'party', 'mystery', 'hilo', 'fishprawncrab', 'dummy');
+    NEW_MODE_IDS.push('setthi', 'slave', 'party', 'mystery', 'hilo', 'fishprawncrab', 'dummy', 'liardice');
 
     function buildModeCategoryChipsHtml(modeItems) {
         const present = new Set();
@@ -1600,7 +1613,7 @@ $(function() {
                                 : (room.gameMode === 'liar' ? 'ไพ่โกหก'
                                     : (room.gameMode === 'poker5' ? 'ไพ่ 5 ใบ'
                                         : (room.gameMode === 'poker4' ? 'สี่ใบเก'
-                                            : (room.gameMode === 'slave' ? 'สลาฟ' : room.gameMode === 'pokdeng' ? 'ป๊อกเด้ง' : room.gameMode === 'wavelength' ? 'คลื่นความคิด' : room.gameMode === 'party' ? 'ใครน่าจะ…' : room.gameMode === 'mystery' ? 'ปริศนาฆาตกรรม' : room.gameMode === 'colorcards' ? 'ไพ่ทิ้งสี' : room.gameMode === 'setthi' ? 'เศรษฐี' : room.gameMode === 'hilo' ? 'ไฮโล' : room.gameMode === 'fishprawncrab' ? 'น้ำเต้าปูปลา' : room.gameMode === 'dummy' ? 'ดัมมี่' : 'Insider')))))))
+                                            : (room.gameMode === 'slave' ? 'สลาฟ' : room.gameMode === 'pokdeng' ? 'ป๊อกเด้ง' : room.gameMode === 'wavelength' ? 'คลื่นความคิด' : room.gameMode === 'party' ? 'ใครน่าจะ…' : room.gameMode === 'mystery' ? 'ปริศนาฆาตกรรม' : room.gameMode === 'colorcards' ? 'ไพ่ทิ้งสี' : room.gameMode === 'setthi' ? 'เศรษฐี' : room.gameMode === 'hilo' ? 'ไฮโล' : room.gameMode === 'fishprawncrab' ? 'น้ำเต้าปูปลา' : room.gameMode === 'dummy' ? 'ดัมมี่' : room.gameMode === 'liardice' ? 'เต๋าโกหก' : 'Insider')))))))
             );
             const modeBadgeStyle = room.gameMode === 'werewolf'
                 ? 'background: linear-gradient(135deg, #34495e, #111827);'
@@ -1611,7 +1624,7 @@ $(function() {
                         : room.gameMode === 'undercover' ? 'background: #1a2332; color:#f5c86b; border:1px solid rgba(245,200,107,0.45);'
                         : room.gameMode === 'party' ? 'background: #3a1018; color:#fecaca; border:1px solid rgba(239,83,80,0.5);'
                         : room.gameMode === 'mystery' ? 'background: #1a1020; color:#f5c86b; border:1px solid rgba(239,83,80,0.5);'
-                        : (room.gameMode === 'hilo' || room.gameMode === 'fishprawncrab' || room.gameMode === 'dummy') ? 'background: #101830; color:#f5c86b; border:1px solid rgba(245,200,107,0.55);'
+                        : (room.gameMode === 'hilo' || room.gameMode === 'fishprawncrab' || room.gameMode === 'dummy' || room.gameMode === 'liardice') ? 'background: #101830; color:#f5c86b; border:1px solid rgba(245,200,107,0.55);'
                         : room.gameMode === 'wavelength' ? 'background: #10233a; color:#99f6e4; border:1px solid rgba(94,234,212,0.45);'
                         : (room.gameMode === 'coup'
                             ? 'background: linear-gradient(135deg, #6d28d9, #3b0764); color:#f4ecff; border:1px solid rgba(196,141,255,0.35);'
@@ -2399,7 +2412,7 @@ $(function() {
                     if (document.getElementById('codenamesTimerGroup')) document.getElementById('codenamesTimerGroup').style.display = selectedMode === 'codenames' ? 'block' : 'none';
                     if (document.getElementById('spyfallRulesGroup')) document.getElementById('spyfallRulesGroup').style.display = selectedMode === 'spyfall' ? 'block' : 'none';
                     if (document.getElementById('undercoverSettingsGroup')) document.getElementById('undercoverSettingsGroup').style.display = selectedMode === 'undercover' ? 'block' : 'none';
-                    if (selectedMode === 'wavelength' || selectedMode === 'party' || selectedMode === 'mystery' || selectedMode === 'hilo' || selectedMode === 'fishprawncrab' || selectedMode === 'dummy') createRoundTimeGroup.style.display = 'none';
+                    if (selectedMode === 'wavelength' || selectedMode === 'party' || selectedMode === 'mystery' || selectedMode === 'hilo' || selectedMode === 'fishprawncrab' || selectedMode === 'dummy' || selectedMode === 'liardice') createRoundTimeGroup.style.display = 'none';
                     if (document.getElementById('mysterySettingsGroup')) document.getElementById('mysterySettingsGroup').style.display = selectedMode === 'mystery' ? 'block' : 'none';
                     if (document.getElementById('partySettingsGroup')) document.getElementById('partySettingsGroup').style.display = selectedMode === 'party' ? 'block' : 'none';
                     if (document.getElementById('wavelengthModeGroup')) document.getElementById('wavelengthModeGroup').style.display = selectedMode === 'wavelength' ? 'block' : 'none';

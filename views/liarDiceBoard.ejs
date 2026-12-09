@@ -1,0 +1,43 @@
+<%- contentFor('content') %>
+<%# เต๋าโกหก — หน้าชั่วคราว (Task 2) ให้ route render ได้และโหลด state จาก socket · กระดานจริงมาใน Task 3
+    state ที่ฝังมาเป็นของผู้ดูคนเดียว (engine.buildClientState) — เต๋าคนอื่นไม่มาก่อนเปิดถ้วย %>
+<div id="liardice-board" data-room-id="<%= room.roomId %>" data-mode="liardice"
+  style="max-width:640px;margin:24px auto;padding:16px;text-align:left;background:#1d2026;color:#f3f4f6;border-radius:16px">
+  <h1 style="font-size:1.2rem;margin:0 0 8px">เต๋าโกหก</h1>
+  <p id="liardice-phase" style="margin:0">
+    <%= liarDiceState ? ('รอบ ' + liarDiceState.round + ' · ' + liarDiceState.phase) : 'กำลังโหลดโต๊ะ…' %>
+  </p>
+  <p id="liardice-dice" style="margin:8px 0 0"></p>
+  <p style="margin:12px 0 0"><a href="/room/<%= encodeURIComponent(room.roomId) %>" style="color:#ffd66b">กลับห้อง</a></p>
+</div>
+
+<%- contentFor('script') %>
+<script>
+  window.__LIARDICE__ = {
+    roomId: <%- JSON.stringify(String(room.roomId)) %>,
+    playerId: <%- JSON.stringify(String(player.playerId || '')) %>,
+    isSiteAdmin: <%= room.isSiteAdmin === true ? 'true' : 'false' %>,
+    state: <%- JSON.stringify(typeof liarDiceState !== 'undefined' && liarDiceState ? liarDiceState : null).replace(/</g, '\\u003c') %>
+  };
+  (function() {
+    var boot = window.__LIARDICE__;
+    var phaseEl = document.getElementById('liardice-phase');
+    var diceEl = document.getElementById('liardice-dice');
+    function render(state) {
+      if (!state || state.mode !== 'liardice') return;
+      boot.state = state;
+      phaseEl.textContent = 'รอบ ' + state.round + ' · ' + state.phase;
+      diceEl.textContent = state.self && state.self.dice.length ? 'เต๋าของคุณ: ' + state.self.dice.join(' ') : '';
+    }
+    render(boot.state);
+    if (typeof io !== 'function') return;
+    var socket = io({ reconnection: true, transports: ['websocket', 'polling'] });
+    socket.on('connect', function() {
+      socket.emit('initPlayer', boot.playerId);
+      socket.emit('setRoom', { roomId: boot.roomId, playerId: boot.playerId });
+      socket.emit('liardice_requestState', { roomId: boot.roomId });
+    });
+    socket.on('liardice_state', render);
+    socket.on('redirectToLobby', function() { window.location.href = '/room/' + boot.roomId; });
+  })();
+</script>

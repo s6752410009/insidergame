@@ -40,6 +40,7 @@ const diceTableEngine = require('./diceTableEngine');
 ENGINES.hilo = diceTableEngine.forVariant('hilo');
 ENGINES.fishprawncrab = diceTableEngine.forVariant('fishprawncrab');
 ENGINES.dummy = require('./dummyEngine');
+ENGINES.liardice = require('./liarDiceEngine');
 
 function isPokerMode(gameMode) {
     return gameMode === 'poker5' || gameMode === 'poker4';
@@ -151,6 +152,11 @@ function normalizeGameMode(gameMode) {
         ดัมมี่: 'dummy',
         ดัมมี: 'dummy',
         ไพ่ดัมมี่: 'dummy'
+    });
+    Object.assign(aliases, {
+        liardice: 'liardice',
+        เต๋าโกหก: 'liardice',
+        ลูกเต๋าโกหก: 'liardice'
     });
 
     return ENGINES[aliases[compactMode]] ? aliases[compactMode] : 'insider';

@@ -61,6 +61,12 @@ function createInitialState() {
         round: 0,
         step: 0,
         phaseEndsAt: null,
+        turn: null,
+        bid: null,
+        bids: [],
+        reveal: null,
+        rounds: [],
+        eliminated: [],
         debugUsed: false,
         abandoned: false,
         standings: null,
@@ -661,10 +667,10 @@ function buildClientState(room, viewerId) {
         totalDice: totalDice(state),
         turn: bidding && state.turn ? { playerId: state.turn.playerId, no: state.turn.no } : null,
         bid: state.bid && bidding ? { quantity: state.bid.quantity, face: state.bid.face, by: state.bid.by } : (revealing ? { quantity: state.reveal.bid.quantity, face: state.reveal.bid.face, by: state.reveal.bidderId } : null),
-        bids: (bidding ? state.bids : (revealing ? state.reveal.bids : [])).map(b => ({ playerId: b.playerId, quantity: b.quantity, face: b.face })),
+        bids: ((bidding ? state.bids : (revealing ? state.reveal.bids : [])) || []).map(b => ({ playerId: b.playerId, quantity: b.quantity, face: b.face })),
         reveal,
         // ประวัติรอบ: สร้างตอน call เท่านั้น = เห็นได้หลังเปิดถ้วยของรอบนั้นแล้ว
-        rounds: state.rounds.map(r => ({
+        rounds: (state.rounds || []).map(r => ({
             round: r.round, bid: { ...r.bid }, bidderId: r.bidderId, bidderName: r.bidderName,
             callerId: r.callerId, callerName: r.callerName, bids: r.bids.map(b => ({ ...b })),
             dice: r.dice.map(d => ({ playerId: d.playerId, name: d.name, dice: d.dice.slice() })),

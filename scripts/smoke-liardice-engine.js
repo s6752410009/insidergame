@@ -673,6 +673,16 @@ function assertNoLeak(room, label) {
     const lobby = engine.resetRoomGame({ players: [{ playerId: 'a', playerName: 'A' }] });
     eq(lobby.phase, 'lobby', 'resetRoomGame lobby');
     eq(engine.createInitialState().players.length, 0, 'createInitialState');
+    // ห้องรอ (ยังไม่เริ่มเกม): runtime ส่ง state ตอนเพิ่มบอท/เปิดหน้า — ต้องไม่ล้ม
+    const lobbyRoom = { roomId: 'lobby', players: [{ playerId: 'a', playerName: 'A' }, { playerId: 'bot_1', playerName: 'B' }] };
+    lobbyRoom.gameState = engine.resetRoomGame(lobbyRoom);
+    const lcs = engine.buildClientState(lobbyRoom, 'a');
+    eq(lcs.phase, 'lobby', 'ห้องรอ buildClientState ได้');
+    eq(lcs.rounds.length + lcs.bids.length, 0, 'ห้องรอไม่มีประวัติ/ที่ทาย');
+    eq(lcs.reveal, null, 'ห้องรอไม่มี reveal');
+    eq(lcs.availableActions.canBid, false, 'ห้องรอทายไม่ได้');
+    const oldLobby = { ...engine.createInitialState(), rounds: undefined, bids: undefined };
+    eq(engine.buildClientState({ roomId: 'x', players: [], gameState: oldLobby }, 'a').rounds.length, 0, 'state เก่าไม่มี rounds/bids ก็ไม่ล้ม');
 })();
 
 // ---------- บอทต่อบอท 30 เกม ----------

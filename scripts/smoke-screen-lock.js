@@ -133,6 +133,7 @@ async function main() {
         await runMode(base, 'hilo', 'dice_state', 'dice_requestState');
         await runMode(base, 'fishprawncrab', 'dice_state', 'dice_requestState');
         await runMode(base, 'dummy', 'dummy_state', 'dummy_requestState');
+        await runMode(base, 'liardice', 'liardice_state', 'liardice_requestState');
         console.log(`SCREEN_LOCK OK (${checks} checks)`);
     } catch (error) {
         console.error('❌', error.message);

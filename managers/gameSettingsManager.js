@@ -103,6 +103,7 @@ DEFAULT_SETTINGS.modes.mystery = { defaultMaxPlayers: 8 };
 DEFAULT_SETTINGS.modes.hilo = { defaultMaxPlayers: 6 };
 DEFAULT_SETTINGS.modes.fishprawncrab = { defaultMaxPlayers: 6 };
 DEFAULT_SETTINGS.modes.dummy = { defaultMaxPlayers: 4 };
+DEFAULT_SETTINGS.modes.liardice = { defaultMaxPlayers: 6 };
 
 let settings = null;
 const wordPools = new Map();

@@ -54,6 +54,7 @@
     "smoke:dice:engine": "node scripts/smoke-dice-engine.js",
     "smoke:dummy:engine": "node scripts/smoke-dummy-engine.js",
     "smoke:liardice:engine": "node scripts/smoke-liardice-engine.js",
+    "smoke:liardice:play": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/smoke-liardice-play.js",
     "smoke:dummy:play": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/smoke-dummy-play.js",
     "smoke:dice:play": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/smoke-dice-play.js",
     "smoke:dice:mobile": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/browser-dice-mobile.js",

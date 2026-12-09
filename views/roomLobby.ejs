@@ -1596,6 +1596,7 @@
         <button type="button" id="btnMysteryBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'mystery' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เติมบอท</button>
         <button type="button" id="btnDiceAddBots" class="btn-admin-small btn-add-bots <%= ((room.gameMode === 'hilo' || room.gameMode === 'fishprawncrab') && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
         <button type="button" id="btnDummyAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'dummy' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
+        <button type="button" id="btnLiarDiceAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'liardice' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
         <button type="button" id="btnSlaveRules" class="btn-admin-small <%= room.gameMode === 'slave' ? '' : 'is-hidden' %>">♠ กติกาสลาฟ</button>
         <button type="button" id="btnColorCardsAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'colorcards' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
         <button type="button" id="btnLiarAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'liar' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
@@ -1878,6 +1879,15 @@
         waitingText: 'รอผู้เล่นอย่างน้อย 2 คน (ใส่บอทได้)',
         roundLabel: 'เวลาต่อตา:'
       },
+      liardice: {
+        minPlayers: 2,
+        maxPlayers: 6,
+        label: 'เต๋าโกหก',
+        startLabel: '🎲 เริ่มเต๋าโกหก',
+        readyText: 'พร้อมแล้ว เริ่มเกมได้เลย',
+        waitingText: 'รอผู้เล่นอย่างน้อย 2 คน (ใส่บอทได้)',
+        roundLabel: 'เวลาต่อตา:'
+      },
       mystery: {
         minPlayers: 4,
         maxPlayers: 8,
@@ -2123,6 +2133,9 @@
       if (compactMode === 'dummy' || compactMode === 'ดัมมี่' || compactMode === 'ดัมมี' || compactMode === 'ไพ่ดัมมี่') {
         return 'dummy';
       }
+      if (compactMode === 'liardice' || compactMode === 'เต๋าโกหก' || compactMode === 'ลูกเต๋าโกหก') {
+        return 'liardice';
+      }
       if (compactMode === 'party' || compactMode === 'ใครน่าจะ' || compactMode === 'ใครน่าจะ…') {
         return 'party';
       }
@@ -2167,6 +2180,9 @@
       }
       if (compact === 'ดัมมี่' || compact === 'วงดัมมี่') {
         return 'dummy';
+      }
+      if (compact === 'เต๋าโกหก' || compact === 'วงเต๋าโกหก') {
+        return 'liardice';
       }
       if (compact === 'วงใครน่าจะ') {
         return 'party';
@@ -2246,7 +2262,7 @@
       if (normalizedMode === 'mystery') {
         return { background: '#1a1020', color: '#f5c86b' };
       }
-      if (normalizedMode === 'hilo' || normalizedMode === 'fishprawncrab' || normalizedMode === 'dummy') {
+      if (normalizedMode === 'hilo' || normalizedMode === 'fishprawncrab' || normalizedMode === 'dummy' || normalizedMode === 'liardice') {
         return { background: '#101830', color: '#f5c86b' };
       }
       if (normalizedMode === 'wavelength') {
@@ -2331,6 +2347,9 @@
       }
       if (normalizedMode === 'dummy') {
         return { kicker: '🃏 วงดัมมี่', pills: [] };
+      }
+      if (normalizedMode === 'liardice') {
+        return { kicker: '🎲 วงเต๋าโกหก', pills: [] };
       }
       if (normalizedMode === 'wavelength') {
         return { kicker: '📡 ห้องคลื่นความคิด', pills: [] };
@@ -2448,6 +2467,7 @@
       setElementHidden('#btnMysteryBots', !(isAdmin && resolvedMode === 'mystery'));
       setElementHidden('#btnDiceAddBots', !(isAdmin && (resolvedMode === 'hilo' || resolvedMode === 'fishprawncrab')));
       setElementHidden('#btnDummyAddBots', !(isAdmin && resolvedMode === 'dummy'));
+      setElementHidden('#btnLiarDiceAddBots', !(isAdmin && resolvedMode === 'liardice'));
       setElementHidden('#btnColorCardsHowTo', resolvedMode !== 'colorcards');
       setElementHidden('#btnColorCardsAddBots', !(isAdmin && resolvedMode === 'colorcards'));
       setElementHidden('#btnLiarAddBots', !(isAdmin && resolvedMode === 'liar'));
@@ -4185,6 +4205,17 @@
       if (btn.data('loading')) return;
       btn.data('loading', true).text('🤖 กำลังเพิ่มบอท...');
       socket.emit('dummy_addBots', { roomId: roomId, count: 1 }, function(res) {
+        btn.data('loading', false).text('🤖 เพิ่มบอท');
+        if (res && res.success) return;
+        Swal.fire({ icon: 'error', title: 'เพิ่มบอทไม่สำเร็จ', text: (res && res.error) || 'เกิดข้อผิดพลาด', background: '#1e1e1e', color: '#fff' });
+      });
+    });
+    // เต๋าโกหก: เพิ่มบอททีละตัว (ถึง 6 ที่นั่ง) — เกมที่มีบอทไม่นับสถิติ
+    $(document).on('click', '#btnLiarDiceAddBots', function() {
+      const btn = $(this);
+      if (btn.data('loading')) return;
+      btn.data('loading', true).text('🤖 กำลังเพิ่มบอท...');
+      socket.emit('liardice_addBots', { roomId: roomId, count: 1 }, function(res) {
         btn.data('loading', false).text('🤖 เพิ่มบอท');
         if (res && res.success) return;
         Swal.fire({ icon: 'error', title: 'เพิ่มบอทไม่สำเร็จ', text: (res && res.error) || 'เกิดข้อผิดพลาด', background: '#1e1e1e', color: '#fff' });
