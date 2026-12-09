@@ -6,6 +6,8 @@
  */
 
 const engine = require('./wavelengthEngine');
+const botKit = require('./partyBotKit');
+const { createWavelengthBotPlan } = require('./wavelengthBots');
 
 const MODE = 'wavelength';
 
@@ -17,7 +19,18 @@ module.exports = function createWavelengthRuntime(getDeps) {
         return !!(room && room.settings && room.settings.gameMode === MODE);
     }
 
+    // บอท (games/wavelengthBots.js): ตั้งเวลาใหม่ทุกครั้งที่ยิง state
+    const botPlan = createWavelengthBotPlan(engine, room => emitRoomState(room));
+    const bots = botKit.createBotScheduler({
+        label: MODE,
+        getRoom: roomId => deps().roomManager.getRoom(roomId),
+        isRoom: room => isRoom(room) && room.gameState?.status === 'playing',
+        plan: room => botPlan(room),
+        report: (room, error) => { if (typeof deps().reportGameError === 'function') deps().reportGameError(room, '[wavelength] bot action failed', error); }
+    });
+
     function clearTimers(roomId) {
+        bots.clear(roomId);
         const timer = phaseTimeouts.get(roomId);
         if (timer) {
             clearTimeout(timer.timeoutId);
@@ -62,6 +75,7 @@ module.exports = function createWavelengthRuntime(getDeps) {
         if (!isRoom(room)) return;
         const { io } = deps();
         syncPhaseTimer(room);
+        if (!targetSocketId) bots.schedule(room);
         if (targetSocketId && playerId) {
             io.to(targetSocketId).emit('wavelengthState', buildPayload(room, playerId));
             return;
@@ -109,8 +123,10 @@ module.exports = function createWavelengthRuntime(getDeps) {
         if (!state || state.phase !== 'finished' || state.statsRecordedAt) return;
         const { statsManager, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby } = deps();
         state.statsRecordedAt = new Date().toISOString();
+        // มีบอทร่วมเล่น = เกมทดสอบ ไม่นับสถิติ/อันดับ
+        const withBots = (state.players || []).some(p => botKit.isBotId(p.playerId)) || botKit.hasBots(room);
         try {
-            statsManager.recordGameEnd(room.roomId, {
+            if (!withBots) statsManager.recordGameEnd(room.roomId, {
                 mode: MODE,
                 standings: state.standings || [],
                 winners: state.winners || [],
@@ -156,6 +172,7 @@ module.exports = function createWavelengthRuntime(getDeps) {
             return;
         }
         syncPhaseTimer(room);
+        bots.schedule(room);
     }
 
     function forceResolve(room) {

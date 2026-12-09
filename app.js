@@ -86,6 +86,8 @@ const traitorRole = roomManager.traitorRole;
 const defaultRole = roomManager.defaultRole;
 
 let nextMessageId = 1; // สำหรับสร้าง ID ข้อความที่ไม่ซ้ำกัน
+// ใส่เวลาบูตนำหน้า: ตัวนับเริ่ม 1 ใหม่ทุกครั้งที่รีสตาร์ต แต่แชทเก่าถูกโหลดกลับจาก snapshot → id ห้ามชนของเก่า
+const MESSAGE_ID_PREFIX = `msg-${Date.now().toString(36)}-`;
 
 // เก็บ mapping ระหว่าง socket.id กับ roomId (สำหรับ lookup เร็ว)
 const socketRoomMap = new Map(); // Key: socket.id, Value: roomId
@@ -122,6 +124,7 @@ const pokdengRuntime = require('./games/pokdengRuntime')(() => ({ io, roomManage
 const codenamesRuntime = require('./games/codenamesRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
 const wavelengthRuntime = require('./games/wavelengthRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
 const partyRuntime = require('./games/partyRuntime')(() => ({ io, roomManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
+const partyBotKit = require('./games/partyBotKit');
 const mysteryCaseManager = require('./managers/mysteryCaseManager');
 const mysteryRuntime = require('./games/mysteryRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby, caseManager: mysteryCaseManager }));
 const drawguessRuntime = require('./games/drawguessRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby, filterText: text => gameSettingsManager.filterProfanity(text) }));
@@ -665,8 +668,14 @@ function getWord(data) {
 
 /** คำ Insider ที่วงนี้ยังไม่เคยเจอ (จำข้ามห้อง) */
 function pickInsiderWord(room, exclude = []) {
-    const pool = getInsiderWordPool();
+    let pool = getInsiderWordPool();
     if (!pool.length) return getWord(pool);
+    // ผู้ดำเนินเกมเป็นบอท: สุ่มเฉพาะคำที่บอทรู้หมวด (ตอบคำถามได้จริง) — ไม่งั้นบอทได้แต่ตอบ "ไม่แน่ใจ"
+    const master = (room?.gameState?.players || []).find(p => p.role === gameMasterRole);
+    if (master && partyBotKit.isBotId(master.playerId)) {
+        const answerable = pool.filter(word => require('./games/insiderBots').botMasterCanAnswer(word));
+        if (answerable.length >= 20) pool = answerable;
+    }
     return contentMemory.pick('insider', pool, contentMemory.playersIn(room), { exclude });
 }
 
@@ -696,6 +705,7 @@ function isPlayerApproved(playerId) {
 }
 
 function emitInsiderRoleState(room, targetSocketId = null, targetPlayerId = null) {
+    if (!targetSocketId) insiderBots.schedule(room);
     const numTraitors = room.gameState.players.filter(player => player.role === traitorRole).length;
     const master = getInsiderMaster(room.gameState);
     const send = (socketId, playerId) => {
@@ -721,6 +731,7 @@ function emitInsiderRoleState(room, targetSocketId = null, targetPlayerId = null
 }
 
 function emitInsiderWordState(room, targetSocketId = null, targetPlayerId = null) {
+    if (!targetSocketId) insiderBots.schedule(room);
     const send = (socketId, playerId) => {
         const player = room.gameState.players.find(candidate => candidate.playerId === playerId);
         if (!socketId || !player) return;
@@ -898,7 +909,8 @@ function scheduleInsiderReturnToLobby(room) {
 function recordInsiderStatsOnce(room) {
     if (!room?.gameState || room.gameState.statsRecorded) return;
     room.gameState.statsRecorded = true;
-    statsManager.recordGameEnd(room.roomId, {
+    // มีบอทในเกม = เกมทดสอบ ไม่นับสถิติ (ไม่พึ่งว่าผลลัพธ์มี id บอทติดมา)
+    if (!isBotTestRoom(room)) statsManager.recordGameEnd(room.roomId, {
         resultVote2: room.gameState.resultVote2,
         players: getInsiderScoringPlayers(room.gameState),
         word: room.gameState.word,
@@ -964,6 +976,7 @@ function clearInsiderQuestionCountdown(roomId) {
 // นาฬิกาถาม–ตอบ: นับจาก countdownEndsAt (ไม่ใช่ตัวนับในหน่วยความจำ) — restart server แล้วตั้งต่อได้
 function armInsiderQuestionCountdown(room) {
     if (!room?.roomId) return;
+    insiderBots.schedule(room);
     const roomId = room.roomId;
     clearInsiderQuestionCountdown(roomId);
     const endsAt = Number(room.gameState?.countdownEndsAt) || 0;
@@ -1062,6 +1075,7 @@ function resolveInsiderPhaseTimeout(room) {
 
 function scheduleInsiderPhaseTimer(room) {
     if (!room?.roomId) return;
+    insiderBots.schedule(room);
     clearInsiderVoteTimer(room.roomId);
     const endsAt = getInsiderPhaseDeadline(room.gameState);
     if (!endsAt) return;
@@ -1233,7 +1247,86 @@ function finalizeInsiderTiebreak(room) {
     finishInsiderRound(room);
 }
 
+// ---- คำสั่ง Insider ที่ใช้ร่วมกันระหว่าง socket ของคนจริงกับบอท (games/insiderBots.js) ----
+/** ผู้ดำเนินเกมเปิดคำ — ได้เฉพาะช่วงแจกบท และต้องมีคำแล้ว */
+function insiderRevealWord(room) {
+    if (!room?.gameState || (room.gameState.status !== 'role' && room.gameState.status !== 'word')) return false;
+    if (!room.gameState.word) return false;
+    const roomId = room.roomId;
+    room.gameState.status = 'word';
+    // จำเฉพาะคำในคลัง — คำที่ผู้ดำเนินเกมพิมพ์เองไม่เก็บ
+    if (getInsiderWordPool().includes(room.gameState.word)) {
+        contentMemory.remember('insider', room.gameState.word, contentMemory.playersIn(room));
+    }
+    emitInsiderWordState(room);
+    sendChatMessageToRoom(io, roomId, 'System', 'คำได้ถูกเปิดเผยแล้ว', '#3498db');
+    addServerLog(io, 'game', roomId, `📝 คำเปิดเผย: ${room.gameState.word}`, 'info', {
+        gameMode: room.settings.gameMode,
+        meta: { word: room.gameState.word, event: 'word_revealed' }
+    });
+    return true;
+}
+
+/** ยืนยันว่าใครทายถูก (ผู้ดำเนินเกมทายเองไม่ได้) → ไปช่วงคุย */
+function insiderWordFound(room, guesserId) {
+    if (room?.gameState?.status !== 'in_progress') return false;
+    const guesser = room.gameState.players.find(p => p.playerId === guesserId);
+    if (!insiderEngine.canBeGuesser(guesser)) return false;
+    startInsiderDiscussion(room, guesser);
+    return true;
+}
+
+function applyInsiderVote1(room, player, choice) {
+    if (!player || room.gameState.status !== 'vote1') return;
+    if (player.vote1 === 'yes' || player.vote1 === 'no') return; // ส่งแล้ว แก้ไม่ได้
+    player.vote1 = choice;
+    io.to(room.roomId).emit('vote1Progress', insiderEngine.buildVote1Progress(room.gameState));
+    if (insiderEngine.hasEveryoneVoted(room.gameState, 'vote1')) {
+        finalizeInsiderVote1(room);
+    }
+}
+
+/** โหวตชี้ตัว / ตัดสินเสมอ — คืนข้อความ error (หรือ null) */
+function applyInsiderVote2(room, player, rawChoices, uniqueChoices) {
+    const status = room.gameState.status;
+    if (status === 'tiebreak') {
+        if (uniqueChoices.length !== 1 || rawChoices.length !== 1) return 'เลือก 1 คนจากคนที่คะแนนเสมอ';
+        room.gameState.tiebreakPick = uniqueChoices[0];
+        finalizeInsiderTiebreak(room);
+        return null;
+    }
+    if (status !== 'vote2') return null;
+    if (player.vote2 !== null && typeof player.vote2 !== 'undefined') return null; // ส่งแล้ว
+    // รอบไม่มีจอมบงการ (ผี) ก็โหวต 1 คนเหมือนปกติ — ห้ามให้ UI ต่างจนรู้ตัว
+    const expectedChoices = Math.max(1, insiderEngine.countInsiders(room.gameState));
+    if (uniqueChoices.length !== expectedChoices || rawChoices.length !== expectedChoices) {
+        return expectedChoices === 2 ? 'เลือกผู้ต้องสงสัย 2 คนและห้ามเลือกซ้ำ' : 'เลือกผู้ต้องสงสัย 1 คน';
+    }
+    player.vote2 = expectedChoices === 1 ? uniqueChoices[0] : uniqueChoices;
+    io.to(room.roomId).emit('vote2Progress', insiderEngine.buildVote2Progress(room.gameState));
+    if (insiderEngine.hasEveryoneVoted(room.gameState, 'vote2')) {
+        finalizeInsiderVote2(room);
+    }
+    return null;
+}
+
 const getInsiderScoringPlayers = insiderEngine.getScoringPlayers;
+// บอท Insider: ทุกจุดที่สถานะเปลี่ยน (แจกบท/เปิดคำ/เริ่มนับเวลา/ทุกเฟสโหวต) + ทุกข้อความแชท เรียก schedule
+const insiderBots = createModeBots('insider', engine => require('./games/insiderBots').createInsiderBotPlan({
+    engine: insiderEngine,
+    MASTER_ROLE: gameMasterRole,
+    INSIDER_ROLE: traitorRole,
+    say: sayAsBot,
+    wordPool: getInsiderWordPool,
+    candidates: room => buildInsiderVote2Payload(room).players.map(c => c.playerId),
+    actions: {
+        revealWord: room => insiderRevealWord(room),
+        wordFound: (room, guesserId) => insiderWordFound(room, guesserId),
+        endDiscussion: room => endInsiderDiscussion(room, 'manual'),
+        vote1: (room, bot, choice) => applyInsiderVote1(room, room.gameState.players.find(p => p.playerId === bot.playerId), choice),
+        vote2: (room, bot, ids) => applyInsiderVote2(room, room.gameState.players.find(p => p.playerId === bot.playerId), ids, ids)
+    }
+}), () => {});
 
 /**
  * Check if socket is admin of room
@@ -1584,7 +1677,7 @@ function broadcastChatToAdmins(io, roomId, payload, channel = 'public') {
  * Send chat message to room
  */
 function sendChatMessageToRoom(io, roomId, playerName, message, color, replyTo = null, playerId = null, avatar = '👤', avatarFrame = 'none', avatarImage = null) {
-    const messageId = `msg-${nextMessageId++}`;
+    const messageId = `${MESSAGE_ID_PREFIX}${nextMessageId++}`;
     let messageType = 'player';
     const displayName = playerName === 'System' ? playerName : buildDisplayPlayerName(playerId, playerName);
     const isSiteAdmin = playerName !== 'System' && isSiteAdminPlayer(playerId);
@@ -1634,6 +1727,10 @@ function sendChatMessageToRoom(io, roomId, playerName, message, color, replyTo =
 
     io.to(roomId).emit('newMessage', payload);
     broadcastChatToAdmins(io, roomId, payload, 'public');
+    // Insider: ผู้ดำเนินเกมบอทต้องอ่านแชท (ตอบคำถาม / จับคำที่ทายถูก)
+    if (room && room.settings?.gameMode === 'insider' && room.gameState?.status === 'in_progress' && messageType === 'player') {
+        insiderBots.schedule(room);
+    }
 }
 
 /**
@@ -2438,7 +2535,7 @@ function sendWerewolfNightTeamMessage(io, room, player, message, replyTo = null)
         return;
     }
 
-    const messageId = `msg-${nextMessageId++}`;
+    const messageId = `${MESSAGE_ID_PREFIX}${nextMessageId++}`;
     const displayName = buildDisplayPlayerName(player.playerId, player.playerName);
     const payload = {
         messageId,
@@ -2491,7 +2588,7 @@ function isWerewolfGhostChatMember(room, playerId) {
 
 function sendWerewolfGhostMessage(io, room, player, message, replyTo = null) {
     const payload = {
-        messageId: `msg-${nextMessageId++}`,
+        messageId: `${MESSAGE_ID_PREFIX}${nextMessageId++}`,
         message,
         playerName: player.playerName,
         displayName: buildDisplayPlayerName(player.playerId, player.playerName),
@@ -2578,7 +2675,8 @@ function finalizeSpyfallGameIfNeeded(room) {
         return;
     }
 
-    statsManager.recordGameEnd(room.roomId, {
+    // มีบอทในเกม = เกมทดสอบ ไม่นับสถิติ (ไม่พึ่งว่าผลลัพธ์มี id บอทติดมา)
+    if (!isBotTestRoom(room)) statsManager.recordGameEnd(room.roomId, {
         mode: 'spyfall',
         winner: room.gameState.winner,
         // รวมคนที่ออกกลางเกม (สายลับหนี = แพ้)
@@ -3191,6 +3289,7 @@ function syncSpyfallPhaseTimer(room) {
     if (!room || room.settings.gameMode !== 'spyfall') {
         return;
     }
+    spyfallBots.schedule(room);
 
     const phase = room.gameState.phase;
     const activePhase = SPYFALL_TIMED_PHASES.has(phase);
@@ -3353,6 +3452,7 @@ function scheduleUndercoverReturnToLobby(room) {
 
 function syncUndercoverPhaseTimer(room) {
     if (!room || room.settings.gameMode !== 'undercover') return;
+    undercoverBots.schedule(room);
     const state = room.gameState;
     if (!state || state.phase === 'finished' || state.phase === 'lobby' || !state.phaseEndsAt) {
         clearUndercoverPhaseTimer(room.roomId, false);
@@ -3424,7 +3524,8 @@ function finalizeUndercoverGameIfNeeded(room) {
 
     state.statsRecordedAt = new Date().toISOString();
     try {
-        statsManager.recordGameEnd(room.roomId, {
+        // มีบอทในเกม = เกมทดสอบ ไม่นับสถิติ (ไม่พึ่งว่าผลลัพธ์มี id บอทติดมา)
+        if (!isBotTestRoom(room)) statsManager.recordGameEnd(room.roomId, {
             mode: 'undercover',
             winner: state.winner,
             players: getGameEngine('undercover').getScoringPlayers(room),
@@ -3669,8 +3770,30 @@ function clearAvalonPhaseTimer(roomId, resetPhaseEndsAt = true) {
  * ทุกเฟสของอวาลอนมีเวลาจำกัด — คนหลุด/ไม่กด เกมต้องเดินต่อเองได้
  * (engine.autoResolvePhase ตัดสินแทน: พร้อมให้ / เลือกทีมให้ / โหวตเห็นด้วย / การ์ดสำเร็จ / สุ่มเป้า)
  */
+// บอทเกมวง — แผนของแต่ละโหมดอยู่ใน games/<mode>Bots.js · ตั้งเวลาใหม่ทุกครั้งที่ sync timer (รวมตอนกู้ห้องหลังรีสตาร์ต)
+function createModeBots(mode, makePlan, emit) {
+    let plan = null;
+    return partyBotKit.createBotScheduler({
+        label: mode,
+        getRoom: roomId => roomManager.getRoom(roomId),
+        isRoom: room => room?.settings?.gameMode === mode,
+        plan: room => (plan || (plan = makePlan(getGameEngine(mode), emit)))(room),
+        report: (room, error) => reportGameError(room, `[${mode}] bot action failed`, error)
+    });
+}
+const avalonBots = createModeBots('avalon', require('./games/avalonBots').createAvalonBotPlan, room => emitAvalonRoomState(room));
+const undercoverBots = createModeBots('undercover', require('./games/undercoverBots').createUndercoverBotPlan, room => emitUndercoverRoomState(room));
+// บอทพูดในแชทห้อง (ชื่อ/อวาตาร์ของบอทเอง) — ใช้กับเกมที่คุยกันทางแชท
+function sayAsBot(room, botId, text) {
+    const player = (room?.players || []).find(entry => entry.playerId === botId);
+    if (!player || !text) return;
+    sendChatMessageToRoom(io, room.roomId, player.playerName || 'บอท', String(text).slice(0, 120), player.color || '#95a5a6', null, botId, player.avatar || '🤖', player.avatarFrame || 'none', null);
+}
+const spyfallBots = createModeBots('spyfall', (engine, emit) => require('./games/spyfallBots').createSpyfallBotPlan(engine, { emit, say: sayAsBot }), room => emitSpyfallRoomState(room));
+
 function syncAvalonPhaseTimer(room) {
     if (!room || room.settings.gameMode !== 'avalon') return;
+    avalonBots.schedule(room);
 
     const state = room.gameState;
     if (!state || state.phase === 'finished' || state.phase === 'lobby' || !state.phaseEndsAt) {
@@ -3764,7 +3887,7 @@ function finalizeAvalonGameIfNeeded(room) {
     const state = room?.gameState;
     if (!state || state.mode !== 'avalon' || state.phase !== 'finished' || !state.winner || state.statsRecordedAt) return;
 
-    if (!state.winner.abandoned && state.winner.team) {
+    if (!state.winner.abandoned && state.winner.team && !isBotTestRoom(room)) {
         const roles = getGameEngine('avalon').ROLE_DEFINITIONS;
         statsManager.recordGameEnd(room.roomId, {
             mode: 'avalon',
@@ -3821,7 +3944,26 @@ function botSeatCap(room, modeCap, requested) {
     return Math.max(current, grown);
 }
 
-async function addPartyBotsToRoom(socket, data, { mode, seatCap: modeCap, inFlight }) {
+// [event, mode, seatCap()] ของเกมวงที่บอทอยู่ใน games/partyBotKit.js
+const partyModeBotAddInFlight = new Set();
+const PARTY_MODE_BOT_EVENTS = [
+    ['party_addBots', 'party', () => partyRuntime.engine.maxPlayers || 20],
+    ['avalon_addBots', 'avalon', () => getGameEngine('avalon').maxPlayers],
+    ['undercover_addBots', 'undercover', () => getGameEngine('undercover').maxPlayers],
+    ['spyfall_addBots', 'spyfall', () => getGameEngine('spyfall').maxPlayers],
+    ['insider_addBots', 'insider', () => insiderEngine.maxPlayers],
+    // สายลับคำใบ้: บอทลงทีมที่คนน้อยกว่าให้เลย (ไม่งั้นเริ่มเกมไม่ได้เพราะ "ยังไม่ได้เลือกทีม")
+    ['codenames_addBots', 'codenames', () => codenamesRuntime.engine.maxPlayers, (room, botId) => codenamesRuntime.seatBots(room, [botId])],
+    ['wavelength_addBots', 'wavelength', () => wavelengthRuntime.engine.maxPlayers],
+    ['drawguess_addBots', 'drawguess', () => drawguessRuntime.engine.maxPlayers]
+];
+// เกมที่มีบอทนั่งอยู่ = เกมทดสอบ ไม่บันทึกสถิติ/อันดับของใครเลย (เหมือนปริศนาฆาตกรรม)
+function isBotTestRoom(room) {
+    return (room?.players || []).some(player => playerManager.isBotPlayerId(player.playerId))
+        || (room?.gameState?.players || []).some(player => playerManager.isBotPlayerId(player?.playerId || player?.id));
+}
+
+async function addPartyBotsToRoom(socket, data, { mode, seatCap: modeCap, inFlight, afterJoin = null }) {
     const roomId = data?.roomId || socket.roomId;
     const requesterId = socket.playerId;
     const room = roomManager.getRoom(roomId);
@@ -3857,6 +3999,7 @@ async function addPartyBotsToRoom(socket, data, { mode, seatCap: modeCap, inFlig
             await playerManager.updatePlayerAvatar(botId, PARTY_BOT_AVATARS[slot]);
             if (roomManager.isRoomGameInProgress(room) || room.gameStarting || room.players.length >= seatCap) break;
             roomManager.joinRoom(roomId, botId, `bot_socket_${uuidv4()}`, null, { bypassLock: true });
+            if (typeof afterJoin === 'function') afterJoin(room, botId);
             added += 1;
         }
     } finally {
@@ -9697,6 +9840,19 @@ io.sockets.on('connection', function(socket) {
         }
     });
 
+    // เกมวงที่เพิ่มบอทภายหลัง: หัวห้องเติมทีละตัวในห้องรอ · เกมที่มีบอท = เกมทดสอบ ไม่นับสถิติ/อันดับ
+    PARTY_MODE_BOT_EVENTS.forEach(([eventName, mode, seatCap, afterJoin]) => {
+        safeOn(socket, eventName, async function(data, callback) {
+            const done = typeof callback === 'function' ? callback : function() {};
+            try {
+                const result = await addPartyBotsToRoom(socket, data, { mode, seatCap: seatCap(), inFlight: partyModeBotAddInFlight, afterJoin });
+                done({ success: true, ...result });
+            } catch (error) {
+                done({ success: false, error: error.message || 'เพิ่มบอทไม่สำเร็จ' });
+            }
+        });
+    });
+
     safeOn(socket, 'liar_admin_reveal', function() {
         const room = getSocketRoom(socket, 'liar');
         if (!room) return;
@@ -12793,31 +12949,13 @@ io.sockets.on('connection', function(socket) {
             return;
         }
         
-        // เปิดคำได้เฉพาะช่วงแจกบท (กันเปิดซ้ำกลางช่วงคุย/โหวต แล้วสถานะถอยหลัง)
-        if (room.gameState.status !== 'role' && room.gameState.status !== 'word') {
-            return;
-        }
-
         // เช็คว่ามี word แล้วหรือยัง
-        if (!room.gameState.word) {
+        if ((room.gameState.status === 'role' || room.gameState.status === 'word') && !room.gameState.word) {
             console.log('[revealWord] No word set yet');
             io.to(socket.id).emit('error', { message: 'กรุณาตั้งคำก่อน' });
             return;
         }
-
-        room.gameState.status = 'word';
-        // จำเฉพาะคำในคลัง — คำที่ผู้ดำเนินเกมพิมพ์เองไม่เก็บ
-        if (getInsiderWordPool().includes(room.gameState.word)) {
-            contentMemory.remember('insider', room.gameState.word, contentMemory.playersIn(room));
-        }
-        emitInsiderWordState(room);
-        
-        // Send chat notification
-        sendChatMessageToRoom(io, roomId, 'System', 'คำได้ถูกเปิดเผยแล้ว', '#3498db');
-        addServerLog(io, 'game', roomId, `📝 คำเปิดเผย: ${room.gameState.word}`, 'info', {
-            gameMode: room.settings.gameMode,
-            meta: { word: room.gameState.word, event: 'word_revealed' }
-        });
+        insiderRevealWord(room);
     });
 
     // Get 5 random word suggestions for GM to choose from
@@ -12936,13 +13074,9 @@ io.sockets.on('connection', function(socket) {
         if (room.gameState.status !== 'in_progress') return;
 
         const guesserId = data && typeof data === 'object' ? String(data.guesserId || '') : '';
-        const guesser = room.gameState.players.find(p => p.playerId === guesserId);
-        if (!insiderEngine.canBeGuesser(guesser)) {
+        if (!insiderWordFound(room, guesserId)) {
             io.to(socket.id).emit('notAuthorized', { message: 'เลือกคนที่ทายคำลับถูกก่อน (ผู้ดำเนินเกมทายเองไม่ได้)' });
-            return;
         }
-
-        startInsiderDiscussion(room, guesser);
     });
 
     // จบช่วงคุยก่อนเวลา (กติกาจริง: คุยจนทุกคนพอใจ หรือทรายหมด) — ผู้ดำเนินเกม/หัวห้อง
@@ -12988,13 +13122,7 @@ io.sockets.on('connection', function(socket) {
             io.to(socket.id).emit('voteError', { phase: 'vote1', message: 'เลือก ใช่ หรือ ไม่ใช่' });
             return;
         }
-        if (player.vote1 === 'yes' || player.vote1 === 'no') return; // ส่งแล้ว แก้ไม่ได้
-
-        player.vote1 = choice;
-        io.to(roomId).emit('vote1Progress', insiderEngine.buildVote1Progress(room.gameState));
-        if (insiderEngine.hasEveryoneVoted(room.gameState, 'vote1')) {
-            finalizeInsiderVote1(room);
-        }
+        applyInsiderVote1(room, player, choice);
     });
 
     // Vote2 (R8) — ชี้ตัวจอมบงการ: ทุกคนโหวต (รวมผู้ดำเนินเกม/คนทายถูก) · tiebreak = คนทายถูกเลือกจากคนที่เสมอ
@@ -13034,32 +13162,8 @@ io.sockets.on('connection', function(socket) {
         });
         const uniqueChoices = Array.from(new Set(rawChoices.map(choice => candidateByKey.get(choice)).filter(Boolean)));
 
-        if (status === 'tiebreak') {
-            if (uniqueChoices.length !== 1 || rawChoices.length !== 1) {
-                io.to(socket.id).emit('voteError', { message: 'เลือก 1 คนจากคนที่คะแนนเสมอ' });
-                return;
-            }
-            room.gameState.tiebreakPick = uniqueChoices[0];
-            finalizeInsiderTiebreak(room);
-            return;
-        }
-
-        if (player.vote2 !== null && typeof player.vote2 !== 'undefined') return; // ส่งแล้ว
-        // รอบไม่มีจอมบงการ (ผี) ก็โหวต 1 คนเหมือนปกติ — ห้ามให้ UI ต่างจนรู้ตัว
-        const expectedChoices = Math.max(1, insiderEngine.countInsiders(room.gameState));
-        if (uniqueChoices.length !== expectedChoices || rawChoices.length !== expectedChoices) {
-            io.to(socket.id).emit('voteError', {
-                message: expectedChoices === 2 ? 'เลือกผู้ต้องสงสัย 2 คนและห้ามเลือกซ้ำ' : 'เลือกผู้ต้องสงสัย 1 คน'
-            });
-            return;
-        }
-
-        player.vote2 = expectedChoices === 1 ? uniqueChoices[0] : uniqueChoices;
-        io.to(roomId).emit('vote2Progress', insiderEngine.buildVote2Progress(room.gameState));
-
-        if (insiderEngine.hasEveryoneVoted(room.gameState, 'vote2')) {
-            finalizeInsiderVote2(room);
-        }
+        const error = applyInsiderVote2(room, player, rawChoices, uniqueChoices);
+        if (error) io.to(socket.id).emit('voteError', { message: error });
     });
 
     // Start game — เริ่มนาฬิกาถาม–ตอบ (R4)

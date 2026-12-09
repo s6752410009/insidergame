@@ -124,14 +124,19 @@ const persistedFingerprints = new Map();
 const FULL_PERSIST_INTERVAL_MS = 60 * 1000;
 let lastFullPersistAt = 0;
 
+function restoredBotSocketId(playerId) {
+    return 'bot_socket_restored_' + String(playerId);
+}
+
 function hydrateRoom(raw) {
     if (!raw || !raw.roomId) return null;
     const room = {
         ...raw,
         roomId: String(raw.roomId),
+        // บอทไม่มี socket จริง: คืน socket ปลอมให้หลังรีสตาร์ต ไม่งั้นทุกโหมดที่ดูว่า "ออนไลน์" จาก socketId จะค้าง
         players: Array.isArray(raw.players) ? raw.players.map(player => ({
             ...player,
-            socketId: null
+            socketId: isBotPlayerId(player && player.playerId) ? restoredBotSocketId(player.playerId) : null
         })) : [],
         chatHistory: Array.isArray(raw.chatHistory) ? raw.chatHistory : [],
         rejoinableGamePlayers: new Map(Array.isArray(raw.rejoinableGamePlayers) ? raw.rejoinableGamePlayers : []),
@@ -152,7 +157,12 @@ function hydrateRoom(raw) {
         if (target && target.playerId) setAvatarImage(target, playerManager.getPlayer(target.playerId)?.avatarImage);
     };
     room.players.forEach(resyncAvatarImage);
-    if (room.gameState && Array.isArray(room.gameState.players)) room.gameState.players.forEach(resyncAvatarImage);
+    if (room.gameState && Array.isArray(room.gameState.players)) {
+        room.gameState.players.forEach(resyncAvatarImage);
+        room.gameState.players.forEach(player => {
+            if (player && isBotPlayerId(player.playerId) && 'socketId' in player) player.socketId = restoredBotSocketId(player.playerId);
+        });
+    }
     return room;
 }
 

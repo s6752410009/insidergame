@@ -10,6 +10,8 @@
  */
 
 const engine = require('./drawguessEngine');
+const botKit = require('./partyBotKit');
+const { createDrawGuessBotPlan } = require('./drawguessBots');
 
 const MODE = 'drawguess';
 const TICK_MS = 500;
@@ -26,7 +28,22 @@ module.exports = function createDrawGuessRuntime(getDeps) {
         return isRoom(room) && room.gameState?.mode === MODE && room.gameState.status === 'playing';
     }
 
+    // บอท (games/drawguessBots.js): ตั้งเวลาใหม่ทุกครั้งที่ยิง state
+    const botPlan = createDrawGuessBotPlan(engine, {
+        emit: room => emitRoomState(room),
+        // เส้นของคนวาดบอท: ไม่มี socket ให้ socket.to — ส่งทั้งห้อง (คนวาดบอทไม่มีจอ)
+        broadcastStrokes: (room, ops) => deps().io.to(room.roomId).emit('drawguess_draw', { turnNo: room.gameState.turnNo, ops })
+    });
+    const bots = botKit.createBotScheduler({
+        label: MODE,
+        getRoom: roomId => deps().roomManager.getRoom(roomId),
+        isRoom: room => isPlaying(room),
+        plan: room => botPlan(room),
+        report: (room, error) => { if (typeof deps().reportGameError === 'function') deps().reportGameError(room, '[drawguess] bot action failed', error); }
+    });
+
     function clearTimers(roomId) {
+        bots.clear(roomId);
         const handle = tickers.get(roomId);
         if (handle) {
             clearInterval(handle);
@@ -70,6 +87,7 @@ module.exports = function createDrawGuessRuntime(getDeps) {
         if (!isRoom(room)) return;
         const { io } = deps();
         ensureTicker(room);
+        if (!targetSocketId) bots.schedule(room);
         if (targetSocketId && playerId) {
             io.to(targetSocketId).emit('drawguessState', buildPayload(room, playerId));
             return;
@@ -110,7 +128,9 @@ module.exports = function createDrawGuessRuntime(getDeps) {
         if (!state || state.mode !== MODE || state.phase !== 'finished' || state.statsRecordedAt) return;
         const { statsManager, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby } = deps();
         state.statsRecordedAt = new Date().toISOString();
-        if (state.countsForStats) {
+        // มีบอทร่วมเล่น = เกมทดสอบ ไม่นับสถิติ/อันดับ
+        const withBots = Object.keys(state.roster || {}).some(id => botKit.isBotId(id)) || botKit.hasBots(room);
+        if (state.countsForStats && !withBots) {
             try {
                 statsManager.recordGameEnd(room.roomId, {
                     mode: MODE,
@@ -143,6 +163,7 @@ module.exports = function createDrawGuessRuntime(getDeps) {
         if (!isRoom(room)) return;
         if (isPlaying(room)) {
             ensureTicker(room);
+            bots.schedule(room);
             return;
         }
         if (room.gameState?.phase === 'finished') finalizeIfNeeded(room);
