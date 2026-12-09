@@ -323,6 +323,9 @@ async function getFreePort() {
             // ---------- ร่วมมือ: กลับห้องรอ → เปลี่ยนโหมด → เล่น 1 ตา ----------
             for (const v of viewers) await v.page.waitForURL(/\/room\//, { timeout: 25000 });
             await waitFor(() => hostPage.page.$('.wl-mode-btn[data-wl-mode="coop"]'), 6000, 'lobby again');
+            // กลับห้องรอ = โหลดหน้าใหม่ ตั้งค่าเกมพับอีกครั้ง
+            if (!(await hostPage.page.$eval('#lobbySettings', d => d.open))) await hostPage.page.click('#lobbySettings > summary');
+            await waitFor(() => hostPage.page.isVisible('.wl-mode-btn[data-wl-mode="coop"]'), 4000, 'coop visible');
             await hostPage.page.click('.wl-mode-btn[data-wl-mode="coop"]');
             await waitFor(() => hostPage.page.$('.wl-mode-btn[data-wl-mode="coop"][aria-pressed="true"]'), 4000, 'coop picked');
             await waitFor(async () => !(await hostPage.page.$eval('#btnStartGameLobby', b => b.disabled)), 8000, 'start enabled 2');

@@ -9,7 +9,7 @@
 const path = require('path');
 const fs = require('fs');
 if (!process.env.GAME_DATA_DIR) {
-    const base = path.join(__dirname, '..', '..', '..', 'tmpdata-codenames');
+    const base = path.join(require('os').tmpdir(), 'tmpdata-codenames'); // เดิมเขียนออกนอก repo
     fs.mkdirSync(base, { recursive: true });
     process.env.GAME_DATA_DIR = fs.mkdtempSync(path.join(base, 'play-'));
     process.on('exit', () => { try { fs.rmSync(process.env.GAME_DATA_DIR, { recursive: true, force: true }); } catch (e) { /* ignore */ } });
