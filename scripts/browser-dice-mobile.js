@@ -121,6 +121,27 @@ async function tapSpot(page, spot, expectTotal) {
     }, [spot, expectTotal], 8000);
 }
 
+/** ประวัติผลทอย: แถบย้อนหลัง (≥2 ผลหลังเล่น 2 รอบ) + แตะเปิดแผ่น "ประวัติ" พร้อมสถิติ · หน้าไม่เลื่อน */
+async function checkHistory(page, mode) {
+    const n = await page.evaluate(() => document.querySelectorAll('#dtRoad .dt-road-i').length);
+    ok(n >= 2, `${mode}: history strip shows >= 2 entries after 2 rounds (${n})`);
+    ok(await page.evaluate(() => document.querySelector('#dtRoad .dt-road-i').classList.contains('is-new') && !!document.querySelector('#dtRoad .dt-road-ico svg')), `${mode}: newest entry ringed + history icon`);
+    await both(page, `${mode}-12-history-strip`);
+    await page.locator('#dtRoad').click();
+    await waitUi(page, () => !document.getElementById('dtSheet').hidden && document.querySelector('.dt-hist-grid'));
+    const sheet = await page.evaluate(m => ({
+        cells: document.querySelectorAll('.dt-hist-cell').length,
+        stats: m === 'hilo' ? document.querySelectorAll('.dt-hist-bar').length : 0,
+        counts: document.querySelectorAll('.dt-hist-cnt').length
+    }), mode);
+    ok(sheet.cells >= 2 && sheet.counts === 6 && (mode !== 'hilo' || sheet.stats === 4), `${mode}: history sheet has grid + stats ${JSON.stringify(sheet)}`);
+    await delay(450);
+    await both(page, `${mode}-13-history-sheet`);
+    await page.locator('.dt-sheet-scrim').click({ position: { x: 20, y: 20 } });
+    await waitUi(page, () => document.getElementById('dtSheet').hidden);
+    await assertScreen(page, `${mode}-history-closed`);
+}
+
 async function playVariant(server, browser, mode, adminId) {
     const label = mode;
     const client = attachStateEvent(createClient(server.baseUrl, label, 'dice_state'), 'dice_state');
@@ -242,6 +263,7 @@ async function playVariant(server, browser, mode, adminId) {
                     await tapSpot(page, spot, before + 10);
                 }
                 if (st.round === 2) await both(page, `${mode}-09-round2-bet`);
+                if (st.round === 3) await checkHistory(page, mode);
             }
             await page.locator('#dtReadyBtn').click().catch(() => {});
             await delay(200);

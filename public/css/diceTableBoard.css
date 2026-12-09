@@ -282,14 +282,44 @@ html.dt-active #toggleChat.dt-chat-btn { position: relative; inset: auto; bottom
 .dt-total .is-eleven, .dt-total .is-triple { background: linear-gradient(180deg, oklch(0.88 0.12 84), oklch(0.74 0.13 76)); color: var(--st-gold-ink); }
 
 /* ทางเต๋า (ผลย้อนหลัง) */
-.dt-road { display: flex; gap: 4px; justify-content: center; align-items: center; min-height: 24px; max-width: 100%; overflow: hidden; }
-.dt-road-i { display: inline-flex; align-items: center; gap: 1px; height: 24px; padding: 0 7px; border-radius: 999px; font: 700 0.8rem/1 var(--st-display); background: var(--st-navy-2); border: 1px solid var(--st-line); color: var(--st-muted); }
-.dt-road-i.is-low { background: oklch(0.36 0.09 245); color: #dbe8ff; }
-.dt-road-i.is-high { background: oklch(0.4 0.14 27); color: #ffe4de; }
-.dt-road-i.is-eleven, .dt-road-i.is-triple { background: linear-gradient(180deg, oklch(0.88 0.12 84), oklch(0.74 0.13 76)); color: var(--st-gold-ink); }
-.dt-road-i.is-new { box-shadow: 0 0 0 2px var(--st-gold); }
+.dt-road { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; align-content: flex-start; align-items: center; width: 100%; max-width: 100%; height: 38px; padding: 2px 4px; overflow: hidden; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.dt-road:focus-visible { outline: 2px solid var(--st-gold); outline-offset: 1px; border-radius: 10px; }
+.dt-road-ico { flex: 0 0 auto; display: inline-grid; place-items: center; width: 30px; height: 34px; border-radius: 10px; background: var(--st-navy-3); border: 1px solid oklch(0.85 0.12 82 / 0.45); color: var(--st-gold); }
+.dt-road-i { flex: 0 0 auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 34px; min-width: 38px; padding: 0 5px; border-radius: 10px; font: 700 0.9rem/1 var(--st-display); background: var(--st-navy-2); border: 1px solid var(--st-line); color: var(--st-muted); font-variant-numeric: tabular-nums; }
+.dt-road-i.is-low, .dt-hist-cell.is-low { background: oklch(0.36 0.09 245); color: #dbe8ff; }
+.dt-road-i.is-high, .dt-hist-cell.is-high { background: oklch(0.4 0.14 27); color: #ffe4de; }
+.dt-road-i.is-eleven, .dt-road-i.is-triple, .dt-hist-cell.is-eleven, .dt-hist-cell.is-triple { background: linear-gradient(180deg, oklch(0.88 0.12 84), oklch(0.74 0.13 76)); color: var(--st-gold-ink); }
+.dt-road-i.is-new, .dt-hist-cell.is-new { box-shadow: 0 0 0 2px var(--st-gold); }
 .dt-road-i img { width: 17px; height: 17px; }
-.dt-road-i.is-sym { padding: 0 4px; }
+.dt-road-i.is-sym { flex-direction: row; gap: 1px; padding: 0 4px; }
+.dt-road .dt-faces, .dt-hist-cell .dt-faces { gap: 2px; }
+.dt-road .dt-face, .dt-hist-cell .dt-face { --f: 11px; box-shadow: none; border-radius: 3px; }
+.dt-road .dt-face { --f: 10px; }
+
+.dt-hist-n { font-size: 0.8rem; color: var(--st-muted); margin-left: 6px; }
+.dt-hist-empty { padding: 28px 0; text-align: center; color: var(--st-muted); }
+.dt-hist-tiers { display: grid; gap: 6px; margin-bottom: 10px; }
+.dt-hist-bar { display: grid; grid-template-columns: 38px minmax(0, 1fr) 30px; gap: 8px; align-items: center; font-family: var(--st-display); font-weight: 700; }
+.dt-hist-lbl { font-size: 0.95rem; }
+.dt-hist-track { height: 14px; border-radius: 999px; background: var(--st-navy-2); overflow: hidden; }
+.dt-hist-track i { display: block; height: 100%; border-radius: inherit; background: var(--st-muted); }
+.dt-hist-bar.is-low .dt-hist-track i { background: oklch(0.6 0.15 245); }
+.dt-hist-bar.is-high .dt-hist-track i { background: var(--st-red); }
+.dt-hist-bar.is-eleven .dt-hist-track i, .dt-hist-bar.is-triple .dt-hist-track i { background: var(--st-gold); }
+.dt-hist-bar b { text-align: right; font-variant-numeric: tabular-nums; }
+.dt-hist-sym { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-bottom: 12px; }
+.dt-hist-cnt { display: grid; justify-items: center; gap: 3px; padding: 6px 2px 5px; border-radius: 12px; background: var(--st-navy-2); font-family: var(--st-display); font-weight: 700; }
+.dt-hist-cnt .dt-face { --f: 24px; }
+.dt-hist-cnt img { width: 26px; height: 26px; }
+.dt-hist-cnt b { font-size: 1.05rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.dt-hist-mini { display: flex; align-items: flex-end; width: 100%; height: 22px; padding: 0 8px; }
+.dt-hist-mini i { display: block; width: 100%; border-radius: 3px 3px 0 0; background: var(--st-gold-2); }
+.dt-hist-grid { display: grid; gap: 6px; }
+.dt-hist-grid--hilo { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); }
+.dt-hist-grid--fishprawncrab { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+.dt-hist-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 44px; padding: 5px 4px; border-radius: 10px; background: var(--st-navy-2); font: 700 1rem/1 var(--st-display); font-variant-numeric: tabular-nums; }
+.dt-hist-cell.is-sym { flex-direction: row; gap: 2px; }
+.dt-hist-cell.is-sym img { width: 20px; height: 20px; }
 
 /* ---------- ช่องลงชิป ---------- */
 .dt-mat { flex: 0 0 auto; display: grid; gap: 5px; }

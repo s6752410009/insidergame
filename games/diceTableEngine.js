@@ -31,6 +31,7 @@ const SPOT_MAX = 500;
 const TOTAL_ROUNDS = 10;
 const MIN_PLAYERS = 1;
 const MAX_PLAYERS = 10;
+const MAX_ROLLS = 60;
 const DEBUG_CHIPS_MAX = 1000000;
 
 const BET_MS = Number(process.env.DICE_BET_MS) || 20000;
@@ -163,7 +164,20 @@ function createInitialState(variant) {
 function resetRoomGame(room) {
     const state = createInitialState(room?.settings?.gameMode || room?.gameState?.variant);
     state.players = (room?.players || []).filter(p => p && p.playerId).map(createPlayerState);
+    state.rolls = carryRolls(room, state.variant);
+    state.rollSeq = lastSeq(state.rolls);
     return state;
+}
+
+/** ผลที่เปิดแล้ว (สูงสุด 60) ข้ามรอบ rematch ในห้องเดิม เฉพาะโหมดเดียวกัน */
+function carryRolls(room, variant) {
+    const prev = room?.gameState;
+    if (!prev || prev.variant !== variant || !Array.isArray(prev.rolls)) return [];
+    return prev.rolls.slice(-MAX_ROLLS).map(r => ({ seq: r.seq, round: r.round, dice: r.dice.slice(), total: r.total, triple: !!r.triple }));
+}
+
+function lastSeq(rolls) {
+    return rolls.reduce((m, r) => Math.max(m, Number(r.seq) || 0), 0);
 }
 
 /** เปิดโต๊ะ: room.gameState ใหม่ เริ่มรอบ 1 ช่วงลงชิป */
@@ -171,6 +185,7 @@ function createGame(room, opts = {}) {
     const variant = resolveVariant(room, opts);
     const players = (room.players || []).filter(p => p && p.playerId);
     if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) throw new Error(`โต๊ะเต๋าเล่นได้ ${MIN_PLAYERS}–${MAX_PLAYERS} คน`);
+    const rolls = carryRolls(room, variant);
     room.gameState = {
         mode: variant,
         variant,
@@ -191,6 +206,8 @@ function createGame(room, opts = {}) {
         endedAt: null,
         statsRecordedAt: null,
         history: [],
+        rolls,
+        rollSeq: lastSeq(rolls),
         fxSeq: 0,
         fx: [],
         players: players.map(createPlayerState)
@@ -355,7 +372,8 @@ function settle(room) {
         : (triple ? 'symbolTriple' : null);
     state.lastResult = { round: state.round, dice, total, triple, banner, winningSpots, rows };
     // ทางเต๋า (ผลที่เปิดแล้วเท่านั้น) ให้กระดานโชว์ผลย้อนหลัง
-    state.rolls = [...(state.rolls || []), { round: state.round, dice, total, triple }].slice(-12);
+    state.rollSeq = (Number(state.rollSeq) || lastSeq(state.rolls || [])) + 1;
+    state.rolls = [...(state.rolls || []), { seq: state.rollSeq, round: state.round, dice, total, triple }].slice(-MAX_ROLLS);
     setPhase(room, 'payout', PAYOUT_MS);
     pushFx(room, { kind: 'payout', round: state.round, banner });
     return state;
@@ -589,7 +607,7 @@ function buildClientState(room, viewerId) {
         faces: dice && state.variant === 'fishprawncrab' ? dice.map(d => FISH_SYMBOLS[d - 1]) : null,
         total: dice ? dice.reduce((a, b) => a + b, 0) : null,
         lastResult: state.phase === 'payout' || finished ? state.lastResult : null,
-        rolls: (state.rolls || []).map(r => ({ round: r.round, dice: r.dice.slice(), total: r.total, triple: !!r.triple })),
+        rolls: (state.rolls || []).map(r => ({ seq: r.seq, round: r.round, dice: r.dice.slice(), total: r.total, triple: !!r.triple })),
         standings: finished ? state.standings : null,
         winner: finished ? state.winner : null,
         finishReason: finished ? state.finishReason : null,

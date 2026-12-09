@@ -448,4 +448,45 @@ function deltaFor(variant, spot, amount, dice) {
     throws(() => engine.forVariant('poker'), /ไม่รู้จัก/, 'โหมดแปลก');
 }
 
+// ================= 14) ประวัติผลทอย: ข้ามรอบ rematch · เพดาน 60 · seq · ไม่รั่วเต๋าที่ยังไม่เปิด =================
+{
+    const playRound = room => { engine.roll(room); engine.settle(room); if (gs(room).round < gs(room).totalRounds) engine.nextRound(room); };
+    const room = makeRoom('hilo', 1);
+    gs(room).debugNextRoll = [6, 6, 6];
+    engine.roll(room);
+    const mid = engine.buildClientState(room, 'p0');
+    assert(mid.phase === 'roll' && mid.rolls.length === 0 && !JSON.stringify(mid.rolls).includes('6'), 'ช่วงเขย่า: rolls ไม่มีเต๋าที่ยังไม่เปิด');
+    engine.settle(room);
+    engine.nextRound(room);
+    for (let i = 0; i < 3; i += 1) playRound(room);
+    const first = engine.buildClientState(room, 'p0').rolls;
+    assert(first.length === 4 && first.every((r, i) => r.seq === i + 1), 'seq เพิ่มทีละ 1');
+    engine.finishGame(room, 'test');
+    // เล่นอีก (โหมดเดิม): ผลเก่าอยู่ · seq ต่อ · round เริ่ม 1 ใหม่
+    engine.createGame(room, { variant: 'hilo' });
+    assert(gs(room).rolls.length === 4 && gs(room).round === 1, 'rematch โหมดเดิม: ผลย้อนหลังยังอยู่');
+    playRound(room);
+    const after = engine.buildClientState(room, 'p0').rolls;
+    assert(after.length === 5 && after[4].seq === 5 && after[4].round === 1, 'seq ต่อเนื่องข้ามเกม');
+    // กลับห้องรอ: เก็บผลไว้
+    const lobby = engine.resetRoomGame(room);
+    assert(lobby.rolls.length === 5 && lobby.rollSeq === 5, 'resetRoomGame เก็บผลย้อนหลัง');
+    room.gameState = lobby;
+    engine.createGame(room, { variant: 'hilo' });
+    assert(gs(room).rolls.length === 5, 'เริ่มจากห้องรอ ผลยังอยู่');
+    // ต่างโหมด: เริ่มใหม่
+    room.settings.gameMode = 'fishprawncrab';
+    engine.createGame(room, { variant: 'fishprawncrab' });
+    assert(gs(room).rolls.length === 0 && gs(room).rollSeq === 0, 'เปลี่ยนโหมด: ล้างผลย้อนหลัง');
+    // เพดาน 60
+    const big = makeRoom('fishprawncrab', 1);
+    for (let g = 0; g < 8; g += 1) {
+        for (let i = 0; i < 10; i += 1) playRound(big);
+        if (g < 7) { engine.finishGame(big, 't'); engine.createGame(big, { variant: 'fishprawncrab' }); }
+    }
+    const capped = engine.buildClientState(big, 'p0').rolls;
+    assert(capped.length === 60 && capped[59].seq === 80 && capped[0].seq === 21, 'เก็บสูงสุด 60 ผลล่าสุด');
+    assert(capped.every((r, i) => i === 0 || r.seq === capped[i - 1].seq + 1), 'seq ต่อเนื่องในเพดาน');
+}
+
 console.log(`smoke-dice-engine: ผ่าน ${passed} ข้อ`);

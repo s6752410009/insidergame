@@ -41,6 +41,7 @@
   var busy = { ready: false, clear: false, rebuy: false };
   var endShownFor = null;
   var sheetKind = null;
+  var sheetKey = '';
 
   // ---------- เครื่องมือ ----------
   function esc(v) {
@@ -323,17 +324,57 @@
     el.total.innerHTML = '<b>' + r.total + '</b><span class="' + t.cls + '">' + t.word + '</span>';
     el.total.hidden = false;
   }
+  var HIST_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4.5v4.2h4.2M12 7.5V12l3 2"/></svg>';
+  var HIST_MAX = 60;
+  function histRolls() { return ((S && S.rolls) || []).slice(-HIST_MAX).reverse(); }
+  function histKey() { var rs = (S && S.rolls) || []; return rs.length ? rs[rs.length - 1].seq + ':' + rs.length : '0'; }
+  function miniFaces(r) { return '<span class="dt-faces">' + r.dice.map(faceHtml).join('') + '</span>'; }
   function renderRoad() {
-    var rolls = ((S && S.rolls) || []).slice(MODE === 'hilo' ? -8 : -4);
-    var latest = S && S.lastResult && (S.phase === 'payout' || S.phase === 'finished') ? S.lastResult.round : null;
-    el.road.innerHTML = rolls.map(function(r) {
-      var fresh = r.round === latest ? ' is-new' : '';
+    var rolls = histRolls().slice(0, 12);
+    el.road.innerHTML = '<span class="dt-road-ico">' + HIST_ICON + '</span>' + rolls.map(function(r, i) {
+      var fresh = i === 0 ? ' is-new' : '';
       if (MODE === 'hilo') {
         var t = tierOf(r);
-        return '<span class="dt-road-i ' + t.cls + fresh + '" title="รอบ ' + r.round + '">' + r.total + '</span>';
+        return '<span class="dt-road-i ' + t.cls + fresh + '" title="รอบ ' + r.round + '"><b>' + r.total + '</b>' + miniFaces(r) + '</span>';
       }
       return '<span class="dt-road-i is-sym' + fresh + '" title="รอบ ' + r.round + '">' + r.dice.map(function(d) { return symImg(FISH[d - 1]); }).join('') + '</span>';
     }).join('');
+    if (sheetKind === 'hist' && sheetKey !== histKey()) openSheet('hist');
+  }
+  function histHtml() {
+    var rolls = histRolls();
+    var head = sheetHead('ประวัติ <small class="dt-hist-n">' + rolls.length + '</small>');
+    if (!rolls.length) return head + '<div class="dt-hist-empty">ยังไม่มีผล</div>';
+    var stats;
+    var grid;
+    if (MODE === 'hilo') {
+      var tiers = { 'is-low': 0, 'is-eleven': 0, 'is-high': 0, 'is-triple': 0 };
+      var faces = [0, 0, 0, 0, 0, 0, 0];
+      rolls.forEach(function(r) { tiers[tierOf(r).cls] += 1; r.dice.forEach(function(d) { faces[d] += 1; }); });
+      var maxT = Math.max(1, tiers['is-low'], tiers['is-eleven'], tiers['is-high'], tiers['is-triple']);
+      var maxF = Math.max(1, faces[1], faces[2], faces[3], faces[4], faces[5], faces[6]);
+      stats = '<div class="dt-hist-tiers">' + [['is-low', 'ต่ำ'], ['is-eleven', 'ไฮ'], ['is-high', 'สูง'], ['is-triple', 'ตอง']].map(function(t) {
+        return '<div class="dt-hist-bar ' + t[0] + '"><span class="dt-hist-lbl">' + t[1] + '</span><span class="dt-hist-track"><i style="width:' + Math.max(4, Math.round(tiers[t[0]] / maxT * 100)) + '%"></i></span><b>' + tiers[t[0]] + '</b></div>';
+      }).join('') + '</div><div class="dt-hist-sym">' + [1, 2, 3, 4, 5, 6].map(function(f) {
+        return '<div class="dt-hist-cnt">' + faceHtml(f) + '<b>' + faces[f] + '</b><span class="dt-hist-mini"><i style="height:' + Math.max(6, Math.round(faces[f] / maxF * 100)) + '%"></i></span></div>';
+      }).join('') + '</div>';
+      grid = rolls.map(function(r, i) {
+        var t = tierOf(r);
+        return '<div class="dt-hist-cell ' + t.cls + (i === 0 ? ' is-new' : '') + '"><b>' + r.total + '</b>' + miniFaces(r) + '</div>';
+      }).join('');
+    } else {
+      var cnt = {};
+      FISH.forEach(function(id) { cnt[id] = 0; });
+      rolls.forEach(function(r) { r.dice.forEach(function(d) { cnt[FISH[d - 1]] += 1; }); });
+      var maxC = Math.max.apply(null, FISH.map(function(id) { return cnt[id]; }).concat(1));
+      stats = '<div class="dt-hist-sym">' + FISH.map(function(id) {
+        return '<div class="dt-hist-cnt">' + symImg(id) + '<b>' + cnt[id] + '</b><span class="dt-hist-mini"><i style="height:' + Math.max(6, Math.round(cnt[id] / maxC * 100)) + '%"></i></span></div>';
+      }).join('') + '</div>';
+      grid = rolls.map(function(r, i) {
+        return '<div class="dt-hist-cell is-sym' + (i === 0 ? ' is-new' : '') + '">' + r.dice.map(function(d) { return symImg(FISH[d - 1]); }).join('') + '</div>';
+      }).join('');
+    }
+    return head + stats + '<div class="dt-hist-grid dt-hist-grid--' + MODE + '">' + grid + '</div>';
   }
 
   function renderMat() {
@@ -747,7 +788,10 @@
   }
   function openSheet(kind) {
     sheetKind = kind;
-    el.sheetCard.innerHTML = kind === 'help' ? helpHtml() : rankHtml();
+    sheetKey = histKey();
+    var top = el.sheetCard.scrollTop;
+    el.sheetCard.innerHTML = kind === 'help' ? helpHtml() : kind === 'hist' ? histHtml() : rankHtml();
+    el.sheetCard.scrollTop = top;
     el.sheet.hidden = false;
   }
   function closeSheet() { sheetKind = null; el.sheet.hidden = true; }
@@ -755,6 +799,7 @@
   document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && sheetKind) closeSheet(); });
   $('#dtHelpBtn').addEventListener('click', function() { openSheet('help'); });
   $('#dtRankBtn').addEventListener('click', function() { openSheet('rank'); });
+  el.road.addEventListener('click', function() { openSheet('hist'); });
 
   // ---------- คำสั่ง ----------
   function send(event, payload, done) {
