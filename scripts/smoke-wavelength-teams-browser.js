@@ -7,7 +7,8 @@
 const path = require('path');
 const fs = require('fs');
 
-const TMP_ROOT = path.join(__dirname, '..', '..', '..', 'tmpdata-wavelength');
+// ข้อมูลชั่วคราวไว้ใน temp ของระบบ (เดิมเขียนออกนอก repo ไปที่ ../../tmpdata-wavelength)
+const TMP_ROOT = path.join(require('os').tmpdir(), 'tmpdata-wavelength');
 const TMP = path.join(TMP_ROOT, `tbrowser-${process.pid}-${Date.now()}`);
 fs.mkdirSync(TMP, { recursive: true });
 process.env.GAME_DATA_DIR = TMP;
@@ -96,8 +97,17 @@ async function layoutProblems(page) {
     });
 }
 
+async function getFreePort() {
+    return new Promise((res, rej) => {
+        const s = require('net').createServer();
+        s.once('error', rej);
+        s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); });
+    });
+}
+
 (async () => {
-    const port = Number(process.env.SMOKE_PORT) || 8854;
+    // พอร์ตตายตัว (8854) ชนโปรแกรมอื่นแล้วค้าง: เซิร์ฟเวอร์ฟัง :: ได้ แต่ client ที่ 127.0.0.1 ไปโดนโปรแกรมนั้น
+    const port = Number(process.env.SMOKE_PORT) || await getFreePort();
     const server = await bootServer(port);
     const base = `http://127.0.0.1:${port}`;
     const browser = await chromium.launch(launchOptions());
@@ -156,8 +166,12 @@ async function layoutProblems(page) {
             await v.goto(`${base}/room/${roomId}?playerId=${ps[0].id}`);
             await waitFor(() => v.page.$('.wl-mode-btn[data-wl-mode="teams"][aria-pressed="true"]'), 6000, 'teams default in lobby');
             assert(!(await v.page.$('.wl-laps-btn')), 'แข่งทีม: ไม่มีปุ่มรอบโต๊ะ');
+            // ปุ่มโหมดอยู่ใน "⚙️ ตั้งค่าเกม" ที่พับไว้ (3834cf4) — เปิดเหมือนผู้ใช้กด
+            assert(await v.page.$eval('#lobbySettings', d => !d.open), 'ตั้งค่าเกมพับไว้ก่อน');
+            await v.page.click('#lobbySettings > summary');
+            await waitFor(() => v.page.isVisible('.wl-mode-btn[data-wl-mode="solo"]'), 4000, 'mode buttons visible after opening settings');
             await v.page.click('.wl-mode-btn[data-wl-mode="solo"]');
-            await waitFor(() => v.page.$('.wl-laps-btn'), 4000, 'solo shows laps');
+            await waitFor(() => v.page.isVisible('.wl-laps-btn'), 4000, 'solo shows laps');
             await v.page.click('.wl-mode-btn[data-wl-mode="teams"]');
             await waitFor(() => v.page.$('.wl-mode-btn[data-wl-mode="teams"][aria-pressed="true"]'), 4000, 'back to teams');
             await delay(8200);
