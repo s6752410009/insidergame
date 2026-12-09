@@ -10,6 +10,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { io } = require('socket.io-client');
 const { chromium } = require('playwright');
+const checkHistory = require('./history-sheet-check');
 const ROOT = path.join(__dirname, '..');
 const SHOTS = process.env.SHOT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'party-play-'));
 const delay = ms => new Promise(r => setTimeout(r, ms));
@@ -80,6 +81,15 @@ async function main() {
     await pages[1].reload();
     await pages[1].waitForSelector('.pt-question');
     ok(!(await pages[1].locator('#ptTip').isVisible()), 'closed tip stays closed');
+    // 🕘 ประวัติรอบ: แถบบนพอดี 360/390 (ปุ่ม ≥44px) · วิธีเล่นอยู่ในหัวแผ่น 📋 บนมือถือ · รอบที่กำลังโหวตเห็นแค่คำถาม ไม่มีนับเสียง
+    for (const size of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
+        await pages[1].setViewportSize(size);
+        await delay(200);
+        await checkHistory.checkFit(pages[1], { bar: '.pt-tools', label: `party/question/${size.width}`, assert: ok });
+    }
+    ok(await pages[1].locator('#ptInfo .pt-sheet-head #ptHowBtn').count() === 1, 'mobile: how-to button lives in the 📋 sheet head');
+    ok(await pages[0].locator('.pt-tools #ptHowBtn').count() === 1, 'desktop: how-to stays in the top bar');
+    await checkHistory(pages[1], { button: '#ptHistBtn', label: 'party/question/360', assert: ok, minRows: 1, require: [/▶ รอบนี้/], forbid: [/เสียง/, /โดน/] });
     await pages[0].screenshot({ path: path.join(SHOTS, '02-question-desktop.png') });
     ok(await pages[1].locator('[data-vote]').count() === 3, 'mobile voter sees the 3 other players, not self');
     ok(await pages[1].getByRole('button', { name: 'ออกจากเกม' }).count() === 1, 'exit control present');
@@ -98,6 +108,9 @@ async function main() {
     ok(await pages[2].locator('.pt-bar').count() >= 1, 'vote counts shown');
     await pages[1].screenshot({ path: path.join(SHOTS, '03-reveal-mobile.png') });
     for (const i of [1, 2, 3]) await fitsOneScreen(pages[i], `p${i} reveal`);
+    await pages[2].setViewportSize({ width: 390, height: 844 });
+    const h1 = await checkHistory(pages[2], { button: '#ptHistBtn', label: 'party/reveal/390', assert: ok, minRows: 3, require: [/3 เสียง/, /โดน/, /ดื่ม/], forbid: [/▶ รอบนี้/] });
+    ok(!/โหวตให้|โหวต .* →/.test(h1.text), 'history never says who voted for whom');
     // มือถือ: 📋 โดนบ่อยสุด + บันทึกวง เป็นแผ่นล่าง
     await pages[1].click('#ptInfoBtn');
     await pages[1].waitForSelector('#ptInfo.is-open #ptTallyCard');
@@ -127,6 +140,10 @@ async function main() {
     await late.screenshot({ path: path.join(SHOTS, '04-never-reveal-late.png') });
     await late.waitForSelector('.pt-hit-label', { timeout: 10000 });
     for (const [i, page] of [pages[1], pages[2], pages[3], late].entries()) await fitsOneScreen(page, `m${i} never reveal`);
+    // คนมาสายเห็นรอบก่อนหน้าด้วย (ประวัติอยู่ในสถานะห้อง) · ไม่เคย: เห็นแค่คนที่เคย
+    await late.setViewportSize({ width: 360, height: 740 });
+    const h2 = await checkHistory(late, { button: '#ptHistBtn', label: 'party/never/late/360', assert: ok, minRows: 5, require: [/เคย · โดน/, /เคย \d\/5/, /3 เสียง/] });
+    ok(/รอบ 2[\s\S]*รอบ 1/.test(h2.text), 'history is newest-first');
     // ไพ่
     await pages[0].click('#ptMenuBtn');
     await pages[0].selectOption('#ptKind', 'cards');
@@ -152,6 +169,14 @@ async function main() {
     for (const page of pages.slice(1)) await page.waitForSelector('#ptBackBtn, .pt-chip:has-text("จบวง")', { timeout: 10000 });
     await pages[1].screenshot({ path: path.join(SHOTS, '06-finished-mobile.png') });
     for (const i of [1, 2, 3]) await fitsOneScreen(pages[i], `p${i} finished`);
+    await pages[1].setViewportSize({ width: 360, height: 740 });
+    await checkHistory.checkFit(pages[1], { bar: '.pt-tools', label: 'party/finished/360', assert: ok });
+    const h3 = await checkHistory(pages[1], { button: '#ptHistBtn', label: 'party/finished/360', assert: ok, minRows: 7, require: [/🃏 ไพ่/], shot: path.join(SHOTS, 'hist-finished-360.png') });
+    ok(/รอบ 4[\s\S]*รอบ 3[\s\S]*รอบ 2[\s\S]*รอบ 1/.test(h3.text), 'finished history is newest-first across all rounds');
+    await pages[1].reload();
+    await pages[1].waitForSelector('#ptBackBtn, .pt-chip:has-text("จบวง")', { timeout: 10000 });
+    const h4 = await checkHistory(pages[1], { button: '#ptHistBtn', label: 'party/finished/reload', assert: ok, minRows: 7 });
+    ok(h4.rows === h3.rows, `history survives a refresh (${h4.rows} vs ${h3.rows})`);
     ok(errors.length === 0, 'no page errors: ' + errors.join(' | '));
     await browser.close();
     console.log(`PASS party browser play: ${checks} checks · screenshots ${SHOTS}`);

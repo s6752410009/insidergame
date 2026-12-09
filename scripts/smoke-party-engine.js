@@ -37,15 +37,21 @@ ok(Object.keys(Q.CARD_RULES).length === 13, 'a rule for every rank');
     const view = e.buildClientState(room, 'p3');
     ok(view.myVote === null && !JSON.stringify(view).includes('"votes"'), 'other votes never leave the server');
     ok(view.players.filter(p => p.voted).length === 3, 'only who has voted is shown');
+    ok(Array.isArray(view.rounds) && view.rounds.length === 0, '🕘 rounds: the round being voted is not logged yet');
     e.submitVote(room, 'p3', 'p0', ctx(room));
     ok(s.phase === 'reveal', 'reveals when everyone online voted');
     ok(s.result.hitIds.sort().join() === 'p0,p1' && s.tally.p0 === 1 && s.tally.p1 === 1, 'tie: both get hit');
     const after = JSON.stringify(e.buildClientState(room, 'p2'));
     ok(!/"p2":"p1"|"votes"/.test(after), 'reveal shows counts only, not who voted whom');
     ok(s.result.penalty === 'ดื่ม 1 จิบ', 'drink penalty by default');
+    const log = e.buildClientState(room, 'p3').rounds;
+    ok(log.length === 1 && log[0].round === 1 && log[0].kind === 'mostlikely' && log[0].text === s.question.text, '🕘 rounds: revealed round logged with its question');
+    ok(log[0].hits.map(h => h.playerId).sort().join() === 'p0,p1' && log[0].counts.find(c => c.playerId === 'p0').n === 2 && log[0].voters === 4, '🕘 rounds: hits + per-target counts (public on the reveal screen)');
+    ok(!JSON.stringify(log).includes('votes') && Object.keys(log[0]).every(k => ['round', 'at', 'kind', 'text', 'hits', 'counts', 'voters', 'penalty'].includes(k)), '🕘 rounds: no voter→target mapping');
     assert.throws(() => e.nextRound(room, 'p1', { step: s.step - 1 }), /อัปเดต/);
     e.nextRound(room, 'p2', ctx(room));
     ok(s.phase === 'question' && s.round === 2, 'any player can move on');
+    ok(e.buildClientState(room, 'p0').rounds.length === 1, '🕘 rounds: the next question is not logged until it is revealed');
 }
 
 // ไม่เคย + บทลงโทษแบบภารกิจ + หมดเวลา
