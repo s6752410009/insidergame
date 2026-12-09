@@ -418,6 +418,12 @@
      แถบบนแถวเดียว (ปุ่ม 44px + แชท) · แถบ "ตอนนี้" · เวที (การ์ด/คำใบ้/หน้าปัด) กินพื้นที่ที่เหลือ หน้าปัดย่อให้พอดี
      แผงปุ่ม (ส่งคำใบ้/ล็อก/รอบต่อไป) ติดล่างจอ · คะแนน+บันทึกเกม = แผ่นเลื่อนขึ้นจากล่าง (ปุ่ม 📜) */
   .wl-sheet-head, .wl-sheet-open { display: none; }
+  #wlSkipBtn .wl-skip-ico { display: none; }
+  @media (max-width: 420px) {
+    #wlSkipBtn { padding: 0; min-width: 44px; font-size: 1.1rem; }
+    #wlSkipBtn .wl-skip-ico { display: inline; }
+    #wlSkipBtn .wl-skip-txt { display: none; }
+  }
   .wl-sheet-backdrop { display: none; }
   @media (max-width: 640px) {
     html.wl-active, html.wl-active body.content, html.wl-active .container-fluid { height: 100dvh; overflow: hidden !important; }
@@ -1139,7 +1145,10 @@ $(function() {
     $('#wlEndBtn').prop('hidden', !a.canEnd);
     // หัวห้อง: ข้ามผู้ใบ้ที่เงียบ / เปิดเป้าเมื่อมีคน AFK (ถ้าหัวห้องเป็นผู้ใบ้เอง ใช้ปุ่มข้ามตาในช่องคำใบ้แทน)
     const hostSkip = a.canHostSkip && !a.canSkipTurn;
-    $('#wlSkipBtn').prop('hidden', !hostSkip).text(S.phase === 'guess' ? (isShared() ? 'ล็อกเข็มเลย' : 'เปิดเป้าเลย') : (S.phase === 'leftright' ? 'เปิดเป้าเลย' : 'ข้ามตานี้'));
+    // จอแคบ (≤420px) แสดงแค่ ⏭ · ข้อความเต็มอยู่ใน aria-label/title (และซ่อนอยู่ใน span ให้จอกว้าง)
+    const skipLabel = S.phase === 'guess' ? (isShared() ? 'ล็อกเข็มเลย' : 'เปิดเป้าเลย') : (S.phase === 'leftright' ? 'เปิดเป้าเลย' : 'ข้ามตานี้');
+    $('#wlSkipBtn').prop('hidden', !hostSkip).attr({ 'aria-label': skipLabel, title: skipLabel })
+      .html('<span class="wl-skip-ico" aria-hidden="true">⏭</span><span class="wl-skip-txt">' + esc(skipLabel) + '</span>');
   }
 
   function renderSpectrum() {
