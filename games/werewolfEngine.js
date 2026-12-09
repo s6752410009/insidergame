@@ -1070,6 +1070,22 @@ function pushHistory(room, message, type = 'system') {
     room.gameState.history = room.gameState.history.slice(0, 50);
 }
 
+/**
+ * ไทม์ไลน์สำหรับแผ่นประวัติ 🕘 — เก็บเฉพาะสิ่งที่ทุกคนเห็นอยู่แล้ว: ใครตายตอนไหน (diff ของ alive ระหว่างเฟส)
+ * ผลโหวต และบทของคนตาย *เฉพาะเมื่อห้องเปิด "เปิดบทเมื่อตาย"* (ไม่งั้นไม่ใส่ — ไม่รั่วบท/สาเหตุการตาย)
+ */
+function recordTimeline(room, kind, extra = {}) {
+    const gs = room.gameState;
+    const revealOnDeath = room.settings?.werewolfRevealOnDeath === true;
+    const known = new Set(gs.timelineDead || []);
+    const deaths = (gs.players || []).filter(p => p.alive === false && !known.has(p.playerId)).map(p => {
+        known.add(p.playerId);
+        return { playerId: p.playerId, ...(revealOnDeath && p.role ? { role: p.role } : {}) };
+    });
+    gs.timelineDead = [...known];
+    gs.timeline = [{ kind, n: gs.dayNumber || 0, deaths, ...extra }, ...(gs.timeline || [])].slice(0, 60);
+}
+
 function markPlayerDead(player, reason) {
     player.alive = false;
     player.revealedRole = player.roleInfo?.thaiName || player.role;
@@ -1261,6 +1277,9 @@ function ensureActionMaps(room) {
 }
 
 function startNightPhase(room, incrementDay = true) {
+    if (room.gameState.lastResolvedDay) {
+        recordTimeline(room, 'day', { outcome: room.gameState.lastResolvedDay.resolutionType || null, princeId: room.gameState.lastResolvedDay.princeRevealedId || null });
+    }
     clearPlayerTransientState(room);
     resetNightActions(room);
     // เก็บผลโหวตเมื่อวานไว้ให้คืนนี้ประกาศ/สรุปได้ (resetDayState ล้างทิ้ง ทำให้ไม่มีใครรู้ว่าใครโดนโหวตออก)
@@ -1285,6 +1304,7 @@ function startNightPhase(room, incrementDay = true) {
 }
 
 function startDiscussionPhase(room) {
+    recordTimeline(room, 'night');
     room.gameState.phase = 'day-discussion';
     room.gameState.phaseEndsAt = null;
     room.gameState.phaseTimerBufferMs = 14000;
@@ -1478,6 +1498,8 @@ function startGame(room) {
     room.gameState.dayNumber = 0;
     room.gameState.winner = null;
     room.gameState.history = [];
+    room.gameState.timeline = [];
+    room.gameState.timelineDead = [];
     room.gameState.phaseEndsAt = null;
     pushHistory(room, `เริ่มเกม Werewolf ด้วยผู้เล่น ${room.players.length} คน`, 'system');
     startNightPhase(room);
@@ -1485,6 +1507,9 @@ function startGame(room) {
 }
 
 function finishGame(room, winner, message) {
+    if (room.gameState.phase !== 'finished') {
+        recordTimeline(room, room.gameState.phase === 'night' ? 'night' : 'day', { outcome: room.gameState.lastResolvedDay?.resolutionType || null, final: true });
+    }
     room.gameState.phase = 'finished';
     room.gameState.phaseEndsAt = null;
     room.gameState.status = 'werewolf_finished';
@@ -2340,6 +2365,7 @@ function resolveDayVote(room) {
                 publicEvents,
             };
             syncAlivePlayerIds(room);
+            recordTimeline(room, 'day', { outcome: 'vote-elimination', final: true });
             pushHistory(room, `${eliminatedPlayer.name} คือคนบ้า และชนะคนเดียวทันทีหลังถูกโหวตออก`, 'result');
             return { resolved: true, winner: room.gameState.winner };
         }
@@ -3824,6 +3850,7 @@ function buildClientState(room, viewerPlayerId, options = {}) {
             }))
         } : {}),
         history: room.gameState.history || [],
+        timeline: room.gameState.timeline || [],
         actionState: {
             completedDayDecisions: Array.from(getCompletedDayActorIds(room)).length,
             requiredDayDecisions: getAlivePlayers(room).length,

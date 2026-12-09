@@ -1,4 +1,5 @@
 <%- contentFor('content') %>
+<link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; }
@@ -74,6 +75,8 @@
   .ww-topbar-title { font-family: 'Orbitron', sans-serif; font-size: 0.88rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ww-topbar-meta { font-size: 0.82rem; color: #cfd8eb; }
   .ww-topbar-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .ww-hist-role { width: 28px; height: 28px; object-fit: cover; border-radius: 8px; }
+  .ww-hist-role.game-icon-fallback { font-size: 1.1rem; width: auto; height: auto; }
   .ww-topbar-btn { border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; background: rgba(255,255,255,0.05); color: #f4f6fb; font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 0.78rem; padding: 6px 10px; cursor: pointer; white-space: nowrap; }
   .ww-topbar-btn.danger { background: linear-gradient(135deg, #c0392b, #7f1d1d); border: 0; }
   /* ปุ่มออกต้องเห็นชัดทุกเฟส และแตะง่าย (≥44px) */
@@ -831,6 +834,7 @@
     <div class="ww-topbar-actions">
       <button id="openModeGuide" class="ww-topbar-btn" data-control-icon="help" aria-label="วิธีเล่น" title="วิธีเล่น">วิธีเล่น</button>
       <button id="openRoleCatalogMobile" class="ww-topbar-btn" type="button">บทบาท</button>
+      <button id="wwHistBtn" class="ww-topbar-btn hs-btn" type="button" aria-label="ประวัติ" title="ประวัติ"></button>
       <button data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม" id="leaveWerewolfRoom" class="ww-topbar-btn danger ww-leave-btn" type="button" data-testid="ww-leave">🚪 ออก</button>
     </div>
   </div>
@@ -944,6 +948,7 @@
     <div style="display:flex; gap:10px; flex-wrap:wrap;">
       <button class="ghost-btn" onclick="document.getElementById('openModeGuide').click()">วิธีเล่น 1 นาที</button>
       <button id="openRoleCatalog" class="ghost-btn">คู่มือบทบาท</button>
+      <button id="wwHistBtnDesk" class="ghost-btn hs-btn" type="button" aria-label="ประวัติ" title="ประวัติ"></button>
       <% if (room.admin === true) { %>
       <button id="endTableSessionBtn" class="ghost-btn" type="button" title="รีเซ็ตเกมและลบผู้เล่นที่หลุดออก">⏹ จบเกม</button>
       <% } %>
@@ -1079,6 +1084,7 @@
 
 <%- contentFor('script') %>
 <script src="/js/gameIcon.js"></script>
+<script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
   $(function() {
     const socket = window.appSocket || io();
@@ -1144,6 +1150,35 @@
 
     function escapeHtml(value) {
       return $('<div>').text(value || '').html();
+    }
+
+    // ---------- ประวัติ (แผ่นล่างร่วม) · ไทม์ไลน์คืน/วัน · บทของคนตายโผล่เฉพาะเมื่อห้องเปิด "เปิดบทเมื่อตาย" (เซิร์ฟเวอร์ไม่ส่งมาถ้าปิด) ----------
+    const wwHist = window.HistorySheet ? window.HistorySheet.mount({ button: '#wwHistBtn', title: 'ประวัติ', onOpen: function() { renderWwHistory(); } }) : null;
+    $('#wwHistBtnDesk').html(window.HistorySheet ? window.HistorySheet.clockIcon : '🕘').on('click', function() { if (wwHist) wwHist.isOpen() ? wwHist.close() : wwHist.open(); });
+    function wwHistAv(id) {
+      const p = (currentState.players || []).find(function(x) { return x.playerId === id; }) || { playerId: id, avatar: '👤' };
+      return '<span class="hs-av" style="--c:' + escapeHtml(p.color || '#f5c86b') + '">' + wwAvatarFace(p, 30) + '</span>';
+    }
+    function wwHistRow(ico, mid, id, role) {
+      return '<div class="hs-row' + (id === playerId ? ' is-self' : '') + '">' + (id ? wwHistAv(id) : '') + '<span class="hs-ico" aria-hidden="true">' + ico + '</span><span class="hs-mid">' + (mid || '') + '</span>' +
+        (role ? '<span class="hs-ico" title="' + escapeHtml(resolveRoleMeta(role).alt) + '">' + roleIcon(role, 'ww-hist-role') + '</span>' : '') + '</div>';
+    }
+    function renderWwHistory() {
+      if (!wwHist || !wwHist.isOpen()) return;
+      const tl = currentState.timeline || [];
+      let deaths = 0;
+      let out = currentState.winner ? '<div class="hs-row" data-kind="winner"><span class="hs-ico" aria-hidden="true">🏆</span><span class="hs-mid">' + teamIcon(currentState.winner) + '</span></div>' : '';
+      tl.forEach(function(e) {
+        out += '<div class="hs-sep">' + (e.kind === 'night' ? '🌙' : '☀️') + ' ' + (e.n || '') + '</div>';
+        (e.deaths || []).forEach(function(d) { deaths += 1; out += wwHistRow(e.kind === 'night' ? '💀' : '🗳️', '', d.playerId, d.role); });
+        if (!(e.deaths || []).length) {
+          if (e.kind === 'night') out += wwHistRow('🕊️', '<small>0</small>');
+          else if (e.outcome === 'skip-majority') out += wwHistRow('⏭️', '');
+          else if (e.outcome === 'prince-reveal' && e.princeId) out += wwHistRow('👑', '', e.princeId);
+          else out += wwHistRow('🗳️', '<small>🚫</small>');
+        }
+      });
+      wwHist.render(out || '<div class="hs-empty">ยังไม่มี</div>', deaths);
     }
 
     function showGmToast(message, duration) {
@@ -5339,6 +5374,7 @@
     function renderState(state) {
       const previousPhase = currentState.phase;
       currentState = state || {};
+      renderWwHistory();
       if (previousPhase === 'finished' && currentState.phase !== 'finished' && window.partyPlay) {
         window.partyPlay.resetPing();
       }

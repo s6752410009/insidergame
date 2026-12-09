@@ -305,6 +305,8 @@ async function main() {
         await delay(3000);
         await validateSessions(sessions, 'day-discussion');
         screenshots.push(...await screenshotPhase(sessions, 'werewolf', 'day-discussion', artifactDir));
+        // ประวัติ 🕘 (เดิมการ์ดสรุปถูกซ่อนบนมือถือ): ต้องมีไทม์ไลน์คืน 1 เป็นแถวภาพ ไม่มีประโยค ไม่เลื่อนหน้า
+        await require('./history-sheet-check')(sessions[0].page, { button: '#wwHistBtn', label: 'werewolf/day1', minRows: 1, require: [/1/], assert, shot: require('path').join(process.env.HISTORY_SHOT_DIR || artifactDir, 'werewolf-history-day1-390.png') });
 
         // Host skip button only on the host's screen
         for (const session of sessions) {
@@ -379,6 +381,7 @@ async function main() {
         await delay(3000);
         await validateSessions(sessions, 'finished');
         screenshots.push(...await screenshotPhase(sessions, 'werewolf', 'finished', artifactDir));
+        await require('./history-sheet-check')(sessions[0].page, { button: '#wwHistBtn', label: 'werewolf/finished', minRows: 2, assert, shot: require('path').join(process.env.HISTORY_SHOT_DIR || artifactDir, 'werewolf-history-finished-390.png') });
 
         const pageErrors = sessions.flatMap(session => session.errors.filter(error =>
             !/Failed to load resource|Blocked attempt to show a 'beforeunload'/i.test(error)
