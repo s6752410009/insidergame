@@ -339,6 +339,30 @@ $(function() {
     update();
     timer = setInterval(update, 250);
   }
+  // หน้าจบแบบโพเดียม (ชุดเดียวกับทุกโหมด public/js/endGame.js): โดนเลือกบ่อยสุด 1-2-3 + ฉายาวง
+  let partyReturnEndsAt = 0;
+  function renderEndPodium() {
+    if (S.phase !== 'finished' || !Array.isArray(S.standings)) { eg.hide(); return; }
+    const rows = S.standings.map(function(r) {
+      return Object.assign({}, r, { isSelf: r.playerId === playerId, value: '🫵 ' + r.hits, sub: r.title || '' });
+    });
+    const top = rows[0] && rows[0].hits > 0 ? rows[0] : null;
+    const me = rows.find(function(r) { return r.isSelf; });
+    const withBots = (S.players || []).some(function(p) { return String(p.playerId).indexOf('bot_') === 0; });
+    eg.show({
+      key: 'pt:' + S.step,
+      tone: me && top && me.hits === top.hits ? 'win' : 'neutral',
+      kicker: '🏁 จบวง · ' + (S.revealedRounds || 0) + ' ข้อ',
+      title: top ? (top.isSelf ? 'คุณ' : top.name) + ' ตัวตึงของวง' : 'จบวงแล้ว',
+      why: me ? 'คุณโดนเลือก ' + me.hits + ' ครั้ง' : '',
+      podium: top ? rows.slice(0, 3) : [],
+      roster: (top ? rows.slice(3) : rows).map(function(r) { return Object.assign({}, r, { role: '🫵 ' + r.hits + (r.title ? ' · ' + r.title : ''), tag: '#' + r.rank, tagOut: true }); }),
+      host: !!S.isHost,
+      note: withBots ? '🤖 มีบอท ไม่บันทึกประวัติ' : '',
+      detailLabel: '📜 ดูวงนี้',
+      returnEndsAt: Number(S.returnLobbyEndsAt) || partyReturnEndsAt
+    });
+  }
   function render(next) {
     if (!next || !next.mode) return;
     S = next;
@@ -365,6 +389,7 @@ $(function() {
       lastFx = S.fxSeq;
     }
     tickTimer();
+    renderEndPodium();
   }
 
   $(document).on('click', '[data-vote]', function() { haptic(10); send('party_vote', { value: this.getAttribute('data-vote') }); });
@@ -434,6 +459,10 @@ $(function() {
   const goLobby = function() { if (exit.isLeaving()) return; allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; };
   socket.on('redirectToLobby', goLobby);
   socket.on('restartGame', goLobby);
+  socket.on('returnToLobby', function(data) {
+    partyReturnEndsAt = Number(data && data.endsAt) || (Date.now() + (Number(data && data.countdown) || 30) * 1000);
+    eg.setReturnEndsAt(partyReturnEndsAt);
+  });
   // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
   const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return exit.isLeaving(); }, onNavigate: function() { allowNavigation = true; } });
   socket.on('gameStarting', function() { if (exit.isLeaving()) return; allowNavigation = true; window.location.href = '/game/' + roomId + '?playerId=' + playerId; });

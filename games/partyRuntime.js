@@ -1,6 +1,6 @@
 /**
  * ใครน่าจะ… — ส่วนที่ผูกกับ socket/timer (engine ล้วนอยู่ที่ games/partyEngine.js)
- * ไม่บันทึกสถิติ/อันดับ (statsManager.recordGameEnd ไม่รู้จักโหมดนี้ จะเขียนเป็น Insider)
+ * จบวงแล้วลงประวัติทุกคน (ไม่นับอันดับ — ไม่มีผู้ชนะ) · มีบอทร่วม = เกมทดสอบ ไม่บันทึก · resultId กันนับซ้ำ
  */
 const engine = require('./partyEngine');
 const botKit = require('./partyBotKit');
@@ -108,8 +108,16 @@ module.exports = function createPartyRuntime(getDeps) {
     function finalizeIfNeeded(room) {
         const state = room?.gameState;
         if (!state || state.phase !== 'finished' || state.finalizedAt) return;
-        const { notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby } = deps();
+        const { notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby, statsManager } = deps();
         state.finalizedAt = new Date().toISOString();
+        const withBots = (state.players || []).some(p => botKit.isBotId(p.playerId)) || botKit.hasBots(room);
+        const result = engine.buildResult(room);
+        try {
+            if (statsManager && !withBots && result.rounds > 0 && result.standings.length >= engine.minPlayers) {
+                statsManager.recordGameEnd(room.roomId, { ...result, roomName: room.name });
+                state.statsRecordedAt = new Date().toISOString();
+            }
+        } catch (error) { report(room, 'record stats failed', error); }
         clearTimers(room.roomId);
         notifyGameEndAfterRecord(room);
         scheduleFinishedGameReturnToLobby(room);

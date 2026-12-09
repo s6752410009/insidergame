@@ -118,6 +118,7 @@ GAME_MODES.push('mystery');
 GAME_MODES.push('hilo', 'fishprawncrab');
 GAME_MODES.push('dummy');
 GAME_MODES.push('liardice');
+GAME_MODES.push('party');
 
 function createDefaultModeStats() {
     return {
@@ -142,7 +143,8 @@ function createDefaultModeStats() {
         hilo: { games: 0, wins: 0, losses: 0 },
         fishprawncrab: { games: 0, wins: 0, losses: 0 },
         dummy: { games: 0, wins: 0, losses: 0 },
-        liardice: { games: 0, wins: 0, losses: 0 }
+        liardice: { games: 0, wins: 0, losses: 0 },
+        party: { games: 0, wins: 0, losses: 0 }
     };
 }
 
@@ -237,6 +239,8 @@ function normalizeStatsShape(rawStat = {}, fallbackPlayerId = null, fallbackPlay
             wins: normalizeCounter(modeStat.wins),
             losses: normalizeCounter(modeStat.losses)
         };
+        // เกมที่ไม่นับอันดับ (ใครน่าจะ… / โหมดร่วมมือ) — เก็บแยก ไม่ปนชนะ/แพ้
+        if (modeStat.unranked) stat.modeStats[mode].unranked = normalizeCounter(modeStat.unranked);
     });
 
     const hasAnyModeGames = GAME_MODES.some(mode => stat.modeStats[mode].games > 0);
@@ -507,6 +511,10 @@ function recordGameEnd(roomId, gameResult) {
 
     if (gameResult?.mode === 'liardice') {
         return recordLiarDiceGameEnd(roomId, gameResult);
+    }
+
+    if (gameResult?.mode === 'party') {
+        return recordPartyGameEnd(roomId, gameResult);
     }
 
     return recordInsiderGameEnd(roomId, gameResult);
@@ -1685,6 +1693,64 @@ function getGameHistory(playerId, limit = 20) {
     return stat.gameHistory.slice(0, limit);
 }
 
+/** resultId นี้ลงประวัติของใครไปแล้วหรือยัง (กันนับซ้ำหลังกู้ snapshot ห้อง) */
+function resultAlreadyRecorded(resultId, playerIds) {
+    if (typeof resultId !== 'string' || !resultId) return false;
+    return playerIds.some(playerId => {
+        const existing = playerId ? stats.get(playerId) : null;
+        return existing && Array.isArray(existing.gameHistory) && existing.gameHistory.some(entry => entry && entry.resultId === resultId);
+    });
+}
+
+/**
+ * แถวประวัติแบบ "ไม่นับอันดับ" (unranked): ลงประวัติ + นับเกมของโหมด แต่ไม่แตะ ชนะ/แพ้ รวม (ลีดเดอร์บอร์ด/อัตราชนะ)
+ * ใช้กับเกมสังสรรค์ (ใครน่าจะ…) และโหมดร่วมมือ (สายลับคำใบ้ทีมเดียว) — กันปั๊มชนะจากเกมที่ไม่มีคู่แข่งจริง
+ */
+function pushUnrankedHistory(stat, mode, entry, gameTimestamp) {
+    if (!stat.modeStats[mode]) stat.modeStats[mode] = { games: 0, wins: 0, losses: 0 };
+    stat.modeStats[mode].unranked = normalizeCounter(stat.modeStats[mode].unranked) + 1;
+    stat.lastPlayedAt = gameTimestamp;
+    stat.gameHistory.unshift({ mode, date: gameTimestamp, unranked: true, ...entry });
+    if (stat.gameHistory.length > MAX_GAME_HISTORY) stat.gameHistory = stat.gameHistory.slice(0, MAX_GAME_HISTORY);
+    markStatDirty(stat.playerId);
+}
+
+/** ใครน่าจะ… : ไม่มีผู้ชนะ — ลงประวัติทุกคน (โดนเลือกกี่ครั้ง/ฉายาวง) ไม่นับอันดับ · บอทร่วม = ไม่บันทึกเลย */
+function recordPartyGameEnd(roomId, gameResult) {
+    const { standings, roomName, rounds, resultId } = gameResult || {};
+    if (!Array.isArray(standings) || standings.length === 0) {
+        console.warn('Invalid party game result data');
+        return;
+    }
+    if (standings.some(row => row && isBotPlayerId(row.playerId))) return;
+    if (resultAlreadyRecorded(resultId, standings.map(row => row && row.playerId))) {
+        console.warn(`Party result ${resultId} already recorded — skipped`);
+        return;
+    }
+    const gameTimestamp = new Date().toISOString();
+    const top = standings[0] && Number(standings[0].hits) > 0 ? standings[0] : null;
+    standings.forEach(row => {
+        if (!row || !row.playerId) return;
+        const stat = initializeStats(row.playerId, row.name);
+        if (!stat) return;
+        const hits = Number(row.hits) || 0;
+        pushUnrankedHistory(stat, 'party', {
+            roomId,
+            resultId: typeof resultId === 'string' && resultId ? resultId : null,
+            roomName: roomName || 'ไม่ทราบ',
+            won: false,
+            rank: Number(row.rank) || null,
+            hits,
+            role: row.title || '',
+            playerCount: standings.length,
+            winnerName: top ? top.name : '',
+            resultText: `โดนเลือก ${hits} ครั้ง · ${Number(rounds) || 0} ข้อ`
+        }, gameTimestamp);
+        stat.modeStats.party.games = normalizeCounter(stat.modeStats.party.games) + 1;
+    });
+    saveStats();
+}
+
 /**
  * อัปเดตชื่อผู้เล่นในสถิติ (เมื่อผู้เล่นเปลี่ยนชื่อ)
  */
@@ -1968,6 +2034,7 @@ module.exports = {
     getStats,
     initializeStats,
     getGameHistory,
+    MAX_GAME_HISTORY,
     updatePlayerNameInStats,
     repairStatsPlayerNames,
     getAllStats,

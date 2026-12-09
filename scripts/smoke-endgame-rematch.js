@@ -5,7 +5,7 @@
  * รัน: node scripts/smoke-endgame-rematch.js
  */
 const endgame = require('../games/endgame');
-const { delay, ack, waitFor, runSmoke } = require('./bot-smoke-kit');
+const { delay, ack, waitFor, runSmoke, readStats } = require('./bot-smoke-kit');
 
 function unitChecks(check) {
     const over = { gameState: { phase: 'finished' } };
@@ -98,8 +98,51 @@ async function partyFlow(check, client) {
     return roomId;
 }
 
+// วงคนล้วน 3 คน: จบวงแล้วมีโพเดียม (standings) + ลงประวัติทุกคนแบบไม่นับอันดับ
+async function partyStatsFlow(check, client) {
+    const host = await client(['partyState']);
+    const g1 = await client(['partyState']);
+    const g2 = await client(['partyState']);
+    await delay(200);
+    const roomId = await joinRoom(check, host, g1, 'party');
+    check.assert((await ack(g2.socket, 'joinRoom', { roomId, playerId: g2.id }))?.success, 'คนที่สามเข้าห้อง');
+    g2.socket.emit('setRoom', { roomId, playerId: g2.id });
+    await delay(300);
+    check.assert((await ack(host.socket, 'startGameFromLobby', { roomId }))?.success, 'เริ่มวงคนล้วน');
+    const req = c => c.socket.emit('party_requestState', { roomId });
+    await waitFor(() => { req(host); return host.state && host.state.phase === 'question'; }, 15000, 'ข้อแรก');
+    const humans = [host, g1, g2];
+    const st = host.state;
+    for (const c of humans) {
+        const other = humans.find(x => x !== c);
+        const value = st.question && st.question.kind === 'mostlikely' ? (c === host ? g1.id : host.id) : 'yes';
+        const res = await ack(c.socket, 'party_vote', { value, step: st.step });
+        check.assert(res && res.success !== false, 'โหวต ' + JSON.stringify(res) + ' ' + !!other);
+    }
+    await waitFor(() => { req(host); return host.state && host.state.revealedRounds === 1; }, 8000, 'เปิดผลข้อแรก');
+    check.assert((await ack(host.socket, 'party_end', {})).success, 'จบวงคนล้วน');
+    await waitFor(() => { req(host); return host.state && host.state.phase === 'finished'; }, 8000, 'จบวงคนล้วน');
+    const standings = host.state.standings || [];
+    check.assert(standings.length === 3 && standings[0].rank === 1 && /ตัวตึง/.test(standings[0].title || ''), 'โพเดียมวง: อันดับ + ฉายา ' + JSON.stringify(standings));
+    await waitFor(() => humans.every(c => {
+        const row = readStats().find(r => r.playerId === c.id);
+        return row && (row.gameHistory || []).some(h => h.mode === 'party');
+    }), 15000, 'ทุกคนมีประวัติวง');
+    for (const c of humans) {
+        const row = readStats().find(r => r.playerId === c.id);
+        const hist = row.gameHistory.filter(h => h.mode === 'party');
+        check.assert(hist.length === 1 && hist[0].unranked === true && hist[0].resultId, 'ประวัติวง 1 แถว ไม่นับอันดับ มี resultId');
+        check.assert(!(row.totalGames > 0) && !(row.wins > 0), 'วงไม่แตะชนะ/แพ้รวม');
+    }
+}
+
 runSmoke('ENDGAME_REMATCH', {}, async ({ check, client }) => {
     unitChecks(check);
     endScreenChecks(check);
-    await partyFlow(check, client);
+    const botParty = await partyFlow(check, client);
+    check.assert(!!botParty, 'วงมีบอทจบแล้ว');
+    await partyStatsFlow(check, client);
+    // วงที่มีบอท (partyFlow) ต้องไม่ลงประวัติใคร — เหลือแค่ 3 คนจากวงคนล้วน
+    const partyRows = readStats().filter(r => (r.gameHistory || []).some(h => h.mode === 'party'));
+    check.assert(partyRows.length === 3, 'วงมีบอทไม่บันทึกประวัติ: ' + partyRows.length);
 });

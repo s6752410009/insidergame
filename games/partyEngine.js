@@ -184,6 +184,9 @@ function startGame(room, env = null) {
     state.level = clampLevel(room.settings?.partyLevel);
     state.penalty = clampPenalty(room.settings?.partyPenalty);
     state.tally = {};
+    state.revealedRounds = 0;
+    // กันบันทึกผลซ้ำหลังกู้ snapshot (statsManager เช็ค resultId)
+    state.resultId = `party:${room.roomId || 'room'}:${Date.now()}`;
     state.step = kept ? (kept.step || 0) + 1 : 0;
     state.players.forEach(p => { p.active = isOnline(room, p.playerId); });
     room.gameState = state;
@@ -211,6 +214,7 @@ function revealRound(room, env = null) {
         hitIds = Object.keys(state.votes).filter(id => state.votes[id] === 'yes');
     }
     hitIds.forEach(id => { state.tally[id] = (state.tally[id] || 0) + 1; });
+    state.revealedRounds = (Number(state.revealedRounds) || 0) + 1;
     state.result = {
         counts,
         hitIds,
@@ -320,6 +324,44 @@ function handlePlayerLeft(room, playerId, env = null) {
     return state;
 }
 
+/** อันดับตอนจบวง: โดนเลือกมากสุด = อันดับ 1 (เสมอกันอันดับร่วม) + ฉายาสั้น ๆ ของหน้าโพเดียม */
+function buildStandings(room) {
+    const state = room.gameState || {};
+    const rows = (state.players || []).map(p => ({
+        playerId: p.playerId,
+        name: p.name,
+        color: p.color,
+        avatar: p.avatar,
+        avatarFrame: p.avatarFrame,
+        ...avatarImageField(p),
+        hits: (state.tally || {})[p.playerId] || 0
+    })).sort((a, b) => b.hits - a.hits || String(a.name).localeCompare(String(b.name), 'th'));
+    let rank = 0;
+    let prev = null;
+    rows.forEach((row, index) => {
+        if (row.hits !== prev) { rank = index + 1; prev = row.hits; }
+        row.rank = rank;
+    });
+    const top = rows.length ? rows[0].hits : 0;
+    const low = rows.length ? rows[rows.length - 1].hits : 0;
+    rows.forEach(row => {
+        row.title = top > 0 && row.hits === top ? '👑 ตัวตึงของวง'
+            : (rows.length > 2 && row.hits === low && low < top ? '😇 ใสซื่อสุด' : '');
+    });
+    return rows;
+}
+
+/** ผลสำหรับบันทึกประวัติ (ไม่นับอันดับ) — วงที่ยังไม่เปิดผลสักข้อไม่ต้องบันทึก */
+function buildResult(room) {
+    const state = room.gameState || {};
+    return {
+        mode: MODE,
+        resultId: state.resultId || null,
+        rounds: Number(state.revealedRounds) || 0,
+        standings: buildStandings(room).map(row => ({ playerId: row.playerId, name: row.name, hits: row.hits, rank: row.rank, title: row.title }))
+    };
+}
+
 function playerView(room, p, viewerId) {
     return {
         playerId: p.playerId,
@@ -366,7 +408,10 @@ function buildClientState(room, viewerId) {
         history: (state.history || []).slice(0, 12),
         fx: state.fx || [],
         fxSeq: state.fxSeq || 0,
-        finishReason: state.finishReason || null
+        finishReason: state.finishReason || null,
+        revealedRounds: Number(state.revealedRounds) || 0,
+        returnLobbyEndsAt: state.returnLobbyEndsAt || null,
+        standings: state.phase === 'finished' ? buildStandings(room) : null
     };
 }
 
@@ -412,5 +457,6 @@ module.exports = {
     bank, clampKind, clampLevel, clampPenalty,
     createInitialState, createPlayerState, resetRoomGame,
     startGame, startRound, submitVote, revealRound, nextRound, configure, endGame, finishGame,
-    autoResolvePhase, refreshPresence, handlePlayerLeft, buildClientState, buildAdminReveal, isOnline
+    autoResolvePhase, refreshPresence, handlePlayerLeft, buildClientState, buildAdminReveal, isOnline,
+    buildStandings, buildResult
 };
