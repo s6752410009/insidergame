@@ -96,7 +96,9 @@ function auditPayload(player, eventName, payload) {
             }
             // เข็มคนอื่นห้ามมีก่อนเปิด
             assert((s.players || []).every(p => !('pin' in p)), `รั่ว: ${player.name} เห็นเข็มคนอื่น`);
-            assert(deepFind(s, 'pin').length <= 1, `รั่ว: pin มากกว่าของตัวเองใน payload ${player.name}`);
+            // rounds[].pins = เข็มของรอบที่เปิดไปแล้ว (เปิดเผยพร้อมเป้าตอนเฉลย) — นอกนั้นห้ามมีเข็มคนอื่น
+            assert(deepFind({ ...s, rounds: null }, 'pin').length <= 1, `รั่ว: pin มากกว่าของตัวเองใน payload ${player.name}`);
+            assert((s.rounds || []).every(x => x.round < s.round || !x.pins), `รั่ว: เข็มรอบปัจจุบันใน rounds (${player.name})`);
             assert(deepFind(s, 'results').length === 0, `รั่ว: results ก่อนเปิด (${player.name})`);
         }
         return;

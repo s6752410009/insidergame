@@ -9,6 +9,7 @@
  */
 const path = require('path');
 const { chromium } = require('playwright');
+const checkHistory = require('./history-sheet-check');
 const {
     assert,
     attachStateEvent,
@@ -188,6 +189,13 @@ async function main() {
         await delay(500);
         await assertOneScreen(guessers[0], 'guess/360x740', '#wlLockBtn');
         await shot(guessers[0], 'guess-guesser-360');
+        // 🕘 ช่วงทายรอบแรก: ยังไม่มีรอบที่เปิดเป้า — แผ่นว่าง · payload ไม่มีรอบไหนเลย (เป้ารอบนี้ไม่หลุด)
+        assert((latest().rounds || []).length === 0, 'ช่วงทาย: payload ยังไม่มีรอบที่เปิดเป้า');
+        await checkHistory.checkFit(guessers[0].page, { bar: '.wl-tools', label: 'wavelength/guess/360', assert });
+        await checkHistory(guessers[0].page, {
+            button: '#wlHistBtn', label: 'wavelength/guess/360', assert, minRows: 0,
+            forbidSel: ['[data-kind="round"]', '[data-kind="pin"]'], require: [/ยังไม่มี/]
+        });
         await guessers[0].page.setViewportSize({ width: 390, height: 844 });
         await delay(400);
         await drag(guessers[0].page, 50, 28);
@@ -212,6 +220,22 @@ async function main() {
         await shot(sessions[0], 'reveal-host');
         await shot(sessions[1], 'reveal-player');
 
+        console.log('3b. 🕘 ประวัติ: รอบที่เปิดแล้ว = หน้าปัดจิ๋ว + เป้า + ผู้ใบ้ + เข็มทุกคนพร้อมแต้ม');
+        const target1 = latest().lastRound.target;
+        const histOpts = {
+            button: '#wlHistBtn', assert, minRows: 1 + 3,
+            require: [new RegExp('เป้า ' + target1), /ผู้ใบ้/, /ตลาดน้ำตอนเช้า/, /\+\d/], forbidSel: ['[data-kind="skip"]']
+        };
+        await checkHistory.checkFit(sessions[0].page, { bar: '.wl-tools', label: 'wavelength/reveal/host/390', assert });
+        await checkHistory(sessions[1].page, { ...histOpts, label: 'wavelength/reveal/390', shot: path.join(artifactDir, 'hist-reveal-390.png') });
+        await sessions[0].page.setViewportSize({ width: 360, height: 740 });
+        await delay(500);
+        await checkHistory.checkFit(sessions[0].page, { bar: '.wl-tools', label: 'wavelength/reveal/host/360', assert });
+        await checkHistory(sessions[0].page, { ...histOpts, label: 'wavelength/reveal/host/360', shot: path.join(artifactDir, 'hist-reveal-host-360.png') });
+        assert(await sessions[0].page.$$eval('svg.wl-hs-dial line', els => els.length) >= 3, '🕘 หน้าปัดจิ๋วมีเข็มทุกคน');
+        await sessions[0].page.setViewportSize({ width: 390, height: 844 });
+        await delay(400);
+
         console.log('4. แผ่น 📜 คะแนน+บันทึก เปิด/ปิดได้ หน้าไม่เลื่อน');
         const p = sessions[1];
         await p.page.click('#wlSheetBtn');
@@ -226,6 +250,12 @@ async function main() {
         // รอบ 2 เริ่มได้จากปุ่มบนจอ (หัวห้อง)
         await sessions[0].page.click('#wlNextBtn');
         await waitFor(() => latest() && latest().phase === 'clue' && latest().round === 2, 6000, 'round 2');
+        // รีเฟรชแล้วประวัติยังอยู่ (เก็บใน state ห้อง) · รอบ 2 ที่กำลังเล่นไม่อยู่ในประวัติ
+        assert(latest().rounds.length === 1 && latest().rounds[0].round === 1, 'payload: มีแค่รอบที่จบ');
+        await p.page.reload({ waitUntil: 'domcontentloaded' });
+        await p.page.waitForSelector('#wlRoot', { timeout: 30000 });
+        await delay(1500);
+        await checkHistory(p.page, { button: '#wlHistBtn', label: 'wavelength/after-reload', assert, minRows: 4, require: [/ตลาดน้ำตอนเช้า/] });
 
         const pageErrors = sessions.flatMap(s => s.errors);
         assert(pageErrors.length === 0, `browser errors: ${pageErrors.join(' | ')}`);

@@ -979,7 +979,9 @@ function revealRound(room, env = null) {
         clue: state.clue,
         target: state.target,
         giverPoints,
-        best: results[0] ? { name: results[0].name, points: results[0].points } : null
+        best: results[0] ? { name: results[0].name, points: results[0].points } : null,
+        // เข็มของทุกคน (เปิดพร้อมเป้าแล้วตอนเฉลย) — ไว้วาดหน้าปัดจิ๋วในแผ่น 🕘
+        pins: results.map(r => ({ playerId: r.playerId, name: r.name, pin: r.pin, points: r.points }))
     }].slice(-30);
     state.phase = 'reveal';
     state.readyIds = [];
@@ -1017,6 +1019,15 @@ function skipRound(room, reason, env = null) {
         giverPoints: 0,
         results: []
     };
+    // แผ่น 🕘: รอบที่ข้าม (ไม่มีเป้า/คำใบ้ — ไม่ได้เปิดเป้าให้ใครเห็น)
+    state.rounds = [...(state.rounds || []), {
+        round: state.round,
+        giverId: state.giverId,
+        giverName: state.lastRound.giverName,
+        team: state.lastRound.team,
+        card: state.card,
+        skipped: true
+    }].slice(-30);
     state.guesserIds = [];
     state.opponentIds = [];
     state.agreeIds = [];
@@ -1412,7 +1423,7 @@ function buildClientState(room, viewerId) {
         } : null,
         players,
         scoreboard,
-        rounds: (state.rounds || []).slice(-12),
+        rounds: (state.rounds || []).slice(-30),
         standings: state.phase === 'finished' ? state.standings : null,
         winners: state.phase === 'finished' ? state.winners : null,
         history: (state.history || []).slice(0, 20),
