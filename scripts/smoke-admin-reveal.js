@@ -1,5 +1,5 @@
 /**
- * /m (แอดมินเว็บดูข้อมูลลับ) ของ 6 โหมด: mystery spyfall codenames wavelength party blackmarket
+ * /m (แอดมินเว็บดูข้อมูลลับ) ของ 6 โหมด (+ โป๊กเกอร์: หัวห้องธรรมดาโดนปฏิเสธ แอดมินเว็บผ่าน): mystery spyfall codenames wavelength party blackmarket
  * spawn เซิร์ฟเวอร์เอง ใช้ data ชั่วคราว · แอดมินเว็บ = ใส่ isSiteAdmin ใน players.json ก่อนบูต
  *
  * ทุกโหมด:
@@ -314,6 +314,33 @@ async function testBlackMarket(base, adminId) {
     } finally { await closeAll(all); }
 }
 
+async function testPoker(base, adminId) {
+    const host = await makeClient(base);
+    const admin = await makeClient(base, adminId);
+    const all = [host, admin];
+    try {
+        // โต๊ะเล่นสนุก: หัวห้องธรรมดาต้องใช้ /m ไม่ได้ · แอดมินเว็บใช้ได้
+        const roomId = await setupRoom(host, [admin], 'poker5', { pokerAnte: 500, pokerTableType: 'fun' });
+        await start(host, roomId, 'poker5');
+        const since = Date.now();
+        host.socket.emit('poker_requestState', { roomId });
+        admin.socket.emit('poker_requestState', { roomId });
+        const hostState = await waitEvent(host, 'pokerState', s => s && s.self, 8000, since);
+        const adminState = await waitEvent(admin, 'pokerState', s => s && s.self, 8000, since);
+        assert(hostState.canDebug === false, 'poker: fun-table host is not offered /m');
+        assert(adminState.canDebug === true, 'poker: site admin is offered /m');
+        const deniedPeek = await ack(host.socket, 'poker_debug_peek', { enabled: true });
+        assert(!deniedPeek.success && /แอดมินเว็บ/.test(deniedPeek.error || ''), 'poker: host peek denied ' + JSON.stringify(deniedPeek));
+        const deniedCredit = await ack(host.socket, 'poker_debug_credit', { amount: 1000 });
+        assert(!deniedCredit.success && /แอดมินเว็บ/.test(deniedCredit.error || ''), 'poker: host credit denied ' + JSON.stringify(deniedCredit));
+        const okPeek = await ack(admin.socket, 'poker_debug_peek', { enabled: true });
+        assert(okPeek.success, 'poker: admin peek allowed ' + JSON.stringify(okPeek));
+        const okCredit = await ack(admin.socket, 'poker_debug_credit', { amount: 1000 });
+        assert(okCredit.success, 'poker: admin credit allowed ' + JSON.stringify(okCredit));
+        console.log('  ✓ poker');
+    } finally { await closeAll(all); }
+}
+
 async function main() {
     const adminId = randomUUID();
     seedSiteAdmin(adminId);
@@ -327,6 +354,7 @@ async function main() {
         await testWavelength(base, adminId);
         await testParty(base, adminId);
         await testBlackMarket(base, adminId);
+        await testPoker(base, adminId);
         // บันทึก admin log ทุกครั้งที่แอดมินใช้ /m (ผู้เล่นที่โดนปฏิเสธไม่มี log)
         const logFile = path.join(DATA_DIR, 'serverLogs.ndjson');
         const wanted = ['mystery', 'spyfall', 'codenames', 'wavelength', 'party', 'blackmarket'].map(m => m + '_admin_reveal');

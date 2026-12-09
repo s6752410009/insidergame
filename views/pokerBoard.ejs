@@ -2333,7 +2333,7 @@ $(function() {
     onCommand: function(text) {
       if (text.trim().toLowerCase() !== '/m') return false;
       if (!currentState || !currentState.canDebug) {
-        Swal.fire({ icon: 'error', title: '/m ใช้ได้เฉพาะแอดมินหรือหัวห้อง', background: '#102016', color: '#fff' });
+        Swal.fire({ icon: 'error', title: '/m ใช้ได้เฉพาะแอดมินเว็บ', background: '#102016', color: '#fff' });
         return true;
       }
       const panel = document.getElementById('pkDebug');

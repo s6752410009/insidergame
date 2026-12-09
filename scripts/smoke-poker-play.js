@@ -375,16 +375,14 @@ async function playHand(players, roomId, first, second) {
         await startTable(peek.players, peek.roomId, 'เริ่มดูไพ่');
         await waitFor(peek.players, s => s.phase === 'select');
         const peekOn = await ack(peek.players[0].socket, 'poker_debug_peek', { roomId: peek.roomId, enabled: true });
-        assert(peekOn?.success !== false, 'หัวห้องเปิด /m ไม่ได้: ' + JSON.stringify(peekOn));
+        assert(peekOn && peekOn.success === false && /แอดมินเว็บ/.test(peekOn.error || ''), 'หัวห้องธรรมดาต้องเปิด /m ไม่ได้: ' + JSON.stringify(peekOn));
         peek.players.forEach(p => p.socket.emit('poker_requestState', { roomId: peek.roomId }));
         await delay(300);
-        const hostView = latest(peek.players[0]);
-        const guestView = latest(peek.players[1]);
-        const otherSeat = (hostView.players || []).find(row => !row.isSelf);
-        const guestOther = (guestView.players || []).find(row => !row.isSelf);
-        assert(hostView.debugPeek && otherSeat && otherSeat.peekCards && otherSeat.peekCards.length, 'หัวห้อง /m ต้องเห็นไพ่คนอื่น');
-        assert(!guestView.debugPeek && guestOther && !guestOther.peekCards && !guestOther.peekRank, 'ลูกห้องต้องไม่เห็นไพ่คนอื่น');
-        console.log('9. /m เห็นไพ่เฉพาะหัวห้อง ✓');
+        for (const view of peek.players.map(latest)) {
+            const other = (view.players || []).find(row => !row.isSelf);
+            assert(!view.canDebug && !view.debugPeek && other && !other.peekCards && !other.peekRank, 'ไม่ใช่แอดมินเว็บต้องไม่เห็นไพ่คนอื่น/ไม่ได้ปุ่ม /m');
+        }
+        console.log('9. /m ใช้ได้เฉพาะแอดมินเว็บ (หัวห้องโดนปฏิเสธ) ✓');
         peek.players.forEach(p => p.socket.close());
 
         const dualA = await seatPlayers(base, 'poker5', 2);

@@ -4038,12 +4038,10 @@ function clearPokerBotTimer(roomId) {
     }
 }
 
-// หัวห้องใช้ /m ได้เฉพาะโต๊ะเล่นสนุก — โต๊ะเงินจริงต้องเป็น site admin
-// (ใครก็สร้างห้องเป็นหัวห้องได้ ถ้าปล่อยจะเสกชิป/ส่องไพ่คนอื่นบนโต๊ะเงินจริงได้)
+// /m โป๊กเกอร์: แอดมินเว็บเท่านั้น (ทั้งโต๊ะสนุกและโต๊ะเงิน) — หัวห้องเป็นผู้เล่นด้วย ปล่อยให้ส่องไพ่/เสกชิปคือโกง
 function canPokerDebug(room, playerId) {
     if (!room || !playerId) return false;
-    if (isSiteAdminPlayer(playerId)) return true;
-    return room.admin === playerId && !isPokerCashRoom(room);
+    return isSiteAdminPlayer(playerId);
 }
 
 function isPokerCashRoom(room) {
@@ -9738,7 +9736,7 @@ io.sockets.on('connection', function(socket) {
     safeOn(socket, 'poker_debug_peek', function(data, callback) {
         handlePokerCommand(socket, callback, (room, playerId) => {
             if (!canPokerDebug(room, playerId)) {
-                throw new Error('โหมด /m ใช้ได้เฉพาะแอดมินหรือหัวห้อง');
+                throw new Error('/m ใช้ได้เฉพาะแอดมินเว็บ');
             }
             if (!room.gameState.adminPeekIds) room.gameState.adminPeekIds = [];
             const enabled = data?.enabled !== false;
@@ -9760,7 +9758,7 @@ io.sockets.on('connection', function(socket) {
     safeOn(socket, 'poker_debug_credit', function(data, callback) {
         handlePokerCommand(socket, callback, (room, playerId) => {
             if (!canPokerDebug(room, playerId)) {
-                throw new Error('โหมด /m ใช้ได้เฉพาะแอดมินหรือหัวห้อง');
+                throw new Error('/m ใช้ได้เฉพาะแอดมินเว็บ');
             }
             const amount = Math.min(100000, Math.max(1, Math.floor(Number(data?.amount) || 1000)));
             const player = (room.gameState.players || []).find(p => p.playerId === playerId);
