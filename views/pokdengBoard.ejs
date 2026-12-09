@@ -1,6 +1,7 @@
 <%- contentFor('content') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
+<link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 <style>
   html.pd-active,
   html.pd-active body.content {
@@ -269,10 +270,6 @@
   .pd-final-title { font-family: var(--pd-display); font-size: 1.3rem; font-weight: 700; margin: 0 0 4px; text-align: center; }
 
   /* ---------- history ---------- */
-  .pd-history { margin-top: 12px; }
-  .pd-history summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--pd-soft); font-weight: 600; font-size: 0.88rem; }
-  .pd-feed { display: grid; gap: 4px; }
-  .pd-feed-item { font-size: 0.82rem; color: var(--pd-soft); padding: 5px 10px; background: var(--pd-surface); border-radius: 10px; }
 
   /* ---------- fx ---------- */
   .pd-fx { position: fixed; inset: 0; pointer-events: none; z-index: 11000; }
@@ -360,25 +357,27 @@
   }
   /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง =====
      แถบบนแถวเดียว (ออก · ปุ่มไอคอน · แชท) → แถบ "ตอนนี้" (บอกรอบด้วย) → โต๊ะ (กินที่เหลือ เลื่อนในตัวได้) → ผลรอบ → แถบล่าง (ไพ่ + ปุ่ม)
-     ประวัติการเล่นอยู่ในแผงผู้เล่น (👥) · จบโต๊ะ: เลื่อนในกรอบกระดาน ไม่ใช่ทั้งหน้า */
+     ประวัติอยู่ในแผ่น 🕘 · ⏹ จบเกมอยู่ในแผงผู้เล่น (👥) · จบโต๊ะ: เลื่อนในกรอบกระดาน ไม่ใช่ทั้งหน้า */
   @media (max-width: 640px) {
     html.pd-active, html.pd-active body.content, html.pd-active .container-fluid { height: 100dvh; overflow: hidden !important; }
     .pd { height: 100dvh; display: flex; flex-direction: column; padding: 6px 12px calc(var(--pd-dock-h, 200px) + 6px); }
     .pd > * { flex: none; }
     .pd.is-finished { padding-bottom: 12px; overflow-y: auto; }
-    .pd-top { flex-wrap: nowrap; align-items: center; gap: 6px; padding: 0 0 6px; }
+    .pd-top { flex-wrap: nowrap; align-items: center; gap: 4px; padding: 0 0 6px; }
     .pd-top > :first-child { display: none; }
     .pd-tools { display: contents; }
     .pd-tools > * { flex: none; }
     .pd-tools > #pdExitBtn { margin-right: auto; }
-    .pd-tools .pd-pill { min-width: 44px; justify-content: center; padding: 0 10px; }
-    #pdRankBtn, #pdRotateBtn, #pdSidebarBtn, #pdEndBtn { font-size: 0; gap: 0; }
+    /* แถบบนมือถือ 7 ปุ่ม × 44px พอดี 360 — ⏹ จบเกม (หัวห้อง) ย้ายเข้าแผงผู้เล่น 👥 */
+    .pd-tools .pd-pill { width: 44px; min-width: 44px; justify-content: center; padding: 0; }
+    #pdExitBtn, #pdRankBtn, #pdRotateBtn, #pdSidebarBtn { font-size: 0; gap: 0; }
+    #pdExitBtn::before { content: '🚪'; font-size: 1.05rem; }
     #pdRankBtn::before { content: '🃏'; font-size: 1.05rem; }
     #pdRotateBtn::before { content: '👑'; font-size: 1.05rem; }
     #pdRotateBtn[aria-pressed="true"]::before { content: '🔄'; }
     #pdSidebarBtn::before { content: '👥'; font-size: 1.05rem; }
-    #pdEndBtn::before { content: '⏹'; font-size: 1.05rem; }
-    .pd-top .chat-toggle { position: relative !important; inset: auto !important; top: auto !important; flex: none; min-height: 44px; min-width: 44px; margin: 0; padding: 0 12px; box-shadow: none; }
+    .pd-top .chat-toggle { position: relative !important; inset: auto !important; top: auto !important; flex: none; width: 44px; min-height: 44px; min-width: 44px; margin: 0; padding: 0; box-shadow: none; }
+    .pd-sidebar #pdEndBtn { width: 100%; margin-bottom: 8px; color: oklch(0.86 0.08 25); border-color: oklch(0.66 0.18 25 / 0.5); }
     .pd-now { padding-top: 7px; padding-bottom: 9px; }
     .pd-table { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin-top: 6px; padding: 10px 10px 12px; display: flex; flex-direction: column; justify-content: center; }
     .pd-table > * { flex: none; }
@@ -386,7 +385,6 @@
     .pd-center { margin: 4px 0 8px; }
     .pd-results { flex: 0 1 auto; min-height: 0; max-height: 34%; overflow-y: auto; margin-top: 6px; padding: 8px 12px; }
     .pd-dock { max-height: 60dvh; }
-    .pd-sidebar .pd-history { margin: 0 0 16px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .pd-card.is-dealing, .pd-outcome.is-pop, .pd-pokburst, .pd-banner.is-on { animation-duration: 0.01ms !important; animation-delay: 0ms !important; }
@@ -411,7 +409,8 @@
       <button type="button" id="pdRankBtn" class="pd-pill" aria-label="อันดับไพ่" title="อันดับไพ่">อันดับไพ่</button>
       <button type="button" id="pdHowBtn" class="pd-pill" data-control-icon="help" aria-label="วิธีเล่น" title="วิธีเล่น">วิธีเล่น</button>
       <button type="button" id="pdRotateBtn" class="pd-pill <%= room.admin ? '' : 'is-static' %>" aria-pressed="false">เจ้ามือ: คงที่</button>
-      <button type="button" id="pdSidebarBtn" class="pd-pill" aria-expanded="false" aria-controls="playerSidebar" aria-label="ผู้เล่นและประวัติ">ผู้เล่น</button>
+      <button type="button" id="pdHistBtn" class="pd-pill hs-btn" aria-label="ประวัติ" title="ประวัติ"></button>
+      <button type="button" id="pdSidebarBtn" class="pd-pill" aria-expanded="false" aria-controls="playerSidebar" aria-label="ผู้เล่น">ผู้เล่น</button>
       <button type="button" id="pdEndBtn" class="pd-pill pd-pill--danger" aria-label="จบเกม"<%= room.admin ? '' : ' hidden' %>>จบเกม</button>
     </div>
   </div>
@@ -441,11 +440,6 @@
   </section>
 
   <section id="pdResults" class="pd-results" hidden></section>
-
-  <details class="pd-history">
-    <summary>ประวัติการเล่น</summary>
-    <div id="pdFeed" class="pd-feed"></div>
-  </details>
 
   <div id="pdDock" class="pd-dock">
     <div class="pd-me">
@@ -489,6 +483,7 @@
 
 <%- contentFor('script') %>
 <script src="/js/chatPanel.js"></script>
+<script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
 $(function() {
   document.documentElement.classList.add('pd-active');
@@ -993,9 +988,49 @@ $(function() {
     );
   }
 
+  // ---------- ประวัติ (แผ่นล่างร่วม) · รอบล่าสุดอยู่บน · ไพ่เปิดแล้วเท่านั้น ----------
+  const hist = window.HistorySheet ? window.HistorySheet.mount({ button: '#pdHistBtn', title: 'ประวัติ', onOpen: renderFeed }) : null;
+  function histCards(cards) {
+    return '<span class="hs-pcards">' + (cards || []).map(c => '<img src="' + esc(c.image) + '" alt="' + esc(c.thaiName) + '">').join('') + '</span>';
+  }
+  const HS = window.HistorySheet;
+  function histWho(id) {
+    const p = seatById(id) || { playerId: id, name: '' };
+    return HS.who('<span class="hs-av">' + avatarHtml(p, 30) + '</span>', p.name || '?');
+  }
+  function histRow(r, isDealer) {
+    const num = r.outcome === 'push' ? HS.tag('เสมอ', 'muted') : '<span class="hs-num ' + (r.delta >= 0 ? 'is-up' : 'is-down') + '">' + signed(r.delta) + '</span>';
+    return '<div class="hs-row' + (r.playerId === playerId ? ' is-self' : '') + '" data-kind="' + (isDealer ? 'dealer' : 'hand') + '">' + histWho(r.playerId) +
+      (isDealer ? '<span class="hs-ico" aria-hidden="true" title="เจ้ามือ">🎩</span>' : '<span class="hs-ico" aria-hidden="true">' + (r.outcome === 'win' ? '✅' : (r.outcome === 'lose' ? '❌' : '🤝')) + '</span>') +
+      '<span class="hs-mid">' + histCards(r.cards) + '<small>' + esc(niceLabel(r.label)) + (!isDealer && r.multiplier > 1 ? ' ×' + r.multiplier : '') + '</small></span>' +
+      (isDealer ? '<span class="hs-num ' + (r.delta >= 0 ? 'is-up' : 'is-down') + '">' + signed(r.delta) + '</span>' : num) + '</div>';
+  }
+  // เหตุการณ์ข้างโต๊ะที่ไม่อยู่ในผลรอบ: ออก · ขอชิป · ข้าม/พัก/กลับมา · เจ้ามือจ่ายไม่ครบ · ยกเลิกรอบ (เจ้ามือออก)
+  const EVENT = {
+    left: ['🚪', () => HS.tag('ออกจากห้อง', 'muted')],
+    rebuy: ['🪙', h => HS.tag('ขอชิป +' + fmt(h.n || 0), 'gold')],
+    skip: ['💤', () => HS.tag('ข้ามรอบนี้', 'muted')],
+    sitout: ['💤', () => HS.tag('หมดเวลา · พักเล่น', 'muted')],
+    back: ['🙋', () => HS.tag('กลับมาเล่น', 'up')],
+    shortfall: ['⚠️', h => HS.tag('จ่ายไม่ครบ' + (h.hand ? ' · รอบ ' + h.hand : ''), 'down')],
+    cancel: ['↩️', h => HS.tag('ยกเลิกรอบ' + (h.hand ? ' ' + h.hand : '') + ' · คืนเงิน', 'gold')]
+  };
+  function eventRow(h) {
+    const e = EVENT[h.kind];
+    return '<div class="hs-row' + (h.by === playerId ? ' is-self' : '') + '" data-kind="' + esc(h.kind) + '">' + (h.by ? histWho(h.by) : '') +
+      '<span class="hs-ico" aria-hidden="true">' + e[0] + '</span><span class="hs-mid"></span>' + e[1](h) + '</div>';
+  }
   function renderFeed() {
-    $('#pdFeed').html((S.history || []).slice(0, 12).map(item =>
-      '<div class="pd-feed-item">' + esc((item.icon || '') + ' ' + (item.text || '')) + '</div>').join(''));
+    if (!hist || !hist.isOpen()) return;
+    const items = (S.handLog || []).map(h => ({ at: Date.parse(h.at) || 0, hand: h }))
+      .concat((S.history || []).filter(h => EVENT[h.kind]).map(h => ({ at: Date.parse(h.at) || 0, ev: h })))
+      .sort((a, b) => b.at - a.at);
+    const out = items.map(it => it.hand
+      ? '<div class="hs-sep">🃏 รอบ ' + it.hand.handNumber + '</div>' +
+        histRow({ playerId: it.hand.dealerId, cards: it.hand.dealer.cards, label: it.hand.dealer.label, delta: it.hand.dealer.delta }, true) +
+        (it.hand.rows || []).map(r => histRow(r, false)).join('')
+      : eventRow(it.ev)).join('');
+    hist.render(out || '<div class="hs-empty">ยังไม่มีรอบที่จบ</div>', true);
   }
 
   function syncDockHeight() {
@@ -1293,6 +1328,7 @@ $(function() {
     Swal.fire({ toast: true, position: 'top', icon: 'success', title: enable ? 'หมุนเจ้ามือทุกตา · ทุกคนเริ่ม 1,000' : 'เจ้ามือคงที่ · หัวห้องถือ 5,000', showConfirmButton: false, timer: 2200, background: '#2a1416', color: '#fff' });
   });
   $('#pdEndBtn').on('click', function() {
+    if ($(this).closest('#playerSidebar').length) setSidebarOpen(false);
     Swal.fire({
       icon: 'warning', title: 'จบเกมเลยไหม?', text: 'สรุปชิปทุกคนแล้วกลับห้องรอ ถ้ารอบนี้ยังไม่จบ จะคืนเดิมพัน',
       showCancelButton: true, confirmButtonText: 'จบเกม', cancelButtonText: 'เล่นต่อ', background: '#1f1214', color: '#fff', confirmButtonColor: '#b3262e'
@@ -1353,10 +1389,10 @@ $(function() {
     if (open) document.getElementById('closeSidebarBtn').focus();
   }
   $('#pdSidebarBtn').on('click', function() { setSidebarOpen(!$('#playerSidebar').hasClass('open')); });
-  // มือถือ: กระดานพอดีจอเดียว — ประวัติการเล่นย้ายเข้าแผงผู้เล่น (ปุ่ม 👥) · ปุ่มแชทย้ายเข้าแถบบนแถวเดียว
+  // มือถือ: กระดานพอดีจอเดียว — ประวัติอยู่ในแผ่น 🕘 · ปุ่มแชทย้ายเข้าแถบบนแถวเดียว
   if (window.matchMedia('(max-width: 640px)').matches) {
-    $('.pd-history').attr('open', true).insertBefore('#leaveRoomBtn');
     $('#toggleChat').appendTo('.pd-top');
+    $('#pdEndBtn').removeClass('pd-pill pd-pill--danger').addClass('pd-btn').text('⏹ จบเกม').insertBefore('#leaveRoomBtn');
   }
   $('#closeSidebarBtn, #sidebarOverlay').on('click', function() { setSidebarOpen(false); });
   $(document).on('keydown', function(e) { if (e.key === 'Escape' && $('#playerSidebar').hasClass('open')) setSidebarOpen(false); });

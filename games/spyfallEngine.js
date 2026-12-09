@@ -339,11 +339,13 @@ function assignLocationRoles(room, location, spyPlayerId) {
     }
 }
 
-function pushHistory(room, icon, text, tone = 'neutral') {
+function pushHistory(room, icon, text, tone = 'neutral', meta = null) {
     room.gameState.history.unshift({
         icon,
         text,
         tone,
+        round: room.gameState.match?.round || 1,
+        ...(meta || {}),
         at: new Date().toISOString()
     });
     room.gameState.history = room.gameState.history.slice(0, 30);
@@ -628,7 +630,7 @@ function passQuestion(room, playerId, targetPlayerId, options = {}) {
     room.gameState.timesAsked = room.gameState.timesAsked || {};
     room.gameState.timesAsked[targetPlayerId] = (room.gameState.timesAsked[targetPlayerId] || 0) + 1;
     room.gameState.lastAction = Date.now();
-    pushHistory(room, '🎤', `${from?.name || 'ผู้เล่น'} ถาม ${target.name} — ${target.name} ตอบแล้วถามต่อ`, 'teal');
+    pushHistory(room, '🎤', `${from?.name || 'ผู้เล่น'} ถาม ${target.name} — ${target.name} ตอบแล้วถามต่อ`, 'teal', { kind: 'ask', by: fromId, target: targetPlayerId });
     return { askerId: targetPlayerId };
 }
 
@@ -732,7 +734,7 @@ function stopClockAccuse(room, playerId, suspectId) {
     state.phase = 'accuse';
     state.status = 'spyfall_accuse';
     openAccusation(room, playerId, suspectId, 'stop');
-    pushHistory(room, '🛑', `${accuser.name} หยุดเวลา กล่าวหา ${suspect.name} ว่าเป็นสายลับ — ทุกคน (ยกเว้น ${suspect.name}) ต้องเห็นด้วย`, 'amber');
+    pushHistory(room, '🛑', `${accuser.name} หยุดเวลา กล่าวหา ${suspect.name} ว่าเป็นสายลับ — ทุกคน (ยกเว้น ${suspect.name}) ต้องเห็นด้วย`, 'amber', { kind: 'stop', by: playerId, target: suspectId });
     return { ...checkAccusation(room), phase: room.gameState.phase };
 }
 
@@ -757,7 +759,7 @@ function finalAccuse(room, playerId, suspectId) {
         throw new Error('เลือกคนที่จะกล่าวหาไม่ถูกต้อง');
     }
     openAccusation(room, playerId, suspectId, 'final');
-    pushHistory(room, '👉', `${accuser.name} กล่าวหา ${suspect.name} — ทุกคน (ยกเว้น ${suspect.name}) ต้องเห็นด้วย`, 'amber');
+    pushHistory(room, '👉', `${accuser.name} กล่าวหา ${suspect.name} — ทุกคน (ยกเว้น ${suspect.name}) ต้องเห็นด้วย`, 'amber', { kind: 'accuse', by: playerId, target: suspectId });
     return { ...checkAccusation(room), phase: room.gameState.phase };
 }
 
@@ -818,7 +820,7 @@ function failAccusation(room, why) {
     const whyText = why === 'timeout'
         ? 'หมดเวลาโหวต (ไม่โหวต = ไม่เห็นด้วย)'
         : (noVoters.length ? `${noVoters.join(', ')} ไม่เห็นด้วย` : 'ไม่เป็นเอกฉันท์');
-    pushHistory(room, '✋', `คำกล่าวหา ${accusation.suspectName} ไม่ผ่าน — ${whyText}`, 'neutral');
+    pushHistory(room, '✋', `คำกล่าวหา ${accusation.suspectName} ไม่ผ่าน — ${whyText}`, 'neutral', { kind: 'reject', target: accusation.suspectId, by: accusation.accuserId });
     if (accusation.kind === 'stop') {
         resumeClock(room);
     } else {
@@ -980,6 +982,11 @@ function finishRound(room, result) {
             team: result.team,
             reason: result.reason,
             locationName: state.locationName,
+            locationIcon: state.locationIcon || null,
+            locationImage: state.locationImage || null,
+            accusedId: result.accusedPlayerId || null,
+            accuserId: result.accuserId || null,
+            spyGuess: result.spyGuess || null,
             points
         });
         if (match.round >= match.totalRounds) {

@@ -1,6 +1,7 @@
 <%- contentFor('content') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
+<link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 <style>
   * { box-sizing: border-box; }
 
@@ -328,7 +329,11 @@
     .lr-fan .lr-playing { margin-left: -12px; }
   }
   /* แผ่นล่างใช้เฉพาะมือถือ */
-  .lr-log-btn, .lr-log-head, .lr-sheet-backdrop { display: none; }
+  .lr-log-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+  .hs-cc-faces { display: inline-flex; gap: 3px; }
+  /* แผ่นประวัติอยู่เหนือป้ายประกาศรอบ/เอฟเฟกต์ (ป้ายไม่ทับหัวแผ่น) */
+  .hs { z-index: 11100; }
+  .hs-row[data-kind^="reveal"] .hs-mid { flex-wrap: nowrap; }
   /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง ===== */
   @media (max-width: 640px) {
     html.lr-active, html.lr-active body.content { height: 100dvh; overflow: hidden; }
@@ -340,10 +345,10 @@
     /* หัวจอแถวเดียว: 🚪 ออก | ? · 📜 · 👥 · ⏹ · 💬 (ชื่อห้อง/รหัสห้องซ้ำกับห้องรอ — ซ่อน) */
     .lr-topbar { flex: none; flex-wrap: nowrap; padding: 4px 0 6px; }
     .lr-topbar > div:first-child, .lr-meta > span.lr-chip { display: none; }
-    .lr-meta { width: 100%; flex-wrap: nowrap; justify-content: flex-end; gap: 6px; }
+    .lr-meta { width: 100%; flex-wrap: nowrap; justify-content: flex-end; gap: 4px; }
+    .lr-meta > * { flex: none; }
     .lr-meta #lrExitBtn { margin-right: auto; }
     .lr-meta #lrSidebarBtn, .lr-meta #lrEndGameBtn, .lr-meta .lr-log-btn { display: inline-flex; justify-content: center; width: 44px; padding: 0; font-size: 0; }
-    .lr-meta .lr-log-btn { font-size: 1.05rem; }
     .lr-meta #lrSidebarBtn::before { content: '👥'; font-size: 1.05rem; }
     .lr-meta #lrEndGameBtn::before { content: '⏹'; font-size: 1.05rem; }
     html.lr-active .lr-meta #toggleChat.chat-toggle { position: relative !important; inset: auto !important; bottom: auto !important; right: auto !important; z-index: auto !important; width: 44px; height: 44px; min-height: 44px; margin: 0; box-shadow: none; flex: none; }
@@ -354,12 +359,6 @@
     .lr-opponents { flex: none; }
     .lr-felt { flex: 1; min-height: 0; padding-top: 8px; }
     .lr-center { min-height: 0; }
-    /* บันทึกเกม: แผ่นล่าง */
-    .lr-log { display: none; }
-    .lr-log.is-open { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 9001; max-height: 88dvh; overflow-y: auto; padding: 0 14px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0; background: var(--lr-dock-bg); border-top: 1px solid var(--lr-line); box-shadow: 0 -12px 40px rgba(0,0,0,0.55); }
-    .lr-log.is-open .lr-log-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: sticky; top: 0; padding: 12px 0 8px; background: var(--lr-dock-bg); font-size: 1.05rem; }
-    .lr-log.is-open .lr-feed { max-height: none; margin-top: 0; }
-    .lr-sheet-backdrop.is-open { display: block; position: fixed; inset: 0; z-index: 9000; background: rgba(0,0,0,0.6); }
     /* หน้าจบ: อันดับเลื่อนในกล่อง */
     .lr-standings { max-height: 22dvh; }
   }
@@ -388,7 +387,7 @@
       <span class="lr-chip">ห้อง <%= room.roomId %></span>
       <button type="button" id="lrHowToOpen" class="lr-chip lr-chip-btn" data-control-icon="help" aria-label="วิธีเล่น" title="วิธีเล่น">📖 วิธีเล่น</button>
       <button type="button" id="lrSoundBtn" class="lr-chip lr-chip-btn" aria-pressed="true" data-control-icon="sound" aria-label="เสียงเกม" title="เสียงเกม">🔊 เสียง</button>
-      <button type="button" id="lrLogBtn" class="lr-chip lr-chip-btn lr-log-btn" aria-expanded="false" aria-controls="lrLog" aria-label="บันทึกเกม" title="บันทึกเกม">📜</button>
+      <button type="button" id="lrLogBtn" class="lr-chip lr-chip-btn lr-log-btn hs-btn" aria-label="ประวัติ" title="ประวัติ"></button>
       <button type="button" id="lrSidebarBtn" class="lr-chip lr-chip-btn" aria-expanded="false" aria-controls="playerSidebar">👥 ผู้เล่น</button>
       <% if (room.admin) { %>
       <button type="button" id="lrEndGameBtn" class="lr-chip lr-chip-btn lr-chip-danger">⏹ จบเกม</button>
@@ -417,15 +416,9 @@
         <div id="lrPileCaption" class="lr-pile-caption"></div>
       </div>
     </div>
-    <%# มือถือ: บันทึกเกมเป็นแผ่นเลื่อนขึ้นจากล่าง (ปุ่ม 📜) · เดสก์ท็อปอยู่ใต้โต๊ะเหมือนเดิม %>
-    <div id="lrLog" class="lr-log">
-      <div class="lr-log-head"><b>📜 เกิดอะไรขึ้นล่าสุด</b><button type="button" id="lrLogClose" class="lr-chip lr-chip-btn" aria-label="ปิด">✕</button></div>
-      <div id="historyFeed" class="lr-feed" aria-label="เกิดอะไรขึ้นล่าสุด"></div>
-    </div>
   </div>
 </div>
 
-<div id="lrSheetBackdrop" class="lr-sheet-backdrop"></div>
 <div id="lrDock" class="lr-hand-dock">
   <div class="lr-dock-inner">
     <div class="lr-dock-top">
@@ -473,6 +466,7 @@
 <%- contentFor('script') %>
 <script src="/js/gameIcon.js"></script>
 <script src="/js/chatPanel.js"></script>
+<script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script src="/js/roomExit.js"></script>
 <script>
 $(function() {
@@ -915,10 +909,59 @@ $(function() {
     );
   }
 
+  // ---------- ประวัติ (แผ่นล่างร่วม) · ใหม่สุดอยู่บน · ไม่เผยไพ่บนมือ มีแต่ไพ่ที่หงายแล้ว ----------
+  let histState = null;
+  const hist = window.HistorySheet ? window.HistorySheet.mount({ button: '#lrLogBtn', title: 'ประวัติ', onOpen: function() { renderHistory(histState); } }) : null;
+  const HS = window.HistorySheet;
+  // ไพ่โกหกไม่มีดอก: แสดงแค่หน้าไพ่ (A K Q 🃏 😈) — ไม่เติมดอกปลอม
+  const CARD_FACE = { A: 'A', K: 'K', Q: 'Q', JOKER: '🃏', DEVIL: '😈' };
+  function histCard(id) {
+    return '<span class="hs-card-mini" aria-label="' + escapeHtml(id) + '">' + escapeHtml(CARD_FACE[id] || id) + '</span>';
+  }
+  function histWho(state, id) {
+    const p = (state.players || []).find(function(x) { return x.playerId === id; });
+    if (!p) return '';
+    return HS.who('<span class="hs-av">' + avatarHtml(p, 30) + '</span>', p.name);
+  }
+  function histRow(state, h) {
+    const by = h.playerId ? histWho(state, h.playerId) : '';
+    const self = h.playerId === playerId ? ' is-self' : '';
+    function row(ico, mid, end) {
+      return '<div class="hs-row' + self + '" data-kind="' + escapeHtml(h.kind || '') + '">' + by + '<span class="hs-ico" aria-hidden="true">' + ico + '</span><span class="hs-mid">' + (mid || '') + '</span>' + (end || '') + '</div>';
+    }
+    // ลงคว่ำ: หลังไพ่ × จำนวน + ฟองคำพูด "บอกว่า Q" (คำอ้าง ไม่ใช่ไพ่ที่เปิด)
+    if (h.kind === 'play') return row('🂠', '<span class="hs-card-back" aria-hidden="true"></span><b>×' + escapeHtml(h.count || 1) + '</b>', HS.tag('💬 บอก ' + (CARD_FACE[h.rank] || h.rank || '?'), 'gold'));
+    if (/^reveal-/.test(h.kind || '')) {
+      const v = h.kind === 'reveal-lie' ? ['🚨', 'จับโกหกได้', 'up'] : (h.kind === 'reveal-truth' ? ['✅', 'ท้าพลาด', 'down'] : ['😈', 'โดนปีศาจ', 'down']);
+      return row(v[0], histWho(state, h.actorId) + '<span class="hs-cards">' + (h.cards || []).map(histCard).join('') + '</span>', HS.tag(v[1], v[2]));
+    }
+    if (h.kind === 'devil' && !h.playerId) return '<div class="hs-row" data-kind="devil-round"><span class="hs-ico" aria-hidden="true">😈</span><span class="hs-mid">' + HS.tag('มีไพ่ปีศาจ', 'down') + '</span></div>';
+    if (h.kind === 'eliminated') return row(h.heart ? '💀' : '💥', h.shots ? '<small>' + h.shots + '/' + (h.chambers || 6) + '</small>' : '', HS.tag('ตกรอบ', 'down'));
+    if (h.kind === 'winner') return row('🏆', '', HS.tag('ผู้รอดคนสุดท้าย', 'gold'));
+    if (h.kind === 'left') return row('🚪', '', HS.tag('ออกจากเกม', 'muted'));
+    if (h.kind === 'timeout') return row('⏰', '', HS.tag(h.auto === 'call' ? 'หมดเวลา · ท้าให้' : 'หมดเวลา · ลงให้', 'muted'));
+    // โทษ (kind = เหตุผล: caught / challenge-fail / devil / shot / life)
+    if (h.icon === '🔫') return row('🔫', '<small>' + escapeHtml(h.shots) + '/' + escapeHtml(h.chambers || 6) + '</small>', HS.tag('แชะ · รอด', 'up'));
+    if (h.icon === '💔') return row('💔', '<small>' + escapeHtml('❤'.repeat(Math.max(0, h.lives || 0))) + '</small>', HS.tag('เสียหัวใจ', 'down'));
+    return '';
+  }
   function renderHistory(state) {
-    $('#historyFeed').html((state.history || []).slice(0, 6).map(function(item) {
-      return '<div class="lr-feed-item">' + escapeHtml((item.icon || '') + ' ' + (item.text || '')) + '</div>';
-    }).join('') || '');
+    if (state) histState = state;
+    if (!hist || !hist.isOpen() || !histState) return;
+    // ประวัติใหม่สุดอยู่บน และแถว "รอบ" ถูกเขียนตอนเริ่มรอบ → จัดกลุ่มให้หัวรอบอยู่เหนือแถวของรอบตัวเองจริง ๆ
+    const groups = [];
+    let cur = [];
+    (histState.history || []).forEach(function(h) {
+      if (h.kind === 'round') { groups.push({ head: h, rows: cur }); cur = []; }
+      else cur.push(h);
+    });
+    if (cur.length) groups.push({ head: null, rows: cur });
+    const out = groups.map(function(g) {
+      const rows = g.rows.map(function(h) { return histRow(histState, h); }).filter(Boolean).join('');
+      const head = g.head ? '<div class="hs-sep">🎴 รอบ ' + escapeHtml(g.head.round || '') + (g.head.rank ? ' · ไพ่บนโต๊ะ ' + histCard(g.head.rank) : '') + '</div>' : '';
+      return rows || head ? head + rows : '';
+    }).join('');
+    hist.render(out || '<div class="hs-empty">ยังไม่มี</div>', true);
   }
 
   function timerHint(state) {
@@ -1247,14 +1290,6 @@ $(function() {
   }
   $('#lrSidebarBtn').on('click', function() { setSidebarOpen(!$('#playerSidebar').hasClass('open')); });
   // มือถือ: จอเดียวจบ — บันทึกเกมเป็นแผ่นล่าง · ปุ่มแชทอยู่แถบบน (ไม่ลอยทับไพ่ในมือ)
-  function setLogSheet(open) {
-    $('#lrLog').toggleClass('is-open', open);
-    $('#lrSheetBackdrop').toggleClass('is-open', open);
-    $('#lrLogBtn').attr('aria-expanded', open ? 'true' : 'false');
-  }
-  $('#lrLogBtn').on('click', function() { setLogSheet(!$('#lrLog').hasClass('is-open')); });
-  $('#lrLogClose, #lrSheetBackdrop').on('click', function() { setLogSheet(false); });
-  $(document).on('keydown', function(e) { if (e.key === 'Escape') setLogSheet(false); });
   (function() {
     const mq = window.matchMedia('(max-width: 640px)');
     const chat = document.getElementById('toggleChat');
@@ -1263,7 +1298,6 @@ $(function() {
     function place() {
       if (mq.matches) document.querySelector('.lr-meta').appendChild(chat);
       else anchor.parentNode.insertBefore(chat, anchor.nextSibling);
-      if (!mq.matches) setLogSheet(false);
     }
     place();
     if (mq.addEventListener) mq.addEventListener('change', place);

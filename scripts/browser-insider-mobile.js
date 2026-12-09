@@ -25,6 +25,7 @@ let checks = 0;
 function assert(c, m) { if (!c) throw new Error(m); checks += 1; }
 // INSIDER_FIT_SOFT=1: รายงานจุดที่ไม่พอดีจอแต่เล่นต่อจนจบ (ใช้ตอนไล่แก้ CSS)
 const SOFT = process.env.INSIDER_FIT_SOFT === '1';
+function assert_noRows(n) { if (n) throw new Error('ประวัติระหว่างเล่นต้องว่าง แต่มี ' + n + ' แถว'); }
 function fitAssert(c, m) { if (!c && SOFT) { console.log('  ⚠️ ' + m); return; } assert(c, m); }
 const IGNORE = /favicon|manifest|service-worker|autoplay|play\(\) failed|AudioContext|\.mp3|vibrate|googleapis|gstatic|ERR_SOCKET_NOT_CONNECTED|Failed to load resource/i;
 
@@ -171,6 +172,13 @@ function fitProbe(selectors) {
         fitAssert(chatFit.scroll <= 1 && chatFit.hidden.length === 0, 'แชทบนมือถือ: ช่องพิมพ์/ปุ่มส่งต้องอยู่ในจอ ' + JSON.stringify(chatFit));
         await asker.page.screenshot({ path: path.join(SHOT_DIR, '04b-chat-open-' + asker.tag + '-390.png') });
         await asker.page.click('#closeChat');
+        // ผู้ดำเนินเกมตอบ ✅ ใช่ 1 ข้อ → ประวัติรอบต้องนับ "ถาม 1 ข้อ"
+        await gm.page.click('#openChatFromCountdown');
+        await gm.page.waitForSelector('.gm-reply-btn.gm-yes', { state: 'visible', timeout: 5000 });
+        await gm.page.waitForFunction(() => document.querySelectorAll('#chatMessages .chat-message-wrapper').length > 0, null, { timeout: 5000 });
+        await gm.page.click('.gm-reply-btn.gm-yes');
+        await delay(400);
+        await gm.page.click('#closeChat');
         // ดูบทของฉัน (แผ่นบท)
         await asker.page.click('#insRoleToggle');
         await asker.page.waitForSelector('#insRolePanel', { state: 'visible' });
@@ -198,20 +206,60 @@ function fitProbe(selectors) {
         await snap('07-vote1');
         for (const p of voters1) await p.page.click('.ins-vote1-btn[data-vote1="no"]');
 
+        // ---------- 7b. ประวัติ 🕘 ระหว่างเล่น: ต้องว่าง (ห้ามรั่วคำลับ/จอมบงการก่อนรอบจบ)
+        // (assert จริง ไม่ผ่าน fitAssert — โหมด INSIDER_FIT_SOFT ห้ามทำให้เช็กการรั่วกลายเป็นแค่คำเตือน)
+        const checkHistory = require('./history-sheet-check');
+        const insiderSecret = { forbid: [new RegExp(SECRET), /จอมบงการ|พลเมืองชนะ|ทุกคนแพ้/], forbidSel: ['[data-kind="word"]', '[data-kind="insider"]', '[data-kind="picked"]', '[data-kind="questions"]'] };
+        for (const p of players) {
+            await checkHistory(p.page, { button: '#insHistBtn', label: 'insider/play/' + p.tag, minRows: 0, ...insiderSecret, assert, shot: path.join(process.env.HISTORY_SHOT_DIR || SHOT_DIR, 'insider-history-play-' + p.tag + '.png') });
+            assert_noRows(await p.page.$$eval('.hs:not([hidden]) .hs-row', e => e.length));
+        }
         // ---------- 8. ชี้ตัว
         for (const p of players) await p.page.waitForSelector('.btn-vote2-player', { state: 'visible', timeout: 10000 });
         for (const p of players) {
             if (await p.page.$('.btn-vote2-player:not([disabled])')) await p.page.click('.btn-vote2-player:not([disabled]) >> nth=0');
         }
         await snap('08-vote2-picked');
-        for (const p of players) {
-            if (await p.page.$('#confirmVote2Btn:not([disabled])')) await p.page.click('#confirmVote2Btn');
+        const voters2 = [];
+        for (const p of players) if (await p.page.$('#confirmVote2Btn:not([disabled])')) voters2.push(p);
+        assert(voters2.length >= 2, 'ต้องมีคนโหวตชี้ตัวอย่างน้อย 2 คน');
+        await voters2[0].page.click('#confirmVote2Btn');
+        // โหวตสดบนมือถือ: แถบ "ใคร → ใคร" เห็นบนกระดาน (ไม่ซ่อนแล้ว) และในแผ่น 🕘 · ยังไม่เฉลยอะไร · ที่ 360 ก็ยังพอดีจอ
+        const watcher2 = voters2[1];
+        await watcher2.page.waitForFunction(() => /→/.test(document.getElementById('vote2LiveFeedList')?.textContent || ''), null, { timeout: 8000 });
+        assert(await watcher2.page.isVisible('#vote2LiveFeedList'), 'insider: แถบโหวตสดต้องเห็นบนมือถือ');
+        for (const size of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
+            await watcher2.page.setViewportSize(size);
+            await delay(200);
+            await checkHistory.checkFit(watcher2.page, { bar: '.ins-exitbar', label: `insider/vote2/${size.width}`, assert });
+            const f = await watcher2.page.evaluate(fitProbe, ['#confirmVote2Btn', '#vote2LiveFeedList']);
+            assert(f.hidden.length === 0, `insider/vote2/${size.width}: ปุ่มยืนยัน/แถบโหวตสดต้องอยู่ในจอ ${f.hidden.join(', ')}`);
+            await checkHistory(watcher2.page, { button: '#insHistBtn', label: `insider/vote2/${size.width}`, minRows: 1, require: [/โหวตตอนนี้/], ...insiderSecret, assert, shot: path.join(process.env.HISTORY_SHOT_DIR || SHOT_DIR, `insider-history-vote2-${size.width}.png`) });
         }
+        for (const p of voters2.slice(1)) await p.page.click('#confirmVote2Btn');
 
         // ---------- 9. ผล (เลื่อนในกล่องผลได้ แต่หน้าไม่เลื่อน)
         for (const p of players) await p.page.waitForSelector('#vote2Result', { state: 'visible', timeout: 25000 });
         await delay(1200);
         await snap('09-result');
+        // ---------- 10. ประวัติ 🕘 หลังรอบจบ: มีคำลับ + จอมบงการ เป็นแถวภาพ
+        const endRequire = [/รอบ 1/, new RegExp(SECRET), /ถาม 1 ข้อ/, /พลเมืองชนะ|จอมบงการชนะ/, /จอมบงการ/, /โดนชี้/, /\d+ เสียง/];
+        for (const p of players) {
+            await checkHistory(p.page, { button: '#insHistBtn', label: 'insider/end/' + p.tag, minRows: 4, require: endRequire, forbidSel: ['[data-kind="live-vote"]'], assert, shot: path.join(process.env.HISTORY_SHOT_DIR || SHOT_DIR, 'insider-history-end-' + p.tag + '.png') });
+        }
+        await players[0].page.setViewportSize({ width: 360, height: 740 });
+        await delay(200);
+        await checkHistory.checkFit(players[0].page, { bar: '.ins-exitbar', label: 'insider/end/360', assert });
+        await checkHistory(players[0].page, { button: '#insHistBtn', label: 'insider/end/360', minRows: 4, require: endRequire, assert, shot: path.join(process.env.HISTORY_SHOT_DIR || SHOT_DIR, 'insider-history-end-360.png') });
+        // ประวัติอยู่ที่เซิร์ฟเวอร์: เปิดแท็บใหม่ (อีกเครื่อง/ไม่มี sessionStorage เดิม) ก็ยังเห็นรอบที่จบ
+        const fresh = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+        await fresh.addInitScript(() => { try { sessionStorage.insiderPromoSeen = '1'; localStorage.setItem('ig-firstplay-insider', '1'); } catch (e) {} });
+        const freshPage = await fresh.newPage();
+        await freshPage.goto(`${base}/game/${roomId}?playerId=${players[1].playerId}`, { waitUntil: 'domcontentloaded' });
+        await freshPage.waitForSelector('#insHistBtn', { state: 'visible', timeout: 15000 });
+        await delay(1500);
+        await checkHistory(freshPage, { button: '#insHistBtn', label: 'insider/end/new-tab', minRows: 4, require: [/รอบ 1/, new RegExp(SECRET), /ถาม 1 ข้อ/], assert });
+        await fresh.close();
 
         console.log(`✅ Insider มือถือจอเดียวจบ ผ่าน ${checks} checks · ${shots.length} ภาพ → ${SHOT_DIR}`);
     } catch (error) {

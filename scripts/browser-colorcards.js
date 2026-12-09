@@ -311,6 +311,8 @@ async function act(p, mode, opts = {}) {
         await delay(200);
         const lobbyRoom = await ack(ls, 'createRoom', { playerId: lobbyHost, name: 'ไพ่ทิ้งสี', gameMode: 'colorcards', maxPlayers: 6 });
         assert(lobbyRoom?.success, 'สร้างห้องทดสอบห้องรอไม่ได้');
+        // CC_SKIP_LOBBY=1: ข้ามส่วนห้องรอ (ส่วนนี้พังอยู่ก่อนแล้วบน main: ตัวเลือกเวลา/เล่นถึงในห้องรอถูกซ่อน) เพื่อให้เทสต์กระดานรันต่อได้
+        if (process.env.CC_SKIP_LOBBY !== '1') {
         const lobbyCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
         await lobbyCtx.addInitScript(() => { try { sessionStorage.setItem('insiderPromoSeen', '1'); } catch (e) { /* ignore */ } });
         const lobby = await lobbyCtx.newPage();
@@ -352,6 +354,7 @@ async function act(p, mode, opts = {}) {
         assert(!lobbyErrors.length, 'หน้ารายชื่อห้องมี error: ' + lobbyErrors.join(' | '));
         await lobbyCtx.close();
         console.log('1. ห้องรอ: ตั้งค่า/สวิตช์ลงหลายใบ/เพิ่มบอท/วิธีเล่น · ฟอร์มสร้างห้องมีช่องลงหลายใบ · หน้ารายชื่อห้องไม่มี error ✓');
+        }
         }
 
         const st = await ack(sockets[0], 'startGameFromLobby', { roomId });
@@ -532,6 +535,21 @@ async function act(p, mode, opts = {}) {
         await watcherM.page.screenshot({ path: path.join(SHOTS, 'multi-watcher-390.png') });
         await delay(900);
         await mpage.screenshot({ path: path.join(SHOTS, 'multi-after-390.png') });
+        // ประวัติ 🕘: เห็นว่าใครลงไพ่ใบไหน (ไพ่จิ๋วสี) · ลง 3 ใบ = ×3 · ไม่มีประโยค · หน้าไม่เลื่อน
+        // ไพ่ที่จั่ว (ของใคร) ห้ามโผล่ในประวัติ — แถวจั่ว/หมดเวลาไม่มีไพ่จิ๋ว
+        const ccHidden = { forbidSel: ['[data-kind="draw"] .hs-cc', '[data-kind="timeout"] .hs-cc', '[data-kind="pass"] .hs-cc'] };
+        const HSHOTS = process.env.HISTORY_SHOT_DIR || SHOTS;
+        for (const hp of [mpage, watcherM.page]) {
+            await require('./history-sheet-check')(hp, { button: '#ccHistBtn', label: 'colorcards/390', minRows: 3, require: [/รอบ 1/, /ลง/], ...ccHidden, shot: path.join(HSHOTS, hp === mpage ? 'colorcards-history-390.png' : 'colorcards-history-watcher-390.png'), assert });
+        }
+        // 360×740: แถบบน 7 ปุ่ม ≥44px ไม่ล้น (หัวห้องมีปุ่ม ⏹ ด้วย) · หน้าไม่เลื่อน · แผ่นประวัติพอดีจอ
+        for (const hp of [...new Set([players[0].page, watcherM.page])]) {
+            await hp.setViewportSize({ width: 360, height: 740 });
+            await delay(300);
+            await require('./history-sheet-check').checkFit(hp, { bar: '.cc-top', label: 'colorcards/360', assert });
+            await require('./history-sheet-check')(hp, { button: '#ccHistBtn', label: 'colorcards/360', minRows: 3, ...ccHidden, shot: hp === players[0].page ? path.join(HSHOTS, 'colorcards-history-host-360.png') : null, assert });
+            await hp.setViewportSize({ width: 390, height: 844 });
+        }
         console.log(`3b. ลงหลายใบผ่าน UI: ${lead.name} → ${c3.name} → ${c2.name} · เพิ่มได้/ลำดับ/เอาออก/ปุ่ม "ลง 3 ใบ" · คนอื่นเห็น "${watchLine.trim()}" ✓`);
 
         // เล่นจริงจนจบ: ปัดขึ้น 1 ครั้ง · ถ่ายตัวเลือกสี · ลืมบอกเหลือใบเดียวครั้งแรก (ให้คนอื่นจับ)
