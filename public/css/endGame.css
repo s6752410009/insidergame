@@ -65,6 +65,8 @@
 .eg-podium { flex: 0 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 8px; }
 .eg-pod { display: grid; justify-items: center; align-content: end; gap: 3px; min-width: 0; }
 .eg-pod.is-empty { visibility: hidden; }
+/* 2 คน: โพเดียมสองแท่งอยู่กลางจอ ไม่เว้นช่องว่างด้านขวา */
+.eg-podium.is-short { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(100%, 300px); margin-inline: auto; }
 .eg-crown { font-size: 1.6rem; line-height: 1; animation: egCrown 1.6s ease-in-out infinite alternate; }
 @keyframes egCrown { to { transform: translateY(-4px) rotate(-6deg); } }
 .eg-pod-name { font-weight: 700; font-size: 0.9rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -78,7 +80,7 @@
 @keyframes egPop { from { transform: scale(0.8); opacity: 0; } }
 
 /* โต๊ะทุกคน: บทเปิดหมด ฝั่งชนะทอง ฝั่งแพ้จาง */
-.eg-roster { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; align-content: start; padding: 2px; }
+.eg-roster { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 6px; align-content: start; padding: 2px; }
 .eg-seat { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px; min-height: 52px; padding: 5px 7px; border-radius: 12px; text-align: left; background: var(--eg-navy-2); border: 1px solid var(--eg-line); }
 .eg-seat.is-won { background: linear-gradient(160deg, oklch(0.34 0.06 80 / 0.55), var(--eg-navy-2)); border-color: oklch(0.85 0.12 82 / 0.55); }
 .eg-seat.is-lost { opacity: 0.78; }

@@ -1420,6 +1420,35 @@ $(function() {
     }
   }
 
+  // หน้าจบแบบโพเดียม (ชุดเดียวกับทุกโหมด public/js/endGame.js): อันดับตามลำดับตกรอบ + การ์ดที่เหลือ
+  function renderEndPodium(state) {
+    if (state.phase !== 'finished' || !state.winner) { eg.hide(); return; }
+    const rows = (state.players || []).map(function(p) {
+      const cards = (p.finalHand || []).concat(p.revealed || []).map(function(c) { return c && c.thaiName; }).filter(Boolean);
+      return {
+        playerId: p.playerId, name: p.name, avatar: p.avatar, color: p.color, avatarFrame: p.avatarFrame, avatarImage: p.avatarImage,
+        isSelf: p.playerId === playerId, rank: Number(p.place) || 99,
+        role: cards.slice(0, 2).join(' · '),
+        sub: cards.slice(0, 2).join(' · ')
+      };
+    }).sort(function(a, b) { return a.rank - b.rank; });
+    const meRow = rows.find(function(r) { return r.isSelf; });
+    const iWon = state.winner.playerId === playerId;
+    const podium = rows.slice(0, 3).map(function(r) { return Object.assign({}, r, { value: r.rank === 1 ? 'รอด' : 'ตกที่ ' + r.rank }); });
+    const rest = rows.slice(3).map(function(r) { return Object.assign({}, r, { won: false, tag: '#' + r.rank, tagOut: true }); });
+    eg.show({
+      key: 'cp:' + state.step,
+      tone: meRow ? (iWon ? 'win' : 'lose') : 'neutral',
+      kicker: meRow ? (iWon ? '🏆 คุณชนะ' : 'คุณได้อันดับ ' + meRow.rank) : 'จบเกม',
+      title: (iWon ? 'คุณ' : (state.winner.name || '-')) + ' รอดคนสุดท้าย',
+      podium: podium,
+      roster: rest,
+      host: !!isRoomAdmin,
+      detailLabel: '📜 ดูบันทึก',
+      returnEndsAt: Number(state.returnLobbyEndsAt) || 0
+    });
+  }
+
   function renderState(state) {
     if (!state || !state.players) return;
     // เปลี่ยนเฟสแล้วล้างตัวเลือกค้าง กันกดพลาดข้ามเฟส
@@ -1450,6 +1479,7 @@ $(function() {
     renderPlayers(state);
     renderHistory(state);
     updateTimer();
+    renderEndPodium(state);
     paintCountdowns();
     applyMotion(state);
     pingCoupNeed(state);
@@ -1736,8 +1766,11 @@ $(function() {
     if (!currentState) return;
     currentState.returnLobbyEndsAt = Number(data && data.endsAt) || (nowMs() + (Number(data && data.countdown) || 10) * 1000);
     updateTimer();
+    eg.setReturnEndsAt(currentState.returnLobbyEndsAt);
   });
   socket.on('restartGame', function() { if (exit.isLeaving()) return; allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; });
+  // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+  const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return exit.isLeaving(); }, onNavigate: function() { allowNavigation = true; } });
   socket.on('gameStarting', function() { if (exit.isLeaving()) return; allowNavigation = true; window.location.href = '/game/' + roomId + '?playerId=' + playerId; });
   socket.on('kickedFromRoom', function(data) {
     if (exit.isLeaving()) return;
@@ -1769,8 +1802,6 @@ $(function() {
     const cardChips = list => (list.length
       ? list.map(c => '<span class="cpr-chip">' + escapeHtml(c.icon + ' ' + c.name) + '</span>').join('')
       : '<span class="cpr-empty">—</span>');
-  // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
-  const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return exit.isLeaving(); }, onNavigate: function() { allowNavigation = true; } });
 
     const rows = players.map(p => {
       const isTurn = p.playerId === data.turnPlayerId;

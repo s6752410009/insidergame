@@ -319,6 +319,24 @@ function advanceTurn(room) {
 function eliminate(player) {
     player.alive = false;
     player.coins = 0;
+    // ลำดับตกรอบ (โพเดียมหน้าจบ): ตกทีหลัง = อันดับดีกว่า
+    eliminate.seq = (eliminate.seq || 0) + 1;
+    player.outAt = Date.now() * 1000 + (eliminate.seq % 1000);
+}
+
+/** อันดับตอนจบ: ผู้ชนะ = 1 แล้วไล่จากคนที่ตกรอบทีหลังสุด */
+function placements(state) {
+    const players = (state && state.players) || [];
+    const winnerId = state && state.winner && state.winner.playerId;
+    const ordered = players.slice().sort((a, b) => {
+        if (a.playerId === winnerId) return -1;
+        if (b.playerId === winnerId) return 1;
+        if (a.alive !== b.alive) return a.alive ? -1 : 1;
+        return (Number(b.outAt) || 0) - (Number(a.outAt) || 0);
+    });
+    const place = {};
+    ordered.forEach((p, i) => { place[p.playerId] = i + 1; });
+    return place;
 }
 
 /** บังคับให้ผู้เล่นหงายการ์ด 1 ใบ — ถ้าเหลือใบเดียวหงายให้เลย */
@@ -1011,6 +1029,7 @@ function buildClientState(room, viewerPlayerId) {
     const state = room.gameState;
     const viewer = getPlayer(room, viewerPlayerId);
     const isFinished = state.phase === 'finished';
+    const place = isFinished ? placements(state) : null;
 
     return {
         mode: 'coup',
@@ -1057,6 +1076,7 @@ function buildClientState(room, viewerPlayerId) {
                 : player.influence.length,
             // จบเกมแล้วเปิดการ์ดที่เหลือของทุกคน ให้ดูย้อนได้ว่าใครถืออะไร/ใครโกหก
             finalHand: isFinished ? player.influence.map(id => CARD_DEFINITIONS[id]) : null,
+            place: place ? place[player.playerId] : null,
             // การ์ดที่หงายแล้วทุกคนเห็นได้ ส่วนคว่ำอยู่เห็นแค่จำนวน
             revealed: player.revealed.map(id => CARD_DEFINITIONS[id]),
             isSelf: player.playerId === viewerPlayerId,
@@ -1129,5 +1149,6 @@ module.exports = {
     getPendingResponders,
     getPendingBlockResponders,
     getEligibleBlockers,
-    buildClientState
+    buildClientState,
+    placements
 };

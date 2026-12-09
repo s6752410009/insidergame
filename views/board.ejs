@@ -3320,6 +3320,46 @@ $(function() {
             : { win: false, why: explainMiss(result, sortedVotes) };
     }
 
+    // หน้าจบแบบโพเดียม (ชุดเดียวกับทุกโหมด public/js/endGame.js): ฝ่ายที่ชนะ + เฉลยบททุกคน + ฮีโร่ประจำเกม
+    var insEndRound = 0;
+    function showInsiderPodium(result, myOutcome) {
+        if (!window.EndGame || !result) return;
+        insEndRound += 1;
+        var citizensWon = !!result.hasWon && !result.everyoneLoses;
+        var traitorWon = !result.hasWon && !result.everyoneLoses;
+        var roleIcon = function(role) { return role === TRAITOR_ROLE ? '😈 ' : role === GM_ROLE ? '🎙️ ' : '👤 '; };
+        var roster = (result.allRoles || []).map(function(p) {
+            var isTraitor = p.role === TRAITOR_ROLE;
+            return {
+                playerId: p.playerId, name: p.name, avatar: p.avatar, color: p.color, avatarFrame: p.avatarFrame, avatarImage: p.avatarImage,
+                role: roleIcon(p.role) + p.role,
+                won: result.everyoneLoses ? false : (isTraitor ? traitorWon : citizensWon),
+                isSelf: !!p.playerId && p.playerId === playerId,
+                tag: p.playerId && p.playerId === result.guesserId ? '🎯' : ''
+            };
+        }).sort(function(a, b) { return (b.won ? 1 : 0) - (a.won ? 1 : 0); });
+        var mvp = null;
+        if (citizensWon) {
+            var g = roster.find(function(r) { return r.playerId && r.playerId === result.guesserId && r.role.indexOf(TRAITOR_ROLE) < 0; });
+            if (g) mvp = Object.assign({}, g, { badge: '🎯 MVP · ทายคำถูก', sub: result.word ? 'คำลับ “' + result.word + '”' : '' });
+        } else if (traitorWon) {
+            var t = roster.find(function(r) { return r.role.indexOf(TRAITOR_ROLE) >= 0; });
+            if (t) mvp = Object.assign({}, t, { badge: '😈 MVP · เนียนสุด', sub: 'รอดการโหวต' });
+        }
+        eg.show({
+            key: 'ins:' + insEndRound,
+            tone: myOutcome ? (myOutcome.win ? 'win' : 'lose') : 'neutral',
+            kicker: myOutcome ? (myOutcome.win ? '🏆 คุณชนะ' : 'คุณแพ้') : 'จบเกม',
+            title: result.everyoneLoses ? '⌛ หมดเวลา ทุกคนแพ้' : (citizensWon ? 'พลเมืองชนะ' : 'จอมบงการชนะ'),
+            why: result.word && !(mvp && citizensWon) ? 'คำลับ “' + result.word + '”' : '',
+            mvp: mvp,
+            roster: roster,
+            host: !!isRoomAdmin,
+            detailLabel: '📊 ดูโหวต',
+            returnEndsAt: Date.now() + 15000
+        });
+    }
+
     function getResultIssue(result) {
         const numTraitors = result.numTraitors || 1;
         let isWin = result.hasWon;
@@ -3827,6 +3867,13 @@ $(function() {
     const playerId = '<%= player.playerId || "" %>';
     const playerName = '<%= player.name %>';
     const roomId = '<%= room.roomId %>';
+    // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
+    const eg = window.EndGame.create({
+        socket: socket, roomId: roomId, playerId: playerId,
+        isLeaving: function() { return !!(insExit && insExit.isLeaving()); },
+        onNavigate: function() { allowNavigation = true; },
+        onRematch: function() { $('#returnToLobbyModal').hide(); if (vote2ReturnInterval) clearInterval(vote2ReturnInterval); }
+    });
     let isInitialized = false; // ป้องกันการ init ซ้ำ
 
     // ฟังก์ชันสำหรับ init room
@@ -3867,13 +3914,6 @@ $(function() {
         soundNotify('mysterious');
     <% } %>
     // รับข้อมูลอัปเดตห้อง (รายชื่อผู้เล่น)
-    // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
-    const eg = window.EndGame.create({
-        socket: socket, roomId: roomId, playerId: playerId,
-        isLeaving: function() { return !!(insExit && insExit.isLeaving()); },
-        onNavigate: function() { allowNavigation = true; },
-        onRematch: function() { $('#returnToLobbyModal').hide(); if (vote2ReturnInterval) clearInterval(vote2ReturnInterval); }
-    });
     socket.on('roomUpdate', function(data) {
         if (data.players) {
             updateOnlinePlayerList(data.players);
@@ -4002,6 +4042,7 @@ $(function() {
         stopStartGameTimer();
         stopVote2Countdown();
         if (vote2ReturnInterval) { clearInterval(vote2ReturnInterval); vote2ReturnInterval = null; }
+        eg.hide();
         $('#reveal button').text('เปิดเผยคำ');
         $('#wordForm button[type=submit]').prop('disabled', false).text('ส่ง');
         $('#wordInput').val('');
@@ -4316,6 +4357,7 @@ $(function() {
         window.scrollTo(0, Math.max(0, ($('#vote2Result').offset() || { top: 0 }).top - 12));
         soundNotify('tada');
         startVote2ReturnCountdown(15);
+        showInsiderPodium(result, myOutcome);
         
         // ไม่มี toast ผลเกมแล้ว — การ์ดผลบอกครบ (ผลของฉัน + ผลทีม) toast ซ้ำไปบังหัวการ์ด
         
@@ -4331,6 +4373,7 @@ $(function() {
             $('#returnToLobbyModal').css('display', 'flex');
         }
         startVote2ReturnCountdown(countdown);
+        eg.setReturnEndsAt(Date.now() + countdown * 1000);
     });
 
     socket.on('redirectToLobby', function(data) {

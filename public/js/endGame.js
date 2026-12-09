@@ -70,7 +70,7 @@
                 (model.why ? '<p class="eg-why">' + esc(model.why) + '</p>' : '') +
             '</div>' +
             (mvp ? '<div class="eg-mvp" data-eg-mvp="' + esc(mvp.playerId || '') + '">' + ava(mvp, true) + '<span><span class="eg-mvp-badge">' + esc(mvp.badge || '🏅 MVP') + '</span><span class="eg-mvp-name">' + esc(mvp.isSelf ? 'คุณ' : mvp.name) + '</span>' + (mvp.sub ? '<span class="eg-mvp-sub">' + esc(mvp.sub) + '</span>' : '') + '</span></div>' : '') +
-            (pod.length ? '<div class="eg-podium">' + podHtml(pod[1], 'r2') + podHtml(pod[0], 'r1') + podHtml(pod[2], 'r3') + '</div>' : '') +
+            (pod.length ? '<div class="eg-podium' + (pod.length < 3 ? ' is-short' : '') + '">' + podHtml(pod[1], 'r2') + podHtml(pod[0], 'r1') + (pod.length >= 3 ? podHtml(pod[2], 'r3') : '') + '</div>' : '') +
             (roster.length ? '<div class="eg-roster" role="list">' + roster.map(seatHtml).join('') + '</div>' : '') +
             '<div class="eg-foot">' + buttonsHtml({ host: !!model.host, again: model.againLabel, back: model.backLabel }) +
                 (model.detailLabel ? '<button type="button" class="eg-btn eg-btn--ghost" data-eg-close>' + esc(model.detailLabel) + '</button>' : '') +

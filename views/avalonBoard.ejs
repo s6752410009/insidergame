@@ -1112,6 +1112,8 @@ $(function() {
     overlayKind = null;
     $('#avOverlay').removeClass('is-on');
     $('#avSheet').empty();
+    // ปิดฉากเฉลย (แทง/ผลภารกิจสุดท้าย) แล้วค่อยขึ้นโพเดียม
+    if (S && S.phase === 'finished') renderEndPodium();
   }
   $('#avOverlay').on('click', function(e) {
     if (e.target === this || $(e.target).is('[data-close]')) closeOverlay();
@@ -1273,6 +1275,41 @@ $(function() {
   };
   window.gameCues.bindToggle('#avSoundBtn');
 
+  // หน้าจบแบบโพเดียม (ชุดเดียวกับทุกโหมด public/js/endGame.js): ฝ่ายที่ชนะ + บททุกคน + ฮีโร่ประจำเกม
+  function renderEndPodium() {
+    if (S.phase !== 'finished' || !S.winner || S.winner.abandoned) { eg.hide(); return; }
+    // ฉากเฉลยยังเปิดอยู่ (แทง/ผลภารกิจ) — รอปิดก่อน แล้ว closeOverlay จะเรียกซ้ำ
+    if (overlayKind && overlayKind !== 'role') return;
+    const w = S.winner;
+    const mine = me();
+    const roster = (S.players || []).filter(function(p) { return p.role; }).map(function(p) {
+      return {
+        playerId: p.playerId, name: p.name, avatar: p.avatar, color: p.color, avatarFrame: p.avatarFrame, avatarImage: p.avatarImage,
+        role: (p.role.icon ? p.role.icon + ' ' : '') + p.role.thaiName,
+        won: p.team === w.team, isSelf: !!p.isSelf,
+        tag: p.isAssassin ? '🗡' : (p.left ? 'ออก' : ''), tagOut: !!p.left && !p.isAssassin
+      };
+    }).sort(function(a, b) { return (b.won ? 1 : 0) - (a.won ? 1 : 0); });
+    // ฮีโร่: ฝ่ายดีชนะ = เมอร์ลิน (รอดถึงจบ) · ฝ่ายร้ายชนะ = มือสังหาร
+    const heroSrc = (S.players || []).find(function(p) {
+      return p.role && (w.team === 'good' ? p.role.id === 'merlin' : (p.isAssassin || p.role.id === 'assassin'));
+    });
+    const hero = heroSrc ? roster.find(function(r) { return r.playerId === heroSrc.playerId; }) : null;
+    const heroBadge = w.team === 'good' ? '🔮 MVP · เมอร์ลินรอด' : (w.reason === 'assassin' ? '🗡 MVP · แทงถูกตัว' : '🗡 MVP · มือสังหาร');
+    eg.show({
+      key: 'av:' + S.step,
+      tone: mine && mine.team ? (mine.team === w.team ? 'win' : 'lose') : 'neutral',
+      kicker: mine && mine.team ? (mine.team === w.team ? '🏆 คุณชนะ' : 'คุณแพ้') : 'จบเกม',
+      title: w.team === 'good' ? 'ฝ่ายดีชนะ' : 'ฝ่ายร้ายชนะ',
+      why: w.text || '',
+      mvp: hero ? Object.assign({}, hero, { badge: heroBadge, sub: hero.role }) : null,
+      roster: roster,
+      host: !!(S.isHost !== undefined ? S.isHost : isRoomAdmin),
+      detailLabel: '📜 ดูภารกิจ',
+      returnEndsAt: Number(S.returnLobbyEndsAt) || 0
+    });
+  }
+
   function render(state) {
     if (!state || !state.phase) return;
     window.gameCues.feed('avalon', state.history, AV_CUES);
@@ -1294,6 +1331,7 @@ $(function() {
     tickTimer();
     pingNeed();
     playFx();
+    renderEndPodium();
     // ถึงตาต้องกด (หัวหน้า/โหวต/ลงการ์ด/แทง) — เลื่อนแผงปุ่มขึ้นมาให้เห็นทันทีบนมือถือ
     const self = me() || {};
     const needsMe = self.canPickTeam || self.canVote || self.canPlayQuest || self.canAssassinate || self.canUseLady;
@@ -1400,6 +1438,7 @@ $(function() {
   socket.on('returnToLobby', function(data) {
     S.returnLobbyEndsAt = Number(data && data.endsAt) || (Date.now() + (Number(data && data.countdown) || 30) * 1000);
     tickTimer();
+    eg.setReturnEndsAt(S.returnLobbyEndsAt);
   });
   socket.on('restartGame', function() { if (exit.isLeaving()) return; allowNavigation = true; window.location.href = '/room/' + roomId + '?playerId=' + playerId; });
   // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg

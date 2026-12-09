@@ -980,7 +980,7 @@ function endInsiderGameOnTimeout(room) {
         numTraitors: traitors.length,
         finalTraitorName: traitors.length ? traitors.map(t => t.name).join(' และ ') : 'ไม่มีจอมบงการ',
         word: gameState.word || null,
-        allRoles: getInsiderScoringPlayers(gameState).map(p => ({ name: p.name, role: p.role }))
+        allRoles: getInsiderScoringPlayers(gameState).map(insiderEngine.rosterRow)
     };
     io.to(roomId).emit('vote2Ended', gameState.resultVote2);
     recordInsiderStatsOnce(room);

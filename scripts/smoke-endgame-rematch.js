@@ -22,6 +22,25 @@ function unitChecks(check) {
     check.assert(!!endgame.backAction(playing, { canReturnAll: true, gameOver: false }).error, 'กลางเกมใช้กลับห้องไม่ได้');
 }
 
+// สถานะหน้าจบ (โพเดียม) ของ Insider / Coup — ข้อมูลที่บอร์ดใช้วาด
+function endScreenChecks(check) {
+    const coup = require('../games/coupEngine');
+    const state = { winner: { playerId: 'c' }, players: [
+        { playerId: 'a', alive: false, outAt: 100 },
+        { playerId: 'b', alive: false, outAt: 300 },
+        { playerId: 'c', alive: true },
+        { playerId: 'd', alive: false, outAt: 200 }
+    ] };
+    const place = coup.placements(state);
+    check.assert(place.c === 1 && place.b === 2 && place.d === 3 && place.a === 4, 'Coup อันดับ: ชนะ=1 แล้วตกทีหลัง=อันดับดีกว่า ' + JSON.stringify(place));
+
+    const insider = require('../games/insiderEngine');
+    const row = insider.rosterRow({ playerId: 'p1', name: 'A', role: 'x', avatar: '🦊', avatarImage: '/img/a.png' });
+    check.assert(row.playerId === 'p1' && row.role === 'x' && row.avatar === '🦊' && row.avatarImage === '/img/a.png', 'Insider เฉลยบท: มีไอดี บท หน้าตา');
+    const botRow = insider.rosterRow({ playerId: 'bot_1', name: 'B', role: 'y', avatarImage: '/img/b.png' });
+    check.assert(!botRow.avatarImage && botRow.avatar === '👤', 'Insider เฉลยบท: บอทไม่ส่งรูป');
+}
+
 async function joinRoom(check, host, guest, mode, extra = {}) {
     const created = await ack(host.socket, 'createRoom', { playerId: host.id, name: mode + '-endgame', gameMode: mode, maxPlayers: 6, ...extra });
     check.assert(created?.success, 'สร้างห้อง ' + mode + ' ' + JSON.stringify(created));
@@ -81,5 +100,6 @@ async function partyFlow(check, client) {
 
 runSmoke('ENDGAME_REMATCH', {}, async ({ check, client }) => {
     unitChecks(check);
+    endScreenChecks(check);
     await partyFlow(check, client);
 });

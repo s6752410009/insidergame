@@ -17,6 +17,7 @@ require('./isolateTestData');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { checkPodium, dismissPodium } = require('./endgame-probe');
 const { randomUUID } = require('crypto');
 const { io } = require('socket.io-client');
 const { chromium } = require('playwright');
@@ -239,6 +240,11 @@ async function shot(page, name) {
             await delay(500);
         }
         await waitPhase(host, "s.phase === 'finished'", 'จบเกม');
+        // หน้าจบโพเดียม (public/js/endGame.js): อันดับตามลำดับตกรอบ + เล่นอีก/กลับห้อง จอเดียว
+        await checkPodium(host, 'coup-podium-host', { host: true });
+        const podRanks = await host.$$eval('#egEnd .eg-pod', els => els.length);
+        assert(podRanks >= 2 && podRanks <= 3, 'โพเดียม Coup ต้องมี 2-3 อันดับ: ' + podRanks);
+        await dismissPodium(host);
         await assertOneScreen(host, 'จบเกม', ['#cpBackLobbyBtn', '#cpRestartBtn']);
         await shot(host, '5b-finished');
         assert(host.jsErrors.length === 0, 'JS error: ' + host.jsErrors.join(' | '));
