@@ -479,7 +479,9 @@ html.ld-active #toggleChat.ld-chat-btn { position: relative; inset: auto; bottom
 .ld-end[hidden] { display: none; }
 .ld-end-inner { max-width: 520px; margin: 0 auto; display: grid; gap: 10px; text-align: center; }
 .ld-end-kicker { color: var(--st-gold); letter-spacing: 0.08em; font-size: 0.85rem; font-weight: 700; }
-.ld-end-title { font-family: var(--st-display); font-size: 2.1rem; font-weight: 700; line-height: 1.15; margin: 0; overflow-wrap: anywhere; }
+.ld-end-title { font-family: var(--st-display); font-size: 2.4rem; color: var(--st-gold); font-weight: 700; line-height: 1.15; margin: 0; overflow-wrap: anywhere; }
+/* mobile.css ของเว็บมี .content h2 { font-size: 18px !important } — หัวโพเดียมต้องใหญ่สุดบนการ์ด */
+.ld-end h2.ld-end-title { font-size: 2.4rem !important; margin: 0 !important; }
 .ld-next { display: inline-flex; justify-self: center; align-items: center; gap: 8px; padding: 6px 16px; border-radius: 999px; background: var(--st-navy-2); border: 1px solid oklch(0.85 0.12 82 / 0.45); font: 700 0.95rem/1.2 var(--st-display); color: var(--st-gold); }
 .ld-podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 8px; margin-top: 4px; }
 .ld-pod { display: grid; justify-items: center; align-content: end; gap: 4px; min-width: 0; }
@@ -503,7 +505,8 @@ html.ld-active #toggleChat.ld-chat-btn { position: relative; inset: auto; bottom
 .ld-end-btns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 4px; }
 .ld-end-btns .ld-btn { width: 100%; flex-direction: row; }
 .ld-end-btns .ld-btn:only-child { grid-column: 1 / -1; }
-.ld-end-note { font-size: 0.85rem; color: var(--st-muted); }
+.ld-end-note { font-size: 0.85rem; color: var(--st-muted); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; }
+.ld-end-bots { color: var(--st-gold); font-weight: 600; }
 .ld-confetti { position: fixed; left: 0; top: 0; width: 9px; height: 14px; border-radius: 2px; background: var(--c, #f5c86b); z-index: 10031; pointer-events: none; }
 
 /* ---------- /m เมนูทดสอบ (แบบเศรษฐี/ดัมมี่: เลือกเป้าหมาย + หมวดพับได้) ---------- */

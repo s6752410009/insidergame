@@ -60,6 +60,7 @@
 </div>
 <div class="ld-end" id="ldEnd" role="dialog" aria-modal="true" aria-label="สรุปผล" hidden></div>
 
+<% if (room.isSiteAdmin === true) { %>
 <div id="ldDebug" class="ld-debug" hidden role="dialog" aria-label="เมนูทดสอบ /m">
   <div class="ld-debug-head" id="ldDebugHead">
     <span class="ld-debug-title">🛠 /m</span>
@@ -99,6 +100,7 @@
     <div class="ld-debug-note">ไม่แจ้งในแชท · ดูอย่างเดียวยังนับสถิติ · แก้เกม = ไม่นับ</div>
   </div>
 </div>
+<% } %>
 
 <div id="chatBox" class="chat-box" role="dialog" aria-modal="true" aria-labelledby="ldChatTitle" aria-hidden="true" style="display:none;">
   <div class="chat-header">

@@ -254,7 +254,7 @@
   function nowInfo() {
     if (!S || S.status === 'waiting' || phase() === 'lobby') return { ico: '⏳', text: 'รอเริ่มเกม' };
     if (phase() === 'finished') return { ico: '🏁', text: 'จบเกม' };
-    if (phase() === 'reveal' || revealHold) return { ico: '👀', text: 'เปิดถ้วย!' };
+    if (phase() === 'reveal' || (revealHold && !(bidding() && myTurn()))) return { ico: '👀', text: 'เปิดถ้วย!' };
     var t = S.turn && seatOf(S.turn.playerId);
     if (!myTurn()) {
       if (!t) return { ico: '⏳', text: 'รอ' };
@@ -645,7 +645,7 @@
       '<div class="ld-end-btns">' + (host ? '<button type="button" class="ld-btn ld-btn--primary" id="ldAgainBtn">🎲 เล่นอีก</button>' : '') +
       '<button type="button" class="ld-btn" id="ldBackBtn">🏠 กลับห้อง</button></div>' +
       (nr ? '<button type="button" class="ld-btn ld-btn--ghost" id="ldEndHistBtn">🕘 ประวัติ ' + nr + ' รอบ</button>' : '') +
-      '<div class="ld-end-note" id="ldEndNote">' + (host ? '' : 'รอหัวห้องกดเล่นอีก · ') + (S.hasBots ? 'มีบอท ไม่นับสถิติ' : '') + '</div>' +
+      '<div class="ld-end-note">' + (S.hasBots ? '<span class="ld-end-bots">🤖 มีบอท ไม่นับสถิติ</span>' : '') + '<span id="ldEndNote">' + (host ? '' : 'รอหัวห้องกดเล่นอีก') + '</span></div>' +
       '</div>';
   }
   function hideEnd() { if (!el.end.hidden) el.end.hidden = true; endKey = null; }
@@ -698,7 +698,7 @@
       '</div><div class="ld-pt-sep">โกหก! = เปิดถ้วยทุกใบ</div><div class="ld-pt">' +
       ptRow('<b>นับได้ ≥ ที่ทาย</b><small>คนทายรอด</small>', 'คนจับ −1') +
       ptRow('<b>นับได้ &lt; ที่ทาย</b><small>จับได้!</small>', 'คนทาย −1', true) +
-      '</div><div class="ld-sheet-note"><span>⏱ ตาละ 20 วิ · คนเสียเต๋าเริ่มรอบใหม่</span></div>';
+      '</div><div class="ld-sheet-note"><span>⏱ ตาละ ' + Math.round(((S && S.rules && S.rules.turnMs) || 20000) / 1000) + ' วิ · คนเสียเต๋าเริ่มรอบใหม่</span></div>';
   }
   function roundCardHtml(r) {
     var truth = r.outcome === 'truth';
@@ -740,7 +740,11 @@
     if (busy) return;
     busy = true;
     renderDock();
+    // ack หาย (เน็ตหลุด) ต้องไม่ล็อกปุ่มทั้งเกม: ปลดเองหลัง 8 วิ / ตอน state ใหม่ / ตอนหลุด
+    clearTimeout(send.t);
+    send.t = setTimeout(releaseBusy, 8000);
     socket.emit(event, Object.assign({ roomId: roomId, step: S ? S.step : null }, payload || {}), function(res) {
+      clearTimeout(send.t);
       busy = false;
       if (!res || !res.success) {
         toast((res && res.error) || 'ทำรายการไม่สำเร็จ', true);
@@ -751,6 +755,8 @@
       if (done) done(res || {});
     });
   }
+  function releaseBusy() { clearTimeout(send.t); if (!busy) return; busy = false; renderDock(); }
+  socket.on('disconnect', releaseBusy);
   el.faces.addEventListener('click', function(e) {
     var b = e.target.closest('[data-face]');
     if (!b || b.disabled || !S || !bidding()) return;
@@ -794,6 +800,7 @@
     skew = (next.serverNow || Date.now()) - Date.now();
     var prev = S;
     S = next;
+    if (busy && (!prev || prev.step !== S.step)) { clearTimeout(send.t); busy = false; }
     var wasMine = prev && prev.self && prev.self.isTurn;
     if (myTurn() && (!wasMine || (prev && prev.round !== S.round))) {
       // ตาเราเริ่ม: ตั้งตัวเลือกที่ทายต่ำสุดที่ถูกกติกา (หน้าเดิมถ้ายังใช้ได้)
@@ -941,8 +948,13 @@
       return '<button type="button" class="ld-dbg-tgt' + (on ? ' is-on' : '') + '" role="radio" aria-checked="' + on + '" data-tgt="' + esc(p.playerId) + '" style="--tk:' + esc(p.color || '#f5c86b') + '" aria-label="' + esc(p.name) + '">' + tok(p) + '<b>' + p.diceCount + '</b></button>';
     }).join('');
     paintDbgSet();
-    clearTimeout(paintDebug.t);
-    paintDebug.t = setTimeout(requestReveal, 120);
+    // ขอดูเต๋าใหม่เฉพาะตอนเต๋าบนโต๊ะเปลี่ยน (รอบใหม่ / เสีย-ได้เต๋า) ไม่ใช่ทุก state
+    var rk = S.round + ':' + players().map(function(p) { return p.diceCount; }).join(',');
+    if (rk !== paintDebug.rk) {
+      paintDebug.rk = rk;
+      clearTimeout(paintDebug.t);
+      paintDebug.t = setTimeout(requestReveal, 120);
+    }
   }
   function dbgStatus(text, bad) {
     dbg.status.textContent = String(text || '').slice(0, 58);
@@ -951,10 +963,10 @@
     clearTimeout(dbgStatus.t);
     dbgStatus.t = setTimeout(function() { dbg.status.classList.remove('is-on'); }, 3500);
   }
-  function requestReveal() { if (!dbg.panel.hidden) socket.emit('liardice_admin_reveal'); }
-  socket.on('liardice_admin_reveal', function(r) { lastReveal = r || null; paintDbgReveal(); paintDbgSet(); });
-  socket.on('liardice_admin_reveal_denied', function() { lastReveal = null; paintDbgReveal(); });
-  socket.on('liardice_admin_reveal_empty', function() { lastReveal = null; paintDbgReveal(); });
+  function requestReveal() { if (dbg.panel && !dbg.panel.hidden) socket.emit('liardice_admin_reveal'); }
+  socket.on('liardice_admin_reveal', function(r) { if (!dbg.panel) return; lastReveal = r || null; paintDbgReveal(); paintDbgSet(); });
+  socket.on('liardice_admin_reveal_denied', function() { lastReveal = null; if (dbg.panel) paintDbgReveal(); });
+  socket.on('liardice_admin_reveal_empty', function() { lastReveal = null; if (dbg.panel) paintDbgReveal(); });
   function dbgSend(action, extra) {
     socket.emit('liardice_debug_' + action, Object.assign({ roomId: roomId }, extra || {}), function(res) {
       if (res && res.success) { dbgStatus('✓ ' + (res.note || 'เรียบร้อย')); dbgDice = null; requestReveal(); }
@@ -1027,6 +1039,7 @@
       else toast('/m ใช้ได้เฉพาะแอดมินเว็บ', true);
       return true;
     }
+    if (!dbg.panel) return true;
     if (!S || S.phase === 'finished' || S.status !== 'playing') { toast('ยังไม่มีโต๊ะที่กำลังเล่น'); return true; }
     dbg.panel.hidden = false;
     setDebugMin(false);

@@ -273,8 +273,13 @@ async function podium(page, tag, n) {
         title: document.querySelector('.ld-end-title').textContent,
         back: !!document.getElementById('ldBackBtn'),
         again: !!document.getElementById('ldAgainBtn'),
-        hist: !!document.getElementById('ldEndHistBtn')
+        hist: !!document.getElementById('ldEndHistBtn'),
+        note: document.querySelector('.ld-end-note').textContent,
+        titlePx: parseFloat(getComputedStyle(document.querySelector('.ld-end-title')).fontSize),
+        kickerPx: parseFloat(getComputedStyle(document.querySelector('.ld-end-kicker')).fontSize)
     }));
+    ok(/บอท/.test(end.note) && /\d+ วิ/.test(end.note), `${tag}: podium keeps the bot/unranked note next to the countdown "${end.note}"`);
+    ok(end.titlePx >= end.kickerPx * 2, `${tag}: win headline is the strongest text (${end.titlePx}px vs ${end.kickerPx}px)`);
     ok(end.pods === Math.min(3, n) && end.rest === Math.max(0, n - 3), `${tag}: podium shows top ${Math.min(3, n)} + list ${JSON.stringify(end)}`);
     ok(/ชนะ/.test(end.title), `${tag}: podium title ${end.title}`);
     ok(end.back && end.again && end.hist, `${tag}: host sees เล่นอีก + กลับห้อง + ประวัติ`);
@@ -484,6 +489,57 @@ async function playTwo(server, browser, adminId) {
     console.log(`  ✓ ${tag}: ทาย โกหก! รอบถัดไป บอทตกรอบ ชนะ โพเดียม เล่นอีก (390×844 + 360×740)`);
 }
 
+/** ผู้เล่นทั่วไป (ไม่ใช่แอดมินเว็บ): ไม่มีแผง /m ใน DOM · พิมพ์ /m ถูกปฏิเสธ ไม่หลุดเข้าแชท · ไม่เห็นเต๋าคนอื่นก่อนเปิดถ้วย */
+async function playNonAdmin(server, browser) {
+    const tag = 'user';
+    const userId = randomUUID();
+    const { client, session, page } = await setupTable(server, browser, userId, 2);
+    await waitBidding(page);
+    await waitUi(page, () => { const s = window.__liardice.state(); return s && s.phase === 'bidding' && (s.bids || []).length > 0 || (s && s.self && s.self.isTurn); }, null, 30000);
+    const html = await page.content();
+    ok(!/ldDebug|data-dbg|ld-debug|ตั้งเต๋า|จบรอบนี้/.test(html), `${tag}: page ships no /m admin markup`);
+    ok(await page.evaluate(() => !document.getElementById('ldDebug') && window.__LIARDICE__.isSiteAdmin === false), `${tag}: no #ldDebug in the DOM`);
+    const domDice = () => page.evaluate(() => {
+        const skip = '#ldMine, #ldFaces, .ld-bchip, #ldBid, #ldSheet, #ldTrail';
+        const faces = Array.from(document.querySelectorAll('.ld-die-wrap[data-v], .ld-face')).filter(x => !x.closest(skip));
+        const s = window.__liardice.state();
+        const attrs = Array.from(document.querySelectorAll('*')).some(x => Array.from(x.attributes).some(a => /^data-/.test(a.name) && /^\[?\d(,\d)+\]?$/.test(a.value)));
+        return { faces: faces.length, attrs, stateLeak: s.players.some(p => p.dice !== undefined) || !!s.reveal, reveal: window.__liardice.reveal() };
+    });
+    let d = await domDice();
+    ok(d.faces === 0 && !d.attrs && !d.stateLeak && !d.reveal, `${tag}: no other player's dice in DOM / attrs / state before the reveal ${JSON.stringify(d)}`);
+    await page.locator('#ldHistBtn').click();
+    await waitUi(page, () => !document.getElementById('ldSheet').hidden);
+    const histFaces = await page.evaluate(() => document.querySelectorAll('#ldSheet .ld-face, #ldSheet .ld-die-wrap').length);
+    ok(histFaces === 0, `${tag}: history sheet shows no dice before any reveal (${histFaces})`);
+    await page.locator('#ldSheet [data-close]').first().click({ force: true });
+    await waitUi(page, () => document.getElementById('ldSheet').hidden);
+    // พิมพ์ /m → ถูกปฏิเสธ · ไม่ส่งเข้าแชท · ไม่มีแผงโผล่
+    await page.locator('#toggleChat').click();
+    await page.locator('#chatInput').fill('/m');
+    await page.locator('#sendChat').click();
+    await waitUi(page, () => { const t = document.querySelector('.swal2-title'); return t && /แอดมิน/.test(t.textContent); }, null, 5000);
+    await delay(800);
+    const after = await page.evaluate(() => ({
+        panel: !!document.getElementById('ldDebug'),
+        chat: /\/m/.test(document.getElementById('chatMessages').textContent),
+        reveal: window.__liardice.reveal()
+    }));
+    ok(!after.panel && !after.chat && !after.reveal, `${tag}: /m refused, nothing posted, no panel ${JSON.stringify(after)}`);
+    await shoot(page, `${tag}-01-m-refused-390x844`);
+    // ยิง event ตรง ๆ ก็ไม่ได้อะไร
+    await page.evaluate(() => { window.__liardice.emit('liardice_admin_reveal', {}); });
+    await delay(1000);
+    const res = await page.evaluate(() => Promise.race([window.__liardice.emit('liardice_debug_takeDie', {}), new Promise(r => setTimeout(() => r(null), 3000))]));
+    d = await domDice();
+    ok(!d.reveal && !d.stateLeak && d.faces === 0, `${tag}: direct admin_reveal emit returns nothing ${JSON.stringify(d)}`);
+    ok(!res || !res.success, `${tag}: direct /m action refused ${JSON.stringify(res)}`);
+    ok(session.errors.length === 0, `${tag}: console errors ${session.errors.join(' | ')}`);
+    await closeSessions([session]);
+    client.socket.close();
+    console.log(`  ✓ ${tag}: ไม่มีแผง /m · /m ถูกปฏิเสธ · ไม่เห็นเต๋าคนอื่นก่อนเปิดถ้วย`);
+}
+
 async function main() {
     fs.mkdirSync(SHOTS, { recursive: true });
     const adminId = randomUUID();
@@ -493,9 +549,10 @@ async function main() {
     try {
         server = await spawnServer(ENV);
         browser = await chromium.launch();
-        const only = process.env.LIARDICE_TABLES || '6,2';
+        const only = process.env.LIARDICE_TABLES || '6,2,u';
         if (only.includes('6')) await playSix(server, browser, adminId);
         if (only.includes('2')) await playTwo(server, browser, adminId);
+        if (only.includes('u')) await playNonAdmin(server, browser);
     } catch (error) {
         if (server) console.error(server.output().slice(-2500));
         throw error;
