@@ -21,18 +21,18 @@
     --wl-bg: oklch(0.17 0.035 255);
     --wl-surface: oklch(0.21 0.04 255);
     --wl-surface-2: oklch(0.26 0.045 255);
-    --wl-line: oklch(0.85 0.1 185 / 0.2);
+    --wl-line: oklch(0.85 0.1 245 / 0.2);
     --wl-line-soft: oklch(1 0 0 / 0.09);
     --wl-ink: oklch(0.97 0.01 240);
     --wl-soft: oklch(0.86 0.02 240);
     --wl-muted: oklch(0.73 0.03 245);
     --wl-gold: oklch(0.84 0.13 85);
-    --wl-teal: oklch(0.85 0.12 182);
-    --wl-teal-deep: oklch(0.55 0.1 190);
+    --wl-teal: oklch(0.85 0.12 245);
+    --wl-teal-deep: oklch(0.55 0.1 245);
     --wl-coral: oklch(0.75 0.15 32);
     --wl-band2: oklch(0.83 0.13 88);
     --wl-band3: oklch(0.73 0.15 40);
-    --wl-band4: oklch(0.82 0.13 182);
+    --wl-band4: oklch(0.82 0.13 245);
     --wl-win: oklch(0.84 0.15 160);
     --wl-miss: oklch(0.72 0.05 250);
     --wl-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -75,7 +75,7 @@
     display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px;
     padding: 10px 14px 12px; border-radius: 16px; background: var(--wl-surface); border: 1px solid var(--wl-line-soft);
   }
-  .wl-now.is-mine { background: oklch(0.3 0.06 185 / 0.55); border-color: var(--wl-teal); }
+  .wl-now.is-mine { background: oklch(0.3 0.06 245 / 0.55); border-color: var(--wl-teal); }
   .wl-now-phase { font-family: var(--wl-display); font-size: 0.74rem; font-weight: 600; letter-spacing: 0.1em; color: var(--wl-teal); }
   .wl-now-copy { grid-column: 1; font-size: 1.04rem; font-weight: 700; line-height: 1.3; min-width: 0; }
   .wl-now-timer { grid-column: 2; grid-row: 1 / span 2; text-align: right; }
@@ -98,7 +98,7 @@
     display: flex; align-items: center; min-height: 44px; padding: 6px 12px; border-radius: 14px;
     font-family: var(--wl-display); font-weight: 700; font-size: 1rem; line-height: 1.2; min-width: 0;
   }
-  .wl-end--left { background: oklch(0.85 0.12 182 / 0.14); color: var(--wl-teal); border: 1px solid oklch(0.85 0.12 182 / 0.35); justify-content: flex-start; }
+  .wl-end--left { background: oklch(0.85 0.12 245 / 0.14); color: var(--wl-teal); border: 1px solid oklch(0.85 0.12 245 / 0.35); justify-content: flex-start; }
   .wl-end--right { background: oklch(0.75 0.15 32 / 0.14); color: oklch(0.85 0.1 40); border: 1px solid oklch(0.75 0.15 32 / 0.4); justify-content: flex-end; text-align: right; }
   .wl-end span { overflow-wrap: anywhere; }
   .wl-arrow { color: var(--wl-muted); font-size: 1.1rem; }
@@ -156,7 +156,7 @@
   .wl-pin-dot .pa-content { width: 16px !important; height: 16px !important; }
   .wl-pin-dot { flex: 0 0 auto; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; background: var(--pin-color, #fff); }
   .wl-pin-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .wl-pin.is-me { border-width: 2px; background: oklch(0.25 0.06 185 / 0.95); }
+  .wl-pin.is-me { border-width: 2px; background: oklch(0.25 0.06 245 / 0.95); }
   .wl-pin.is-drop { animation: wlPinDrop 0.5s var(--wl-spring) both; animation-delay: var(--d, 0ms); }
 
   .wl-pin-more { flex: 0 0 auto; margin-left: 2px; padding: 0 5px; border-radius: 999px; background: var(--pin-color, #fff); color: oklch(0.18 0.03 255); font-size: 0.66rem; line-height: 1.5; }
@@ -173,7 +173,7 @@
     transition: transform 0.12s var(--wl-ease), border-color 0.2s ease-out, background-color 0.2s ease-out;
   }
   .wl-option:active { transform: scale(0.98); }
-  .wl-option.is-picked { border-color: var(--wl-teal); background: oklch(0.28 0.06 190 / 0.6); }
+  .wl-option.is-picked { border-color: var(--wl-teal); background: oklch(0.28 0.06 245 / 0.6); }
   .wl-option-l { font-weight: 700; color: var(--wl-teal); min-width: 0; overflow-wrap: anywhere; }
   .wl-option-r { font-weight: 700; color: oklch(0.85 0.1 40); text-align: right; min-width: 0; overflow-wrap: anywhere; }
   .wl-option-bar { height: 6px; border-radius: 999px; background: linear-gradient(90deg, var(--wl-teal), var(--wl-gold), var(--wl-coral)); }
@@ -187,9 +187,9 @@
     font-size: 0.78rem; color: var(--wl-soft); white-space: nowrap;
   }
   .wl-lock-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .wl-lock.is-locked { border-color: oklch(0.85 0.12 182 / 0.6); color: var(--wl-ink); background: oklch(0.3 0.06 185 / 0.45); }
+  .wl-lock.is-locked { border-color: oklch(0.85 0.12 245 / 0.6); color: var(--wl-ink); background: oklch(0.3 0.06 245 / 0.45); }
   .wl-lock-state { flex: 0 0 auto; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1.5px dashed oklch(0.75 0.03 250); font-size: 10px; font-weight: 700; line-height: 1; }
-  .wl-lock.is-locked .wl-lock-state { border: 0; background: var(--wl-teal); color: oklch(0.2 0.05 200); }
+  .wl-lock.is-locked .wl-lock-state { border: 0; background: var(--wl-teal); color: oklch(0.2 0.05 245); }
   .wl-lock.is-off .wl-lock-state { width: auto; height: auto; border: 0; border-radius: 0; font-size: 0.72rem; font-weight: 600; }
   .wl-lock.is-off { opacity: 0.5; }
   .wl-lock.is-pulse { animation: wlPulse 0.45s var(--wl-spring); }
@@ -201,7 +201,7 @@
   .wl-results-sub { font-size: 0.78rem; color: var(--wl-muted); }
   .wl-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 8px 0; border-top: 1px solid var(--wl-line-soft); }
   .wl-row:first-of-type { border-top: 0; }
-  .wl-row.is-me { margin: 0 -8px; padding: 8px; border-radius: 12px; border-top-color: transparent; background: oklch(0.3 0.06 185 / 0.35); }
+  .wl-row.is-me { margin: 0 -8px; padding: 8px; border-radius: 12px; border-top-color: transparent; background: oklch(0.3 0.06 245 / 0.35); }
   .wl-row.is-me + .wl-row { border-top-color: transparent; }
   .wl-row-name { font-weight: 700; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wl-row-sub { grid-column: 2; font-size: 0.78rem; color: var(--wl-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -210,7 +210,7 @@
     border-radius: 999px; font-family: var(--wl-display); font-weight: 700; font-size: 0.95rem; font-variant-numeric: tabular-nums;
     background: oklch(0.3 0.03 250 / 0.7); color: var(--wl-miss);
   }
-  .wl-pts.p4 { background: var(--wl-band4); color: oklch(0.2 0.05 200); }
+  .wl-pts.p4 { background: var(--wl-band4); color: oklch(0.2 0.05 245); }
   .wl-pts.p3 { background: var(--wl-band3); color: oklch(0.18 0.05 40); }
   .wl-pts.p2 { background: var(--wl-band2); color: oklch(0.22 0.05 85); }
   .wl-pts.giver { background: oklch(0.84 0.13 85 / 0.18); color: var(--wl-gold); border: 1px solid oklch(0.84 0.13 85 / 0.5); }
@@ -255,8 +255,8 @@
   }
   .wl-btn:active { transform: scale(0.97); }
   .wl-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-  .wl-btn--primary { background: var(--wl-teal); color: oklch(0.2 0.05 200); border-color: transparent; font-family: var(--wl-display); font-size: 1.1rem; }
-  .wl-btn--primary:hover { background: oklch(0.89 0.11 182); }
+  .wl-btn--primary { background: var(--wl-teal); color: oklch(0.2 0.05 245); border-color: transparent; font-family: var(--wl-display); font-size: 1.1rem; }
+  .wl-btn--primary:hover { background: oklch(0.89 0.11 245); }
   .wl-btn--ghost { background: transparent; color: var(--wl-soft); }
   .wl-btn--big { min-height: 60px; font-size: 1.2rem; }
   .wl-btn--sm { min-height: 44px; font-size: 0.9rem; padding: 0 12px; }
@@ -314,7 +314,7 @@
 
   .wl-banner {
     position: fixed; left: 50%; top: 40%; z-index: 11001; pointer-events: none; max-width: calc(100vw - 32px);
-    padding: 12px 22px; border-radius: 999px; background: oklch(0.15 0.035 255 / 0.95); border: 1.5px solid var(--wl-teal, #5eead4);
+    padding: 12px 22px; border-radius: 999px; background: oklch(0.15 0.035 255 / 0.95); border: 1.5px solid var(--wl-teal, #7cc4ff);
     color: #f1f5f9; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 1.2rem; text-align: center;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transform: translate(-50%, -50%);
   }
@@ -322,21 +322,21 @@
   .wl-banner.is-gold { border-color: oklch(0.84 0.13 85); color: oklch(0.9 0.1 85); }
   .wl-banner.is-coral { border-color: oklch(0.75 0.15 32); }
 
-  .wl-sidebar { position: fixed; top: 0; right: -320px; width: 300px; max-width: 86vw; height: 100%; background: oklch(0.21 0.04 255); border-left: 1px solid oklch(0.85 0.1 185 / 0.2); padding: 18px; z-index: 9000; transition: right 0.25s ease; overflow-y: auto; color: #f1f5f9; font-family: 'Bai Jamjuree', sans-serif; }
+  .wl-sidebar { position: fixed; top: 0; right: -320px; width: 300px; max-width: 86vw; height: 100%; background: oklch(0.21 0.04 255); border-left: 1px solid oklch(0.85 0.1 245 / 0.2); padding: 18px; z-index: 9000; transition: right 0.25s ease; overflow-y: auto; color: #f1f5f9; font-family: 'Bai Jamjuree', sans-serif; }
   .wl-sidebar.open { right: 0; }
   .wl-sidebar h4 { margin: 0 0 10px; font-family: 'Chakra Petch', sans-serif; }
   .wl-sidebar-overlay { display: none; position: fixed; inset: 0; background: oklch(0 0 0 / 0.55); z-index: 8999; }
   .wl-guide { text-align: left; font-family: 'Bai Jamjuree', sans-serif; line-height: 1.55; font-size: 0.94rem; }
-  .wl-guide h4 { margin: 12px 0 4px; font-family: 'Chakra Petch', sans-serif; color: oklch(0.85 0.12 182); font-size: 0.98rem; }
+  .wl-guide h4 { margin: 12px 0 4px; font-family: 'Chakra Petch', sans-serif; color: oklch(0.85 0.12 245); font-size: 0.98rem; }
   .wl-guide p { margin: 0 0 6px; }
 
   .chat-box {
-    --chat-accent: oklch(0.78 0.12 182); --chat-accent-dark: oklch(0.5 0.1 190);
-    --chat-surface: oklch(0.2 0.04 255); --chat-border: oklch(0.85 0.12 182 / 0.24); --chat-bubble: oklch(0.27 0.05 255);
+    --chat-accent: oklch(0.78 0.12 245); --chat-accent-dark: oklch(0.5 0.1 245);
+    --chat-surface: oklch(0.2 0.04 255); --chat-border: oklch(0.85 0.12 245 / 0.24); --chat-bubble: oklch(0.27 0.05 255);
     font-family: 'Bai Jamjuree', sans-serif;
   }
-  .chat-toggle { --chat-toggle-bg: oklch(0.45 0.09 195); border-radius: 999px; padding: 10px 16px; min-height: 44px; top: calc(12px + env(safe-area-inset-top, 0px)) !important; bottom: auto !important; }
-  .btn-chat-send { --chat-send-bg: oklch(0.85 0.12 182); --chat-send-color: oklch(0.2 0.05 200); }
+  .chat-toggle { --chat-toggle-bg: oklch(0.45 0.09 245); border-radius: 999px; padding: 10px 16px; min-height: 44px; top: calc(12px + env(safe-area-inset-top, 0px)) !important; bottom: auto !important; }
+  .btn-chat-send { --chat-send-bg: oklch(0.85 0.12 245); --chat-send-color: oklch(0.2 0.05 245); }
 
   /* ---------- ทีม / ร่วมมือ ---------- */
   .wl-teams { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; margin: -2px 0 10px; }
@@ -376,7 +376,7 @@
   .wl-tb-m.is-me span:last-child { color: var(--wl-teal); font-weight: 700; }
   .wl-chart { display: grid; gap: 2px; margin-top: 8px; font-size: 0.84rem; }
   .wl-chart div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 10px; border-radius: 8px; color: var(--wl-muted); }
-  .wl-chart div.is-on { background: oklch(0.85 0.12 182 / 0.18); color: var(--wl-ink); font-weight: 700; }
+  .wl-chart div.is-on { background: oklch(0.85 0.12 245 / 0.18); color: var(--wl-ink); font-weight: 700; }
   .wl-final-big { text-align: center; font-family: var(--wl-display); font-size: 2.4rem; font-weight: 700; color: var(--wl-teal); line-height: 1.1; }
 
   @keyframes wlClueIn { 0% { opacity: 0; transform: translateY(8px) scale(0.9); } 100% { opacity: 1; transform: none; } }
@@ -515,7 +515,7 @@
             <stop offset="1" stop-color="#1d3049"/>
           </radialGradient>
           <linearGradient id="wlRing" x1="16" y1="0" x2="384" y2="0" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="#5eead4"/>
+            <stop offset="0" stop-color="#7cc4ff"/>
             <stop offset="0.5" stop-color="#f5c86b"/>
             <stop offset="1" stop-color="#fb8a6b"/>
           </linearGradient>
@@ -524,8 +524,8 @@
             <stop offset="1" stop-color="#172538"/>
           </linearGradient>
           <linearGradient id="wlBeamFill" x1="200" y1="200" x2="200" y2="20" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="#5eead4" stop-opacity="0"/>
-            <stop offset="1" stop-color="#5eead4" stop-opacity="0.45"/>
+            <stop offset="0" stop-color="#7cc4ff" stop-opacity="0"/>
+            <stop offset="1" stop-color="#7cc4ff" stop-opacity="0.45"/>
           </linearGradient>
           <clipPath id="wlClip"><path d="M16 200 A184 184 0 0 1 384 200 Z"/></clipPath>
         </defs>
@@ -537,7 +537,7 @@
             <path d="M56 200 A144 144 0 0 1 344 200" fill="none" stroke="#ffffff" stroke-opacity="0.05" stroke-width="2"/>
             <path d="M96 200 A104 104 0 0 1 304 200" fill="none" stroke="#ffffff" stroke-opacity="0.05" stroke-width="2"/>
             <path d="M136 200 A64 64 0 0 1 264 200" fill="none" stroke="#ffffff" stroke-opacity="0.05" stroke-width="2"/>
-            <line x1="16" y1="200.5" x2="384" y2="200.5" stroke="#5eead4" stroke-opacity="0.25" stroke-width="1.5"/>
+            <line x1="16" y1="200.5" x2="384" y2="200.5" stroke="#7cc4ff" stroke-opacity="0.25" stroke-width="1.5"/>
           </g>
           <path id="wlBeam" class="wl-rot wl-beam" d="M200 200 L186 18 A182 182 0 0 1 214 18 Z" fill="url(#wlBeamFill)"/>
         </g>
@@ -579,7 +579,7 @@
 <aside id="playerSidebar" class="wl-sidebar" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="wlPlayerTitle">
   <h4 id="wlPlayerTitle">ผู้เล่นในห้อง</h4>
   <ul id="onlinePlayerList" style="list-style:none; padding:0; margin:0 0 16px;"></ul>
-  <button id="leaveRoomBtn" type="button" class="wl-btn" style="width:100%; margin-bottom:8px; min-height:48px; border-radius:14px; border:1px solid oklch(0.85 0.1 185 / 0.2); background:oklch(0.26 0.045 255); color:#f1f5f9; font-weight:700;">ออกจากห้อง</button>
+  <button id="leaveRoomBtn" type="button" class="wl-btn" style="width:100%; margin-bottom:8px; min-height:48px; border-radius:14px; border:1px solid oklch(0.85 0.1 245 / 0.2); background:oklch(0.26 0.045 255); color:#f1f5f9; font-weight:700;">ออกจากห้อง</button>
   <button id="closeSidebarBtn" type="button" class="wl-btn" style="width:100%; min-height:48px; border-radius:14px; border:0; background:transparent; color:#cbd5e1; font-weight:700;">ปิด</button>
 </aside>
 <div id="sidebarOverlay" class="wl-sidebar-overlay"></div>
@@ -706,7 +706,7 @@ $(function() {
       const major = v % 25 === 0;
       const a = polar(v, 176), b = polar(v, major ? 160 : 167);
       html += '<line x1="' + a.x.toFixed(1) + '" y1="' + a.y.toFixed(1) + '" x2="' + b.x.toFixed(1) + '" y2="' + b.y.toFixed(1) + '" stroke="#cbd5e1" stroke-opacity="' + (major ? 0.55 : 0.28) + '" stroke-width="' + (major ? 2.2 : 1.4) + '" stroke-linecap="round"/>';
-      html += '<line class="wl-tick-lit" data-tick="' + (v / 5) + '" x1="' + a.x.toFixed(1) + '" y1="' + a.y.toFixed(1) + '" x2="' + b.x.toFixed(1) + '" y2="' + b.y.toFixed(1) + '" stroke="#5eead4" stroke-width="3" stroke-linecap="round"/>';
+      html += '<line class="wl-tick-lit" data-tick="' + (v / 5) + '" x1="' + a.x.toFixed(1) + '" y1="' + a.y.toFixed(1) + '" x2="' + b.x.toFixed(1) + '" y2="' + b.y.toFixed(1) + '" stroke="#7cc4ff" stroke-width="3" stroke-linecap="round"/>';
     }
     document.getElementById('wlTicks').innerHTML = html;
   })();
@@ -717,7 +717,7 @@ $(function() {
   }
   function buildBands() {
     const bands = S.bands && S.bands.length ? S.bands : [{ points: 4, halfWidth: 4 }, { points: 3, halfWidth: 11 }, { points: 2, halfWidth: 18 }];
-    const colors = { 2: '#f2c66d', 3: '#f08a5d', 4: '#5eead4' };
+    const colors = { 2: '#f2c66d', 3: '#f08a5d', 4: '#7cc4ff' };
     const sorted = bands.slice().sort((x, y) => y.halfWidth - x.halfWidth);
     let html = '';
     sorted.forEach(b => { html += '<path d="' + wedge(b.halfWidth, 196) + '" fill="' + colors[b.points] + '"/>'; });
@@ -1770,7 +1770,7 @@ $(function() {
         : S.round + ' รอบ · ' + (S.standings || []).length + ' คน',
       lines: teamsShare ? S.teams.map(t => t.icon + ' ' + t.name + ': ' + (t.members || []).map(id => (playerById(id) || {}).name || '').filter(Boolean).join(', '))
         : S.standings.slice(0, 6).map(r => (coopShare ? '🤝 ' : r.rank + '. ') + r.name + (coopShare ? '' : ' ' + r.score + ' แต้ม')),
-      accent: '#5eead4',
+      accent: '#7cc4ff',
       fileName: 'wavelength-result'
     });
   });
