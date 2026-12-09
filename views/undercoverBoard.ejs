@@ -1,6 +1,13 @@
 <%- contentFor('content') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
+<link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
+<style>
+  /* 🕘 แผ่นประวัติ: แถวโหวต = เป้า + อวาตาร์คนโหวตเรียงกัน */
+  .hs .uc-hs-voters { display: inline-flex; flex-wrap: wrap; gap: 3px; min-width: 0; }
+  .hs .uc-hs-voters .hs-av { width: 24px; height: 24px; font-size: 0.85rem; box-shadow: 0 0 0 1.5px var(--c, oklch(0.85 0.12 82)); }
+  .hs .uc-hs-clue { color: var(--hs-text); font-weight: 600; overflow-wrap: anywhere; }
+</style>
 <style>
   html.uc-active, html.uc-active body.content {
     overflow-x: hidden;
@@ -395,6 +402,7 @@
     <div class="uc-tools">
       <button type="button" id="ucExitBtn" class="uc-chip is-exit" aria-label="ออกจากห้อง" data-control-icon="exit" title="ออกจากเกม">🚪<span class="t">ออก</span></button>
       <button type="button" id="ucWordOpen" class="uc-chip uc-sheet-btn is-hidden" aria-expanded="false" aria-controls="ucWordSheet" aria-label="ดูคำของฉัน" title="ดูคำของฉัน">🃏</button>
+      <button type="button" id="ucHistBtn" class="uc-chip hs-btn" aria-label="ประวัติ" title="ประวัติ"></button>
       <button type="button" id="ucInfoOpen" class="uc-chip uc-sheet-btn" aria-expanded="false" aria-controls="ucInfo" aria-label="ผู้เล่นในวง คำใบ้ และบันทึก" title="วง · คำใบ้ · บันทึก">📋</button>
       <button type="button" id="ucSoundBtn" class="uc-chip" aria-pressed="true" aria-label="ปิดเสียงเกม" data-control-icon="sound" title="เสียงเกม">🔊<span class="t">เสียง</span></button>
       <button type="button" id="ucHowTo" class="uc-chip" aria-label="วิธีเล่น" data-control-icon="help" title="วิธีเล่น">📖<span class="t">วิธีเล่น</span></button>
@@ -489,6 +497,7 @@
 
 <%- contentFor('script') %>
 <script src="/js/chatPanel.js"></script>
+<script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
 $(function() {
   document.documentElement.classList.add('uc-active');
@@ -894,6 +903,73 @@ $(function() {
     $('#ucCluesWrap').toggle(clues.length > 0);
     $('#ucClues').html(clueRows(clues.slice().reverse().slice(0, 30)));
   }
+  // ---------- 🕘 ประวัติทีละรอบ (แผ่นล่างร่วม) · ใหม่→เก่า · คำใบ้ + ผลโหวต (บันทึกหลังนับคะแนน) + บทที่เปิดตอนออก ----------
+  const HS = window.HistorySheet;
+  const hist = HS ? HS.mount({ button: '#ucHistBtn', title: 'ประวัติ', onOpen: function() { renderHistory(); } }) : null;
+  function histWho(id, name) {
+    const p = playerById(id) || { playerId: id, name: name };
+    return HS.who('<span class="hs-av">' + avatar(p, 30) + '</span>', p.name || name || '?');
+  }
+  function histRole(role) { return role ? HS.tag((role.icon ? role.icon + ' ' : '') + role.name, role.team === 'civilians' ? 'up' : 'down') : ''; }
+  // แถวโหวต: เป้า ← อวาตาร์คนที่โหวต · จำนวนเสียง
+  function voteRows(e) {
+    const by = {};
+    Object.keys(e.votes || {}).forEach(function(voter) { const t = e.votes[voter]; (by[t] = by[t] || []).push(voter); });
+    return Object.keys(e.counts || {}).sort(function(a, b) { return (e.counts[b] || 0) - (e.counts[a] || 0); }).map(function(t) {
+      const voters = (by[t] || []).map(function(v) { const p = playerById(v) || { playerId: v }; return '<span class="hs-av" title="' + esc(p.name || '') + '">' + avatar(p, 24) + '</span>'; }).join('');
+      return '<div class="hs-row" data-kind="votes">' + histWho(t) + '<span class="hs-ico" aria-hidden="true">🗳️</span><span class="hs-mid"><span class="uc-hs-voters">' + voters + '</span></span>' +
+        '<span class="hs-num">' + e.counts[t] + ' เสียง</span></div>';
+    }).join('');
+  }
+  function voteEntryRows(e) {
+    if (e.kind === 'out') {
+      let out = '';
+      if (e.guess !== undefined && e.correct !== undefined) {
+        out += '<div class="hs-row" data-kind="mrwhite">' + histWho(e.playerId, e.name) + '<span class="hs-ico" aria-hidden="true">❔</span>' +
+          '<span class="hs-mid">' + (e.guess ? '<span class="uc-hs-clue" title="' + esc(e.guess) + '">“' + esc(HS.shortName(e.guess, 16)) + '”</span>' : '') + '</span>' +
+          HS.tag(e.correct ? '✅ ทายถูก' : (e.guess ? '❌ ทายผิด' : '⏰ ไม่ได้ทาย'), e.correct ? 'up' : 'down') + '</div>';
+      }
+      return out + '<div class="hs-row' + (e.playerId === playerId ? ' is-self' : '') + '" data-kind="out">' + histWho(e.playerId, e.name) + '<span class="hs-ico" aria-hidden="true">🚫</span>' +
+        '<span class="hs-mid">' + HS.tag('โดนโหวตออก', 'gold') + histRole(e.role) + '</span></div>' + voteRows(e);
+    }
+    if (e.kind === 'noelim') {
+      return '<div class="hs-row" data-kind="noelim"><span class="hs-ico" aria-hidden="true">🤝</span><span class="hs-mid">' +
+        HS.tag(e.reason === 'novotes' ? 'ไม่มีใครโหวต' : (e.reason === 'left' ? 'คนเสมอออกไป' : 'เสมอ · ไม่มีใครออก'), 'muted') + '</span></div>' + voteRows(e);
+    }
+    if (e.kind === 'tie') {
+      return (e.candidates || []).map(function(id) {
+        return '<div class="hs-row" data-kind="tie">' + histWho(id) + '<span class="hs-ico" aria-hidden="true">⚖️</span><span class="hs-mid">' +
+          HS.tag(e.rule === 'speak' ? 'เสมอ · ใบ้เพิ่ม' : 'เสมอ · โหวตใหม่', 'gold') + '</span><span class="hs-num">' + ((e.counts || {})[id] || 0) + ' เสียง</span></div>';
+      }).join('');
+    }
+    if (e.kind === 'left') {
+      return '<div class="hs-row" data-kind="left">' + histWho(e.playerId, e.name) + '<span class="hs-ico" aria-hidden="true">🚪</span><span class="hs-mid">' +
+        HS.tag('ออกจากเกม', 'muted') + histRole(e.role) + '</span></div>';
+    }
+    return '';
+  }
+  function clueRow(c) {
+    return '<div class="hs-row' + (c.playerId === playerId ? ' is-self' : '') + '" data-kind="clue">' + histWho(c.playerId, c.name) + '<span class="hs-ico" aria-hidden="true">💬</span>' +
+      '<span class="hs-mid"><span class="uc-hs-clue" title="' + esc(c.text) + '">“' + esc(HS.shortName(c.text, 16)) + '”</span>' + (c.tiebreak ? HS.tag('ใบ้เพิ่ม', 'gold') : '') + '</span></div>';
+  }
+  function renderHistory() {
+    if (!hist || !hist.isOpen()) return;
+    const rounds = {};
+    // เหตุการณ์ในรอบเรียงตามเวลา (at จากเซิร์ฟเวอร์) แล้วกลับด้าน = ใหม่→เก่า (ผลโหวตอยู่บนคำใบ้ของรอบนั้น)
+    const events = [];
+    (state.clues || []).forEach(function(c, i) { events.push({ round: c.round, html: clueRow(c), at: c.at || 0, seq: i }); });
+    (state.voteLog || []).forEach(function(e, i) { events.push({ round: e.round, html: voteEntryRows(e), at: e.at || 0, seq: 1000 + i }); });
+    events.forEach(function(ev) { (rounds[ev.round] = rounds[ev.round] || []).push(ev); });
+    const nums = Object.keys(rounds).map(Number).sort(function(a, b) { return b - a; });
+    const live = state.phase !== 'finished' && state.round;
+    const out = nums.map(function(n) {
+      const list = rounds[n].slice().sort(function(a, b) { return (b.at - a.at) || (b.seq - a.seq); }).map(function(ev) { return ev.html; }).join('');
+      return '<div class="hs-hand" data-round="' + n + '"><div class="hs-hand-head"><span class="hs-hn">' + n + '</span>' +
+        HS.tag(n === live ? '▶ รอบนี้' : 'รอบ ' + n, n === live ? 'gold' : 'muted') + '</div>' + list + '</div>';
+    }).join('');
+    hist.render(out || '<div class="hs-empty">ยังไม่มี</div>', true);
+  }
+
   function renderFeed() {
     $('#ucFeed').html((state.history || []).map(function(h) {
       return '<li>' + esc((h.icon || '') + ' ' + (h.text || '')) + '</li>';
@@ -987,6 +1063,7 @@ $(function() {
     renderSeats();
     renderClues();
     renderFeed();
+    renderHistory();
     syncSheets();
     tickTimer();
     playFx();
@@ -1109,6 +1186,7 @@ $(function() {
     return 'เสมอ = คนที่เสมอใบ้เพิ่มคนละ 1 คำ แล้วคนที่เหลือโหวตใหม่ · เสมออีก = ไม่มีใครออก';
   }
   $('#ucHowTo').on('click', function() {
+    if (typeof setSheet === 'function') setSheet(null);
     Swal.fire({
       title: 'คำใครไม่เหมือน เล่นยังไง',
       html: '<div style="text-align:left; line-height:1.6; font-family:\'Bai Jamjuree\',sans-serif;">' +
@@ -1159,9 +1237,15 @@ $(function() {
   const chatAnchor = document.createComment('chat-toggle');
   const chatToggle = document.getElementById('toggleChat');
   chatToggle.parentNode.insertBefore(chatAnchor, chatToggle);
+  // มือถือ: 📖 วิธีเล่น ย้ายเข้าหัวแผ่น 📋 ให้แถบบนมีที่พอสำหรับ 🕘 (ปุ่มละ ≥44px ที่ 360) · จอกว้างอยู่แถบบนเหมือนเดิม
+  const howTo = document.getElementById('ucHowTo');
+  const howAnchor = document.createComment('howto');
+  howTo.parentNode.insertBefore(howAnchor, howTo);
   function placeChatToggle() {
     if (isCompact()) document.querySelector('.uc-tools').appendChild(chatToggle);
     else chatAnchor.parentNode.insertBefore(chatToggle, chatAnchor.nextSibling);
+    if (isCompact()) document.querySelector('#ucInfo .uc-sheet-head .uc-sheet-close').before(howTo);
+    else howAnchor.parentNode.insertBefore(howTo, howAnchor.nextSibling);
   }
   placeChatToggle();
   window.matchMedia('(max-width: 640px)').addEventListener('change', function() { placeChatToggle(); if (!isCompact()) setSheet(null); });

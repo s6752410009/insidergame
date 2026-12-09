@@ -248,6 +248,7 @@ function createInitialState() {
         lastElimination: null,
         mrWhiteGuess: null,
         clues: [],
+        voteLog: [],
         departed: {},
         staleRounds: 0,
         winner: null,
@@ -387,6 +388,13 @@ function setPhase(room, phase, durationMs) {
     state.phase = phase;
     state.phaseEndsAt = durationMs ? Date.now() + durationMs : null;
     bumpStep(room);
+}
+
+// แผ่น 🕘: ผลโหวตทีละครั้ง (บันทึกหลังนับคะแนนเท่านั้น — ระหว่างโหวตไม่มีใครเห็นว่าใครโหวตใคร)
+// บทของคนออกเปิดเผยอยู่แล้วตอนออก (players[].role) · โหวตเสมอเก็บแค่จำนวน ไม่เก็บว่าใครโหวตใคร
+function pushVoteLog(room, entry) {
+    const state = room.gameState;
+    state.voteLog = [...(Array.isArray(state.voteLog) ? state.voteLog : []), { round: state.round, at: Date.now(), ...entry }].slice(-60);
 }
 
 function pushHistory(room, icon, text, kind = null) {
@@ -574,7 +582,7 @@ function submitClueDone(room, playerId, context = {}) {
     }
     player.spokeRound = state.round;
     if (text) {
-        const clue = { round: state.round, playerId, name: player.name, text };
+        const clue = { round: state.round, playerId, name: player.name, text, at: Date.now() };
         if (state.tieBreak) clue.tiebreak = true;
         state.clues = [...(state.clues || []), clue].slice(-80);
         pushHistory(room, '💬', `${player.name}: “${text}”`, 'clue');
@@ -707,6 +715,7 @@ function resolveVotes(room) {
 
     const rule = sanitizeTieRule(state.tieRule);
     if (leaders.length > 1 && !state.isRevote && rule !== 'none') {
+        pushVoteLog(room, { kind: 'tie', counts: { ...counts }, candidates: [...leaders], rule });
         pushFx(room, { kind: 'tie', candidates: leaders });
         return rule === 'speak' ? startTieBreak(room, leaders) : startVote(room, leaders);
     }
@@ -735,6 +744,7 @@ function endRoundWithoutElimination(room, reason, message, tally = {}) {
         counts: tally.counts || {},
         votes: tally.votes || {}
     };
+    pushVoteLog(room, { kind: 'noelim', reason, counts: { ...(tally.counts || {}) }, votes: { ...(tally.votes || {}) } });
     pushHistory(room, '🤝', message, 'noelim');
     pushFx(room, { kind: 'elimination', playerId: null });
     if (state.staleRounds >= MAX_STALE_ROUNDS) {
@@ -760,6 +770,7 @@ function eliminate(room, playerId, tally) {
         counts: tally.counts,
         votes: tally.votes
     };
+    pushVoteLog(room, { kind: 'out', playerId, name: player.name, role: player.role, counts: { ...(tally.counts || {}) }, votes: { ...(tally.votes || {}) } });
     pushHistory(room, role.icon, `${player.name} ถูกโหวตออก — เป็น${role.name}`, 'elimination');
     pushFx(room, { kind: 'elimination', playerId, role: player.role });
 
@@ -795,6 +806,8 @@ function resolveMrWhiteGuess(room, text) {
     const pending = state.mrWhiteGuess;
     const correct = !!text && normalizeWord(text) === normalizeWord(state.pair?.civilian);
     state.mrWhiteGuess = { ...pending, guess: text || null, correct, pending: false };
+    const outEntry = (state.voteLog || []).slice().reverse().find(e => e.kind === 'out' && e.playerId === pending.playerId);
+    if (outEntry) { outEntry.guess = text || null; outEntry.correct = correct; }
     pushFx(room, { kind: 'mrwhite', correct });
     if (correct) {
         pushHistory(room, '🎯', `${pending.name} ทายถูก “${text}” — Mr. White ชนะ!`, 'mrwhite-win');
@@ -946,6 +959,7 @@ function handlePlayerLeft(room, playerId) {
         player.alive = false;
         player.eliminatedRound = state.round;
         pushHistory(room, '🚪', `${player.name} ออกจากเกม`, 'left');
+        pushVoteLog(room, { kind: 'left', playerId, name: player.name, role: player.role });
     }
 
     if (state.phase === 'mrwhite' && state.mrWhiteGuess?.pending && state.mrWhiteGuess.playerId === playerId) {
@@ -1094,6 +1108,21 @@ function buildClientState(room, viewerPlayerId) {
             correct: state.mrWhiteGuess.pending ? null : state.mrWhiteGuess.correct
         } : null,
         clues: (state.clues || []).map(clue => ({ ...clue })),
+        voteLog: (state.voteLog || []).map(entry => ({
+            round: entry.round,
+            at: entry.at || 0,
+            kind: entry.kind,
+            playerId: entry.playerId || null,
+            name: entry.name || null,
+            role: entry.role ? roleMeta(entry.role) : null,
+            reason: entry.reason || null,
+            rule: entry.rule || null,
+            counts: { ...(entry.counts || {}) },
+            votes: { ...(entry.votes || {}) },
+            candidates: [...(entry.candidates || [])],
+            guess: entry.guess === undefined ? undefined : entry.guess,
+            correct: entry.correct === undefined ? undefined : entry.correct
+        })),
         winner: isFinished && state.winner ? { ...state.winner, winnerIds: [...(state.winner.winnerIds || [])] } : null,
         points: isFinished ? { ...(state.points || {}) } : null,
         roomScores: isFinished ? roomScoreboard(room) : null,
