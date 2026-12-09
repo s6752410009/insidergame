@@ -15,7 +15,7 @@ const path = require('path');
 const { randomUUID } = require('crypto');
 const { io } = require('socket.io-client');
 const { chromium } = require('playwright');
-const { spawnServer, stopServer } = require('./mobile-e2e-utils');
+const { spawnServer, stopServer, auditBoard } = require('./mobile-e2e-utils');
 
 const SHOTS = process.env.SHOTS_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'insider-slave-mobile-'));
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -102,6 +102,8 @@ async function playTurn(page) {
         await oneScreen(page, 'เริ่มรอบ', ['#slHand .sl-card', '#slPile', '#slExit', '#slInfo', '#slChat']);
         assert(await page.locator('#slHand .sl-card').count() === 13, 'มือ 13 ใบ');
         assert(!(await page.locator('.slave > .sl-under-table').count()), 'กติกา/บันทึกย้ายออกจากใต้โต๊ะบนมือถือ');
+        await auditBoard(page, 'slave start');
+        assert(await page.locator('#slSound').count() === 1, 'มีปุ่มปิดเสียง');
         await page.screenshot({ path: path.join(SHOTS, '1-start.png') });
 
         // 1b. ปุ่ม ? เปิดแผ่นกติกา/บันทึก

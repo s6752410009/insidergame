@@ -303,6 +303,7 @@ async function browserChecks() {
     ok(await p.locator('#slPlay').isEnabled(), 'first valid move enabled');
     ok((await p.locator('#slPlay').innerText()).includes('3♣'), 'submit names selected card');
     await geometry(p, label + ' selected');
+    await require('./mobile-e2e-utils').auditBoard(p, label + ' board text', { maxText: 60 });
     if ([320,375,667,821,1280,2137].includes(width)) await p.screenshot({ path: path.join(shots, 'opening-' + label + '.png'), fullPage: false });
     await deliver(p, { ...pair, step: 2 });
     if ([375,1280].includes(width)) await p.screenshot({ path: path.join(shots, 'guide-options-' + label + '.png'), fullPage: false });
@@ -387,11 +388,9 @@ async function browserChecks() {
     ok(await p.locator('#slHand .just-received').count() === 2, 'new cards are marked in the hand');
     ok(await p.locator('#slExchangeCards .received .sl-card').first().evaluate(el => getComputedStyle(el).animationName) === 'none', 'receipt respects reduced motion');
     await p.locator('#slExchangeClose').click();
-    // มือถือ (≤640px) จอเดียวจบ: ไพ่ที่แลกย้ายไปอยู่ในแผ่นกติกา/บันทึก (ปุ่ม ?) แทนใต้โต๊ะ
-    const receiptKept = width <= 640
-      ? await p.locator('#slInfoDialog #slExchangeDetails').evaluate(el => !el.hidden).catch(() => false)
-      : await p.locator('#slExchangeDetails').isVisible();
-    ok(await p.locator('#slExchangeNotice').isHidden() && receiptKept, 'receipt closes without blocking play and remains available below table (phone: in the ? sheet)');
+    // ทุกขนาดจอ: ไพ่ที่แลกอยู่ในแผ่นกติกา/บันทึก (ปุ่ม ?) ไม่ตั้งบนกระดาน
+    const receiptKept = await p.locator('#slInfoDialog #slExchangeDetails').evaluate(el => !el.hidden).catch(() => false);
+    ok(await p.locator('#slExchangeNotice').isHidden() && receiptKept, 'receipt closes without blocking play and remains available in the ? sheet');
     await p.locator('#slDebug').click(); await p.locator('#slPeekHands').check(); await p.locator('#slDebugFold').click();
     const shrinking = clone(opening); shrinking.step = 8;
     shrinking.seats[1].count = 1; shrinking.seats[2].count = 0; shrinking.seats[2].place = 1; shrinking.seats[3].count = 7;

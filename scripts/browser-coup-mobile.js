@@ -20,7 +20,7 @@ const path = require('path');
 const { randomUUID } = require('crypto');
 const { io } = require('socket.io-client');
 const { chromium } = require('playwright');
-const { spawnServer, stopServer } = require('./mobile-e2e-utils');
+const { spawnServer, stopServer, auditBoard } = require('./mobile-e2e-utils');
 
 const SHOTS = process.env.SHOTS_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'insider-coup-mobile-'));
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -76,6 +76,7 @@ async function openPhone(browser, base, roomId, player) {
     await page.goto(`${base}/?playerId=${player.id}`, { waitUntil: 'domcontentloaded' });
     await page.goto(`${base}/game/${roomId}?playerId=${player.id}`, { waitUntil: 'networkidle' });
     await delay(1000);
+    await auditBoard(page, 'coup', { text: false, sound: '#cpSoundBtn' });
     return page;
 }
 const stateOf = page => page.evaluate(() => window.__state);
