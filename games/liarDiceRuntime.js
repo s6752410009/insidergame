@@ -368,15 +368,10 @@ module.exports = function createLiarDiceRuntime(getDeps) {
 
     /**
      * /m ดูเต๋าทุกคน — ห้องรอยังไม่มีเกม = null (app.js ตอบ liardice_admin_reveal_empty) · ส่งเฉพาะ socket แอดมินที่ขอ
-     * เกมยังเล่นอยู่ = ตีตรา debugUsed (เห็นเต๋าใต้ถ้วยคนอื่น = เกมนี้ไม่นับสถิติ) แล้วสั่งเซฟ — ไม่ broadcast
+     * แค่ดู ไม่ตีตรา debugUsed — เกมยังนับสถิติ (เจ้าของตัดสิน 2026-12-09) · คำสั่งทดสอบที่แก้เกมเท่านั้นที่ตีตรา
      */
-    function adminRevealPayload(room, playerId) {
+    function adminRevealPayload(room) {
         if (!isRoom(room) || !room.gameState || room.gameState.mode !== MODE || room.gameState.status === 'waiting') return null;
-        if (isLive(room) && !room.gameState.debugUsed) {
-            engine.debugAction(room, playerId, 'revealAll');
-            const { roomManager } = deps();
-            if (roomManager && typeof roomManager.schedulePersistRooms === 'function') roomManager.schedulePersistRooms();
-        }
         return engine.buildAdminReveal(room);
     }
 

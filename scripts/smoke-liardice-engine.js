@@ -530,14 +530,16 @@ function assertNoLeak(room, label) {
     eq(engine.buildAdminReveal({ gameState: null }), null, 'ไม่มีเกม = null');
     assert(!JSON.stringify(engine.buildClientState(room, 'p0')).includes('debugUsed'), 'client ไม่รู้ debugUsed');
     engine.debugAction(room, 'p0', 'revealAll');
-    eq(gs(room).debugUsed, true, 'revealAll ตีตรา');
-    eq(engine.isRanked(gs(room)), false, 'debug = ไม่นับสถิติ');
+    eq(gs(room).debugUsed, false, 'revealAll แค่ดู ไม่ตีตรา (ยังนับสถิติ)');
+    eq(engine.isRanked(gs(room)), true, 'แค่ดูแล้วยังนับสถิติ');
 
     // setDice
     const r = mkRoom(3);
     setup(r, [[2, 2, 2, 2, 2], [3, 3, 3, 3, 3], [4, 4, 4, 4, 4]], 0);
     engine.debugAction(r, 'p0', 'setDice', { target: 'p1', dice: [6, 6, 6, 1, 1] });
     eq(JSON.stringify(player(r, 'p1').dice), JSON.stringify([6, 6, 6, 1, 1]), 'ตั้งเต๋า');
+    eq(gs(r).debugUsed, true, 'คำสั่งที่แก้เกมตีตรา debugUsed');
+    eq(engine.isRanked(gs(r)), false, 'คำสั่งทดสอบที่แก้เกม = ไม่นับสถิติ');
     throws(() => engine.debugAction(r, 'p0', 'setDice', { target: 'p1', dice: [6, 6] }), /5 ลูก/, 'จำนวนลูกไม่ตรง');
     throws(() => engine.debugAction(r, 'p0', 'setDice', { target: 'p1', dice: [6, 6, 6, 1, 7] }), /1–6/, 'หน้าเกิน');
     throws(() => engine.debugAction(r, 'p0', 'setDice', { target: 'ghost', dice: [1, 1, 1, 1, 1] }), /ไม่พบ/, 'ไม่มีเป้าหมาย');

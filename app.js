@@ -11478,7 +11478,7 @@ io.sockets.on('connection', function(socket) {
             done({ success: true, ...result });
         } catch (error) { done({ success: false, error: error.message }); }
     });
-    // /m ดูเต๋าทุกคน — แอดมินเว็บเท่านั้น ส่งกลับเฉพาะ socket ที่ขอ (ไม่ broadcast) · ตีตรา debugUsed (ไม่นับสถิติ)
+    // /m ดูเต๋าทุกคน — แอดมินเว็บเท่านั้น ส่งกลับเฉพาะ socket ที่ขอ (ไม่ broadcast) · แค่ดูไม่ตีตรา debugUsed (ยังนับสถิติ)
     safeOn(socket, 'liardice_admin_reveal', function() {
         const room = getLiarDiceSocketRoom(socket);
         if (!room) return;
@@ -11488,7 +11488,7 @@ io.sockets.on('connection', function(socket) {
         }
         let raw = null;
         try {
-            raw = liarDiceRuntime.adminRevealPayload(room, socket.playerId);
+            raw = liarDiceRuntime.adminRevealPayload(room);
         } catch (error) {
             reportGameError(room, '[liardice] admin reveal failed', error);
         }
@@ -11501,8 +11501,9 @@ io.sockets.on('connection', function(socket) {
             { gameMode: room.settings.gameMode, meta: { event: 'liardice_admin_reveal', playerId: socket.playerId } });
         io.to(socket.id).emit('liardice_admin_reveal', withDisplayNames(raw));
     });
-    // /m เมนูทดสอบ: แอดมินเว็บเท่านั้น · ตีตรา debugUsed (ไม่นับสถิติ) · ลงแค่บันทึกแอดมิน ไม่ประกาศในห้อง · ack ถึงคนกดคนเดียว
-    const LIARDICE_DEBUG_ACTIONS = ['revealAll', 'setDice', 'takeDie', 'giveDie', 'skipTimer', 'endRound', 'botTurn'];
+    // /m เมนูทดสอบ (แก้เกม): แอดมินเว็บเท่านั้น · ตีตรา debugUsed (ไม่นับสถิติ) · ลงแค่บันทึกแอดมิน ไม่ประกาศในห้อง · ack ถึงคนกดคนเดียว
+    // ดูเต๋าอยู่ที่ liardice_admin_reveal (ไม่ตีตรา) — revealAll จึงไม่อยู่ในรายการนี้
+    const LIARDICE_DEBUG_ACTIONS = ['setDice', 'takeDie', 'giveDie', 'skipTimer', 'endRound', 'botTurn'];
     function handleLiarDiceDebug(socket, callback, action, data) {
         const done = typeof callback === 'function' ? callback : function() {};
         const room = getLiarDiceSocketRoom(socket);

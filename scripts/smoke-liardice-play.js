@@ -6,7 +6,7 @@
  *  C) คนออกจริง: 3 คน คนที่ถึงตาออก = เต๋าเขาออกจากโต๊ะ เกมเดินต่อ · ออกจนเหลือคนเดียว = ชนะปกติ นับสถิติ
  *     · 2 คน คนหนึ่งออก = จบ "มีคนออก" ไม่นับสถิติ
  *  D) /m: คนธรรมดา (หัวห้องด้วย) โดนปฏิเสธ · แอดมินเว็บเห็นเต๋าทุกคน (ส่งเฉพาะคนขอ) · ตั้งเต๋า · เอา/ให้เต๋า
- *     · ข้ามเวลา · บอทเล่นแทน · จบรอบ · ห้องไม่ได้ยินอะไร · ไม่นับสถิติ · แค่เปิดดูเต๋าก็ไม่นับสถิติ
+ *     · ข้ามเวลา · บอทเล่นแทน · จบรอบ · ห้องไม่ได้ยินอะไร · คำสั่งทดสอบไม่นับสถิติ · แค่เปิดดูเต๋ายังนับสถิติ
  *  E) หมดเวลา: ไม่มีใครกด = เล่นแทน (ทายเปิด → โกหก/ทายต่อ) เกมเดินเองไม่ค้าง
  *  F) รีสตาร์ต (SIGTERM) กลางตา และระหว่างเปิดถ้วย: บูตใหม่แล้วตา/เต๋า/step เดิม · รอบที่เปิดถ้วยปิดครั้งเดียว (เต๋าไม่ถูกหักซ้ำ)
  *  G) ในโปรเซส: ปิดช่วงเปิดถ้วยซ้ำไม่มีผล · นาฬิกา/บอทค้างจากตาเก่าไม่เล่นแทนตาใหม่ · เดินหน้าพลาดถอยห่าง · สถิติกันนับซ้ำ
@@ -117,7 +117,13 @@ async function makeClient(base, id = randomUUID()) {
         socket.once('connect', () => { clearTimeout(t); r(); });
     });
     const client = { socket, id, state: null, states: [], events: [] };
-    socket.onAny((eventName, payload) => client.events.push({ eventName, payload, at: Date.now() }));
+    socket.onAny((eventName, payload) => {
+        client.events.push({ eventName, payload, at: Date.now() });
+        // ทุก event อื่นนอกจาก state ของตัวเอง/reveal ของแอดมิน ต้องไม่มีหน้าเต๋าเลย (roomUpdate, แชท, log ฯลฯ)
+        if (eventName !== 'liardice_state' && eventName !== 'liardice_admin_reveal' && payload !== undefined) {
+            assert(!/"dice"\s*:\s*\[/.test(JSON.stringify(payload) || ''), `event ${eventName} มีหน้าเต๋าหลุด`);
+        }
+    });
     socket.on('liardice_state', s => {
         if (!s) return;
         assertNoDiceLeak(s, 'state ของ ' + id.slice(0, 6));
@@ -394,7 +400,7 @@ async function scenarioAdmin(base, adminId) {
     const since = Date.now();
     regular.socket.emit('liardice_admin_reveal');
     await waitEvent(regular, 'liardice_admin_reveal_denied', since);
-    for (const [who, ev, payload] of [[regular, 'liardice_debug_skipTimer', {}], [regular, 'liardice_debug', { action: 'endRound' }], [third, 'liardice_debug_setDice', { target: third.id, dice: [6, 6, 6, 6, 6] }], [third, 'liardice_debug_revealAll', {}]]) {
+    for (const [who, ev, payload] of [[regular, 'liardice_debug_skipTimer', {}], [regular, 'liardice_debug', { action: 'endRound' }], [third, 'liardice_debug_setDice', { target: third.id, dice: [6, 6, 6, 6, 6] }], [third, 'liardice_debug_takeDie', { target: regular.id }]]) {
         const r = await ack(who.socket, ev, payload);
         assert(r.success === false && /แอดมิน/.test(r.error), `คนธรรมดา ${ev} ถูกปฏิเสธ ` + JSON.stringify(r));
     }
@@ -404,13 +410,17 @@ async function scenarioAdmin(base, adminId) {
 
     // แอดมิน: เห็นเต๋าทุกคน (เฉพาะ socket ที่ขอ) ตรงกับเต๋าจริง
     const reveal = await adminReveal(admin);
-    assert(reveal && reveal.mode === MODE && reveal.players.length === 3 && reveal.debugUsed === true && reveal.ranked === false, 'reveal เห็นทุกคน + ตีตรา /m');
+    assert(reveal && reveal.mode === MODE && reveal.players.length === 3 && reveal.debugUsed === false && reveal.ranked === true, 'reveal เห็นทุกคน · แค่ดูไม่ตีตรา (ยังนับสถิติ)');
+    let rr = await ack(admin.socket, 'liardice_debug', { action: 'revealAll' });
+    assert(rr.success === false && /ไม่รู้จัก/.test(rr.error), 'revealAll ไม่ใช่คำสั่งทดสอบ (ดูผ่าน liardice_admin_reveal) ' + JSON.stringify(rr));
     for (const c of all) assert(reveal.players.find(p => p.playerId === c.id).dice.join() === c.state.self.dice.join(), 'reveal ตรงกับเต๋าใต้ถ้วยจริง');
 
     // ตั้งเต๋าเป้าหมาย
     let r = await ack(admin.socket, 'liardice_debug_setDice', { target: third.id, dice: [1, 1, 6, 6, 6] });
     assert(r.success && r.note, 'ตั้งเต๋าได้ ' + JSON.stringify(r));
     await waitFor(() => third.state.self.dice.join() === '1,1,6,6,6', 3000, 'third เห็นเต๋าที่ตั้ง');
+    const marked = await adminReveal(admin);
+    assert(marked.debugUsed === true && marked.ranked === false, 'คำสั่งทดสอบที่แก้เกม = ตีตรา ไม่นับสถิติ');
     r = await ack(admin.socket, 'liardice_debug_setDice', { target: third.id, dice: [7, 1, 1, 1, 1] });
     assert(r.success === false, 'เต๋าหน้า 7 ถูกปฏิเสธ');
     r = await ack(admin.socket, 'liardice_debug_setDice', { target: third.id, dice: [2, 2] });
@@ -475,7 +485,7 @@ async function scenarioAdmin(base, adminId) {
     for (const id of [regular.id, admin.id, third.id]) assert(ldGames(id) === 0, 'ใช้ /m แล้วไม่นับสถิติ');
     all.forEach(c => c.socket.close());
 
-    // แค่เปิดดูเต๋า (ไม่สั่งอะไรอื่น) ก็ไม่นับสถิติ
+    // แค่เปิดดูเต๋า (ไม่สั่งอะไรอื่น) = ยังนับสถิติตามปกติ (เจ้าของตัดสิน 2026-12-09)
     const a2 = await makeClient(base, adminId);
     const h2 = await makeClient(base);
     const roomId2 = await setupRoom(base, [h2, a2], 'liardice-peek');
@@ -485,10 +495,12 @@ async function scenarioAdmin(base, adminId) {
     await Promise.all([drive(h2, 'peek/h'), drive(a2, 'peek/a')]);
     assertFinished(h2.state, 2, 'peek');
     await delay(1200);
-    assert(ldGames(h2.id) === 0 && ldGames(adminId) === 0, 'เปิดดูเต๋าด้วย /m แล้วเกมไม่นับสถิติ');
+    await waitFor(() => ldGames(h2.id) === 1 && ldGames(adminId) === 1, 8000, 'แค่ดูเต๋าด้วย /m เกมยังนับสถิติ');
+    await delay(800);
+    assert(ldGames(h2.id) === 1 && ldGames(adminId) === 1, 'นับครั้งเดียว');
     assert(!h2.events.some(e => /^liardice_admin_reveal/.test(e.eventName)), 'คนธรรมดาไม่ได้รับ reveal');
     a2.socket.close(); h2.socket.close();
-    console.log('  ✓ /m: ปฏิเสธคนธรรมดา · reveal เฉพาะแอดมิน · ตั้งเต๋า/เอา/ให้/ข้ามเวลา/บอทเล่นแทน/จบรอบ · ไม่มีร่องรอย · ไม่นับสถิติ (แค่ดูก็ไม่นับ)');
+    console.log('  ✓ /m: ปฏิเสธคนธรรมดา · reveal เฉพาะแอดมิน · ตั้งเต๋า/เอา/ให้/ข้ามเวลา/บอทเล่นแทน/จบรอบ · ไม่มีร่องรอย · คำสั่งทดสอบไม่นับสถิติ · แค่ดูยังนับ');
 }
 
 /** หมดเวลา: ไม่มีใครกดอะไรเลย = เล่นแทนจนเกมเดินหลายรอบเอง */

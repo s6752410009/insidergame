@@ -11,7 +11,7 @@
  * call() ตัดสินและหักเต๋าทันที แล้วเข้า reveal · resolveReveal() ปิดช่วงเปิดถ้วย (เริ่มรอบใหม่/จบเกม) ทำครั้งเดียวพอ — เรียกซ้ำไม่มีผล
  * ทุกคำสั่งต้องแนบ step ปัจจุบัน (เพิ่มทุกครั้งที่ state เปลี่ยน) — กดซ้ำ/หน้าจอเก่าถูกปฏิเสธ
  * นาฬิกาอยู่ใน runtime — engine ตั้ง phaseEndsAt ให้ client นับถอยหลัง · rng(min,max) ฉีดได้ (max ไม่รวม)
- * /m (debugAction) ตีตรา debugUsed = ไม่นับสถิติ · เต๋าคนอื่นไม่หลุดไปใน client state ก่อนเปิดถ้วย
+ * /m คำสั่งทดสอบที่แก้เกม (debugAction) ตีตรา debugUsed = ไม่นับสถิติ · แค่ดูเต๋า (revealAll) ไม่ตีตรา (เจ้าของตัดสิน 2026-12-09) · เต๋าคนอื่นไม่หลุดไปใน client state ก่อนเปิดถ้วย
  * ประวัติรอบ (state.rounds) สร้างตอน call เท่านั้น = หลังเปิดถ้วยของรอบนั้นแล้ว
  */
 
@@ -522,14 +522,14 @@ function assertBidding(state) {
     if (state.phase !== 'bidding') throw new Error('ใช้ได้ระหว่างรอบทายเท่านั้น');
 }
 
-/** คืนข้อความสั้นไว้ลงบันทึกแอดมิน · ทุกคำสั่งตีตรา debugUsed · ไม่ประกาศในห้อง */
+/** คืนข้อความสั้นไว้ลงบันทึกแอดมิน · คำสั่งที่แก้เกมตีตรา debugUsed (revealAll แค่ดู ไม่ตีตรา) · ไม่ประกาศในห้อง */
 function debugAction(room, actorId, action, args = {}) {
     const state = assertPlaying(room);
     args = args || {};
     const rng = args.rng || defaultRng;
     switch (action) {
         case 'revealAll':
-            state.debugUsed = true;
+            // แค่ดู ไม่แก้เกม = ยังนับสถิติ (เจ้าของตัดสิน 2026-12-09)
             return 'เปิดดูเต๋าทุกคน';
         case 'setDice': {
             assertBidding(state);
