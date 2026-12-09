@@ -192,6 +192,7 @@ function createInitialState() {
         votes: {},
         questCards: {},
         lastVote: null,
+        voteLog: [],
         lastQuest: null,
         assassinId: null,
         assassinTargetId: null,
@@ -560,6 +561,8 @@ function resolveVote(room) {
         rejectCount,
         approved
     };
+    // แผ่น 🕘: ทุกครั้งที่โหวตทีม (เปิดหลังนับคะแนนแล้วเหมือน lastVote — ใครเห็นด้วย/คัดค้าน เป็นข้อมูลสาธารณะตามกติกา)
+    state.voteLog = [...(Array.isArray(state.voteLog) ? state.voteLog : []), { ...state.lastVote, votes: state.lastVote.votes.map(entry => ({ ...entry })) }].slice(-40);
     state.votes = {};
     pushFx(room, { kind: 'vote', approved, approveCount, rejectCount, questNumber });
 
@@ -993,6 +996,7 @@ function buildClientState(room, viewerPlayerId) {
         questPlayedCount: inPhase('quest') ? Object.keys(state.questCards || {}).length : 0,
         readyCount: inPhase('night') ? (state.seats || []).filter(seat => seat.ready && !seat.left).length : 0,
         lastVote: state.lastVote ? { ...state.lastVote, votes: state.lastVote.votes.map(entry => ({ ...entry })) } : null,
+        voteLog: (state.voteLog || []).map(entry => ({ ...entry, teamIds: [...(entry.teamIds || [])], votes: (entry.votes || []).map(v => ({ playerId: v.playerId, vote: v.vote })) })),
         lastQuest: state.lastQuest ? { ...state.lastQuest, cards: [...state.lastQuest.cards] } : null,
         assassinId: (inPhase('assassin') || finished) ? state.assassinId : null,
         assassinTargetId: finished ? state.assassinTargetId : null,
