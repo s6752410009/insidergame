@@ -864,7 +864,8 @@
     if (h.dice && h.sq !== null && h.sq !== undefined) mid += '<span class="hs-arrow" aria-hidden="true">›</span>';
     if (h.sq !== null && h.sq !== undefined) mid += hsTile(h.sq);
     if (h.to && seatOf(h.to)) mid += '<span class="hs-arrow" aria-hidden="true">›</span>' + tokenHtml(seatOf(h.to));
-    if (!mid) mid = '<small>' + esc(h.text) + '</small>';
+    // visual-first: icon + short label (never the engine sentence / player name) + tile chip + token + money
+    if (h.label) mid = '<span class="hs-lbl">' + esc(h.label) + '</span>' + mid;
     var num = h.delta ? '<span class="hs-num ' + (h.delta > 0 ? 'is-up' : 'is-down') + '">' + (h.delta > 0 ? '+' : '−') + money(Math.abs(h.delta)) + '</span>' : '';
     return '<div class="hs-row' + (by && by.playerId === playerId ? ' is-self' : '') + (first ? ' is-new' : '') + '" data-kind="' + esc(h.kind || '') + '">' +
       (by ? tokenHtml(by) : '<span class="hs-ico" aria-hidden="true">🏦</span>') + '<span class="hs-ico" aria-hidden="true">' + esc(h.icon || '•') + '</span>' +

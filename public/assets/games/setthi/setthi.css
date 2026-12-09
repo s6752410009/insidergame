@@ -1308,3 +1308,5 @@ html.st-active .chat-box { top: calc(60px + env(safe-area-inset-top, 0px)); bott
 .hs-tile-ico svg { width: 100%; height: 100%; }
 .st-lastlog-clock { flex: 0 0 auto; display: inline-grid; place-items: center; color: var(--st-gold); }
 .st-lastlog-clock svg { width: 1.15em; height: 1.15em; }
+
+.hs-lbl { max-width: 9.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 0.95rem/1.2 var(--st-display); color: var(--st-text); }

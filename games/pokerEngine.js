@@ -139,7 +139,7 @@ function pushHistory(room, icon, text, kind = null) {
     ].slice(0, 40);
 }
 
-const HAND_LOG_MAX = 30;
+const HAND_LOG_MAX = 12;
 
 /** บันทึกมือที่จบแล้วให้แผ่น "ประวัติ" — เปิดไพ่เฉพาะคนที่ถึงเปิดเทียบ (show) · คนหมอบ/ไพ่ที่ไม่เคยเปิด ห้ามลงบันทึก */
 function recordHandLog(room, { foldWin, winners, handName, pot, payouts, show }) {
@@ -1028,7 +1028,7 @@ function revealHands(room) {
             name: row.player.name,
             title: row.evaluated.title || row.evaluated.categoryName,
             won: (settled.payouts[row.player.playerId] || 0) > 0,
-            cards: row.player.kept.map(describeCard)
+            cards: row.player.kept.slice()
         }))
     });
     pushHistory(room, '🏆', `${names} ชนะด้วย${handName} กอง ${pot}`, 'winner');

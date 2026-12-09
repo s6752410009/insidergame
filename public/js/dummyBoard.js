@@ -940,7 +940,7 @@
   }
   var hist = window.HistorySheet ? window.HistorySheet.mount({ button: '#dmHistBtn', title: 'ประวัติ', onOpen: function() { paintHistory(); } }) : null;
   function paintHistory() {
-    if (hist && hist.isOpen()) hist.render(historyHtml(), ((S && S.history) || []).length);
+    if (hist && hist.isOpen()) hist.render(historyHtml(), ((S && S.history) || []).filter(function(h) { return HIST_KINDS[h.kind]; }).length);
   }
   function openSheet(kind, arg) {
     var html = kind === 'help' ? helpHtml() : kind === 'score' ? scoreHtml() : kind === 'meld' ? meldSheetHtml(arg) : kind === 'discard' ? discardSheetHtml() : null;

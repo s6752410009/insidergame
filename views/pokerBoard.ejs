@@ -1120,7 +1120,7 @@ $(function() {
     (h.show || []).forEach(function(r) {
       shown[r.playerId] = true;
       rows += '<div class="hs-row' + (r.won ? ' is-new' : '') + (r.playerId === playerId ? ' is-self' : '') + '">' + histAv(r.playerId, r.name) +
-        '<span class="hs-pcards">' + (r.cards || []).map(function(c) { return '<img src="' + escapeHtml(c.image) + '" alt="' + escapeHtml(c.thaiName || '') + '" draggable="false">'; }).join('') + '</span>' +
+        '<span class="hs-pcards">' + (r.cards || []).map(function(id) { return '<img src="/assets/games/poker/' + escapeHtml(String(id).toLowerCase()) + '.svg" alt="' + escapeHtml(id) + '" draggable="false">'; }).join('') + '</span>' +
         '<span class="hs-mid"><small>' + escapeHtml(r.title || '') + '</small></span>' + histNum(netOf[r.playerId]) + '</div>';
     });
     (h.nets || []).forEach(function(r) {
@@ -1146,9 +1146,15 @@ $(function() {
     if (log.length) out += (stand && stand.length ? '<div class="hs-sep">🃏</div>' : '') + log.map(histHandHtml).join('');
     return out || '<div class="hs-empty">ยังไม่มี</div>';
   }
-  const hist = window.HistorySheet ? window.HistorySheet.mount({ button: '#pkHistBtn', title: 'ประวัติ', onOpen: function() { paintHistory(currentState); } }) : null;
-  function paintHistory(state) {
-    if (hist && hist.isOpen() && state) hist.render(historyHtml(state), ((state.handLog) || []).length);
+  const hist = window.HistorySheet ? window.HistorySheet.mount({ button: '#pkHistBtn', title: 'ประวัติ', onOpen: function() { paintHistory(currentState, true); } }) : null;
+  let histKey = '';
+  function paintHistory(state, force) {
+    if (!hist || !hist.isOpen() || !state) return;
+    const log = state.handLog || [];
+    const key = (log[0] ? log[0].hand : 0) + ':' + log.length + ':' + (state.standings ? state.standings.length : 0) + ':' + state.phase;
+    if (!force && key === histKey) return;
+    histKey = key;
+    hist.render(historyHtml(state), log.length);
   }
   function backHtml() {
     return '<div class="pk-playing"><img src="' + escapeHtml((currentState && currentState.cardBack) || '/assets/games/poker/back.svg') + '" alt="ไพ่คว่ำ"></div>';

@@ -80,12 +80,25 @@
       return api;
     }
     wrap.addEventListener('click', function(e) { if (e.target.closest('[data-hs-close]')) close(); });
-    document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && isOpen()) { e.stopPropagation(); close(); } });
+    // capture on window: Escape closes only this (top-most) sheet and never the board's own sheet beneath; Tab stays inside
+    function onKey(e) {
+      if (!isOpen()) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
+      if (e.key !== 'Tab') return;
+      var nodes = Array.prototype.filter.call(wrap.querySelectorAll('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'), function(n) { return n.offsetParent !== null; });
+      if (!nodes.length) { e.preventDefault(); return; }
+      var first = nodes[0];
+      var last = nodes[nodes.length - 1];
+      if (!wrap.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+      else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+    window.addEventListener('keydown', onKey, true);
     if (button) button.addEventListener('click', function() { if (isOpen()) close(); else open(); });
 
     api.open = open; api.close = close; api.render = render; api.isOpen = isOpen;
     api.el = wrap; api.body = body; api.button = button;
-    api.destroy = function() { wrap.remove(); };
+    api.destroy = function() { window.removeEventListener('keydown', onKey, true); wrap.remove(); };
     return api;
   }
 

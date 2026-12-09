@@ -1625,7 +1625,7 @@ test('history: โครงสร้างสำหรับแผ่นปร�
     const view = E.buildClientState(room, 'bot_0');
     const h = view.history;
     assert(h.length > 20, 'ประวัติมีข้อมูลหลังเล่น');
-    const KEYS = ['icon', 'text', 'kind', 'by', 'dice', 'sq', 'delta', 'to', 'at'].sort().join();
+    const KEYS = ['icon', 'text', 'kind', 'by', 'dice', 'sq', 'delta', 'to', 'label', 'at'].sort().join();
     const ids = new Set(S(room).seats.map(x => x.playerId));
     let rolls = 0;
     let moneyRows = 0;
@@ -1641,6 +1641,9 @@ test('history: โครงสร้างสำหรับแผ่นปร�
         assert(e.kind !== 'debug', 'ไม่มีบันทึก /m');
     });
     assert(rolls > 5 && moneyRows > 5, 'ทอยเต๋า + เงินเปลี่ยน อยู่ในประวัติ');
+    // visual-first: ทุกแถวที่ไม่ใช่ทอย/ซื้อ/สร้าง/ซื้อต่อ ต้องมีป้ายสั้น (≤18) ไม่ต้องอ่านประโยค
+    const VISUAL = new Set(['roll', 'build', 'landmark', 'takeover']);
+    h.forEach(e => { if (!VISUAL.has(e.kind)) assert(e.label && e.label.length <= 18, 'history label สั้นสำหรับ ' + e.kind + ': ' + e.text); });
     const raw = JSON.stringify(h);
     assert(!/"deck"|"testDice"|"skills"|"hand"/.test(raw), 'ประวัติไม่มีลำดับกองการ์ด/ลูกเต๋าทดสอบ/สกิลลับ');
     // newest first

@@ -128,18 +128,17 @@ function assertNoLeak(room, msg) {
     const live = s.phase === 'draw' || s.phase === 'play';
     const pub = publicSoFar(room);
     s.players.forEach(viewer => {
-        const seen = cardIdsIn(engine.buildClientState(room, viewer.playerId));
+        // history[].cards อ้างไพ่ที่เคยเปิดบนโต๊ะได้ (ตรวจแยกใน historyPublicOnly) — ทุกฟิลด์อื่นห้ามมีไพ่ลับเลย
+        const seen = cardIdsIn({ ...engine.buildClientState(room, viewer.playerId), history: [] });
         const secret = new Set(s.stock);
         if (live) s.players.filter(p => p.playerId !== viewer.playerId).forEach(p => p.hand.forEach(c => secret.add(c)));
-        pub.forEach(c => secret.delete(c));
         const leaked = [...seen].filter(c => secret.has(c));
         if (leaked.length) throw new Error(`FAIL: ไพ่ลับหลุดถึง ${viewer.playerId} (${msg}): ${leaked.join(' ')}`);
         const own = engine.buildClientState(room, viewer.playerId).self.hand.map(c => c.id).sort().join();
         if (own !== viewer.hand.slice().sort().join()) throw new Error('FAIL: มือตัวเองใน client state ไม่ตรง');
     });
-    const spectator = cardIdsIn(engine.buildClientState(room, 'nobody'));
+    const spectator = cardIdsIn({ ...engine.buildClientState(room, 'nobody'), history: [] });
     const secretAll = new Set([...s.stock, ...(live ? s.players.flatMap(p => p.hand) : [])]);
-    pub.forEach(c => secretAll.delete(c));
     if ([...spectator].some(c => secretAll.has(c))) throw new Error('FAIL: ไพ่ลับหลุดถึงคนดู');
     passed += 1;
 }

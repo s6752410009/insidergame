@@ -326,13 +326,13 @@ function pushFx(room, event) {
     state.fx = [...(state.fx || []), { seq: state.fxSeq, ...event }].slice(-16);
 }
 
-/** ประวัติสาธารณะเท่านั้น — ใส่ชื่อไพ่ได้เฉพาะใบที่ลงกองเกิดแล้ว (อยู่บนโต๊ะถาวร) ใบทิ้ง/ใบที่เก็บอาจกลับเข้ามือคนอื่น */
+/** ประวัติสาธารณะเท่านั้น — ใส่ไพ่ (cards) ได้เฉพาะใบที่ทุกคนเห็นบนโต๊ะอยู่แล้ว: กองเกิด กองทิ้ง ใบที่เก็บจากกองทิ้ง (กองจั่ว/มือไม่เคยลงประวัติ) ถึงใบนั้นจะย้ายเข้ามือคนอื่นทีหลังก็เป็นข้อมูลที่ทุกคนเคยเห็น · ล้างทุกครั้งที่แจกมือใหม่ */
 function pushHistory(room, icon, text, kind = null, extra = null) {
     // by = ผู้กระทำ · cards = เฉพาะไพ่ที่ทุกคนเห็นบนโต๊ะ ณ ตอนนั้น (กองเกิด/กองทิ้ง/ใบที่เก็บจากกองทิ้ง) — ห้องใส่ไพ่มือ/กองจั่ว
     const entry = { icon, text, kind, at: new Date().toISOString() };
     if (extra && extra.by) entry.by = extra.by;
     if (extra && Array.isArray(extra.cards) && extra.cards.length) entry.cards = extra.cards.slice();
-    room.gameState.history = [entry, ...(room.gameState.history || [])].slice(0, 40);
+    room.gameState.history = [entry, ...(room.gameState.history || [])].slice(0, 60);
 }
 
 function labelOf(id) {

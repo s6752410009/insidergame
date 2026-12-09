@@ -381,8 +381,10 @@ assert(/หมดเวลาลงชิป/.test(rankChart.guideHtml('poker5',
     assert(log1.winners.length >= 1 && log1.winners[0].amount > 0, 'ประวัติมีผู้ชนะและยอดที่ได้');
     assert(log1.nets.reduce((a, r) => a + r.net, 0) === 0, 'กำไร/ขาดทุนต่อรอบรวมเป็น 0');
     // show = ใบที่เก็บเทียบ 3 ใบ/คน ไม่ซ้ำกันข้ามคน (ไม่ปนใบที่ทิ้งคืนกลาง)
-    const shownIds = log1.show.flatMap(r => r.cards.map(c => c.id));
+    const shownIds = log1.show.flatMap(r => r.cards);
     assert(new Set(shownIds).size === 9, 'ไพ่ที่เปิด 9 ใบไม่ซ้ำ');
+    assert(shownIds.every(id => /^(10|[2-9AJQK])[SHDC]$/.test(id)), 'ไพ่ในประวัติเป็นรหัสสั้น ไม่ใช่ object');
+    assert(JSON.stringify(view.handLog).length < 1200, 'handLog 1 รอบ 3 คนต้องเล็ก ' + JSON.stringify(view.handLog).length);
 
     // 2) คนอื่นหมอบ: ไม่มีการเปิดไพ่ใดๆ ลงประวัติ
     const room = makeRoom(poker5, 3);
@@ -402,7 +404,7 @@ assert(/หมดเวลาลงชิป/.test(rankChart.guideHtml('poker5',
     const fl = foldView.handLog[0];
     assert(fl.foldWin === true && fl.show.length === 0 && fl.handName === 'คนอื่นหมอบ', 'หมอบหมด: ไม่มีไพ่เปิดในประวัติ');
     const rawFold = JSON.stringify(foldView.handLog);
-    secretImgs.forEach(id => assert(!rawFold.toLowerCase().includes('/' + id.toLowerCase() + '.svg'), 'ประวัติห้ามมีไพ่ลับ/ไพ่หมอบ ' + id));
+    secretImgs.forEach(id => assert(!rawFold.includes('"' + id + '"'), 'ประวัติห้ามมีไพ่ลับ/ไพ่หมอบ ' + id));
     assert(fl.nets.reduce((a, r) => a + r.net, 0) === 0 && fl.nets.find(r => r.playerId === fl.winners[0].playerId).net > 0, 'ผู้ชนะกำไร');
 
     // 3) จบโต๊ะ: มีสรุปอันดับกำไร/ขาดทุนทั้งโต๊ะ

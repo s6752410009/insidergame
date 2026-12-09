@@ -300,6 +300,7 @@ function pushHistory(room, icon, text, kind = null, extra = null) {
         if (Number.isInteger(extra.sq)) entry.sq = extra.sq;
         if (Number.isFinite(extra.delta) && extra.delta !== 0) entry.delta = Math.round(extra.delta);
         if (extra.to) entry.to = extra.to;
+        if (extra.label) entry.label = String(extra.label).slice(0, 18);
     }
     st(room).history = [entry, ...(st(room).history || [])].slice(0, 60);
 }
@@ -313,7 +314,7 @@ function skillFx(room, seat, id, extra = {}) {
     const lv = skillLv(room, seat, id) || SK.clampLevel((seat.skills || {})[id]);
     seat.skillProcs = { ...(seat.skillProcs || {}), [id]: ((seat.skillProcs || {})[id] || 0) + 1 };
     pushFx(room, { kind: 'skill', playerId: seat.playerId, skill: id, lv, icon: def.icon, text: extra.text || def.proc, ...extra });
-    pushHistory(room, '✨', `${seat.name} ${def.icon} ${extra.text || def.proc}`, 'skill', { by: seat.playerId });
+    pushHistory(room, '✨', `${seat.name} ${def.icon} ${extra.text || def.proc}`, 'skill', { by: seat.playerId, label: extra.text || def.proc });
 }
 
 function markAction(room, kind) {
@@ -523,7 +524,7 @@ function checkMonopoly(room, playerId, square = null) {
     const seat = seatOf(room, playerId);
     state.monopoly = { playerId, ...m };
     pushFx(room, { kind: 'monopoly', playerId, type: m.type, side: m.side, groups: m.groups, squares: m.squares });
-    pushHistory(room, '👑', `${seat.name} ${MONOPOLY_LABEL[m.type]}! ชนะทันที`, 'monopoly', { by: seat.playerId });
+    pushHistory(room, '👑', `${seat.name} ${MONOPOLY_LABEL[m.type]}! ชนะทันที`, 'monopoly', { by: seat.playerId, label: MONOPOLY_LABEL[m.type] });
     finishGame(room, `${seat.name} ${MONOPOLY_LABEL[m.type]}`, { winnerId: playerId, winType: MONOPOLY_WIN_TYPE[m.type], endCause: 'monopoly' });
     return true;
 }
@@ -582,7 +583,7 @@ function charge(room, payer, payees, reason, meta = {}) {
         const state = st(room);
         state.debtSeq = (Number(state.debtSeq) || 0) + 1;
         state.debts.push({ id: state.debtSeq, debtorId: payer.playerId, payees: list, reason, meta });
-        pushHistory(room, '⚠️', `${payer.name} เงินไม่พอจ่าย ${fmt(total)} — ต้องขายที่`, 'debt');
+        pushHistory(room, '⚠️', `${payer.name} เงินไม่พอจ่าย ${fmt(total)} — ต้องขายที่`, 'debt', { by: payer.playerId, label: 'ต้องขายที่', delta: -total });
         pushFx(room, { kind: 'debt', playerId: payer.playerId, amount: total, reason });
         return 'debt';
     }
@@ -623,7 +624,7 @@ function declareBankrupt(room, seat, payees = [], reason = '') {
     state.outCount = (Number(state.outCount) || 0) + 1;
     seat.outOrder = state.outCount;
     pushFx(room, { kind: 'bankrupt', playerId: seat.playerId, creditor, squares: owned, cash: cashMap(room, (state.seats || []).map(s => s.playerId)) });
-    pushHistory(room, '💥', `${seat.name} ล้มละลาย${reason ? ' (' + reason + ')' : ''} — ที่ดินคืนธนาคาร`, 'bankrupt', { by: seat.playerId });
+    pushHistory(room, '💥', `${seat.name} ล้มละลาย${reason ? ' (' + reason + ')' : ''} — ที่ดินคืนธนาคาร`, 'bankrupt', { by: seat.playerId, label: 'ล้มละลาย' });
     removeFromPending(room, seat.playerId);
     bumpStep(room);
     if (activeSeats(room).length <= 1) {
@@ -723,7 +724,7 @@ function finishGame(room, reason, opts = {}) {
     state.endCause = opts.endCause || 'timeUp';
     state.winType = state.winners.length && WIN_TYPES.includes(opts.winType) ? opts.winType : null;
     const names = state.winners.map(w => w.name).join(', ');
-    pushHistory(room, '🏆', `${state.finishReason}${names ? ' — ' + names + ' ชนะ' : ''}`, 'finished');
+    pushHistory(room, '🏆', `${state.finishReason}${names ? ' — ' + names + ' ชนะ' : ''}`, 'finished', { label: 'จบเกม' });
     pushFx(room, { kind: 'finished', winners: state.winners.map(w => w.playerId), monopoly: state.monopoly ? state.monopoly.type : null, winType: state.winType });
     bumpStep(room);
     return state;
@@ -755,7 +756,7 @@ function checkClock(room) {
     if (!c || !c.endsAt || c.timeUp || state.phase === 'finished') return false;
     if (now() < c.endsAt) return false;
     c.timeUp = true;
-    pushHistory(room, '⏰', 'หมดเวลา! เล่นให้ครบรอบนี้ แล้วนับทรัพย์สิน', 'timeup');
+    pushHistory(room, '⏰', 'หมดเวลา! เล่นให้ครบรอบนี้ แล้วนับทรัพย์สิน', 'timeup', { label: 'หมดเวลา' });
     pushFx(room, { kind: 'timeUp' });
     bumpStep(room);
     return true;
@@ -844,7 +845,7 @@ function proceed(room) {
             if (seat.cash >= total) {
                 state.debts.shift();
                 settlePayees(room, seat, debt.payees, debt.reason, debt.meta || {});
-                pushHistory(room, '💸', `${seat.name} จ่าย ${fmt(total)} แล้ว`, 'debtPaid', { by: seat.playerId });
+                pushHistory(room, '💸', `${seat.name} จ่าย ${fmt(total)} แล้ว`, 'debtPaid', { by: seat.playerId, label: 'จ่ายหนี้', delta: -total });
                 continue;
             }
             if (state.phase !== 'debt' || state.phaseActor !== seat.playerId) setPhase(room, 'debt', DEBT_MS, seat.playerId);
@@ -971,7 +972,7 @@ function paySalary(room, seat, rng = rand) {
     const amount = B.SALARY * (double ? 2 : 1);
     bankPays(room, seat, amount);
     pushFx(room, { kind: 'salary', playerId: seat.playerId, amount, double, laps: seat.laps, cash: cashMap(room, [seat.playerId]) });
-    pushHistory(room, '💰', `${seat.name} ผ่านจุดเริ่ม +${fmt(amount)}${double ? ' (×2)' : ''}`, 'salary', { by: seat.playerId, delta: amount });
+    pushHistory(room, '💰', `${seat.name} ผ่านจุดเริ่ม +${fmt(amount)}${double ? ' (×2)' : ''}`, 'salary', { by: seat.playerId, label: 'ผ่านจุดเริ่ม', delta: amount });
     if (double) skillFx(room, seat, 'start2x', { amount });
 }
 
@@ -982,7 +983,7 @@ function sendToIsland(room, seat, reason) {
     seat.island = B.ISLAND_TURNS;
     if (state.turn && state.turn.playerId === seat.playerId) state.turn.canRollAgain = false;
     pushFx(room, { kind: 'island', playerId: seat.playerId, from, reason });
-    pushHistory(room, '🏝️', `${seat.name} ติดเกาะร้าง`, 'island', { by: seat.playerId });
+    pushHistory(room, '🏝️', `${seat.name} ติดเกาะร้าง`, 'island', { by: seat.playerId, label: 'ติดเกาะ', sq: B.ISLAND_SQUARE });
 }
 
 function land(room, seat, opts = {}) {
@@ -1012,7 +1013,7 @@ function land(room, seat, opts = {}) {
             seat.tourPending = true;
             if (state.turn && state.turn.playerId === seat.playerId) state.turn.canRollAgain = false;
             pushFx(room, { kind: 'tourReady', playerId: seat.playerId });
-            pushHistory(room, '✈️', `${seat.name} ได้ตั๋วทัวร์ — ตาหน้าเลือกไปช่องไหนก็ได้`, 'tour', { by: seat.playerId });
+            pushHistory(room, '✈️', `${seat.name} ได้ตั๋วทัวร์ — ตาหน้าเลือกไปช่องไหนก็ได้`, 'tour', { by: seat.playerId, label: 'ตั๋วทัวร์' });
             // สกิล ✈️: บินได้เลยตานี้ (ต้องมีค่าทัวร์ ไม่งั้นไม่ลุ้น — ตั๋วไม่หาย)
             if (state.turn && state.turn.playerId === seat.playerId && seat.cash >= B.TOUR_FEE && proc(room, seat, 'fly', opts.rng)) {
                 skillFx(room, seat, 'fly');
@@ -1028,7 +1029,7 @@ function land(room, seat, opts = {}) {
                 pushFx(room, { kind: 'tax', from: seat.playerId, to: null, amount: 0, square: index, cash: cashMap(room, [seat.playerId]) });
                 return;
             }
-            pushHistory(room, '🧾', `${seat.name} จ่ายภาษี ${fmt(amount)}`, 'tax', { by: seat.playerId, sq: index, delta: -amount });
+            pushHistory(room, '🧾', `${seat.name} จ่ายภาษี ${fmt(amount)}`, 'tax', { by: seat.playerId, label: 'ภาษี', sq: index, delta: -amount });
             charge(room, seat, [{ to: null, amount }], 'ภาษี', { kind: 'tax', square: index });
             return;
         }
@@ -1054,7 +1055,7 @@ function land(room, seat, opts = {}) {
                 toll -= saved;
                 seat.shield = null;
                 pushFx(room, { kind: 'shield', playerId: seat.playerId, shield: kind, square: index, saved });
-                pushHistory(room, kind === 'angel' ? '😇' : '🎟️', `${seat.name} ใช้${kind === 'angel' ? 'การ์ดนางฟ้า' : 'ส่วนลด'} ประหยัด ${fmt(saved)}`, 'shield', { by: seat.playerId });
+                pushHistory(room, kind === 'angel' ? '😇' : '🎟️', `${seat.name} ใช้${kind === 'angel' ? 'การ์ดนางฟ้า' : 'ส่วนลด'} ประหยัด ${fmt(saved)}`, 'shield', { by: seat.playerId, label: kind === 'angel' ? 'การ์ดนางฟ้า' : 'ส่วนลด', sq: index, delta: saved });
             }
             if (toll > 0 && proc(room, seat, 'tollHalf', opts.rng)) {
                 const saved = toll - round10(toll / 2);
@@ -1064,7 +1065,7 @@ function land(room, seat, opts = {}) {
             }
             if (toll > 0) {
                 const bonus = festival ? festivalBonus(room, owner.playerId) : 0;
-                pushHistory(room, '🛣️', `${seat.name} จ่ายค่าผ่านทาง ${fmt(toll)} ให้ ${owner.name}${bonus ? ` (🎪 +${bonus}%)` : ''}`, 'toll', { by: seat.playerId, sq: index, delta: -toll, to: owner.playerId });
+                pushHistory(room, '🛣️', `${seat.name} จ่ายค่าผ่านทาง ${fmt(toll)} ให้ ${owner.name}${bonus ? ` (🎪 +${bonus}%)` : ''}`, 'toll', { by: seat.playerId, label: 'ค่าผ่านทาง', sq: index, delta: -toll, to: owner.playerId });
                 const result = charge(room, seat, [{ to: owner.playerId, amount: toll }], 'ค่าผ่านทาง', { kind: 'toll', square: index, festival, festivalBonus: bonus || undefined });
                 if (result === 'bankrupt') return;
             }
@@ -1083,7 +1084,7 @@ function landmarkStar(room, seat, i) {
     const before = Number(p.stars) || 0;
     p.stars = Math.min(STAR_MAX, before + 1);
     pushFx(room, { kind: 'landmarkStar', playerId: seat.playerId, square: i, stars: p.stars, bonus, upgraded: p.stars > before, toll: tollFor(room, i), cash: cashMap(room, [seat.playerId]) });
-    pushHistory(room, '⭐', `${seat.name} ตกแลนด์มาร์ก${sqName(i)} +${fmt(bonus)}${p.stars > before ? ' · อัปเป็น ⭐' + p.stars : ' · ดาวเต็มแล้ว'}`, 'landmarkStar', { by: seat.playerId });
+    pushHistory(room, '⭐', `${seat.name} ตกแลนด์มาร์ก${sqName(i)} +${fmt(bonus)}${p.stars > before ? ' · อัปเป็น ⭐' + p.stars : ' · ดาวเต็มแล้ว'}`, 'landmarkStar', { by: seat.playerId, label: 'ดาวแลนด์มาร์ก', sq: i, delta: bonus });
 }
 
 function publicCard(card) {
@@ -1106,7 +1107,7 @@ function angelBlocks(room, attacker, victim, square, kind) {
     if (!victim || victim.shield !== 'angel') return false;
     victim.shield = null;
     pushFx(room, { kind: 'blocked', playerId: victim.playerId, by: attacker.playerId, square, attack: kind });
-    pushHistory(room, '😇', `${victim.name} ใช้การ์ดนางฟ้า กัน${ATTACK_LABEL[kind] || 'การโจมตี'}ได้`, 'shield', { by: victim.playerId });
+    pushHistory(room, '😇', `${victim.name} ใช้การ์ดนางฟ้า กัน${ATTACK_LABEL[kind] || 'การโจมตี'}ได้`, 'shield', { by: victim.playerId, label: 'กัน' + (ATTACK_LABEL[kind] || 'โจมตี') });
     return true;
 }
 
@@ -1115,7 +1116,7 @@ function noteOwnerChange(room, playerId, i) {
     if (!playerId || !isCity(i) || !ownsColorSet(room, i, playerId)) return;
     const group = B.SQUARES[i].group;
     pushFx(room, { kind: 'colorSet', playerId, group, squares: B.GROUP_SQUARES[group].slice() });
-    pushHistory(room, '🎨', `${(seatOf(room, playerId) || {}).name || ''} ครบสี${B.GROUPS[group].name}! ค่าผ่านทาง ×${COLOR_SET_MULT}`, 'colorSet', { by: playerId });
+    pushHistory(room, '🎨', `${(seatOf(room, playerId) || {}).name || ''} ครบสี${B.GROUPS[group].name}! ค่าผ่านทาง ×${COLOR_SET_MULT}`, 'colorSet', { by: playerId, label: 'ครบสี ×' + COLOR_SET_MULT });
 }
 
 /** เตือนผูกขาดแบบใหม่ที่เพิ่งเกิด (อีก 1 ช่อง) → ฉากเตือนครั้งเดียวต่อแบบ */
@@ -1153,7 +1154,7 @@ function drawCard(room, seat, opts = {}) {
     }
     const card = B.CARD_BY_ID.get(cardId);
     pushFx(room, { kind: 'card', playerId: seat.playerId, card: publicCard(card) });
-    pushHistory(room, '❓', `${seat.name} เปิดการ์ด: ${card.title}`, 'card', { by: seat.playerId });
+    pushHistory(room, '❓', `${seat.name} เปิดการ์ด: ${card.title}`, 'card', { by: seat.playerId, label: card.title });
     const depth = (opts.depth || 0) + 1;
     const fx = card.effect;
     switch (fx.type) {
@@ -1180,22 +1181,22 @@ function drawCard(room, seat, opts = {}) {
             break;
         case 'keep':
             seat[fx.kind] = true;
-            pushHistory(room, fx.kind === 'escape' ? '⛵' : '🏷️', `${seat.name} เก็บ${KEEP_LABEL[fx.kind]}ไว้`, 'keep', { by: seat.playerId });
+            pushHistory(room, fx.kind === 'escape' ? '⛵' : '🏷️', `${seat.name} เก็บ${KEEP_LABEL[fx.kind]}ไว้`, 'keep', { by: seat.playerId, label: 'เก็บ' + KEEP_LABEL[fx.kind] });
             break;
         case 'attack': {
             const purpose = fx.kind === 'swap' ? 'swapMine' : fx.kind;
             if (pickOptions(room, seat, purpose).length) setPending(room, { type: 'pick', purpose, playerId: seat.playerId });
-            else pushHistory(room, '🤷', `${seat.name} ไม่มีเมืองให้${ATTACK_LABEL[fx.kind]}`, 'card', { by: seat.playerId });
+            else pushHistory(room, '🤷', `${seat.name} ไม่มีเมืองให้${ATTACK_LABEL[fx.kind]}`, 'card', { by: seat.playerId, label: 'ไม่มีเมือง' });
             break;
         }
         case 'donate':
             if (pickOptions(room, seat, 'donate').length) setPending(room, { type: 'pick', purpose: 'donate', playerId: seat.playerId });
-            else pushHistory(room, '🤷', `${seat.name} ไม่มีเมืองให้บริจาค`, 'card', { by: seat.playerId });
+            else pushHistory(room, '🤷', `${seat.name} ไม่มีเมืองให้บริจาค`, 'card', { by: seat.playerId, label: 'ไม่มีเมือง' });
             break;
         case 'goFestival': {
             const f = st(room).festival;
             if (f !== null && f !== undefined && ownerOf(room, f)) moveForwardTo(room, seat, f, { depth, rng: opts.rng });
-            else pushHistory(room, '🤷', 'ยังไม่มีงานวัด — อยู่ที่เดิม', 'card');
+            else pushHistory(room, '🤷', 'ยังไม่มีงานวัด — อยู่ที่เดิม', 'card', { label: 'ไม่มีงานวัด' });
             break;
         }
         case 'gain':
@@ -1352,23 +1353,23 @@ function rollDice(room, playerId, ctx = null, rng = rand, bias = null) {
             seat.island = 0;
             skillFx(room, seat, 'escape');
             pushFx(room, { kind: 'islandFree', playerId, how: 'proc' });
-            pushHistory(room, '🍀', `${seat.name} หนีออกจากเกาะ!`, 'islandFree', { by: seat.playerId });
+            pushHistory(room, '🍀', `${seat.name} หนีออกจากเกาะ!`, 'islandFree', { by: seat.playerId, label: 'หนีเกาะ', dice: [a, b] });
             moveSteps(room, seat, total, { rng, byDice: true });
         } else if (doubles) {
             seat.island = 0;
             pushFx(room, { kind: 'islandFree', playerId, how: 'doubles' });
-            pushHistory(room, '🎲', `${seat.name} ทอยดับเบิล หนีออกจากเกาะ!`, 'islandFree', { by: seat.playerId });
+            pushHistory(room, '🎲', `${seat.name} ทอยดับเบิล หนีออกจากเกาะ!`, 'islandFree', { by: seat.playerId, label: 'หนีเกาะ', dice: [a, b] });
             moveSteps(room, seat, total, { rng, byDice: true });
         } else {
             seat.island -= 1;
             if (seat.island <= 0) {
                 seat.island = 0;
                 pushFx(room, { kind: 'islandFree', playerId, how: 'served' });
-                pushHistory(room, '🔓', `${seat.name} ครบ ${B.ISLAND_TURNS} ตา ออกจากเกาะ`, 'islandFree', { by: seat.playerId });
+                pushHistory(room, '🔓', `${seat.name} ครบ ${B.ISLAND_TURNS} ตา ออกจากเกาะ`, 'islandFree', { by: seat.playerId, label: 'ออกเกาะ', dice: [a, b] });
                 moveSteps(room, seat, total, { rng, byDice: true });
             } else {
                 pushFx(room, { kind: 'islandStay', playerId, left: seat.island, d: [a, b] });
-                pushHistory(room, '🏝️', `${seat.name} ยังติดเกาะ (เหลือ ${seat.island} ตา)`, 'islandStay', { by: seat.playerId });
+                pushHistory(room, '🏝️', `${seat.name} ยังติดเกาะ (เหลือ ${seat.island} ตา)`, 'islandStay', { by: seat.playerId, label: 'ติดเกาะ ' + seat.island, dice: [a, b] });
             }
         }
         markAction(room, 'roll');
@@ -1434,7 +1435,7 @@ function payIsland(room, playerId, ctx = null) {
     seat.island = 0;
     pushFx(room, { kind: 'pay', from: playerId, to: null, amount: B.ISLAND_FEE, reason: 'ค่าเรือออกจากเกาะ', cash: cashMap(room, [playerId]) });
     pushFx(room, { kind: 'islandFree', playerId, how: 'fee' });
-    pushHistory(room, '⛵', `${seat.name} จ่าย ${fmt(B.ISLAND_FEE)} นั่งเรือออกจากเกาะ`, 'islandFree', { by: seat.playerId });
+    pushHistory(room, '⛵', `${seat.name} จ่าย ${fmt(B.ISLAND_FEE)} นั่งเรือออกจากเกาะ`, 'islandFree', { by: seat.playerId, label: 'เรือออกเกาะ', delta: -B.ISLAND_FEE });
     markAction(room, 'islandFee');
     setPhase(room, 'roll', TURN_MS, playerId);
     return st(room);
@@ -1448,7 +1449,7 @@ function useEscape(room, playerId, ctx = null) {
     seat.escape = false;
     seat.island = 0;
     pushFx(room, { kind: 'islandFree', playerId, how: 'card' });
-    pushHistory(room, '⛵', `${seat.name} ใช้การ์ดหนีเกาะ`, 'islandFree', { by: seat.playerId });
+    pushHistory(room, '⛵', `${seat.name} ใช้การ์ดหนีเกาะ`, 'islandFree', { by: seat.playerId, label: 'การ์ดหนีเกาะ' });
     markAction(room, 'escape');
     setPhase(room, 'roll', TURN_MS, playerId);
     return st(room);
@@ -1545,7 +1546,7 @@ function pickSquare(room, playerId, square, ctx = null) {
             state.turn.hasRolled = true;
             state.turn.canRollAgain = false;
             pushFx(room, { kind: 'pay', from: playerId, to: null, amount: B.TOUR_FEE, reason: 'ค่าทัวร์', cash: cashMap(room, [playerId]) });
-            pushHistory(room, '✈️', `${seat.name} บินไป${sqName(i)}`, 'tour', { by: seat.playerId });
+            pushHistory(room, '✈️', `${seat.name} บินไป${sqName(i)}`, 'tour', { by: seat.playerId, label: 'บินไป', sq: i });
             markAction(room, 'tour');
             const steps = ((i - seat.pos) % B.BOARD_SIZE + B.BOARD_SIZE) % B.BOARD_SIZE;
             moveSteps(room, seat, steps, { warp: true });
@@ -1558,7 +1559,7 @@ function pickSquare(room, playerId, square, ctx = null) {
             state.festival = i;
             if (!stacked && state.festivalMult > 2) skillFx(room, seat, 'festival', { square: i, mult: state.festivalMult });
             pushFx(room, { kind: 'festival', playerId, square: i, prev, mult: state.festivalMult, stacked, toll: tollFor(room, i) });
-            pushHistory(room, '🎉', `${seat.name} ${stacked ? 'งานวัดใหญ่ขึ้นที่' : 'จัดงานวัดที่'}${sqName(i)} ค่าผ่านทาง ×${state.festivalMult}`, 'festival', { by: seat.playerId });
+            pushHistory(room, '🎉', `${seat.name} ${stacked ? 'งานวัดใหญ่ขึ้นที่' : 'จัดงานวัดที่'}${sqName(i)} ค่าผ่านทาง ×${state.festivalMult}`, 'festival', { by: seat.playerId, label: 'งานวัด ×' + state.festivalMult, sq: i });
             markAction(room, 'festival');
             break;
         }
@@ -1574,12 +1575,12 @@ function pickSquare(room, playerId, square, ctx = null) {
                 clearSquare(room, i);
                 bankPays(room, victim, refund);
                 pushFx(room, { kind: 'attack', attack: 'forcedSale', playerId, victim: victim.playerId, square: i, level, amount: refund, cash: cashMap(room, [victim.playerId]) });
-                pushHistory(room, '🔨', `${seat.name} บังคับขาย${sqName(i)}ของ ${victim.name} (ได้คืน ${fmt(refund)})`, 'attack', { by: seat.playerId, sq: i });
+                pushHistory(room, '🔨', `${seat.name} บังคับขาย${sqName(i)}ของ ${victim.name} (ได้คืน ${fmt(refund)})`, 'attack', { by: seat.playerId, label: 'บังคับขาย', sq: i, to: victim.playerId, delta: 0 });
             } else {
                 const from = p.level;
                 p.level -= 1;
                 pushFx(room, { kind: 'attack', attack: 'quake', playerId, victim: victim.playerId, square: i, level: from, to: p.level });
-                pushHistory(room, '⚡', `แผ่นดินไหวที่${sqName(i)}ของ ${victim.name} — เหลือ${B.LEVEL_NAMES[p.level]}`, 'attack', { by: victim.playerId, sq: i });
+                pushHistory(room, '⚡', `แผ่นดินไหวที่${sqName(i)}ของ ${victim.name} — เหลือ${B.LEVEL_NAMES[p.level]}`, 'attack', { by: victim.playerId, label: 'แผ่นดินไหว', sq: i });
             }
             break;
         }
@@ -1597,7 +1598,7 @@ function pickSquare(room, playerId, square, ctx = null) {
             prop(room, mineSq).owner = victim.playerId;
             p.owner = playerId;
             pushFx(room, { kind: 'attack', attack: 'swap', playerId, victim: victim.playerId, square: i, mine: mineSq, level: p.level, mineLevel: prop(room, mineSq).level });
-            pushHistory(room, '🔄', `${seat.name} แลก${sqName(mineSq)} กับ${sqName(i)}ของ ${victim.name}`, 'attack', { by: seat.playerId });
+            pushHistory(room, '🔄', `${seat.name} แลก${sqName(mineSq)} กับ${sqName(i)}ของ ${victim.name}`, 'attack', { by: seat.playerId, label: 'แลกที่', sq: i, to: victim.playerId });
             noteOwnerChange(room, playerId, i);
             noteOwnerChange(room, victim.playerId, mineSq);
             if (checkMonopoly(room, playerId, i)) return state;
@@ -1610,7 +1611,7 @@ function pickSquare(room, playerId, square, ctx = null) {
             if (!to) break;
             prop(room, i).owner = to.playerId;
             pushFx(room, { kind: 'attack', attack: 'donate', playerId, victim: to.playerId, square: i, level: prop(room, i).level });
-            pushHistory(room, '🎁', `${seat.name} บริจาค${sqName(i)}ให้ ${to.name}`, 'attack', { by: seat.playerId, sq: i });
+            pushHistory(room, '🎁', `${seat.name} บริจาค${sqName(i)}ให้ ${to.name}`, 'attack', { by: seat.playerId, label: 'บริจาค', sq: i, to: to.playerId });
             noteOwnerChange(room, to.playerId, i);
             if (checkMonopoly(room, to.playerId, i)) return state;
             break;
@@ -1622,7 +1623,7 @@ function pickSquare(room, playerId, square, ctx = null) {
             const from = p.level;
             p.level += 1;
             pushFx(room, { kind: 'build', playerId, square: i, from, to: p.level, cost, mode: pending.purpose, cash: cashMap(room, [playerId]) });
-            pushHistory(room, '🏗️', `${seat.name} อัปเกรด${sqName(i)}เป็น${B.LEVEL_NAMES[p.level]}${cost ? ' ' + fmt(cost) : ' ฟรี'}`, 'build', { by: seat.playerId });
+            pushHistory(room, '🏗️', `${seat.name} อัปเกรด${sqName(i)}เป็น${B.LEVEL_NAMES[p.level]}${cost ? ' ' + fmt(cost) : ' ฟรี'}`, 'build', { by: seat.playerId, label: 'อัปเกรด', sq: i, delta: -cost });
             markAction(room, 'upgrade');
             break;
         }
@@ -1659,7 +1660,7 @@ function sellSquare(room, playerId, square) {
     clearSquare(room, i);
     bankPays(room, seat, refund);
     pushFx(room, { kind: 'sell', playerId, square: i, level, amount: refund, cash: cashMap(room, [playerId]) });
-    pushHistory(room, '🔧', `${seat.name} ขาย${sqName(i)}คืน ${fmt(refund)}`, 'sell', { by: seat.playerId, sq: i, delta: refund });
+    pushHistory(room, '🔧', `${seat.name} ขาย${sqName(i)}คืน ${fmt(refund)}`, 'sell', { by: seat.playerId, label: 'ขายที่', sq: i, delta: refund });
     markAction(room, 'sell');
     proceed(room);
     return state;
@@ -2037,7 +2038,7 @@ function startGame(room, rng = rand, options = {}) {
     state.round = 1;
     state.animUntil = at;
     room.gameState = state;
-    pushHistory(room, '💰', `เริ่มเกม! ทุกคนได้ ${fmt(B.START_CASH)}`, 'start');
+    pushHistory(room, '💰', `เริ่มเกม! ทุกคนได้ ${fmt(B.START_CASH)}`, 'start', { label: 'เริ่มเกม' });
     pushFx(room, { kind: 'start' });
     startTurn(room, state.firstSeat);
     return state;
@@ -2069,7 +2070,7 @@ function handlePlayerLeft(room, playerId) {
     seat.takeHalf = false;
     removeFromPending(room, playerId);
     pushFx(room, { kind: 'left', playerId });
-    pushHistory(room, '🚪', `${seat.name} ออกจากเกม — ที่ดินคืนธนาคาร`, 'left', { by: seat.playerId });
+    pushHistory(room, '🚪', `${seat.name} ออกจากเกม — ที่ดินคืนธนาคาร`, 'left', { by: seat.playerId, label: 'ออกจากเกม' });
     bumpStep(room);
     if (activeSeats(room).length <= 1) {
         const last = activeSeats(room)[0];
@@ -2133,7 +2134,7 @@ function autopilot(room, rng = rand) {
     const ctx = { seq: state.phaseSeq };
     switch (state.phase) {
         case 'roll':
-            pushHistory(room, '⏰', `${seat.name} หมดเวลา — ทอยให้`, 'auto', { by: seat.playerId });
+            pushHistory(room, '⏰', `${seat.name} หมดเวลา — ทอยให้`, 'auto', { by: seat.playerId, label: 'หมดเวลา' });
             rollDice(room, actor, ctx, rng);
             break;
         case 'build':
@@ -2181,7 +2182,7 @@ function autoLiquidate(room, seat, target) {
         clearSquare(room, i);
         bankPays(room, seat, refund);
         pushFx(room, { kind: 'sell', playerId: seat.playerId, square: i, level, amount: refund, cash: cashMap(room, [seat.playerId]) });
-        pushHistory(room, '🔧', `${seat.name} ขาย${sqName(i)}คืน ${fmt(refund)}`, 'sell', { by: seat.playerId, sq: i, delta: refund });
+        pushHistory(room, '🔧', `${seat.name} ขาย${sqName(i)}คืน ${fmt(refund)}`, 'sell', { by: seat.playerId, label: 'ขายที่', sq: i, delta: refund });
     }
     bumpStep(room);
 }
@@ -2531,7 +2532,7 @@ function buildClientState(room, viewerId) {
         endCause: state.phase === 'finished' ? state.endCause || null : null,
         // 🪙 รางวัลของคนดูคนเดียว (ไม่ส่งของคนอื่น)
         reward: state.phase === 'finished' && state.goldRewards && viewerId && state.goldRewards[viewerId] ? { ...state.goldRewards[viewerId] } : null,
-        history: (state.history || []).slice(0, 60).map(h => ({ icon: h.icon, text: h.text, kind: h.kind, by: h.by || null, dice: h.dice || null, sq: Number.isInteger(h.sq) ? h.sq : null, delta: h.delta || 0, to: h.to || null, at: h.at })),
+        history: (state.history || []).slice(0, 60).map(h => ({ icon: h.icon, text: h.text, kind: h.kind, by: h.by || null, dice: h.dice || null, sq: Number.isInteger(h.sq) ? h.sq : null, delta: h.delta || 0, to: h.to || null, label: h.label || null, at: h.at })),
         returnLobbyEndsAt: state.returnLobbyEndsAt || null,
         fxSeq: Number(state.fxSeq) || 0,
         fx: state.fx || []
