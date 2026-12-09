@@ -182,6 +182,7 @@ async function main() {
     ok(/รอบ 4[\s\S]*รอบ 3[\s\S]*รอบ 2[\s\S]*รอบ 1/.test(h3.text), 'finished history is newest-first across all rounds');
     await pages[1].reload();
     await pages[1].waitForSelector('#ptBackBtn, .pt-chip:has-text("จบวง")', { timeout: 10000 });
+    await dismissPodium(pages[1]);
     const h4 = await checkHistory(pages[1], { button: '#ptHistBtn', label: 'party/finished/reload', assert: ok, minRows: 7 });
     ok(h4.rows === h3.rows, `history survives a refresh (${h4.rows} vs ${h3.rows})`);
     ok(errors.length === 0, 'no page errors: ' + errors.join(' | '));
