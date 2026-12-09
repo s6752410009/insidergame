@@ -875,6 +875,19 @@ function returnEndedTableToLobby(room) {
     return true;
 }
 
+/**
+ * "เล่นอีก" ล้มกลางทาง (คนหลุดช่วงนับถอยหลัง / เริ่มไม่สำเร็จ) — ถ้าโต๊ะยังเป็นหน้าจบ เปิดตัวนับกลับห้องใหม่
+ * (returnLobbyEndsAt ใหม่ + returnToLobby) ไม่ให้วงค้างหน้าจบ
+ */
+function resumeEndedTableReturn(room) {
+    if (!room || !room.gameState) return;
+    try {
+        if (endgame.isGameOver(room, roomManager.isRoomGameFinished)) scheduleFinishedGameReturnToLobby(room);
+    } catch (error) {
+        console.error('resume end-of-game return failed:', error.message);
+    }
+}
+
 function scheduleFinishedGameReturnToLobby(room) {
     if (!room?.roomId || !isFinishedTableReturnMode(room.settings?.gameMode)) {
         return;
@@ -12457,10 +12470,6 @@ io.sockets.on('connection', function(socket) {
                 return;
             }
 
-            clearInsiderVoteTimer(roomId);
-            clearInsiderReturnTimer(roomId);
-            clearFinishedReturnTimer(roomId);
-
             // ตรวจสอบจำนวนผู้เล่นตามโหมดเกม
             const onlinePlayers = room.players.filter(p => p.socketId);
             const currentEngine = getGameEngine(room.settings.gameMode);
@@ -12490,6 +12499,10 @@ io.sockets.on('connection', function(socket) {
                 return;
             }
             room.gameStarting = true;
+            // ล้างตัวนับกลับห้องหลังผ่านการตรวจแล้วเท่านั้น — กด "เล่นอีก" แล้วไม่ผ่าน หน้าจบยังกลับห้องเองตามเดิม
+            clearInsiderVoteTimer(roomId);
+            clearInsiderReturnTimer(roomId);
+            clearFinishedReturnTimer(roomId);
 
             // แจ้งให้ทุกคนรู้ว่ากำลังจะเริ่มเกม (แสดง countdown)
             io.to(roomId).emit('gameStartingCountdown', { countdown: 3 });
@@ -12513,11 +12526,13 @@ io.sockets.on('connection', function(socket) {
                 if (currentOnlinePlayers.length < requiredPlayers) {
                     io.to(roomId).emit('gameStartCancelled', { error: `ผู้เล่นไม่ครบ ${requiredPlayers} คน` });
                     room.gameStarting = false;
+                    resumeEndedTableReturn(currentRoom);
                     return;
                 }
                 if (currentOnlinePlayers.length > modeMaxPlayers) {
                     io.to(roomId).emit('gameStartCancelled', { error: `โหมดนี้เล่นได้ไม่เกิน ${modeMaxPlayers} คน` });
                     room.gameStarting = false;
+                    resumeEndedTableReturn(currentRoom);
                     return;
                 }
 
@@ -12911,6 +12926,7 @@ io.sockets.on('connection', function(socket) {
                     });
                     room.gameStarting = false;
                     io.to(roomId).emit('gameStartCancelled', { error: deferredError.message || 'เริ่มเกมไม่สำเร็จ ลองใหม่อีกครั้ง' });
+                    resumeEndedTableReturn(roomManager.getRoom(roomId));
                 }
             }, 3000); // รอ 3 วินาที
             

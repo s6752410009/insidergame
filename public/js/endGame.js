@@ -141,6 +141,24 @@
         if (o.followRedirect && socket) {
             socket.on('redirectToLobby', function() { goRoom(); });
         }
+        // หัวห้องกดเล่นอีก: ทุกคนเห็นนับถอยหลังเริ่มใหม่ · ยกเลิกกลางทาง = แจ้งเหตุ แล้วตัวนับกลับห้องใหม่มาทาง returnToLobby
+        var startingEndsAt = 0;
+        if (socket) {
+            socket.on('gameStartingCountdown', function(d) {
+                startingEndsAt = Date.now() + (Number(d && d.countdown) || 3) * 1000;
+                paintNote();
+            });
+            socket.on('gameStartCancelled', function(d) {
+                if (!startingEndsAt) return;
+                startingEndsAt = 0;
+                paintNote();
+                if (!leaving()) fail((d && d.error) || 'เริ่มเกมใหม่ไม่สำเร็จ');
+            });
+            socket.on('returnToLobby', function(d) {
+                var ends = Number(d && d.endsAt) || 0;
+                if (ends && model) { model.returnEndsAt = ends; paintNote(); }
+            });
+        }
 
         function ensureOverlay() {
             if (overlay) return overlay;
@@ -156,6 +174,7 @@
         }
         function noteText() {
             if (!model) return '';
+            if (startingEndsAt > Date.now()) return '🔁 เริ่มเกมใหม่ใน ' + Math.ceil((startingEndsAt - Date.now()) / 1000) + ' วิ';
             var parts = [];
             if (model.note) parts.push(model.note);
             var ends = Number(model.returnEndsAt) || 0;
