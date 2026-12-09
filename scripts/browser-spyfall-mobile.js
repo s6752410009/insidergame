@@ -188,6 +188,10 @@ async function main() {
             await session.page.click('#sfReadyVoteBtn');
             await delay(250);
         }
+        console.log('2f. history sheet during play: no spy/location reveal yet');
+        for (const session of [spySession, citizenSessions[0]]) {
+            await require('./history-sheet-check')(session.page, { button: '#sfHistBtn', label: 'spyfall/play/' + session.client.label, minRows: 0, forbid: [/🕵️|🎭/], assert, shot: path.join(process.env.HISTORY_SHOT_DIR || artifactDir, 'spyfall-history-play-' + session.client.label + '.png') });
+        }
         console.log('3. capture vote');
         await Promise.all(sessions.map(session => waitUiPhase(session, 'vote')));
         await validateSessions(sessions, 'vote');
@@ -223,6 +227,9 @@ async function main() {
             assert(/กลับห้องรอ/.test(recap.note), `${session.client.label}: recap should show the auto-return countdown`);
         }
         screenshots.push(...await screenshotPhase(sessions, 'spyfall', 'finished', artifactDir));
+        for (const session of sessions.slice(0, 2)) {
+            await require('./history-sheet-check')(session.page, { button: '#sfHistBtn', label: 'spyfall/finished/' + session.client.label, minRows: 2, require: [/รอบ 1/], assert, shot: path.join(process.env.HISTORY_SHOT_DIR || artifactDir, 'spyfall-history-finished-' + session.client.label + '.png') });
+        }
 
         const pageErrors = sessions.flatMap(session => session.errors.filter(error =>
             !/Failed to load resource|Blocked attempt to show a 'beforeunload'/i.test(error)
