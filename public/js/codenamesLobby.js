@@ -64,12 +64,11 @@
     function members(payload) {
         var picks = (payload && payload.settings && payload.settings.codenamesTeams) || {};
         return ((payload && payload.players) || [])
-            .filter(function(p) { return String(p.playerId).indexOf('bot_') !== 0; })
             .map(function(p) {
                 var pick = picks[p.playerId] || null;
                 var team = pick && (pick.team === 'red' || pick.team === 'blue') ? pick.team : null;
                 var role = pick ? (pick.role === 'spectator' ? 'spectator' : (team ? (pick.role === 'spymaster' ? 'spymaster' : 'operative') : null)) : null;
-                return { playerId: p.playerId, name: p.displayName || p.playerName || 'ผู้เล่น', online: p.online !== false, team: team, role: role };
+                return { playerId: p.playerId, name: p.displayName || p.playerName || 'ผู้เล่น', isBot: String(p.playerId).indexOf('bot_') === 0, online: p.online !== false, team: team, role: role };
             });
     }
 
@@ -109,7 +108,7 @@
     function nameRow(m, extra) {
         var me = m.playerId === ctx.playerId;
         return '<div class="cnl-name' + (m.online ? '' : ' is-off') + (me ? ' is-me' : '') + '">' + (extra || '') +
-            '<span>' + esc(m.name) + (me ? ' (คุณ)' : '') + (m.online ? '' : ' · หลุด') + '</span></div>';
+            '<span>' + (m.isBot ? '🤖 ' : '') + esc(m.name) + (me ? ' (คุณ)' : '') + (m.online ? '' : ' · หลุด') + '</span></div>';
     }
 
     function teamHtml(team, list, me) {

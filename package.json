@@ -173,6 +173,7 @@
     "smoke:codenames": "node scripts/smoke-codenames-engine.js",
     "smoke:codenames:rules": "node scripts/smoke-codenames-rules.js",
     "smoke:codenames:play": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/smoke-codenames-play.js",
+    "smoke:codenames:bots:lobby": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/browser-codenames-bots-lobby.js",
     "smoke:codenames:mobile": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/browser-codenames-mobile.js",
     "smoke:codenames:exit": "node scripts/browser-exit-everywhere.js codenames",
     "smoke:codenames:rules:mobile": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/browser-codenames-rules.js",
