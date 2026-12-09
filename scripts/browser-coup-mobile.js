@@ -193,6 +193,9 @@ async function shot(page, name) {
         }
         const exMeta = (await stateOf(p0)).history.filter(h => h.meta && /^exchange/.test(h.meta.ev)).map(h => h.meta);
         assert(exMeta.length >= 2 && exMeta.every(m => !m.card && !m.cards && !m.options), 'payload: meta การแลกไม่มีการ์ด');
+        const hist3 = (await stateOf(p0)).history;
+        assert(hist3.filter(h => h.meta && h.meta.by).every(h => h.meta.name) && hist3.filter(h => h.meta && h.meta.target).every(h => h.meta.targetName), 'payload: meta เก็บชื่อคนทำ/เป้า (คนที่ออกแล้วยังมีชื่อ)');
+        assert(hist3.length <= 40, 'payload: ส่งประวัติไม่เกิน 40 แถว');
 
         // 4. socket 4 คนรับรายได้ → ตา p0 บลัฟ → socket ท้า → p0 เลือกหงาย
         for (const b of bots) {
@@ -222,7 +225,7 @@ async function shot(page, name) {
         // 🕘 ท้า + หงาย: ใครท้าใคร ผลท้า และการ์ดที่หงาย (เปิดหน้าแล้ว) · ใหม่→เก่า
         await checkHistory(p1, {
             button: '#cpHistBtn', label: 'coup/after-challenge', assert, minRows: 8,
-            require: [/ชนะ ไม่มี/, /เสียการ์ด/, /อ้าง /], shot: path.join(SHOTS, 'hist-after-challenge-390.png')
+            require: [/ไม่มี (ดยุค|นักฆ่า|กัปตัน|ทูต|ท่านหญิง)/, /เสียการ์ด/, /อ้าง /], shot: path.join(SHOTS, 'hist-after-challenge-390.png')
         });
         const turnOrder = await p1.evaluate(() => [...document.querySelectorAll('.hs-hand[data-turn]')].map(e => Number(e.dataset.turn)));
         assert(turnOrder.every((t, i) => i === 0 || t < turnOrder[i - 1]), 'ตาเรียงใหม่→เก่า ' + turnOrder.join(','));

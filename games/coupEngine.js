@@ -64,6 +64,7 @@ const ASSASSINATE_COST = 3;
  * blockedBy = การ์ดที่ขวางแอ็กชันนี้ได้
  */
 const HISTORY_LIMIT = 120;
+const CLIENT_HISTORY_LIMIT = 40;
 
 const ACTIONS = {
     income: {
@@ -210,6 +211,11 @@ function actionMeta(actionId) {
 }
 
 function pushHistory(room, icon, text, kind = null, meta = null) {
+    // เก็บชื่อไว้ในบันทึก: คนที่ถูกลบออกจากห้องแล้วยังแสดงชื่อในประวัติได้ (ไม่ใช่ "?")
+    if (meta) {
+        if (meta.by && !meta.name) meta.name = getPlayer(room, meta.by)?.name || null;
+        if (meta.target && !meta.targetName) meta.targetName = getPlayer(room, meta.target)?.name || null;
+    }
     room.gameState.history = [
         // turn = ตาที่เกิดเหตุการณ์ — หน้าเว็บสรุป "ตาที่แล้วเกิดอะไร / ทำไมเสียเหรียญ/การ์ด" จากตรงนี้
         { icon, text, kind, at: new Date().toISOString(), turn: room.gameState.turnNumber || 0, ...(meta ? { meta } : {}) },
@@ -1048,7 +1054,8 @@ function buildClientState(room, viewerPlayerId) {
         serverNow: Date.now(),
         deckCount: state.deck.length,
         winner: state.winner,
-        history: state.history || [],
+        // เก็บฝั่งเซิร์ฟเวอร์ 120 แถว แต่ส่งให้จอแค่ 40 แถวล่าสุด (payload เล็กลง)
+        history: (state.history || []).slice(0, CLIENT_HISTORY_LIMIT),
         returnLobbyEndsAt: state.returnLobbyEndsAt || null,
 
         // ข้อมูลของตัวเองเท่านั้นที่เห็นการ์ดคว่ำ

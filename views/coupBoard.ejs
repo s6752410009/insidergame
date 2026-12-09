@@ -1214,11 +1214,17 @@ $(function() {
   // ---------- 🕘 ประวัติทีละตา (แผ่นล่างร่วม) · ใหม่→เก่า · ใคร → ทำอะไร → ใส่ใคร · การ์ดที่อ้าง/ขวาง/หงาย (ไม่มีการ์ดคว่ำ) ----------
   const HS = window.HistorySheet;
   const histSheet = HS ? HS.mount({ button: '#cpHistBtn', title: 'ประวัติ', onOpen: function() { renderHistorySheet(currentState); } }) : null;
-  function histWho(id, fallbackName) {
+  // max = ตัดชื่อสั้นลงสำหรับ "เป้า" ให้แถวที่มีสองคนยังไม่เกิน 40 ตัวอักษร · ชื่อสำรองจาก meta (คนที่ออกจากห้องแล้ว)
+  function histWho(id, fallbackName, max) {
     const p = ((currentState && currentState.players) || []).find(x => x.playerId === id) || { playerId: id, name: fallbackName || '?' };
-    return HS.who('<span class="hs-av">' + avatarHtml(p, 30) + '</span>', p.name || fallbackName || '?');
+    return HS.who('<span class="hs-av">' + avatarHtml(p, 30) + '</span>', p.name || fallbackName || '?', max ? { max: max } : undefined);
   }
-  function histCard(c) { return c ? HS.tag((c.icon ? c.icon + ' ' : '') + c.name, 'gold') : ''; }
+  function histTarget(m) { return m.target ? histWho(m.target, m.targetName, 6) : ''; }
+  // ชิปการ์ด: ชื่อการ์ดเสมอ (ไอคอนการ์ดซ้ำกับไอคอนแอ็กชัน เช่น 👑 = ดยุค/เก็บภาษี) + title/aria-label อธิบายเต็ม
+  function histChip(text, tone, full) {
+    return '<span class="hs-tag' + (tone ? ' is-' + tone : '') + '" title="' + escapeHtml(full || text) + '" aria-label="' + escapeHtml(full || text) + '">' + escapeHtml(text) + '</span>';
+  }
+  function histCard(c) { return c ? histChip((c.icon ? c.icon + ' ' : '') + c.name, 'gold', 'การ์ด ' + c.name) : ''; }
   function histRow(h) {
     const m = h.meta;
     const myId = currentState && currentState.self && currentState.self.playerId;
@@ -1228,16 +1234,24 @@ $(function() {
     switch (m.ev) {
       case 'start': return row('start', m.by, '🎬', HS.tag('เริ่มก่อน', 'gold'));
       case 'winner': return row('winner', m.by, '🏆', HS.tag('ผู้ชนะ', 'up'));
-      case 'declare': return row('declare', m.by, (m.action && m.action.icon) || h.icon, (m.target ? histWho(m.target) : '') + HS.tag(m.action ? m.action.name : 'ประกาศ', '') + (m.claim ? HS.tag('อ้าง ' + (m.claim.icon || m.claim.name), 'gold') : ''));
+      case 'declare': {
+        const act = m.action ? m.action.name : 'ประกาศ';
+        const claim = m.claim ? histChip('อ้าง ' + m.claim.name, 'gold', act + ' · อ้างว่ามี ' + m.claim.name) : '';
+        // มีเป้า + อ้างการ์ด: ที่ไม่พอทั้งชื่อแอ็กชันและการ์ด — ชิปอ้างบอกแอ็กชันใน title (ไอคอนแถวคือแอ็กชัน)
+        return row('declare', m.by, (m.action && m.action.icon) || h.icon, histTarget(m) + (m.target && claim ? claim : histChip(act, '', act) + claim));
+      }
       case 'gain': return row('gain', m.by, (m.action && m.action.icon) || h.icon, HS.tag(m.action ? m.action.name : 'ได้เหรียญ', 'muted'), '<span class="hs-num is-up">+' + m.n + '</span>');
-      case 'steal': return row('steal', m.by, '⚓', histWho(m.target), '<span class="hs-num is-up">+' + m.n + '</span>');
-      case 'hit': return row('hit', m.by, (m.action && m.action.icon) || h.icon, histWho(m.target) + HS.tag(m.action ? m.action.name : '', 'down'));
+      case 'steal': return row('steal', m.by, '⚓', histTarget(m) + histChip('ขโมย', 'muted'), '<span class="hs-num is-up">+' + m.n + '</span>');
+      case 'hit': return row('hit', m.by, (m.action && m.action.icon) || h.icon, histTarget(m) + histChip(m.action ? m.action.name : '', 'down'));
       case 'exchange': return row('exchange', m.by, '🕊️', HS.tag('จั่ว 2 ใบมาแลก', 'muted'));
       case 'exchanged': return row('exchanged', m.by, '🔄', HS.tag('แลกเสร็จ', 'muted'));
-      case 'block': return row('block', m.by, '🛡️', (m.target ? histWho(m.target) : '') + (m.target ? HS.tag('ขวาง ' + (m.card ? (m.card.icon || m.card.name) : ''), 'gold') : HS.tag('ขวาง', 'gold') + histCard(m.card)));
+      case 'block': return row('block', m.by, '🛡️', histTarget(m) + histChip('ขวาง' + (m.card ? ' ' + m.card.name : ''), 'gold', 'ขวางโดยอ้าง ' + (m.card ? m.card.name : 'การ์ด')));
       case 'blocked': return row('blocked', m.by, '✋', HS.tag('ขวางสำเร็จ', 'up'));
       case 'offline': return (m.ids || []).map(id => row('offline', id, '📴', HS.tag('ออฟไลน์ · ผ่าน', 'muted'))).join('');
-      case 'challenge': return row('challenge', m.by, '⚔️', histWho(m.target) + (m.win ? HS.tag('ชนะ ไม่มี ' + (m.card ? (m.card.icon || m.card.name) : ''), 'up') : HS.tag('แพ้ มีจริง ' + (m.card ? (m.card.icon || m.card.name) : ''), 'down')));
+      case 'challenge': {
+        const cn = m.card ? m.card.name : 'การ์ด';
+        return row('challenge', m.by, '⚔️', histTarget(m) + (m.win ? histChip('ไม่มี ' + cn, 'up', 'ท้าชนะ: อีกฝ่ายไม่มี ' + cn) : histChip('มี ' + cn, 'down', 'ท้าแพ้: อีกฝ่ายมี ' + cn + ' จริง')));
+      }
       case 'reveal': return row('reveal', m.by, m.out ? '💀' : '🃏', histCard(m.card) + (m.out ? HS.tag('ตกรอบ', 'down') : HS.tag('เสียการ์ด', 'muted')));
       case 'timeout': return row('timeout', m.by, '⏰', HS.tag('หมดเวลา · ' + (m.action ? m.action.name : ''), 'muted'));
       case 'timeout-pass': return row('timeout', null, '⏰', HS.tag('หมดเวลา · ทุกคนผ่าน', 'muted'));
