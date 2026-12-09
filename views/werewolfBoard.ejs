@@ -5912,6 +5912,7 @@
         }
 
         allowNavigation = true;
+        window.__wwLeaving = true; // กำลังออก: หน้าจบ/redirectToLobby ห้ามพาไปห้องรอแทน
         var left = false;
         var goRooms = function() {
           if (left) return;
@@ -6095,7 +6096,7 @@
     }
 
     // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
-    const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return false; }, onNavigate: function() { allowNavigation = true; }, followRedirect: true, onRematch: function() { if (typeof hideWinScreen === 'function') hideWinScreen(); } });
+    const eg = window.EndGame.create({ socket: socket, roomId: roomId, playerId: playerId, isLeaving: function() { return !!window.__wwLeaving; }, onNavigate: function() { allowNavigation = true; }, followRedirect: true, onRematch: function() { if (typeof hideWinScreen === 'function') hideWinScreen(); } });
     $(document).on('click', '#winDismiss', hideWinScreen);
     $(document).on('click', '#shareWerewolfResult, #winShareResult', shareWerewolfResult);
 

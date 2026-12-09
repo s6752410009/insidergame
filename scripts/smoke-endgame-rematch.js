@@ -20,6 +20,11 @@ function unitChecks(check) {
     check.assert(endgame.backAction(over, { canReturnAll: false, gameOver: true }).action === 'self', 'คนอื่นกลับคนเดียว');
     check.assert(endgame.backAction(over, { canReturnAll: true, gameOver: true }).action === 'all', 'หัวห้องพาทั้งวง');
     check.assert(!!endgame.backAction(playing, { canReturnAll: true, gameOver: false }).error, 'กลางเกมใช้กลับห้องไม่ได้');
+    const betweenRounds = { gameState: { phase: 'finished', status: 'spyfall_finished', match: { over: false } } };
+    check.assert(endgame.isGameOver(betweenRounds, () => true, { isMatchOver: r => !!r.gameState.match.over }) === false, 'จบรอบแต่แมตช์ยังไม่จบ (สายลับระหว่างรอบ) ≠ จบเกม');
+    betweenRounds.gameState.match.over = true;
+    check.assert(endgame.isGameOver(betweenRounds, () => true, { isMatchOver: r => !!r.gameState.match.over }) === true, 'แมตช์จบแล้ว = จบเกม');
+    check.assert(endgame.isGameOver(over, null, { isMatchOver: () => null }) === true, 'โหมดไม่มีแมตช์หลายรอบ ไม่กระทบ');
 }
 
 // สถานะหน้าจบ (โพเดียม) ของ Insider / Coup — ข้อมูลที่บอร์ดใช้วาด

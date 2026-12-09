@@ -51,6 +51,9 @@
 
     function podHtml(p, cls) {
         if (!p) return '<div class="eg-pod is-empty ' + cls + '"><div class="eg-pod-block"></div></div>';
+        // เสมออันดับ: สี/ความสูงตามอันดับจริง (เสมอที่ 1 = ทองทุกแท่ง) ตำแหน่งยังซ้าย-กลาง-ขวาเหมือนเดิม
+        var rk = Number(p.rank);
+        if (rk >= 1 && rk <= 3) cls = 'r' + rk;
         return '<div class="eg-pod ' + cls + '" data-eg-pod="' + esc(p.playerId || '') + '">' +
             (cls === 'r1' ? '<span class="eg-crown" aria-hidden="true">👑</span>' : '') + ava(p, true) +
             '<span class="eg-pod-name">' + esc(p.isSelf ? 'คุณ' : p.name) + '</span>' +

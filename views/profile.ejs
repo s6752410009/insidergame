@@ -1190,8 +1190,10 @@
         var limit = Number(more.getAttribute('data-limit')) || 20;
         var mode = '';
         var busy = false;
+        var seq = 0; // คำขอล่าสุดชนะ — แตะชิปรัว ๆ ผลเก่าที่มาช้าไม่ทับรายการของชิปที่เลือกอยู่
         function load(reset) {
-            if (busy) return;
+            if (busy && !reset) return;
+            var mine = ++seq;
             busy = true;
             var offset = reset ? 0 : Number(more.getAttribute('data-offset')) || 0;
             more.disabled = true;
@@ -1200,13 +1202,14 @@
             fetch('/api/player/' + encodeURIComponent(pid) + '/history' + q, { credentials: 'same-origin' })
                 .then(function(r) { if (!r.ok) throw new Error('โหลดประวัติไม่สำเร็จ'); return r.json(); })
                 .then(function(res) {
+                    if (mine !== seq) return;
                     if (reset) list.innerHTML = '';
                     list.insertAdjacentHTML('beforeend', res.html || '');
                     more.setAttribute('data-offset', String(offset + (res.rows ? res.rows.length : 0)));
                     more.hidden = !res.hasMore;
                 })
-                .catch(function(err) { toast(err.message || 'โหลดประวัติไม่สำเร็จ', true); })
-                .then(function() { busy = false; more.disabled = false; list.classList.remove('is-loading'); });
+                .catch(function(err) { if (mine === seq) toast(err.message || 'โหลดประวัติไม่สำเร็จ', true); })
+                .then(function() { if (mine !== seq) return; busy = false; more.disabled = false; list.classList.remove('is-loading'); });
         }
         more.addEventListener('click', function() { load(false); });
         chips.forEach(function(chip) {

@@ -8,9 +8,11 @@
  */
 
 /** เกมของห้องนี้จบแล้วหรือยัง (ทุกโหมด: status *_finished/end, phase finished หรือมีผู้ชนะ) */
-function isGameOver(room, isRoomGameFinished) {
+function isGameOver(room, isRoomGameFinished, { isMatchOver } = {}) {
     const gs = room && room.gameState;
     if (!gs) return false;
+    // โหมดหลายรอบ (สายลับระหว่างรอบ / สลาฟที่มีแมตช์ต่อ) — จบรอบแต่แมตช์ยังไม่จบ ≠ จบเกม
+    if (typeof isMatchOver === 'function' && isMatchOver(room) === false) return false;
     if (gs.phase === 'finished') return true;
     return typeof isRoomGameFinished === 'function' ? !!isRoomGameFinished(room) : false;
 }

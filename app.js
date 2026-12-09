@@ -879,10 +879,22 @@ function returnEndedTableToLobby(room) {
  * "เล่นอีก" ล้มกลางทาง (คนหลุดช่วงนับถอยหลัง / เริ่มไม่สำเร็จ) — ถ้าโต๊ะยังเป็นหน้าจบ เปิดตัวนับกลับห้องใหม่
  * (returnLobbyEndsAt ใหม่ + returnToLobby) ไม่ให้วงค้างหน้าจบ
  */
+/** แมตช์จบจริงหรือยัง (null = โหมดนี้ไม่มีแมตช์หลายรอบ) — สายลับระหว่างรอบ / สลาฟที่ตั้งแมตช์ต่อไว้ = ยังไม่จบ */
+function tableMatchOver(room) {
+    const mode = room?.settings?.gameMode;
+    const gs = room?.gameState || {};
+    if (mode === 'spyfall') return getGameEngine('spyfall').isMatchOver(room);
+    if (mode === 'slave') return !!gs.matchComplete && !gs.nextMatchAt;
+    return null;
+}
+function tableGameOver(room) {
+    return endgame.isGameOver(room, roomManager.isRoomGameFinished, { isMatchOver: tableMatchOver });
+}
+
 function resumeEndedTableReturn(room) {
     if (!room || !room.gameState) return;
     try {
-        if (endgame.isGameOver(room, roomManager.isRoomGameFinished)) scheduleFinishedGameReturnToLobby(room);
+        if (tableGameOver(room)) scheduleFinishedGameReturnToLobby(room);
     } catch (error) {
         console.error('resume end-of-game return failed:', error.message);
     }
@@ -7457,7 +7469,7 @@ app.get('/api/player/:playerId/history', function(req, res) {
         limit: req.query.limit || profileModes.HISTORY_PAGE_SIZE,
         mode
     });
-    ejs.renderFile(path.join(__dirname, 'views', 'partials', 'historyRows.ejs'), { games: page.rows, modes: profileModes.PROFILE_MODES }, function(error, html) {
+    ejs.renderFile(path.join(__dirname, 'views', 'partials', 'historyRows.ejs'), { games: page.rows, modes: profileModes.PROFILE_MODES }, { cache: process.env.NODE_ENV !== 'development' }, function(error, html) {
         if (error) {
             console.error('history rows render failed:', error.message);
             return res.status(500).json({ error: 'render failed' });
@@ -12949,7 +12961,7 @@ io.sockets.on('connection', function(socket) {
         if (room && data?.roomId && data.roomId !== room.roomId) return done({ success: false, error: 'ไม่พบห้อง' });
         const block = endgame.rematchBlockReason(room, {
             isHost: !!room && isAdminSocket(room, socket),
-            gameOver: endgame.isGameOver(room, roomManager.isRoomGameFinished),
+            gameOver: tableGameOver(room),
             starting: !!room?.gameStarting
         });
         if (block) return done({ success: false, error: block });
@@ -12981,7 +12993,7 @@ io.sockets.on('connection', function(socket) {
         if (room && data?.roomId && data.roomId !== room.roomId) return done({ success: false, error: 'ไม่พบห้อง' });
         const result = endgame.backAction(room, {
             canReturnAll: !!room && canReturnEveryoneToLobby(room, socket),
-            gameOver: endgame.isGameOver(room, roomManager.isRoomGameFinished),
+            gameOver: tableGameOver(room),
             starting: !!room?.gameStarting
         });
         if (result.error) return done({ success: false, error: result.error });
