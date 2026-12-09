@@ -486,6 +486,58 @@ $(function() {
     if (id && $('#chatBox').is(':visible')) $('#closeChat').trigger('click');
   }
 
+  // ---------- 🕘 ประวัติคดีทีละบท (แผ่นล่างร่วม · Material Design 3 bottom sheet) · ใหม่→เก่า ----------
+  // มีแค่สิ่งที่เปิดบนจอทุกคนแล้ว: ใครเล่า · เบาะแสกลาง · เบาะแสที่ผู้เล่นเปิดเอง · คุยจบยังไง · ผลโหวต/ฆาตกร (หลังจบเท่านั้น)
+  const HS = window.HistorySheet;
+  const hist = HS ? HS.mount({ button: '#myHistBtn', title: 'ประวัติคดี', onOpen: function() { renderHistory(); } }) : null;
+  function hPlayer(id, name) {
+    const p = byPlayer(id) || { playerId: id, name: name || 'ผู้เล่น' };
+    return HS.who('<span class="hs-av">' + avatar(p, 30) + '</span>', p.name || name);
+  }
+  function hChar(c) { return HS.who('<span class="hs-av">' + portrait(c, 30, { decorative: true }) + '</span>', shortName(c.name)); }
+  function hRow(kind, whoHtml, ico, mid, end, self) {
+    return '<div class="hs-row' + (self ? ' is-self' : '') + '" data-kind="' + kind + '">' + (whoHtml || '') + '<span class="hs-ico" aria-hidden="true">' + ico + '</span><span class="hs-mid">' + (mid || '') + '</span>' + (end || '') + '</div>';
+  }
+  function hClue(kind, whoHtml, ico, text, tone, max, self) {
+    return hRow(kind, whoHtml, ico, '<span class="my-hs-clue" title="' + esc(text) + '">' + HS.tag(HS.shortName(text, max), tone) + '</span>', '', self);
+  }
+  function hBlock(head, tags, rows) {
+    return '<div class="hs-hand"><div class="hs-hand-head"><span class="hs-hn">' + esc(head) + '</span>' + tags + '</div>' + rows + '</div>';
+  }
+  function renderHistory() {
+    if (!hist || !hist.isOpen() || !S) return;
+    if (!S.case) { hist.render('<div class="hs-empty">ยังไม่เริ่มคดี</div>', true); return; }
+    let out = '';
+    if (S.phase === 'finished' && S.result) {
+      const r = S.result;
+      const rv = S.reveal || {};
+      const chars = rv.characters || [];
+      const killer = chars.find(c => c.id === (rv.killerId || r.killerId));
+      const tally = r.tally || {};
+      let rows = killer ? hRow('killer', hChar(killer), '🔪', HS.tag('ฆาตกร', 'down') + (killer.playerName ? HS.tag(HS.shortName(killer.playerName, 8), 'muted') : '')) : '';
+      rows += chars.filter(c => tally[c.id]).sort((a, b) => tally[b.id] - tally[a.id]).map(c =>
+        hRow('tally', hChar(c), '🗳️', c.isKiller ? HS.tag('ฆาตกร', 'down') : '', '<span class="hs-num' + (c.isKiller ? ' is-up' : '') + '">' + tally[c.id] + ' โหวต</span>')).join('');
+      if (!Object.keys(tally).length) rows += hRow('tally', '', '🗳️', HS.tag('ไม่มีใครโหวต', 'muted'));
+      const res = r.reason === 'vote' ? (r.caught ? HS.tag('🎉 จับได้', 'up') : HS.tag('🔪 ลอยนวล', 'down')) : (r.reason === 'killer-left' ? HS.tag('ฆาตกรหนี', 'up') : HS.tag('ปิดคดี', 'muted'));
+      out += hBlock('ผลคดี', res, rows);
+    } else if (S.phase === 'vote') {
+      out += hBlock('โหวต', HS.tag('▶ ตอนนี้', 'gold'), hRow('vote', '', '🗳️', HS.tag('โหวตลับ · เปิดตอนจบ', 'muted')));
+    }
+    const log = S.chapterLog || [];
+    const maxCh = Math.max(S.phase === 'narrate' || S.phase === 'discuss' ? S.chapter || 0 : 0, ...log.map(c => c.chapter), 0);
+    for (let ch = maxCh; ch >= 1; ch -= 1) {
+      const entry = log.find(c => c.chapter === ch);
+      const live = S.status === 'playing' && ch === S.chapter && (S.phase === 'narrate' || S.phase === 'discuss');
+      const narratorId = entry ? entry.narratorId : (S.phase === 'narrate' && ch === S.chapter ? S.narratorId : null);
+      let rows = narratorId ? hRow('narrate', hPlayer(narratorId, entry && entry.narratorName), '📖', HS.tag(entry ? 'เล่าเรื่อง' : 'กำลังเล่า', entry ? 'muted' : 'gold'), '', narratorId === playerId) : '';
+      rows += (S.clues || []).filter(c => c.chapter === ch).map(c => hClue('clue', '', '🔎', c.text, 'muted', 30)).join('');
+      rows += (S.sharedClues || []).filter(c => (c.during || c.chapter) === ch).map(c => hClue('shared', hPlayer(c.byPlayerId, c.byName), '📢', c.text, 'gold', 20, c.byPlayerId === playerId)).join('');
+      if (entry && entry.ended) rows += hRow('ended', '', entry.ended === 'skip' ? '⏭' : '⏰', HS.tag(entry.ended === 'skip' ? 'โหวตข้ามการคุย' : 'หมดเวลาคุย', 'muted'));
+      out += hBlock('บท ' + ch, live ? HS.tag('▶ บทนี้', 'gold') : '', rows);
+    }
+    hist.render(out || '<div class="hs-empty">ยังไม่มีบทที่เล่า</div>', true);
+  }
+
   // ---------- วาดจอ ----------
   function keepScroll(fn) {
     const saved = {};
@@ -539,6 +591,7 @@ $(function() {
       $('#myDock').html(view.dock || '');
       renderSheets();
     });
+    renderHistory();
     if (stepChanged) {
       const n = document.querySelector('.my-narration'); if (n) n.scrollTop = 0;
       const sol = document.querySelector('.my-solution-scroll'); if (sol) sol.scrollTop = 0;

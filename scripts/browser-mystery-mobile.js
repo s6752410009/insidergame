@@ -11,6 +11,7 @@
  */
 const path = require('path');
 const { chromium } = require('playwright');
+const checkHistory = require('./history-sheet-check');
 const {
     assert,
     attachStateEvent,
@@ -435,6 +436,24 @@ async function main() {
             if (chapter === 3) await shoot(sessions[1], 'sheet-clues', artifactDir);
             await sessions[1].page.click('#myCluesClose');
             checks += 1;
+            // 🕘 ประวัติคดี: บทนี้ (ใครเล่า · เบาะแสกลาง · เบาะแสที่เปิดเอง) · ไม่มีคำว่าฆาตกร/คะแนนโหวตก่อนจบ · แถบบน ≥44px พอดี 360
+            {
+                const viewer = sessions[2];
+                await viewer.page.setViewportSize({ width: 360, height: 740 });
+                await delay(250);
+                await checkHistory.checkFit(viewer.page, { bar: '.my-top', label: `mystery/ch${chapter}/360`, assert });
+                const forbid = [/ฆาตกร/, /\d+ โหวต/];
+                const require = chapter === 1 ? [/บท 1/, /เล่าเรื่อง/, /▶ บทนี้/] : [new RegExp('บท ' + chapter + '[\\s\\S]*บท 1'), /โหวตข้ามการคุย/];
+                if (chapter === 1 && sharedTotal) require.push(/📢/);
+                const h = await checkHistory(viewer.page, { button: '#myHistBtn', label: `mystery/ch${chapter}`, assert, minRows: chapter + 1, forbid, require,
+                    shot: chapter === 3 ? path.join(artifactDir, 'hist-ch3-360.png') : null });
+                const log = latest(viewer.client).chapterLog || [];
+                assert(log.length === chapter && log.every(c => Object.keys(c).every(k => ['chapter', 'narratorId', 'narratorName', 'ended'].includes(k))), `chapterLog payload has ${chapter} public entries only`);
+                assert(h.rows >= chapter + 1, 'history has a row per chapter at least');
+                checks += 2;
+                await viewer.page.setViewportSize({ width: 390, height: 844 });
+                await delay(150);
+            }
             for (const session of sessions.slice(0, 3)) {
                 await session.page.click('#mySkipBtn');
                 await delay(200);
@@ -469,6 +488,8 @@ async function main() {
             checks += 4;
         }
         await setViewport(sessions, 390, 844);
+        await checkHistory(sessions[1].page, { button: '#myHistBtn', label: 'mystery/vote', assert, minRows: 4, require: [/โหวตลับ/, /▶ ตอนนี้/], forbid: [/ฆาตกร/, /\d+ โหวต/] });
+        checks += 1;
         let voted = 0;
         for (const session of sessions) {
             const target = session.client.label === 'killer'
@@ -521,7 +542,19 @@ async function main() {
         await setViewport(sessions.slice(0, 1), 360, 740);
         await assertOneScreen(sessions[0], 'finished-360', '#myBackBtn');
         await shoot(sessions[0], 'finished-360', artifactDir);
+        await checkHistory.checkFit(sessions[0].page, { bar: '.my-top', label: 'mystery/finished/360', assert });
+        const hFin = await checkHistory(sessions[0].page, { button: '#myHistBtn', label: 'mystery/finished/360', assert, minRows: 6,
+            require: [/ผลคดี/, /ฆาตกร/, /\d+ โหวต/, /จับได้/, /ผลคดี[\s\S]*บท 3[\s\S]*บท 2[\s\S]*บท 1/], shot: path.join(artifactDir, 'hist-finished-360.png') });
         await setViewport(sessions.slice(0, 1), 390, 844);
+        // ประวัติอยู่ในสถานะห้อง: โหลดหน้าใหม่แล้วยังครบ
+        await sessions[2].page.reload();
+        await waitUiPhase(sessions[2], 'finished');
+        await sessions[2].page.setViewportSize({ width: 360, height: 740 });
+        await delay(250);
+        const hRe = await checkHistory(sessions[2].page, { button: '#myHistBtn', label: 'mystery/finished/reload', assert, minRows: 6 });
+        assert(hRe.rows === hFin.rows, `history survives a refresh (${hRe.rows} vs ${hFin.rows})`);
+        await sessions[2].page.setViewportSize({ width: 390, height: 844 });
+        checks += 4;
         // รายงาน 2 จังหวะ: แตะ → ยืนยัน
         const reporter = sessions[1];
         await reporter.page.click('#myReportBtn');
