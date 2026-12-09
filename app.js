@@ -51,6 +51,8 @@ const adminMessageManager = require('./managers/adminMessageManager');
 const { getGameEngine, getAvailableGameModes, isPokerMode } = require('./games/engineRegistry');
 const insiderEngine = require('./games/insiderEngine');
 const endgame = require('./games/endgame');
+const profileModes = require('./managers/profileModes');
+const ejs = require('ejs');
 const blackMarketBots = require('./games/blackMarketBots');
 const { rankGuideForClient } = require('./games/pokerHands');
 const walletManager = require('./managers/walletManager');
@@ -7037,7 +7039,9 @@ app.get('/profile', function(req, res) {
         stats: stats,
         availableColors: playerManager.AVAILABLE_COLORS,
         werewolfRoles,
-        chips
+        chips,
+        profileModes: profileModes.PROFILE_MODES,
+        historyLimit: profileModes.HISTORY_PAGE_SIZE
     });
 });
 
@@ -7427,6 +7431,29 @@ app.get('/api/seasons/:number/leaderboard', function(req, res) {
 });
 
 // Get player profile (for viewing other players)
+// ประวัติเกมทีละหน้า (โปรไฟล์ "โหลดเพิ่ม" + ชิปกรองโหมด) → JSON + html แถวชุดเดียวกับหน้าโปรไฟล์
+// ข้อมูลระดับเดียวกับ /api/player/:playerId/profile (สาธารณะ) · limit ≤ 50
+app.get('/api/player/:playerId/history', function(req, res) {
+    const { playerId } = req.params;
+    if (!playerManager.getPlayer(playerId)) {
+        return res.status(404).json({ error: 'Player not found' });
+    }
+    const mode = typeof req.query.mode === 'string' && req.query.mode ? req.query.mode.slice(0, 32) : null;
+    const page = statsManager.getGameHistoryPage(playerId, {
+        offset: req.query.offset,
+        limit: req.query.limit || profileModes.HISTORY_PAGE_SIZE,
+        mode
+    });
+    ejs.renderFile(path.join(__dirname, 'views', 'partials', 'historyRows.ejs'), { games: page.rows, modes: profileModes.PROFILE_MODES }, function(error, html) {
+        if (error) {
+            console.error('history rows render failed:', error.message);
+            return res.status(500).json({ error: 'render failed' });
+        }
+        res.set('Cache-Control', 'no-store');
+        res.json({ ...page, html });
+    });
+});
+
 app.get('/api/player/:playerId/profile', function(req, res) {
     const { playerId } = req.params;
     const player = playerManager.getPlayer(playerId);

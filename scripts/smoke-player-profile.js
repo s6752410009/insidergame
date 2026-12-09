@@ -68,7 +68,7 @@ async function run() {
     check(admin.includes('value="has-mystery"') && /mystery:\s*'ปริศนาฆาตกรรม'/.test(admin), 'Admin has a Mystery stats filter and detail label');
     check(admin.includes('Mystery Games,Mystery Wins,Mystery Losses'), 'Stats CSV includes Mystery outcomes');
     check(/mystery:\s*'status-/.test(admin), 'Admin room list has a Mystery status class');
-    check(fs.readFileSync(path.join(ROOT, 'views/profile.ejs'), 'utf8').includes("{ id: 'mystery', icon: '🔎', label: 'ปริศนาฆาตกรรม' }"), 'Profile page lists Mystery');
+    check(fs.readFileSync(path.join(ROOT, 'managers/profileModes.js'), 'utf8').includes("{ id: 'mystery', icon: '🔎', label: 'ปริศนาฆาตกรรม' }"), 'Profile page lists Mystery');
     let browser;
     try {
         browser = await chromium.launch({ headless: true });

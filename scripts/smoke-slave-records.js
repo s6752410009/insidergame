@@ -128,16 +128,17 @@ async function main() {
     const ledgerStart = Date.now() + 10000;
     const ledgerResult = (gameId, round, endedAt) => ({ mode:'slave', gameId, resultId:gameId + ':' + round,
         round, standings:ledgerStandings, endedAt:new Date(endedAt).toISOString() });
-    for (let round = 1; round <= 32; round += 1) stats.recordGameEnd('ledger-table', ledgerResult('ledger-game-a', round, ledgerStart + round));
-    ok(stats.getStats('ledger-0').gameHistory.length === 20, 'public history remains bounded after 32 rounds');
+    const LEDGER_ROUNDS = (stats.MAX_GAME_HISTORY || 20) + 12;
+    for (let round = 1; round <= LEDGER_ROUNDS; round += 1) stats.recordGameEnd('ledger-table', ledgerResult('ledger-game-a', round, ledgerStart + round));
+    ok(stats.getStats('ledger-0').gameHistory.length === (stats.MAX_GAME_HISTORY || 20), 'public history remains bounded after ' + LEDGER_ROUNDS + ' rounds');
     ok(!stats.getStats('ledger-0').gameHistory.some(entry => entry.resultId === 'ledger-game-a:1'), 'oldest result really fell out of public history');
     stats.recordGameEnd('ledger-table', ledgerResult('ledger-game-a', 1, ledgerStart + 1));
-    ok(stats.getStats('ledger-0').modeStats.slave.games === 32, 'high-water mark blocks evicted same-table result replay');
-    stats.recordGameEnd('new-table', ledgerResult('ledger-game-b', 1, ledgerStart + 100));
+    ok(stats.getStats('ledger-0').modeStats.slave.games === LEDGER_ROUNDS, 'high-water mark blocks evicted same-table result replay');
+    stats.recordGameEnd('new-table', ledgerResult('ledger-game-b', 1, ledgerStart + LEDGER_ROUNDS + 100));
     stats.recordGameEnd('old-table', ledgerResult('ledger-game-a', 1, ledgerStart + 1));
-    ok(stats.getStats('ledger-0').modeStats.slave.games === 33, 'newer completed table blocks older-table result replay');
-    stats.recordGameEnd('same-time-table', ledgerResult('ledger-game-c', 1, ledgerStart + 100));
-    ok(stats.getStats('ledger-0').modeStats.slave.games === 34, 'distinct game result with equal timestamp is valid');
+    ok(stats.getStats('ledger-0').modeStats.slave.games === LEDGER_ROUNDS + 1, 'newer completed table blocks older-table result replay');
+    stats.recordGameEnd('same-time-table', ledgerResult('ledger-game-c', 1, ledgerStart + LEDGER_ROUNDS + 100));
+    ok(stats.getStats('ledger-0').modeStats.slave.games === LEDGER_ROUNDS + 2, 'distinct game result with equal timestamp is valid');
     const markerBeforeAdminEdit = structuredClone(stats.getStats('ledger-0').slaveLatestResult);
     await stats.editPlayerStats('ledger-0', { slaveLatestResult:null });
     ok(JSON.stringify(stats.getStats('ledger-0').slaveLatestResult) === JSON.stringify(markerBeforeAdminEdit), 'ordinary admin stat edits cannot overwrite internal replay protection');
@@ -145,7 +146,7 @@ async function main() {
     delete require.cache[statsPath];
     stats = require('../managers/statsManager');
     stats.recordGameEnd('old-table', ledgerResult('ledger-game-a', 1, ledgerStart + 1));
-    ok(stats.getStats('ledger-0').modeStats.slave.games === 34, 'high-water guard survives JSON restart with evicted history');
+    ok(stats.getStats('ledger-0').modeStats.slave.games === LEDGER_ROUNDS + 2, 'high-water guard survives JSON restart with evicted history');
     const loop=createRoom('continuous','continuous',false,'continuous');
     const loopId=loop.gameState.gameId;let previousStep=loop.gameState.step;
     for(let round=1;round<=6;round++) {

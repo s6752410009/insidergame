@@ -6,34 +6,16 @@
     const winByRole = S.winByRole || {};
     const modeStats = S.modeStats || {};
     const history = Array.isArray(S.gameHistory) ? S.gameHistory : [];
+    // ชิปกรองโหมด: เฉพาะโหมดที่มีในประวัติ เรียงตามที่เล่นบ่อย
+    const historyModeCount = {};
+    history.forEach(g => { const id = g.mode || 'insider'; historyModeCount[id] = (historyModeCount[id] || 0) + 1; });
     const totalGames = S.totalGames || 0;
     const totalWins = S.wins || 0;
     const winRate = totalGames > 0 ? Math.round((totalWins / totalGames) * 100) : 0;
 
-    const MODES = [
-        { id: 'werewolf', icon: '🐺', label: 'Werewolf' },
-        { id: 'insider', icon: '🎯', label: 'Insider' },
-        { id: 'blackmarket', icon: '🎩', label: 'Black Market' },
-        { id: 'spyfall', icon: '🕵️', label: 'Spyfall' },
-        { id: 'undercover', icon: '🫥', label: 'คำใครไม่เหมือน' },
-        { id: 'coup', icon: '👑', label: 'Coup' },
-        { id: 'avalon', icon: '🏰', label: 'อวาลอน' },
-        { id: 'liar', icon: '🃏', label: 'ไพ่โกหก' },
-        { id: 'poker5', icon: '♠\uFE0E', label: 'ไพ่ 5 ใบ' },
-        { id: 'poker4', icon: '♦\uFE0E', label: 'สี่ใบเก', tone: 'red' },
-        { id: 'codenames', icon: '🕵️', label: 'สายลับคำใบ้' },
-        { id: 'pokdeng', icon: '🎴', label: 'ป๊อกเด้ง' },
-        { id: 'wavelength', icon: '📡', label: 'คลื่นความคิด' },
-        { id: 'drawguess', icon: '🎨', label: 'วาดแล้วทาย' },
-        { id: 'colorcards', icon: '🃏', label: 'ไพ่ทิ้งสี' },
-        { id: 'setthi', icon: '💰', label: 'เศรษฐี' },
-        { id: 'slave', icon: '♠', label: 'สลาฟ' },
-        { id: 'mystery', icon: '🔎', label: 'ปริศนาฆาตกรรม' },
-        { id: 'hilo', icon: '🎲', label: 'ไฮโล' },
-        { id: 'fishprawncrab', icon: '🦀', label: 'น้ำเต้าปูปลา' },
-        { id: 'dummy', icon: '🃏', label: 'ดัมมี่' },
-        { id: 'liardice', icon: '🎲', label: 'เต๋าโกหก' }
-    ];
+    // รายชื่อโหมดมาจาก managers/profileModes.js (ใช้ร่วมกับ /api/player/:playerId/history)
+    const MODES = typeof profileModes !== 'undefined' && Array.isArray(profileModes) ? profileModes : [];
+    const historyPageSize = typeof historyLimit === 'number' && historyLimit > 0 ? historyLimit : 20;
     const modeById = {};
     MODES.forEach(m => { modeById[m.id] = m; });
 
@@ -425,6 +407,30 @@
 
     /* ---------- history ---------- */
     .pf-games { display: grid; gap: var(--space-sm); }
+    .pf-games.is-loading { opacity: 0.55; transition: opacity 0.2s var(--ease-out); }
+    /* ชิปกรองโหมด อิง Material Design 3 "Filter chips" (m3.material.io, Apache-2.0) — แถวเดียวเลื่อนข้าง */
+    .pf-chips { display: flex; gap: var(--space-xs); overflow-x: auto; scrollbar-width: none; padding: 2px; margin: 0 -2px; }
+    .pf-chips::-webkit-scrollbar { display: none; }
+    .pf-chip {
+        flex: 0 0 auto;
+        display: inline-flex; align-items: center; gap: 6px;
+        min-height: 44px;
+        padding: 0 var(--space-lg);
+        border-radius: 999px;
+        border: 1px solid var(--pf-line);
+        background: var(--pf-surface);
+        color: var(--pf-soft);
+        font-weight: 600;
+        font-size: 0.9rem;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: background 0.2s var(--ease-out), color 0.2s var(--ease-out);
+    }
+    .pf-chip:hover { color: var(--pf-ink); }
+    .pf-chip[aria-pressed="true"] { background: var(--pf-accent); border-color: transparent; color: var(--pf-accent-ink); }
+    .pf-more { justify-self: center; min-width: 12rem; }
+    #panel-history { gap: var(--space-md); }
+    .pf-more[hidden] { display: none; }
     .pf-game { border-radius: 12px; background: var(--pf-surface); }
     .pf-game > summary {
         display: grid;
@@ -715,62 +721,19 @@
                         <a href="/rooms" class="pf-btn is-primary">🎮 หาห้องเล่น</a>
                     </div>
                 <% } else { %>
-                    <div class="pf-games">
-                        <% history.forEach(function(game) {
-                            const mode = modeById[game.mode || 'insider'] || { label: 'เกมอื่น', icon: '🎮' };
-                            const placed = game.mode === 'slave' && Number(game.place) >= 1 && Number(game.place) <= 4;
-                            const when = ago(game.date);
-                            const role = game.role && game.role !== 'ไม่ทราบ' ? game.role : null;
-                            const room = game.roomName && game.roomName !== mode.label ? game.roomName : null;
-                            const subline = [role, room].filter(Boolean).join(' · ');
-                        %>
-                            <details class="pf-game">
-                                <summary>
-                                    <span class="pf-result <%= game.won ? 'is-win' : (placed ? 'is-place' : 'is-loss') %>"><%= placed ? 'อันดับ ' + game.place : (game.won ? 'ชนะ' : 'แพ้') %></span>
-                                    <span class="pf-game-icon<%= mode.tone === 'red' ? ' is-red' : '' %>" aria-hidden="true"><%= mode.icon %></span>
-                                    <span class="pf-game-main">
-                                        <span class="pf-game-title"><%= mode.label %></span>
-                                        <% if (subline) { %><span class="pf-game-role"><%= subline %></span><% } %>
-                                    </span>
-                                    <span class="pf-game-when"><%= when || '' %></span>
-                                </summary>
-                                <p class="pf-game-body">
-                                    <% if (game.mode === 'slave') { %>
-                                        <span><%= game.resultText || ('รอบ ' + (game.round || 1) + ' · อันดับ ' + (game.place || '—') + '/4 · ' + (game.title || game.role || '')) %></span>
-                                        <% if (game.winnerName) { %><span>คิง <%= game.winnerName %></span><% } %>
-                                    <% } else if (game.mode === 'werewolf') { %>
-                                        <span>ทีม <%= game.team === 'werewolf' ? 'หมาป่า 🐾' : 'ชาวบ้าน 🏡' %></span>
-                                        <span>ทีมชนะ <%= game.winnerLabel || (game.winner === 'werewolf' ? 'หมาป่า' : 'ชาวบ้าน') %></span>
-                                        <span>จบวันที่ <%= game.dayNumber || 0 %></span>
-                                        <span><%= game.survived ? '✨ รอดจนจบ' : '💀 ไม่รอด' %></span>
-                                    <% } else if (game.mode === 'blackmarket') { %>
-                                        <span>เจ้าโต๊ะ <%= game.winnerLabel || '—' %></span>
-                                        <span>👑 <%= game.influence || 0 %> · 💵 <%= game.cash || 0 %> · 🔥 <%= game.heat || 0 %></span>
-                                        <% if (game.resultText) { %><span><%= game.resultText %></span><% } %>
-                                    <% } else if (game.mode === 'spyfall') { %>
-                                        <span>📍 <%= game.location || 'ไม่ทราบสถานที่' %></span>
-                                        <span>สายลับ <%= game.spyName || '—' %></span>
-                                        <span><%= game.citizensWon ? 'พลเมืองชนะ' : 'สายลับรอด' %></span>
-                                    <% } else if (game.mode === 'mystery') { %>
-                                        <% if (game.caseTitle) { %><span>🔎 คดี <%= game.caseTitle %></span><% } %>
-                                        <span><%= game.killerCaught ? 'จับฆาตกรได้' : 'ฆาตกรลอยนวล' %></span>
-                                        <% if (game.caughtAsKiller !== undefined) { %><span><%= game.caughtAsKiller ? '🔪 คุณเป็นฆาตกร โดนจับ' : '🔪 คุณเป็นฆาตกร รอดตัว' %></span><% } %>
-                                        <% if (game.votedKiller !== undefined) { %><span><%= game.votedKiller ? '✔ โหวตถูกตัว' : '✘ โหวตพลาด' %></span><% } %>
-                                    <% } else if (game.mode === 'undercover') { %>
-                                        <% if (game.civilianWord) { %><span>คำ “<%= game.civilianWord %>” / “<%= game.undercoverWord || '-' %>”</span><% } %>
-                                        <% if (game.resultText) { %><span><%= game.resultText %></span><% } %>
-                                    <% } else if (!game.mode || game.mode === 'insider') { %>
-                                        <% if (game.word) { %><span>คำ “<%= game.word %>”</span><% } %>
-                                        <% if (game.traitor) { %><span>จอมบงการ <%= game.traitor %></span><% } %>
-                                    <% } else if (game.resultText) { %>
-                                        <span><%= game.resultText %></span>
-                                    <% } %>
-                                    <% if (game.playerCount) { %><span>👥 <%= game.playerCount %> คน</span><% } %>
-                                    <% if (game.date) { %><span><%= new Date(game.date).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' }) %></span><% } %>
-                                </p>
-                            </details>
-                        <% }); %>
+                    <% const chipModes = Object.keys(historyModeCount).sort((x, y) => historyModeCount[y] - historyModeCount[x]).map(id => modeById[id]).filter(Boolean); %>
+                    <% if (chipModes.length > 1) { %>
+                        <div class="pf-chips" id="pfHistoryChips" role="group" aria-label="กรองตามเกม">
+                            <button type="button" class="pf-chip" data-history-mode="" aria-pressed="true">ทั้งหมด</button>
+                            <% chipModes.forEach(function(m) { %>
+                                <button type="button" class="pf-chip" data-history-mode="<%= m.id %>" aria-pressed="false"><span aria-hidden="true"><%= m.icon %></span> <%= m.label %></button>
+                            <% }); %>
+                        </div>
+                    <% } %>
+                    <div class="pf-games" id="pfGames" aria-live="polite">
+                        <%- include('partials/historyRows', { games: history.slice(0, historyPageSize), modes: MODES }) %>
                     </div>
+                    <button type="button" class="pf-btn pf-more" id="pfHistoryMore" data-player-id="<%= player.playerId %>" data-offset="<%= Math.min(history.length, historyPageSize) %>" data-limit="<%= historyPageSize %>"<%= history.length > historyPageSize ? '' : ' hidden' %>>โหลดเพิ่ม</button>
                 <% } %>
             </section>
 
@@ -1208,5 +1171,45 @@
             btn.disabled = false;
         });
     });
+
+    /* ---------- ประวัติ: กรองโหมด + โหลดเพิ่ม (/api/player/:playerId/history) ---------- */
+    (function historyPager() {
+        var list = document.getElementById('pfGames');
+        var more = document.getElementById('pfHistoryMore');
+        if (!list || !more) return;
+        var chips = Array.prototype.slice.call(document.querySelectorAll('[data-history-mode]'));
+        var pid = more.getAttribute('data-player-id');
+        var limit = Number(more.getAttribute('data-limit')) || 20;
+        var mode = '';
+        var busy = false;
+        function load(reset) {
+            if (busy) return;
+            busy = true;
+            var offset = reset ? 0 : Number(more.getAttribute('data-offset')) || 0;
+            more.disabled = true;
+            if (reset) list.classList.add('is-loading');
+            var q = '?offset=' + offset + '&limit=' + limit + (mode ? '&mode=' + encodeURIComponent(mode) : '');
+            fetch('/api/player/' + encodeURIComponent(pid) + '/history' + q, { credentials: 'same-origin' })
+                .then(function(r) { if (!r.ok) throw new Error('โหลดประวัติไม่สำเร็จ'); return r.json(); })
+                .then(function(res) {
+                    if (reset) list.innerHTML = '';
+                    list.insertAdjacentHTML('beforeend', res.html || '');
+                    more.setAttribute('data-offset', String(offset + (res.rows ? res.rows.length : 0)));
+                    more.hidden = !res.hasMore;
+                })
+                .catch(function(err) { toast(err.message || 'โหลดประวัติไม่สำเร็จ', true); })
+                .then(function() { busy = false; more.disabled = false; list.classList.remove('is-loading'); });
+        }
+        more.addEventListener('click', function() { load(false); });
+        chips.forEach(function(chip) {
+            chip.addEventListener('click', function() {
+                var next = chip.getAttribute('data-history-mode') || '';
+                if (next === mode && chip.getAttribute('aria-pressed') === 'true') return;
+                mode = next;
+                chips.forEach(function(c) { c.setAttribute('aria-pressed', c === chip ? 'true' : 'false'); });
+                load(true);
+            });
+        });
+    })();
 })();
 </script>

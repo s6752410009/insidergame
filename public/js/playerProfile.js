@@ -16,7 +16,8 @@
         ['colorcards', '🃏', 'ไพ่ทิ้งสี'], ['setthi', '💰', 'เศรษฐี'],
         ['slave', '♠', 'สลาฟ'], ['mystery', '🔎', 'ปริศนาฆาตกรรม'],
         ['hilo', '🎲', 'ไฮโล'], ['fishprawncrab', '🦀', 'น้ำเต้าปูปลา'],
-        ['dummy', '🃏', 'ดัมมี่'], ['liardice', '🎲', 'เต๋าโกหก']
+        ['dummy', '🃏', 'ดัมมี่'], ['liardice', '🎲', 'เต๋าโกหก'],
+        ['party', '🫵', 'ใครน่าจะ…']
     ].map(([id, icon, label]) => ({ id, icon, label }));
     const ROLE_GROUPS = [
         { id: 'insider', rows: [['gameMasterCount', '👑 ผู้ดำเนินเกม', null], ['traitorCount', '😈 จอมบงการ', 'winAsTraitor'], ['citizenCount', '👤 พลเมือง', 'winAsCitizen']] },
@@ -68,8 +69,11 @@
         const historyRow = game => {
             const meta = modeMeta(game.mode);
             const placed = game.mode === 'slave' && count(game.place) >= 1 && count(game.place) <= 4;
-            const outcome = placed ? 'อันดับ ' + count(game.place) + '/4' : (game.won ? 'ชนะ' : 'แพ้');
-            return `<li class="pp-game"><div class="pp-game-top"><strong>${meta.icon} ${meta.label}</strong><span class="pp-outcome${game.won ? ' is-win' : placed ? ' is-place' : ''}">${outcome}</span></div><p>${escape(historyDetail(game))}${game.mode !== 'slave' && game.role ? ' · ' + escape(game.role) : ''}</p><div class="pp-game-meta"><span>${escape(game.roomName || 'ห้องเกม')} · ${count(game.playerCount)} คน</span><time>${date(game.date, true)}</time></div></li>`;
+            // ไม่นับอันดับ: ใครน่าจะ… = จบวง (อันดับในวง) · โหมดร่วมมือ = ชนะ/แพ้ทั้งทีม 🤝
+            const outcome = placed ? 'อันดับ ' + count(game.place) + '/4'
+                : game.mode === 'party' ? (count(game.rank) ? '#' + count(game.rank) + ' ในวง' : 'จบวง')
+                : (game.coop ? '🤝 ' : '') + (game.won ? 'ชนะ' : 'แพ้');
+            return `<li class="pp-game"><div class="pp-game-top"><strong>${meta.icon} ${meta.label}</strong><span class="pp-outcome${game.won ? ' is-win' : placed ? ' is-place' : ''}">${outcome}</span></div><p>${escape(historyDetail(game))}${game.mode !== 'slave' && game.role && game.role !== 'ไม่ทราบ' ? ' · ' + escape(game.role) : ''}</p><div class="pp-game-meta"><span>${escape(game.roomName || 'ห้องเกม')} · ${count(game.playerCount)} คน</span><time>${date(game.date, true)}</time></div></li>`;
         };
         const historyHtml = history.length
             ? `<ol class="pp-history">${history.slice(0, 5).map(historyRow).join('')}</ol>` + (history.length > 5 ? `<details class="pp-more"><summary>ดูย้อนหลังอีก ${history.length - 5} เกม</summary><ol class="pp-history">${history.slice(5).map(historyRow).join('')}</ol></details>` : '')

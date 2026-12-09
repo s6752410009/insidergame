@@ -19,7 +19,8 @@ try {
 }
 
 const { STATS_FILE } = require('./dataPaths');
-const MAX_GAME_HISTORY = 20;
+// ประวัติต่อคน (โปรไฟล์โหลดทีละหน้า /api/player/:id/history) — เดิม 20 ดูย้อนได้ไม่พอ
+const MAX_GAME_HISTORY = 100;
 
 function isBotPlayerId(playerId) {
     return String(playerId || '').startsWith('bot_');
@@ -1704,6 +1705,26 @@ function getGameHistory(playerId, limit = 20) {
     return stat.gameHistory.slice(0, limit);
 }
 
+/** ประวัติทีละหน้า + กรองโหมด (โปรไฟล์ "โหลดเพิ่ม") → { rows, total, offset, limit, hasMore, modes } */
+function getGameHistoryPage(playerId, { offset = 0, limit = 20, mode = null } = {}) {
+    const stat = getStats(playerId);
+    const all = stat && Array.isArray(stat.gameHistory) ? stat.gameHistory : [];
+    const safeOffset = Math.max(0, Math.floor(Number(offset) || 0));
+    const safeLimit = Math.min(50, Math.max(1, Math.floor(Number(limit) || 20)));
+    const wanted = mode && GAME_MODES.includes(mode) ? mode : null;
+    const filtered = wanted ? all.filter(entry => (entry.mode || 'insider') === wanted) : all;
+    const modes = [...new Set(all.map(entry => entry.mode || 'insider'))];
+    return {
+        rows: filtered.slice(safeOffset, safeOffset + safeLimit),
+        total: filtered.length,
+        offset: safeOffset,
+        limit: safeLimit,
+        mode: wanted,
+        hasMore: safeOffset + safeLimit < filtered.length,
+        modes
+    };
+}
+
 /** resultId นี้ลงประวัติของใครไปแล้วหรือยัง (กันนับซ้ำหลังกู้ snapshot ห้อง) */
 function resultAlreadyRecorded(resultId, playerIds) {
     if (typeof resultId !== 'string' || !resultId) return false;
@@ -2080,6 +2101,7 @@ module.exports = {
     getStats,
     initializeStats,
     getGameHistory,
+    getGameHistoryPage,
     MAX_GAME_HISTORY,
     updatePlayerNameInStats,
     repairStatsPlayerNames,

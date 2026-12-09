@@ -1,0 +1,76 @@
+<%
+/*
+ * แถวประวัติเกมของหน้าโปรไฟล์ — ใช้ทั้งตอนเปิดหน้า (views/profile.ejs) และ "โหลดเพิ่ม"/กรองโหมด
+ * (/api/player/:playerId/history ส่ง html ชุดนี้กลับมา) · locals: games, modes
+ */
+const modeById = {};
+(modes || []).forEach(function(m) { modeById[m.id] = m; });
+function ago(value) {
+    if (!value) return null;
+    const seconds = (Date.now() - new Date(value).getTime()) / 1000;
+    if (!Number.isFinite(seconds)) return null;
+    if (seconds < 60) return 'เมื่อกี้';
+    if (seconds < 3600) return Math.floor(seconds / 60) + ' นาทีที่แล้ว';
+    if (seconds < 86400) return Math.floor(seconds / 3600) + ' ชม.ที่แล้ว';
+    if (seconds < 86400 * 30) return Math.floor(seconds / 86400) + ' วันที่แล้ว';
+    return new Date(value).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
+}
+%>
+<% (games || []).forEach(function(game) {
+    const mode = modeById[game.mode || 'insider'] || { label: 'เกมอื่น', icon: '🎮' };
+    const placed = game.mode === 'slave' && Number(game.place) >= 1 && Number(game.place) <= 4;
+    const when = ago(game.date);
+    const role = game.role && game.role !== 'ไม่ทราบ' ? game.role : null;
+    const room = game.roomName && game.roomName !== mode.label ? game.roomName : null;
+    const subline = [role, room].filter(Boolean).join(' · ');
+    // ไม่นับอันดับ: ใครน่าจะ… = อันดับในวง · โหมดร่วมมือ = ผลทั้งทีม 🤝
+    const outcome = placed ? { cls: 'is-place', text: 'อันดับ ' + game.place }
+        : game.mode === 'party' ? { cls: 'is-place', text: Number(game.rank) >= 1 ? '#' + game.rank + ' ในวง' : 'จบวง' }
+        : { cls: game.won ? 'is-win' : 'is-loss', text: (game.coop ? '🤝 ' : '') + (game.won ? 'ชนะ' : 'แพ้') };
+%>
+    <details class="pf-game">
+        <summary>
+            <span class="pf-result <%= outcome.cls %>"><%= outcome.text %></span>
+            <span class="pf-game-icon<%= mode.tone === 'red' ? ' is-red' : '' %>" aria-hidden="true"><%= mode.icon %></span>
+            <span class="pf-game-main">
+                <span class="pf-game-title"><%= mode.label %></span>
+                <% if (subline) { %><span class="pf-game-role"><%= subline %></span><% } %>
+            </span>
+            <span class="pf-game-when"><%= when || '' %></span>
+        </summary>
+        <p class="pf-game-body">
+            <% if (game.mode === 'slave') { %>
+                <span><%= game.resultText || ('รอบ ' + (game.round || 1) + ' · อันดับ ' + (game.place || '—') + '/4 · ' + (game.title || game.role || '')) %></span>
+                <% if (game.winnerName) { %><span>คิง <%= game.winnerName %></span><% } %>
+            <% } else if (game.mode === 'werewolf') { %>
+                <span>ทีม <%= game.team === 'werewolf' ? 'หมาป่า 🐾' : 'ชาวบ้าน 🏡' %></span>
+                <span>ทีมชนะ <%= game.winnerLabel || (game.winner === 'werewolf' ? 'หมาป่า' : 'ชาวบ้าน') %></span>
+                <span>จบวันที่ <%= game.dayNumber || 0 %></span>
+                <span><%= game.survived ? '✨ รอดจนจบ' : '💀 ไม่รอด' %></span>
+            <% } else if (game.mode === 'blackmarket') { %>
+                <span>เจ้าโต๊ะ <%= game.winnerLabel || '—' %></span>
+                <span>👑 <%= game.influence || 0 %> · 💵 <%= game.cash || 0 %> · 🔥 <%= game.heat || 0 %></span>
+                <% if (game.resultText) { %><span><%= game.resultText %></span><% } %>
+            <% } else if (game.mode === 'spyfall') { %>
+                <span>📍 <%= game.location || 'ไม่ทราบสถานที่' %></span>
+                <span>สายลับ <%= game.spyName || '—' %></span>
+                <span><%= game.citizensWon ? 'พลเมืองชนะ' : 'สายลับรอด' %></span>
+            <% } else if (game.mode === 'mystery') { %>
+                <% if (game.caseTitle) { %><span>🔎 คดี <%= game.caseTitle %></span><% } %>
+                <span><%= game.killerCaught ? 'จับฆาตกรได้' : 'ฆาตกรลอยนวล' %></span>
+                <% if (game.caughtAsKiller !== undefined) { %><span><%= game.caughtAsKiller ? '🔪 คุณเป็นฆาตกร โดนจับ' : '🔪 คุณเป็นฆาตกร รอดตัว' %></span><% } %>
+                <% if (game.votedKiller !== undefined) { %><span><%= game.votedKiller ? '✔ โหวตถูกตัว' : '✘ โหวตพลาด' %></span><% } %>
+            <% } else if (game.mode === 'undercover') { %>
+                <% if (game.civilianWord) { %><span>คำ “<%= game.civilianWord %>” / “<%= game.undercoverWord || '-' %>”</span><% } %>
+                <% if (game.resultText) { %><span><%= game.resultText %></span><% } %>
+            <% } else if (!game.mode || game.mode === 'insider') { %>
+                <% if (game.word) { %><span>คำ “<%= game.word %>”</span><% } %>
+                <% if (game.traitor) { %><span>จอมบงการ <%= game.traitor %></span><% } %>
+            <% } else if (game.resultText) { %>
+                <span><%= game.resultText %></span>
+            <% } %>
+            <% if (game.playerCount) { %><span>👥 <%= game.playerCount %> คน</span><% } %>
+            <% if (game.date) { %><span><%= new Date(game.date).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' }) %></span><% } %>
+        </p>
+    </details>
+<% }); %>
