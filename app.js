@@ -122,6 +122,7 @@ const pokdengRuntime = require('./games/pokdengRuntime')(() => ({ io, roomManage
 const codenamesRuntime = require('./games/codenamesRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
 const wavelengthRuntime = require('./games/wavelengthRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
 const partyRuntime = require('./games/partyRuntime')(() => ({ io, roomManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby }));
+const partyBotKit = require('./games/partyBotKit');
 const mysteryCaseManager = require('./managers/mysteryCaseManager');
 const mysteryRuntime = require('./games/mysteryRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby, caseManager: mysteryCaseManager }));
 const drawguessRuntime = require('./games/drawguessRuntime')(() => ({ io, roomManager, statsManager, addServerLog, reportGameError, buildRoomUpdatePayload, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby, filterText: text => gameSettingsManager.filterProfanity(text) }));
@@ -3669,8 +3670,19 @@ function clearAvalonPhaseTimer(roomId, resetPhaseEndsAt = true) {
  * ทุกเฟสของอวาลอนมีเวลาจำกัด — คนหลุด/ไม่กด เกมต้องเดินต่อเองได้
  * (engine.autoResolvePhase ตัดสินแทน: พร้อมให้ / เลือกทีมให้ / โหวตเห็นด้วย / การ์ดสำเร็จ / สุ่มเป้า)
  */
+// บอทอวาลอน (games/avalonBots.js) — ตั้งเวลาใหม่ทุกครั้งที่ sync timer (รวมตอนกู้ห้องหลังรีสตาร์ต)
+const avalonBots = partyBotKit.createBotScheduler({
+    label: 'avalon',
+    getRoom: roomId => roomManager.getRoom(roomId),
+    isRoom: room => room?.settings?.gameMode === 'avalon',
+    plan: room => avalonBotPlan(room),
+    report: (room, error) => reportGameError(room, '[avalon] bot action failed', error)
+});
+const avalonBotPlan = require('./games/avalonBots').createAvalonBotPlan(getGameEngine('avalon'), room => emitAvalonRoomState(room));
+
 function syncAvalonPhaseTimer(room) {
     if (!room || room.settings.gameMode !== 'avalon') return;
+    avalonBots.schedule(room);
 
     const state = room.gameState;
     if (!state || state.phase === 'finished' || state.phase === 'lobby' || !state.phaseEndsAt) {
@@ -3764,7 +3776,7 @@ function finalizeAvalonGameIfNeeded(room) {
     const state = room?.gameState;
     if (!state || state.mode !== 'avalon' || state.phase !== 'finished' || !state.winner || state.statsRecordedAt) return;
 
-    if (!state.winner.abandoned && state.winner.team) {
+    if (!state.winner.abandoned && state.winner.team && !isBotTestRoom(room)) {
         const roles = getGameEngine('avalon').ROLE_DEFINITIONS;
         statsManager.recordGameEnd(room.roomId, {
             mode: 'avalon',
@@ -3824,7 +3836,8 @@ function botSeatCap(room, modeCap, requested) {
 // [event, mode, seatCap()] ของเกมวงที่บอทอยู่ใน games/partyBotKit.js
 const partyModeBotAddInFlight = new Set();
 const PARTY_MODE_BOT_EVENTS = [
-    ['party_addBots', 'party', () => partyRuntime.engine.maxPlayers || 20]
+    ['party_addBots', 'party', () => partyRuntime.engine.maxPlayers || 20],
+    ['avalon_addBots', 'avalon', () => getGameEngine('avalon').maxPlayers]
 ];
 // เกมที่มีบอทนั่งอยู่ = เกมทดสอบ ไม่บันทึกสถิติ/อันดับของใครเลย (เหมือนปริศนาฆาตกรรม)
 function isBotTestRoom(room) {
