@@ -155,7 +155,7 @@ async function main() {
     ok(await checkPodium(pages[0], 'party-podium-host', { host: true }), 'host podium');
     ok(await checkPodium(pages[1], 'party-podium-guest', { host: false }), 'guest podium');
     const podTitle = await pages[1].textContent('#egEnd .eg-title');
-    ok(/ตัวตึงของวง|จบวง/.test(podTitle), 'podium title: ' + podTitle);
+    ok(/ตัวตึง|จบวง/.test(podTitle), 'podium title: ' + podTitle);
     for (const page of pages) await dismissPodium(page);
     await pages[1].screenshot({ path: path.join(SHOTS, '06-finished-mobile.png') });
     for (const i of [1, 2, 3]) await fitsOneScreen(pages[i], `p${i} finished`);

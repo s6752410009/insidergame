@@ -347,13 +347,15 @@ $(function() {
       return Object.assign({}, r, { isSelf: r.playerId === playerId, value: '🫵 ' + r.hits, sub: r.title || '' });
     });
     const top = rows[0] && rows[0].hits > 0 ? rows[0] : null;
+    const topTie = top ? rows.filter(function(r) { return r.hits === top.hits; }).length : 0;
     const me = rows.find(function(r) { return r.isSelf; });
     const withBots = (S.players || []).some(function(p) { return String(p.playerId).indexOf('bot_') === 0; });
     eg.show({
       key: 'pt:' + S.step,
       tone: me && top && me.hits === top.hits ? 'win' : 'neutral',
       kicker: '🏁 จบวง · ' + (S.revealedRounds || 0) + ' ข้อ',
-      title: top ? (top.isSelf ? 'คุณ' : top.name) + ' ตัวตึงของวง' : 'จบวงแล้ว',
+      // เสมออันดับ 1 หลายคน = ตัวตึงร่วม (ไม่ยกให้คนแรกตามตัวอักษร)
+      title: !top ? 'จบวงแล้ว' : (topTie > 1 ? 'ตัวตึงร่วม ' + topTie + ' คน' : (top.isSelf ? 'คุณ' : top.name) + ' ตัวตึงของวง'),
       why: me ? 'คุณโดนเลือก ' + me.hits + ' ครั้ง' : '',
       podium: top ? rows.slice(0, 3) : [],
       roster: (top ? rows.slice(3) : rows).map(function(r) { return Object.assign({}, r, { role: '🫵 ' + r.hits + (r.title ? ' · ' + r.title : ''), tag: '#' + r.rank, tagOut: true }); }),
