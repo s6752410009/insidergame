@@ -3821,6 +3821,17 @@ function botSeatCap(room, modeCap, requested) {
     return Math.max(current, grown);
 }
 
+// [event, mode, seatCap()] ของเกมวงที่บอทอยู่ใน games/partyBotKit.js
+const partyModeBotAddInFlight = new Set();
+const PARTY_MODE_BOT_EVENTS = [
+    ['party_addBots', 'party', () => partyRuntime.engine.maxPlayers || 20]
+];
+// เกมที่มีบอทนั่งอยู่ = เกมทดสอบ ไม่บันทึกสถิติ/อันดับของใครเลย (เหมือนปริศนาฆาตกรรม)
+function isBotTestRoom(room) {
+    return (room?.players || []).some(player => playerManager.isBotPlayerId(player.playerId))
+        || (room?.gameState?.players || []).some(player => playerManager.isBotPlayerId(player?.playerId || player?.id));
+}
+
 async function addPartyBotsToRoom(socket, data, { mode, seatCap: modeCap, inFlight }) {
     const roomId = data?.roomId || socket.roomId;
     const requesterId = socket.playerId;
@@ -9695,6 +9706,19 @@ io.sockets.on('connection', function(socket) {
         } catch (error) {
             done({ success: false, error: error.message || 'เพิ่มบอทไม่สำเร็จ' });
         }
+    });
+
+    // เกมวงที่เพิ่มบอทภายหลัง: หัวห้องเติมทีละตัวในห้องรอ · เกมที่มีบอท = เกมทดสอบ ไม่นับสถิติ/อันดับ
+    PARTY_MODE_BOT_EVENTS.forEach(([eventName, mode, seatCap]) => {
+        safeOn(socket, eventName, async function(data, callback) {
+            const done = typeof callback === 'function' ? callback : function() {};
+            try {
+                const result = await addPartyBotsToRoom(socket, data, { mode, seatCap: seatCap(), inFlight: partyModeBotAddInFlight });
+                done({ success: true, ...result });
+            } catch (error) {
+                done({ success: false, error: error.message || 'เพิ่มบอทไม่สำเร็จ' });
+            }
+        });
     });
 
     safeOn(socket, 'liar_admin_reveal', function() {

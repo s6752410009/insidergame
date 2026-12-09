@@ -3,6 +3,7 @@
  * ไม่บันทึกสถิติ/อันดับ (statsManager.recordGameEnd ไม่รู้จักโหมดนี้ จะเขียนเป็น Insider)
  */
 const engine = require('./partyEngine');
+const botKit = require('./partyBotKit');
 
 const MODE = 'party';
 
@@ -11,9 +12,44 @@ module.exports = function createPartyRuntime(getDeps) {
     const deps = () => getDeps();
     const isRoom = room => !!(room && room.settings && room.settings.gameMode === MODE);
 
+    // บอท: โหวตลับช่วงคำถาม (ใครน่าจะ = สุ่มคนอื่นในวง, ไม่เคย = สุ่ม เคย/ไม่เคย) · ไม่กดรอบถัดไปเอง ให้คนจริงคุมจังหวะ
+    const bots = botKit.createBotScheduler({
+        label: 'party',
+        getRoom: roomId => deps().roomManager.getRoom(roomId),
+        isRoom: room => isRoom(room) && room.gameState?.status === 'playing',
+        report: (room, error) => report(room, 'bot action failed', error),
+        plan(room) {
+            const state = room.gameState;
+            if (state.phase !== 'question' || !state.question) return null;
+            const inRoom = new Set((room.players || []).map(p => p.playerId));
+            const waiting = (state.players || []).filter(p => p.active && inRoom.has(p.playerId) && botKit.isBotId(p.playerId) && state.votes[p.playerId] === undefined);
+            if (!waiting.length) return null;
+            return {
+                key: `q:${state.step}:${waiting.map(p => p.playerId).join(',')}`,
+                delay: botKit.thinkMs(2500, 6000),
+                run(current) {
+                    const s = current.gameState;
+                    for (const bot of waiting) {
+                        if (s.phase !== 'question' || s.status !== 'playing') break;
+                        let value;
+                        if (s.question.kind === 'mostlikely') {
+                            const targets = (s.players || []).filter(p => p.active && p.playerId !== bot.playerId && inRoom.has(p.playerId));
+                            value = botKit.pick(targets)?.playerId;
+                        } else {
+                            value = Math.random() < 0.45 ? 'yes' : 'no';
+                        }
+                        if (value) engine.submitVote(current, bot.playerId, value);
+                    }
+                    emitRoomState(current);
+                }
+            };
+        }
+    });
+
     function clearTimers(roomId) {
         const timer = timers.get(roomId);
         if (timer) { clearTimeout(timer.id); timers.delete(roomId); }
+        bots.clear(roomId);
     }
 
     function report(room, label, error) {
@@ -50,6 +86,7 @@ module.exports = function createPartyRuntime(getDeps) {
         if (!isRoom(room)) return;
         const { io } = deps();
         syncPhaseTimer(room);
+        bots.schedule(room);
         if (targetSocketId && playerId) {
             io.to(targetSocketId).emit('partyState', buildPayload(room, playerId));
             return;
@@ -100,6 +137,7 @@ module.exports = function createPartyRuntime(getDeps) {
             return;
         }
         syncPhaseTimer(room);
+        bots.schedule(room);
     }
 
     function forceResolve(room) {
@@ -133,5 +171,5 @@ module.exports = function createPartyRuntime(getDeps) {
         };
     }
 
-    return { MODE, engine, isRoom, clearTimers, syncPhaseTimer, buildPayload, emitState, emitRoomState, finalizeIfNeeded, handlePresence, recover, forceResolve, handleLeft, startGame, gameEndNotification };
+    return { MODE, engine, isRoom, botAddInFlight: bots.addInFlight, clearTimers, syncPhaseTimer, buildPayload, emitState, emitRoomState, finalizeIfNeeded, handlePresence, recover, forceResolve, handleLeft, startGame, gameEndNotification };
 };

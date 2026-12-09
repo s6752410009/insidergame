@@ -1601,6 +1601,8 @@
         <button type="button" id="btnColorCardsAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'colorcards' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
         <button type="button" id="btnLiarAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'liar' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
         <button type="button" id="btnCoupAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'coup' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
+        <% const groupBotModes = ['party']; %>
+        <button type="button" id="btnGroupAddBots" class="btn-admin-small btn-add-bots <%= (groupBotModes.includes(room.gameMode) && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
         <button type="button" id="btnWerewolfAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'werewolf' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
         <button type="button" id="btnSetthiAddBots" class="btn-admin-small btn-add-bots <%= (room.gameMode === 'setthi' && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
         <button type="button" id="btnBlackMarketAddBots" class="btn-admin-small btn-add-bots <%= ((room.gameMode === 'blackmarket' || isPokerLobbyRoom) && room.isAdmin) ? '' : 'is-hidden' %>">🤖 เพิ่มบอท</button>
@@ -1694,6 +1696,8 @@
     const coupCardCatalog = <%- safeJson(typeof coupCardCatalog !== 'undefined' ? coupCardCatalog : []) %>;
     const pokerRankGuide = <%- safeJson(typeof pokerRankGuide !== 'undefined' ? pokerRankGuide : []) %>;
     let currentGameMode = '<%= room.gameMode %>';
+    // โหมดเกมวงที่เพิ่มบอทได้ → ชื่อ event ฝั่งเซิร์ฟเวอร์ (ตรงกับ PARTY_MODE_BOT_EVENTS ใน app.js)
+    const GROUP_BOT_EVENTS = { party: 'party_addBots' };
     let currentWerewolfRoles = <%- safeJson(typeof room !== 'undefined' && Array.isArray(room.werewolfRoles) ? room.werewolfRoles : []) %>;
     const initialRoomPayload = <%- safeJson(typeof initialRoomPayload !== 'undefined' ? initialRoomPayload : null) %>;
     let latestRoomPayload = initialRoomPayload ? { ...initialRoomPayload } : null;
@@ -2473,6 +2477,8 @@
       setElementHidden('#btnLiarAddBots', !(isAdmin && resolvedMode === 'liar'));
       setElementHidden('#btnCoupAddBots', !(isAdmin && resolvedMode === 'coup'));
       setElementHidden('#btnWerewolfAddBots', !(isAdmin && resolvedMode === 'werewolf'));
+      setElementHidden('#btnGroupAddBots', !(isAdmin && GROUP_BOT_EVENTS[resolvedMode]));
+      $('#btnGroupAddBots').data('mode', resolvedMode);
       setElementHidden('#btnSetthiHowTo', resolvedMode !== 'setthi');
       setElementHidden('#btnSetthiAddBots', !(isAdmin && resolvedMode === 'setthi'));
       const pokerHowToBtn = document.getElementById('btnPokerHowTo');
@@ -4240,6 +4246,19 @@
       if (btn.data('loading')) return;
       btn.data('loading', true).text('🤖 กำลังเพิ่มบอท...');
       socket.emit('liar_addBots', { roomId: roomId, count: 1 }, function(res) {
+        btn.data('loading', false).text('🤖 เพิ่มบอท');
+        if (res && res.success) return;
+        Swal.fire({ icon: 'error', title: 'เพิ่มบอทไม่สำเร็จ', text: (res && res.error) || 'เกิดข้อผิดพลาด', background: '#1e1e1e', color: '#fff' });
+      });
+    });
+
+    // เกมวง (ใครน่าจะ… ฯลฯ): เติมบอททีละตัว — เกมที่มีบอทเป็นเกมทดสอบ ไม่นับสถิติ/อันดับ
+    $(document).on('click', '#btnGroupAddBots', function() {
+      const btn = $(this);
+      const eventName = GROUP_BOT_EVENTS[btn.data('mode') || normalizeLobbyGameMode(currentGameMode)];
+      if (btn.data('loading') || !eventName) return;
+      btn.data('loading', true).text('🤖 กำลังเพิ่มบอท...');
+      socket.emit(eventName, { roomId: roomId, count: 1 }, function(res) {
         btn.data('loading', false).text('🤖 เพิ่มบอท');
         if (res && res.success) return;
         Swal.fire({ icon: 'error', title: 'เพิ่มบอทไม่สำเร็จ', text: (res && res.error) || 'เกิดข้อผิดพลาด', background: '#1e1e1e', color: '#fff' });
