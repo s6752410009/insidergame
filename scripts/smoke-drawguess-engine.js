@@ -203,6 +203,11 @@ function stateJson(room, viewer, now) {
     ok(st.scores.p0 === 3 * engine.DRAWER_POINTS_PER_GUESS, 'drawer gets per correct guesser');
     ok(engine.buildClientState(room, 'p2', now).lastTurn.word === word, 'reveal shows word');
     ok(st.lastTurn.deltas.length === 4, 'deltas for all scorers');
+    // 🕘 turnLog: บันทึกตอนตาจบเท่านั้น · คำ + คนวาด + คนทายถูกเรียงลำดับพร้อมแต้ม
+    const log0 = engine.buildClientState(room, 'p2', now).turnLog;
+    ok(log0.length === 1 && log0[0].word === word && log0[0].drawerId === 'p0', 'turnLog has the ended turn');
+    ok(log0[0].guessers.map(g => g.playerId).join() === 'p1,p2,p3' && log0[0].guessers[0].points === p1Points, 'turnLog guessers in order with points');
+    ok(log0[0].drawerPoints === 3 * engine.DRAWER_POINTS_PER_GUESS, 'turnLog drawer points');
 
     // ตาต่อไป
     now = st.phaseEndsAt;
@@ -216,6 +221,8 @@ function stateJson(room, viewer, now) {
     now = st.phaseEndsAt;
     engine.tick(room, now);
     ok(st.phase === 'draw' && turnWord.includes(st.word), 'auto pick on timeout');
+    ok(!stateJson(room, 'p2', now).includes(`"${st.word}"`), 'turnLog never carries the word of the turn in play');
+    ok(engine.buildClientState(room, 'p2', now).turnLog.length === 1, 'turnLog only has ended turns');
 
     // เส้น: ตรวจทุกแบบ
     const T = st.turnNo;

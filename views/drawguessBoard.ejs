@@ -1,4 +1,5 @@
 <%- contentFor('content') %>
+<link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
   html.dg-active, html.dg-active body.content {
@@ -77,6 +78,7 @@
   .dg-chip:active { transform: scale(0.95); }
   .dg-chip .t { display: none; }
   #dgSkipBtn .t { display: inline; }
+  .hs .dg-hs-word { color: var(--hs-gold); overflow-wrap: anywhere; }
   .dg-chip--exit { color: oklch(0.88 0.08 25); border-color: oklch(0.65 0.16 25 / 0.7); font-weight: 700; padding: 0 10px; }
 
   /* ---------- body ---------- */
@@ -439,6 +441,7 @@
       <button type="button" id="dgExitBtn" class="dg-chip dg-chip--exit" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">🚪 ออก</button>
       <button type="button" id="dgSkipBtn" class="dg-chip" hidden aria-label="ข้ามตานี้">⏭<span class="t">ข้ามตา</span></button>
       <button type="button" id="dgHowTo" class="dg-chip" aria-label="วิธีเล่น" data-control-icon="help" title="วิธีเล่น">📖<span class="t">วิธีเล่น</span></button>
+      <button type="button" id="dgHistBtn" class="dg-chip hs-btn" aria-label="ประวัติ" title="ประวัติ"></button>
       <button type="button" id="dgMenuBtn" class="dg-chip" aria-label="ผู้เล่นและเมนู" aria-expanded="false" aria-controls="dgSheet">☰<span class="t">เมนู</span></button>
     </div>
   </div>
@@ -504,6 +507,7 @@
 
 <%- contentFor('script') %>
 <script src="/js/roomExit.js"></script>
+<script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
 $(function() {
   document.documentElement.classList.add('dg-active');
@@ -1277,6 +1281,51 @@ $(function() {
     renderResults();
     tickTimer();
     playFx();
+    renderHistory();
+  }
+
+  // ---------- 🕘 ประวัติรายตา (แผ่นล่างร่วม) · มีแค่ตาที่จบแล้ว (คำเฉลยแล้ว) + ตานี้แบบไม่มีคำ ----------
+  const HS = window.HistorySheet;
+  const hist = HS ? HS.mount({ button: '#dgHistBtn', title: 'ประวัติ', onOpen: function() { renderHistory(); } }) : null;
+  function histWho(id, name) {
+    const p = playerById(id) || { playerId: id, name: name };
+    return HS.who('<span class="hs-av">' + avatar(p, 30) + '</span>', p.name || name || '?');
+  }
+  function histGuessRow(g, mine) {
+    const medal = ['🥇', '🥈', '🥉'][g.order - 1] || '✅';
+    return '<div class="hs-row' + (mine ? ' is-self' : '') + '" data-kind="guess">' + histWho(g.playerId, g.name) +
+      '<span class="hs-ico" aria-hidden="true">' + medal + '</span><span class="hs-mid">' + HS.tag('ทายถูกที่ ' + g.order, 'up') + '</span>' +
+      (g.points ? '<span class="hs-num is-up">+' + g.points + '</span>' : '') + '</div>';
+  }
+  function histTurn(t) {
+    let tag;
+    if (!t.word) tag = HS.tag('⏭ ข้ามตา', 'muted');
+    else if (t.voided) tag = HS.tag('🚩 โมฆะ', 'down');
+    else tag = t.guessers.length ? HS.tag('ถูก ' + t.guessers.length + ' คน', 'up') : HS.tag('ไม่มีใครถูก', 'down');
+    let out = '<div class="hs-hand"><div class="hs-row' + (t.drawerId === playerId ? ' is-self' : '') + '" data-kind="turn" data-turn="' + t.turnNo + '">' + histWho(t.drawerId, t.drawerName) +
+      '<span class="hs-ico" aria-hidden="true">🎨</span><span class="hs-mid">' + (t.word ? '<b class="dg-hs-word">' + esc(t.word) + '</b>' : '') + tag + '</span>' +
+      (t.drawerPoints ? '<span class="hs-num is-up">+' + t.drawerPoints + '</span>' : '') + '</div>';
+    (t.guessers || []).forEach(function(g) { out += histGuessRow(g, g.playerId === playerId); });
+    return out + '</div>';
+  }
+  function renderHistory() {
+    if (!hist || !hist.isOpen()) return;
+    const log = Array.isArray(S.turnLog) ? S.turnLog : [];
+    const groups = [];
+    // ตานี้ (ยังไม่จบ): คนวาด + ใครทายถูกแล้ว — ไม่มีคำ (เป็นข้อมูลที่ทุกคนเห็นในรายชื่ออยู่แล้ว)
+    if ((S.phase === 'choose' || S.phase === 'draw') && S.drawerId) {
+      const live = (S.players || []).filter(p => p.guessed && p.guessOrder).sort((a, b) => a.guessOrder - b.guessOrder);
+      groups.push('<div class="hs-sep">▶ ตานี้ · รอบ ' + (S.round || 1) + '</div>' +
+        '<div class="hs-row' + (S.drawerId === playerId ? ' is-self' : '') + '" data-kind="live">' + histWho(S.drawerId, S.drawerName) +
+        '<span class="hs-ico" aria-hidden="true">🎨</span><span class="hs-mid">' + HS.tag(S.phase === 'choose' ? 'เลือกคำ' : 'กำลังวาด', 'gold') + '</span></div>' +
+        live.map(p => histGuessRow({ playerId: p.playerId, name: p.name, order: p.guessOrder, points: 0 }, p.playerId === playerId)).join(''));
+    }
+    let round = null;
+    log.forEach(function(t) {
+      if (t.round !== round) { round = t.round; groups.push('<div class="hs-sep">🎨 รอบ ' + (t.round || 1) + '</div>'); }
+      groups.push(histTurn(t));
+    });
+    hist.render(groups.join('') || '<div class="hs-empty">ยังไม่มี</div>', true);
   }
 
   // ---------- commands ----------
