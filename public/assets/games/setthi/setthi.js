@@ -261,7 +261,7 @@
       '<div class="st-word"><b>เศรษฐี</b></div>' +
       '<div class="st-dice" id="stDice">' + dieHtml() + dieHtml() + '<div class="st-die-shadow"></div></div>' +
       '<div class="st-turnline" id="stTurnline"></div>' +
-      '<button type="button" class="st-lastlog" id="stLastLog" aria-label="ดูบันทึกเกม"></button>' +
+      '<button type="button" class="st-lastlog" id="stLastLog" aria-label="ประวัติ" title="ประวัติ"></button>' +
       '</div>');
     el.board.innerHTML = html.join('');
     cells = [];
@@ -531,7 +531,7 @@
 
   document.addEventListener('pointerdown', function(e) {
     if (!running) return;
-    if (e.target && e.target.closest && e.target.closest('.st-sheet-card, .st-dock, .chat-box, .st-sidebar, .st-top, #toggleChat, #stDebug, .swal2-container')) return;
+    if (e.target && e.target.closest && e.target.closest('.st-sheet-card, .hs, .st-dock, .chat-box, .st-sidebar, .st-top, #toggleChat, #stDebug, .swal2-container')) return;
     skipNow();
   }, true);
   document.addEventListener('keydown', function(e) { if (running && e.key === 'Escape') skipNow(); });
@@ -844,9 +844,40 @@
       return '<div class="st-credit"><b>' + esc(nameOfKey[c.key] || c.key) + '</b><span>' + esc(c.author) + ' · <a href="' + esc(c.link) + '" target="_blank" rel="noopener">' + esc(c.source) + '</a> · <a href="' + esc(c.licenseUrl) + '" target="_blank" rel="noopener">' + esc(c.license) + '</a></span></div>';
     }).join('');
   }
-  function logHtml() {
-    return '<div class="st-dhead"><span class="st-dhead-art">' + iconHtml('book') + '</span><div class="st-dhead-txt"><h3 id="stSheetTitle">เพิ่งเกิดอะไร</h3></div></div>' +
-      '<div class="st-log">' + (S.history || []).map(function(h) { return '<div class="st-log-item"><i>' + esc(h.icon || '•') + '</i><span>' + esc(h.text) + '</span></div>'; }).join('') + '</div>';
+  // ---------- ประวัติ (แผ่นล่างร่วม HistorySheet): หน้าคน · เต๋า · ช่องที่ลง · เงินเข้า/ออก · ใหม่สุดอยู่บน ----------
+  var PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+  function hsDie(n) {
+    var h = '';
+    (PIPS[n] || []).forEach(function(k) { h += '<i style="grid-area:' + Math.ceil(k / 3) + '/' + (((k - 1) % 3) + 1) + '"></i>'; });
+    return '<span class="hs-die" aria-label="' + n + '">' + h + '</span>';
+  }
+  function hsTile(i) {
+    var sq = SQ[i];
+    if (!sq) return '';
+    var g = groupOf(i);
+    return '<span class="hs-tile"' + (g ? ' style="--g:' + esc(g.color) + ';--gi:' + esc(g.ink) + '"' : '') + '>' + (g ? '' : '<span class="hs-tile-ico">' + iconHtml(sq.icon) + '</span>') + '<b>' + esc(sq.short || sq.name) + '</b></span>';
+  }
+  function hsRow(h, first) {
+    var by = h.by ? seatOf(h.by) : null;
+    var mid = '';
+    if (h.dice) mid += '<span class="hs-dice">' + hsDie(h.dice[0]) + hsDie(h.dice[1]) + '</span><small>' + (h.dice[0] + h.dice[1]) + (h.dice[0] === h.dice[1] ? ' ×2' : '') + '</small>';
+    if (h.dice && h.sq !== null && h.sq !== undefined) mid += '<span class="hs-arrow" aria-hidden="true">›</span>';
+    if (h.sq !== null && h.sq !== undefined) mid += hsTile(h.sq);
+    if (h.to && seatOf(h.to)) mid += '<span class="hs-arrow" aria-hidden="true">›</span>' + tokenHtml(seatOf(h.to));
+    // visual-first: icon + short label (never the engine sentence / player name) + tile chip + token + money
+    if (h.label) mid = '<span class="hs-lbl">' + esc(h.label) + '</span>' + mid;
+    var num = h.delta ? '<span class="hs-num ' + (h.delta > 0 ? 'is-up' : 'is-down') + '">' + (h.delta > 0 ? '+' : '−') + money(Math.abs(h.delta)) + '</span>' : '';
+    return '<div class="hs-row' + (by && by.playerId === playerId ? ' is-self' : '') + (first ? ' is-new' : '') + '" data-kind="' + esc(h.kind || '') + '">' +
+      (by ? tokenHtml(by) : '<span class="hs-ico" aria-hidden="true">🏦</span>') + '<span class="hs-ico" aria-hidden="true">' + esc(h.icon || '•') + '</span>' +
+      '<span class="hs-mid">' + mid + '</span>' + num + '</div>';
+  }
+  function historyHtml() {
+    var list = (S && S.history) || [];
+    return list.length ? list.map(function(h, i) { return hsRow(h, i === 0); }).join('') : '<div class="hs-empty">ยังไม่มี</div>';
+  }
+  var hist = window.HistorySheet ? window.HistorySheet.mount({ title: 'ประวัติ', onOpen: function() { paintHistory(); } }) : null;
+  function paintHistory() {
+    if (hist && hist.isOpen() && S) hist.render(historyHtml(), (S.history || []).length);
   }
   function btn(id, label, opts) {
     opts = opts || {};
@@ -1457,6 +1488,7 @@
     paintFast();
     paintDebug();
     syncSheets();
+    paintHistory();
     if (S.phase === 'finished' && !running && !endShown) showEnd(false, true);
     else if (S.phase === 'finished' && endShown && S.reward && el.end.classList.contains('is-on') && !document.getElementById('stEndGold')) showEnd(false, true);
   }
@@ -1513,7 +1545,7 @@
       node.innerHTML = t ? tokenHtml(t) + '<span>' + (t.playerId === playerId ? '<b>ตาคุณ</b>' : 'ตาของ <b>' + esc(t.name) + '</b>') + '</span>' : '';
     }
     var h = (S.history || [])[0];
-    last.innerHTML = h ? '<i>' + esc(h.icon || '•') + '</i><span>' + esc(h.text) + '</span>' : '';
+    last.innerHTML = (window.HistorySheet ? '<em class="st-lastlog-clock">' + window.HistorySheet.clockIcon + '</em>' : '') + (h ? '<i>' + esc(h.icon || '•') + '</i><span>' + esc(h.text) + '</span>' : '<span>ประวัติ</span>');
   }
   function renderClock() {
     if (!S || !S.clock) return;
@@ -1732,7 +1764,6 @@
     else if (sheetKind === 'sell' && S.phase === 'debt') html = sellSheetHtml();
     else if (sheetKind === 'square') html = squareSheetHtml(sheetArg);
     else if (sheetKind === 'help') html = helpHtml();
-    else if (sheetKind === 'log') html = logHtml();
     if (!html) { closeSheet(); return; }
     var scroll = el.sheetCard.scrollTop;
     el.sheetCard.innerHTML = closer + html;
@@ -1751,7 +1782,7 @@
       else buildSheet();
       return;
     }
-    if (sheetKind === 'square' || sheetKind === 'log') buildSheet();
+    if (sheetKind === 'square') buildSheet();
   }
 
   // ---------- กดค้างทอย (มินิเกมเข็มแรง) ----------
@@ -2047,7 +2078,7 @@
     if (id === 'stOpenDecision') { dismissed[S.phaseSeq] = false; openSheet(S.phase === 'build' ? 'build' : 'takeover', S.phaseSeq); return; }
     if (id === 'stOpenSell') { dismissed[S.phaseSeq] = false; openSheet('sell', S.phaseSeq); return; }
     if (id === 'stRollBtn') { if (e.detail === 0 && !hold) { haptic(10); send('setthi_roll', seq()); } return; }
-    if (id === 'stLastLog') { openSheet('log'); return; }
+    if (id === 'stLastLog') { if (hist) hist.open(); return; }
     if (id === 'stShowEnd') { showEnd(false, true); return; }
     if (id === 'stBackBtn' || id === 'stEndBack') { socket.emit('returnFinishedToLobby', { roomId: roomId }); return; }
     if (id === 'stEndClose') { el.end.classList.remove('is-on'); return; }

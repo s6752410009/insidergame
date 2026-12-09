@@ -4,6 +4,7 @@
     การทำงานอยู่ /js/dummyBoard.js · state มาทาง socket 'dummy_state' (มือคนอื่น/กองจั่วไม่เคยมาถึงหน้านี้) %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/chatPanel.css">
+<link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 <link rel="stylesheet" href="/static/css/dummyBoard.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 
 <div id="dmConn" class="dm-toast is-conn" hidden>กำลังเชื่อมต่อใหม่...</div>
@@ -13,6 +14,7 @@
     <button type="button" class="dm-icon dm-exit" id="dmExitBtn" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">ออก</button>
     <div class="dm-round" id="dmRound"><span class="dm-round-ico" aria-hidden="true">🃏</span><b id="dmRoundTxt">มือ –/3</b></div>
     <span class="dm-top-gap"></span>
+    <button type="button" class="dm-icon dm-icon--hist hs-btn" id="dmHistBtn" aria-label="ประวัติ" title="ประวัติ"></button>
     <button type="button" class="dm-icon" id="dmHelpBtn" data-control-icon="help" aria-label="กติกาและแต้ม" title="กติกาและแต้ม">?</button>
     <button type="button" class="dm-icon dm-icon--emoji" id="dmRankBtn" aria-label="ตารางแต้ม" title="ตารางแต้ม"><span aria-hidden="true">🏆</span></button>
     <button type="button" class="dm-icon" id="dmSoundBtn" data-control-icon="sound" aria-pressed="true" aria-label="เสียงเกม" title="เสียงเกม">เสียง</button>
@@ -141,4 +143,5 @@
 <script src="/js/chatPanel.js"></script>
 <script src="/js/roomExit.js"></script>
 <script src="/assets/games/setthi/setthi-art.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
+<script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script src="/js/dummyBoard.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>

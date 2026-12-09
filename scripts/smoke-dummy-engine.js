@@ -114,11 +114,22 @@ function cardIdsIn(value, out = new Set()) {
     return out;
 }
 /** ไม่มีไพ่ในมือคนอื่น / กองจั่ว หลุดไปใน client state ของใคร */
+/** ไพ่ที่เคยเปิดให้ทุกคนเห็นบนโต๊ะในมือนี้ (กองทิ้ง/กองเกิด/ใบหัว) — ประวัติอ้างถึงได้ แม้ตอนนี้ย้ายไปอยู่ในมือคนเก็บแล้ว */
+function publicSoFar(room) {
+    const s = gs(room);
+    if (!room.__pub || room.__pub.hand !== s.hand) room.__pub = { hand: s.hand, ids: new Set() };
+    (s.discard || []).forEach(e => room.__pub.ids.add(e.card));
+    (s.melds || []).forEach(m => m.cards.forEach(c => room.__pub.ids.add(c.card)));
+    if (s.headCard) room.__pub.ids.add(s.headCard);
+    return room.__pub.ids;
+}
 function assertNoLeak(room, msg) {
     const s = gs(room);
     const live = s.phase === 'draw' || s.phase === 'play';
+    const pub = publicSoFar(room);
     s.players.forEach(viewer => {
-        const seen = cardIdsIn(engine.buildClientState(room, viewer.playerId));
+        // history[].cards อ้างไพ่ที่เคยเปิดบนโต๊ะได้ (ตรวจแยกใน historyPublicOnly) — ทุกฟิลด์อื่นห้ามมีไพ่ลับเลย
+        const seen = cardIdsIn({ ...engine.buildClientState(room, viewer.playerId), history: [] });
         const secret = new Set(s.stock);
         if (live) s.players.filter(p => p.playerId !== viewer.playerId).forEach(p => p.hand.forEach(c => secret.add(c)));
         const leaked = [...seen].filter(c => secret.has(c));
@@ -126,7 +137,7 @@ function assertNoLeak(room, msg) {
         const own = engine.buildClientState(room, viewer.playerId).self.hand.map(c => c.id).sort().join();
         if (own !== viewer.hand.slice().sort().join()) throw new Error('FAIL: มือตัวเองใน client state ไม่ตรง');
     });
-    const spectator = cardIdsIn(engine.buildClientState(room, 'nobody'));
+    const spectator = cardIdsIn({ ...engine.buildClientState(room, 'nobody'), history: [] });
     const secretAll = new Set([...s.stock, ...(live ? s.players.flatMap(p => p.hand) : [])]);
     if ([...spectator].some(c => secretAll.has(c))) throw new Error('FAIL: ไพ่ลับหลุดถึงคนดู');
     passed += 1;
@@ -693,6 +704,48 @@ function assertNoLeak(room, msg) {
     assert(!JSON.stringify(cs).includes('"_auto"'), 'ไม่มีธงภายใน');
     assertNoLeak(room, 'client shape');
     eq(engine.buildClientState({ gameState: null }, 'p0'), null, 'ไม่มีเกม = null');
+})();
+
+// ---------- 14) ประวัติ (แผ่น "ประวัติ"): มีข้อมูลหลังเล่น + ไม่มีข้อมูลที่ผู้เล่นมองไม่เห็นบนโต๊ะ ----------
+(function historyPublicOnly() {
+    const room = makeRoom(3, { bots: 'all', seed: 11 });
+    const rng = seeded(5);
+    const seen = new Set();   // ไพ่ที่เคยอยู่บนโต๊ะแบบทุกคนเห็น (กองเกิด/กองทิ้ง)
+    let sawHistory = 0;
+    let withCards = 0;
+    let guard = 0;
+    const note = () => {
+        const cs = engine.buildClientState(room, 'p0');
+        cs.discard.forEach(c => seen.add(c.id));
+        cs.melds.forEach(m => m.cards.forEach(c => seen.add(c.id)));
+        return cs;
+    };
+    note();
+    while (gs(room).phase !== 'finished' && guard++ < 2000) {
+        const s = gs(room);
+        if (s.phase === 'handEnd') { engine.nextHand(room, { rng }); seen.clear(); note(); continue; }
+        engine.playBotTurn(room, s.turn.playerId);
+        const cs = note();
+        // ไพ่ที่ยังอยู่ในมือใครสักคนและไม่เคยเปิดเผย ห้ามโผล่ในประวัติ
+        const hidden = new Set(gs(room).players.flatMap(p => p.hand).concat(gs(room).stock).filter(id => !seen.has(id)));
+        cs.history.forEach(h => {
+            assert(['icon', 'text', 'kind', 'by', 'cards', 'at'].every(k => k in h) && Object.keys(h).length === 6, 'history entry shape');
+            assert(h.kind !== 'draw', 'ประวัติไม่บันทึกการจั่ว');
+            (h.cards || []).forEach(id => {
+                assert(seen.has(id), 'ไพ่ในประวัติต้องเคยเปิดบนโต๊ะ ' + id);
+                assert(!hidden.has(id), 'ไพ่ในประวัติห้ามเป็นไพ่ลับ ' + id);
+            });
+            if ((h.cards || []).length) withCards += 1;
+        });
+        const raw = JSON.stringify(cs.history);
+        assert(!/"stock"|"hand"/.test(raw), 'ประวัติไม่มีฟิลด์ stock/hand');
+        if (cs.history.length) sawHistory += 1;
+    }
+    assert(sawHistory > 10, 'ประวัติมีข้อมูลหลังเล่น');
+    assert(withCards > 10, 'ประวัติมีไพ่จิ๋ว (เกิด/ฝาก/ทิ้ง/เก็บ)');
+    const fin = engine.buildClientState(room, 'p0');
+    eq(fin.handResults.length, 3, 'ผลมือก่อนครบสำหรับแผ่นประวัติ');
+    assert(fin.handResults.every(h => h.rows.every(r => typeof r.net === 'number' && !('handCards' in r))), 'ผลมือก่อนมีแต่ net');
 })();
 
 console.log(`smoke-dummy-engine: ผ่าน ${passed} ข้อ`);

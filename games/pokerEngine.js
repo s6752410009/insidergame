@@ -96,6 +96,9 @@ function createInitialState(variantId = 'poker5') {
         dealerIndex: 0,
         handNumber: 0,
         history: [],
+        handLog: [],
+        sessionNet: {},
+        standings: null,
         lastResult: null,
         winner: null,
         phaseEndsAt: null,
@@ -134,6 +137,40 @@ function pushHistory(room, icon, text, kind = null) {
         { icon, text, kind, at: new Date().toISOString() },
         ...(room.gameState.history || [])
     ].slice(0, 40);
+}
+
+const HAND_LOG_MAX = 12;
+
+/** บันทึกมือที่จบแล้วให้แผ่น "ประวัติ" — เปิดไพ่เฉพาะคนที่ถึงเปิดเทียบ (show) · คนหมอบ/ไพ่ที่ไม่เคยเปิด ห้ามลงบันทึก */
+function recordHandLog(room, { foldWin, winners, handName, pot, payouts, show }) {
+    const state = room.gameState;
+    const nets = (state.players || [])
+        .map(player => ({
+            playerId: player.playerId,
+            name: player.name,
+            net: (Number(payouts[player.playerId]) || 0) - (Number(player.committed) || 0),
+            took: (Number(player.committed) || 0) > 0 || (Number(payouts[player.playerId]) || 0) > 0
+        }))
+        .filter(row => row.took)
+        .map(({ playerId, name, net }) => ({ playerId, name, net }));
+    state.sessionNet = state.sessionNet || {};
+    nets.forEach(row => {
+        const rec = state.sessionNet[row.playerId] || { playerId: row.playerId, name: row.name, net: 0, hands: 0, wins: 0 };
+        rec.name = row.name;
+        rec.net += row.net;
+        rec.hands += 1;
+        if (winners.some(w => w.playerId === row.playerId)) rec.wins += 1;
+        state.sessionNet[row.playerId] = rec;
+    });
+    state.handLog = [{
+        hand: state.handNumber,
+        foldWin: !!foldWin,
+        winners: winners.map(w => ({ playerId: w.playerId, name: w.name, amount: w.amount })),
+        handName: handName || null,
+        pot,
+        show: foldWin ? [] : show,
+        nets
+    }, ...(state.handLog || [])].slice(0, HAND_LOG_MAX);
 }
 
 function betClock(room) {
@@ -244,6 +281,12 @@ function finishTable(room, reason) {
     state.phaseEndsAt = null;
     state.toActPlayerId = null;
     pushHistory(room, '🏁', reason || 'จบเกม');
+    state.standings = Object.values(state.sessionNet || {})
+        .map(rec => {
+            const seat = (state.players || []).find(player => player.playerId === rec.playerId);
+            return { playerId: rec.playerId, name: rec.name, net: rec.net, hands: rec.hands, wins: rec.wins, stack: seat ? seat.stack : null };
+        })
+        .sort((a, b) => (b.net - a.net) || (b.wins - a.wins));
     return state;
 }
 
@@ -859,6 +902,7 @@ function awardFoldWin(room, winner) {
     };
     state.winner = { playerId: winner.playerId, name: winner.name };
     state.toActPlayerId = null;
+    recordHandLog(room, { foldWin: true, winners: state.lastResult.winners, handName: 'คนอื่นหมอบ', pot, payouts: settled.payouts, show: [] });
     pushHistory(room, '🏆', `${winner.name} กินกอง ${pot} เพราะคนอื่นหมอบ`, 'winner');
     pushFx(room, { kind: 'reveal', foldWin: true, winnerIds: [winner.playerId] });
     setPhase(room, 'reveal', REVEAL_MS);
@@ -973,6 +1017,20 @@ function revealHands(room) {
     state.winner = winners.length === 1
         ? { playerId: winners[0].playerId, name: winners[0].name }
         : { playerId: null, name: names };
+    recordHandLog(room, {
+        foldWin: false,
+        winners: state.lastResult.winners,
+        handName,
+        pot,
+        payouts: settled.payouts,
+        show: results.map(row => ({
+            playerId: row.player.playerId,
+            name: row.player.name,
+            title: row.evaluated.title || row.evaluated.categoryName,
+            won: (settled.payouts[row.player.playerId] || 0) > 0,
+            cards: row.player.kept.slice()
+        }))
+    });
     pushHistory(room, '🏆', `${names} ชนะด้วย${handName} กอง ${pot}`, 'winner');
     pushFx(room, {
         kind: 'reveal',
@@ -1354,6 +1412,8 @@ function buildClientState(room, viewerPlayerId) {
         lastResult: state.lastResult,
         winner: state.winner,
         history: state.history || [],
+        handLog: state.handLog || [],
+        standings: state.phase === 'finished' ? (state.standings || []) : null,
         cardBack: CARD_BACK,
         rankGuide: rankGuideForClient(),
         discardCount,

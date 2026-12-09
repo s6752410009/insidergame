@@ -24,7 +24,8 @@
     let receiptKey = '', announcementTimer, exchangeTimer;
     $('slExchangeClose').onclick = () => { $('slExchangeNotice').hidden = true; };
     // มือถือ: กระดานพอดีจอเดียว — กติกา/บันทึก/ไพ่ที่แลก ย้ายจากใต้โต๊ะไปแผ่นล่าง เปิดจากปุ่ม ? บนแถบ
-    if (global.matchMedia && global.matchMedia('(max-width: 640px)').matches) {
+    // (ทุกขนาดจอ — ไม่แสดงตัวหนังสือกติกาบนกระดานถาวร)
+    {
       const under = document.querySelector('.sl-under-table');
       if (under) { $('slInfoBody').appendChild(under); under.querySelector('details:not([id])')?.setAttribute('open', ''); }
     }

@@ -1,24 +1,22 @@
 <%- contentFor('content') %>
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
-<link href="/static/css/slave.css?v=4" rel="stylesheet">
+<link href="/static/css/slave.css?v=5" rel="stylesheet">
 <link href="/static/css/slave-game.css?v=<%= typeof buildId !== 'undefined' ? buildId : 'release-20261106' %>" rel="stylesheet">
 <link rel="preload" as="image" href="/static/img/slave/portraits-v1.jpg">
 <script>document.documentElement.classList.add('slave-active');</script>
 <style>
-  /* ปุ่มกติกา/บันทึก มีเฉพาะมือถือ — จอใหญ่ยังอ่านกติกาใต้โต๊ะเหมือนเดิม */
-  #slInfo { display: none; }
   /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง =====
      กติกา/บันทึก/ไพ่ที่แลก ย้ายจากใต้โต๊ะไปแผ่นล่าง (ปุ่ม ? บนแถบ) */
   @media (max-width: 640px) {
     html.slave-active, html.slave-active body.content, html.slave-active .container-fluid { height: 100dvh; overflow: hidden !important; }
     .slave { padding-bottom: var(--page-pad); }
-    .slave .sl-tools #slInfo { display: inline-flex; align-items: center; justify-content: center; }
     .sl-info-dialog { margin: auto 0 0; width: 100%; max-width: none; max-height: 88dvh; border-radius: 18px 18px 0 0; border-bottom: 0; }
-    .sl-info-dialog .sl-under-table { display: block; margin: 0; padding: 0; border: 0; max-width: none; }
-    .sl-info-dialog details { display: block; font-size: 0.875rem; margin-bottom: 4px; }
-    .sl-info-dialog .sl-help, .sl-info-dialog .sl-history { line-height: 1.7; }
-    .sl-info-dialog .sl-short-rule { display: none; }
   }
+  /* กติกา/บันทึก อยู่หลังปุ่ม ? ทุกขนาดจอ ไม่แสดงบนกระดาน */
+  .sl-info-dialog .sl-under-table { display: block; margin: 0; padding: 0; border: 0; max-width: none; }
+  .sl-info-dialog details { display: block; font-size: 0.875rem; margin-bottom: 4px; }
+  .sl-info-dialog .sl-help, .sl-info-dialog .sl-history { line-height: 1.7; }
+  .sl-info-dialog .sl-short-rule { display: none; }
 </style>
 <main class="slave">
   <div class="sl-screen">

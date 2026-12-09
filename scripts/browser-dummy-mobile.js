@@ -140,6 +140,43 @@ async function both(page, tag, opts) {
 }
 
 const st = page => page.evaluate(() => window.__dummy.state());
+/** แผ่น "ประวัติ": เปิดได้ · มีแถวการเล่น + ผลมือก่อน · ไพ่ในแถวมาจาก state เท่านั้น · หน้าไม่เลื่อน · Escape ปิด */
+async function historySheetCheck(page, tag, pastHands) {
+    await page.locator('#dmHistBtn').click();
+    await waitUi(page, () => { const h = document.querySelector('.hs'); return h && !h.hidden; });
+    await delay(450);
+    const info = await page.evaluate(() => {
+        const st = window.__dummy.state();
+        const hs = document.querySelector('.hs');
+        const card = hs.querySelector('.hs-card').getBoundingClientRect();
+        const known = new Set((st.history || []).flatMap(h => h.cards || []));
+        const shown = Array.from(hs.querySelectorAll('.hs-body [data-card]')).map(n => n.dataset.card);
+        return {
+            rows: hs.querySelectorAll('.hs-body .hs-row').length,
+            handRows: hs.querySelectorAll('.hs-body .hs-row--hand').length,
+            foreign: shown.filter(id => !known.has(id)),
+            shownCount: shown.length,
+            inView: card.top >= 0 && card.bottom <= window.innerHeight + 0.5 && card.left >= -0.5 && card.right <= window.innerWidth + 0.5,
+            pageScroll: document.scrollingElement.scrollHeight - window.innerHeight
+        };
+    });
+    ok(info.rows >= 1, `${tag}: history sheet has rows`);
+    ok(info.handRows >= pastHands, `${tag}: previous hand result rows ${info.handRows} < ${pastHands}`);
+    ok(info.foreign.length === 0, `${tag}: sheet shows cards not in public history ${info.foreign.join(',')}`);
+    ok(info.inView, `${tag}: sheet not inside viewport`);
+    ok(info.pageScroll <= 1, `${tag}: page scrolls ${info.pageScroll}px with sheet open`);
+    await shoot(page, tag + '-390x844');
+    await page.setViewportSize({ width: 360, height: 740 });
+    await delay(300);
+    await shoot(page, tag + '-360x740');
+    const inView360 = await page.evaluate(() => { const c = document.querySelector('.hs .hs-card').getBoundingClientRect(); return c.top >= 0 && c.bottom <= innerHeight + 0.5 && c.right <= innerWidth + 0.5 && document.scrollingElement.scrollHeight - innerHeight <= 1; });
+    ok(inView360, `${tag}: sheet/page fit at 360x740`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await delay(200);
+    await page.keyboard.press('Escape');
+    await waitUi(page, () => document.querySelector('.hs').hidden);
+}
+
 async function waitUi(page, pred, arg, timeout = 30000) { await page.waitForFunction(pred, arg, { timeout }); }
 async function waitMyTurn(page, phase, timeout = 60000) {
     await waitUi(page, ph => { const s = window.__dummy.state(); return s && s.self && s.self.isTurn && (!ph || s.phase === ph) && !window.__dummy.busy(); }, phase, timeout);
@@ -487,6 +524,7 @@ async function playFour(server, browser, adminId) {
     ok(await page.locator('.dm-score tr').count() === 5, `${tag}: score sheet has 4 rows + header`);
     await shoot(page, `${tag}-12-score-sheet-390x844`);
     await page.locator('.dm-sheet-x').click();
+    await historySheetCheck(page, `${tag}-12b-history`, 1);
     await endHandViaPanel(page);
     await assertHandEnd(page, `${tag}-13-hand-end-stock`, 4, /กองจั่วหมด/);
     await shoot(page, `${tag}-13-hand-end-stock-390x844`);
@@ -573,7 +611,7 @@ async function main() {
     let browser;
     try {
         server = await spawnServer(ENV);
-        browser = await chromium.launch();
+        browser = await chromium.launch(require("./browserOptions")());
         const only = process.env.DUMMY_TABLES || '4,2';
         if (only.includes('4')) await playFour(server, browser, adminId);
         if (only.includes('2')) await playTwo(server, browser, adminId);

@@ -226,7 +226,48 @@ async function closeSessions(sessions) {
     await Promise.all(sessions.map(session => session.context.close().catch(() => {})));
 }
 
+// ตรวจกระดานบนมือถือ: (1) ไม่มี text node ที่มองเห็นยาวเกิน maxText ตัวอักษร (กติกาห้ามตั้งบนบอร์ด)
+// (2) ปุ่มปิด/เปิดเสียงมีและสลับ aria-pressed + ค่า localStorage กลางได้
+async function auditBoard(page, label, options = {}) {
+    const maxText = options.maxText || 60;
+    if (options.text !== false) {
+        const long = await page.evaluate(max => {
+            const skip = 'script,style,noscript,dialog,#chatBox,.chat-box,.swal2-container,textarea,input,[hidden],[aria-hidden="true"],.sl-chat-messages,[class*="feed"],[class*="history"],[class*="log"]';
+            const out = [];
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            while (walker.nextNode()) {
+                const node = walker.currentNode;
+                const text = (node.nodeValue || '').replace(/\s+/g, ' ').trim();
+                if (text.length <= max) continue;
+                const el = node.parentElement;
+                if (!el || el.closest(skip)) continue;
+                const cs = getComputedStyle(el);
+                const r = el.getBoundingClientRect();
+                if (cs.display === 'none' || cs.visibility === 'hidden' || r.width === 0 || r.height === 0) continue;
+                out.push(text.slice(0, 80) + ' (' + text.length + ')');
+            }
+            return out;
+        }, maxText);
+        if (long.length) throw new Error(label + ': board text node over ' + maxText + ' chars: ' + long.join(' | '));
+    }
+    if (options.sound) {
+        const sel = options.sound;
+        const btn = page.locator(sel);
+        if (!(await btn.count())) throw new Error(label + ': mute toggle missing ' + sel);
+        await page.evaluate(() => { try { localStorage.removeItem('ig-sound-enabled'); } catch (e) {} });
+        const before = await btn.getAttribute('aria-pressed');
+        await btn.click();
+        const after = await btn.getAttribute('aria-pressed');
+        const stored = await page.evaluate(() => localStorage.getItem('ig-sound-enabled'));
+        if (before === after || stored !== 'off') throw new Error(label + ': mute toggle did not switch (' + before + '->' + after + ', ' + stored + ')');
+        await btn.click();
+        const back = await page.evaluate(() => localStorage.getItem('ig-sound-enabled'));
+        if (back !== 'on') throw new Error(label + ': mute toggle did not restore (' + back + ')');
+    }
+}
+
 module.exports = {
+    auditBoard,
     assert,
     attachStateEvent,
     bindRoom,

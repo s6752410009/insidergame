@@ -631,7 +631,7 @@ $(function() {
     }
     if (phase === 'dealer') {
       if (acts.canDealerDecide) {
-        if (acts.canCatch3 || acts.canCatch2) return { text: 'ตาคุณ (เจ้ามือ) — จับขา 3 ใบ/2 ใบก่อน หรือจั่ว/อยู่ แล้วเปิดวัด', mine: true };
+        if (acts.canCatch3 || acts.canCatch2) return { text: 'ตาคุณ (เจ้ามือ) — จับขา จั่ว หรืออยู่', mine: true };
         return { text: acts.mustDraw ? 'ตาคุณ (เจ้ามือ) — ต่ำกว่า 4 ต้องจั่ว แล้วเปิดวัด' : 'ตาคุณ (เจ้ามือ) — จั่วหรืออยู่ แล้วเปิดวัดทุกคน', mine: true };
       }
       const mineCaught = caughtRow(playerId);
@@ -988,7 +988,6 @@ $(function() {
     $('#pdResults').prop('hidden', false).html(
       '<h2>ผลรอบที่ ' + r.handNumber + '</h2>' +
       (d ? '<p class="pd-results-note">เจ้ามือ ' + esc(d.name) + ': ' + mini(d.cards) + esc(niceLabel(d.label)) + ' · ' + signed(d.delta) + ' ชิป</p>' : '') +
-      '<p class="pd-results-note">ชนะได้ เดิมพัน × เด้งของขา · แพ้เสีย เดิมพัน × เด้งของเจ้ามือ</p>' +
       (r.shortfall ? '<p class="pd-results-note">เจ้ามือชิปไม่พอจ่าย — แบ่งจ่ายตามสัดส่วน</p>' : '') +
       rows
     );

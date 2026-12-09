@@ -672,3 +672,19 @@ html.dm-active .chat-box { top: calc(56px + env(safe-area-inset-top, 0px)); bott
   .dm-hr-cards .dm-mini { --mw: 21px; }
   .dm-hr-sign { width: 19px; height: 19px; font-size: 0.9rem; }
 }
+
+/* ---------- ประวัติ (HistorySheet) ---------- */
+.dm-icon--hist svg { width: 22px; height: 22px; }
+.hs .dm-mini { --mw: 24px; }
+.hs .dm-tok { width: 30px; height: 30px; font-size: 15px; border-width: 1.5px; }
+.hs-row--hand { padding-left: 8px; }
+.hs-row--hand .hs-mid { gap: 6px 10px; }
+.hs-hn { flex: 0 0 auto; min-width: 22px; text-align: center; font: 700 1.05rem/1 var(--st-display); color: var(--st-gold); }
+.hs-chip { display: inline-flex; align-items: center; gap: 4px; }
+.hs-chip .hs-num { margin-left: 0; font-size: 0.95rem; }
+.hs-chip .dm-tok { width: 26px; height: 26px; font-size: 13px; }
+/* แถบบนมีปุ่มประวัติเพิ่ม: ย่อป้ายมือให้พอดีจอ 360–390 */
+.dm-top { gap: 4px; }
+.dm-round { padding: 0 9px; min-width: 0; }
+.dm-round-ico { display: none; }
+@media (max-width: 380px) { .dm-top { gap: 3px; } }

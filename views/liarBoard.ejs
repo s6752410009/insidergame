@@ -9,7 +9,7 @@
     overflow-x: hidden;
     margin: 0 !important;
     padding: 0 !important;
-    background: #0c1a12 !important;
+    background: oklch(0.17 0.03 258) !important;
   }
   html.lr-active .container-fluid > header,
   html.lr-active .footer,
@@ -25,20 +25,20 @@
     --lr-red: oklch(0.7 0.18 25);
     --lr-red-deep: oklch(0.5 0.19 27);
     --lr-heart: oklch(0.72 0.19 18);
-    --lr-heart-off: oklch(0.6 0.03 150 / 0.55);
+    --lr-heart-off: oklch(0.6 0.03 258 / 0.55);
     --lr-ok: oklch(0.78 0.15 150);
     --lr-text: oklch(0.96 0.015 85);
-    --lr-muted: oklch(0.8 0.03 140);
-    --lr-panel: oklch(0.2 0.03 155 / 0.72);
-    --lr-dock-bg: oklch(0.17 0.03 155);
+    --lr-muted: oklch(0.8 0.03 255);
+    --lr-panel: oklch(0.26 0.04 258 / 0.82);
+    --lr-dock-bg: oklch(0.19 0.03 258);
     --lr-ease: cubic-bezier(0.22, 1, 0.36, 1);
     --dock-h: 260px;
   }
 
   body.content {
     background:
-      radial-gradient(ellipse at 50% 18%, rgba(46, 120, 72, 0.35), transparent 42%),
-      linear-gradient(180deg, #0c1a12 0%, #163322 100%);
+      radial-gradient(ellipse at 50% 18%, oklch(0.3 0.05 258 / 0.85), transparent 48%),
+      linear-gradient(180deg, oklch(0.19 0.03 258) 0%, oklch(0.15 0.03 258) 100%);
     font-family: 'Bai Jamjuree', 'Kanit', system-ui, sans-serif;
     color: var(--lr-text);
   }
@@ -53,7 +53,7 @@
   .lr-meta { display: flex; flex-wrap: wrap; gap: 6px; }
   .lr-chip {
     display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px;
-    background: oklch(0.15 0.03 155 / 0.6); border: 1px solid var(--lr-line);
+    background: oklch(0.15 0.03 258 / 0.6); border: 1px solid var(--lr-line);
     font-size: 0.84rem; font-weight: 600; color: var(--lr-text); font-family: inherit;
   }
   .lr-chip-btn { min-height: 44px; cursor: pointer; }
@@ -77,9 +77,9 @@
     border-radius: 24px;
     padding: 10px 10px 12px;
     background:
-      radial-gradient(ellipse at 50% 40%, rgba(54, 140, 82, 0.55), rgba(12, 48, 28, 0.96) 62%),
-      #0e2a18;
-    box-shadow: inset 0 0 0 8px rgba(18, 64, 36, 0.9), 0 18px 44px rgba(0,0,0,0.4);
+      radial-gradient(ellipse at 50% 40%, oklch(0.36 0.06 258), oklch(0.22 0.04 258 / 0.97) 62%),
+      oklch(0.2 0.035 258);
+    box-shadow: inset 0 0 0 3px oklch(0.85 0.12 82 / 0.55), inset 0 0 0 8px oklch(0.2 0.04 258 / 0.9), 0 18px 44px rgba(0,0,0,0.4);
     position: relative;
   }
 
@@ -102,7 +102,7 @@
   .lr-gun { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; line-height: 1.1; font-size: 0.72rem; font-weight: 700; }
   .lr-gun-pips { display: inline-flex; gap: 2px; }
   .lr-gun-pip { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid oklch(0.85 0.05 85 / 0.75); }
-  .lr-gun-pip.is-used { background: oklch(0.4 0.02 150); border-color: oklch(0.4 0.02 150); }
+  .lr-gun-pip.is-used { background: oklch(0.45 0.02 258); border-color: oklch(0.45 0.02 258); }
   .lr-gun-odds { color: var(--lr-muted); font-variant-numeric: tabular-nums; }
   .lr-gun-odds.is-hot { color: var(--lr-red); }
   .lr-gun.is-dead { color: var(--lr-red); }
@@ -136,7 +136,7 @@
   .lr-rank-chip {
     width: 66px; height: 90px; border-radius: 10px;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    background: #fbf7ee; color: #16120c; border: 3px solid #d4a017;
+    background: #f6f8fc; color: #16120c; border: 3px solid #d4a017;
     font-family: 'Chakra Petch', serif; font-weight: 700;
   }
   .lr-rank-chip.is-pulse { animation: lrPulse 0.55s var(--lr-ease); }
@@ -148,7 +148,7 @@
   .lr-banner {
     position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%);
     max-width: calc(100vw - 32px); width: max-content; text-align: center;
-    padding: 12px 20px; border-radius: 18px; background: oklch(0.15 0.03 155 / 0.95);
+    padding: 12px 20px; border-radius: 18px; background: oklch(0.15 0.03 258 / 0.95);
     border: 2px solid var(--lr-gold); font-weight: 700; font-size: 1.08rem; z-index: 11050; pointer-events: none;
     opacity: 0; line-height: 1.35;
   }
@@ -228,6 +228,11 @@
   .chat-toggle:focus-visible, .chat-close:focus-visible, .btn-chat-send:focus-visible {
     outline: 3px solid #fff; outline-offset: 3px;
   }
+  .lr-how { display: grid; gap: 8px; text-align: left; }
+  .lr-how-row { display: grid; grid-template-columns: 44px 1fr; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,0.06); }
+  .lr-how-ico { font-size: 1.25rem; text-align: center; }
+  .lr-how-row b { display: block; font-size: 0.95rem; }
+  .lr-how-row small { display: block; opacity: 0.75; font-size: 0.8rem; margin-top: 2px; }
   .lr-hint { text-align: center; color: var(--lr-muted); font-size: 0.82rem; margin-top: 6px; line-height: 1.35; }
   .lr-wait { text-align: center; color: var(--lr-muted); font-size: 0.9rem; padding: 6px 4px 2px; line-height: 1.4; }
   .lr-wait b { color: var(--lr-text); }
@@ -256,7 +261,7 @@
 
   .chat-box {
     --chat-accent: #ef4444; --chat-accent-dark: #991b1b;
-    --chat-surface: linear-gradient(135deg, #102016 0%, #0c1a12 100%);
+    --chat-surface: linear-gradient(135deg, oklch(0.22 0.035 258) 0%, oklch(0.17 0.03 258) 100%);
     --chat-border: rgba(232,197,107,0.24); --chat-bubble: #1c3a24;
     font-family: 'Bai Jamjuree', sans-serif;
   }
@@ -382,6 +387,7 @@
       <button type="button" id="lrExitBtn" class="lr-chip lr-chip-btn lr-chip-exit" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">🚪 ออก</button>
       <span class="lr-chip">ห้อง <%= room.roomId %></span>
       <button type="button" id="lrHowToOpen" class="lr-chip lr-chip-btn" data-control-icon="help" aria-label="วิธีเล่น" title="วิธีเล่น">📖 วิธีเล่น</button>
+      <button type="button" id="lrSoundBtn" class="lr-chip lr-chip-btn" aria-pressed="true" data-control-icon="sound" aria-label="เสียงเกม" title="เสียงเกม">🔊 เสียง</button>
       <button type="button" id="lrLogBtn" class="lr-chip lr-chip-btn lr-log-btn" aria-expanded="false" aria-controls="lrLog" aria-label="บันทึกเกม" title="บันทึกเกม">📜</button>
       <button type="button" id="lrSidebarBtn" class="lr-chip lr-chip-btn" aria-expanded="false" aria-controls="playerSidebar">👥 ผู้เล่น</button>
       <% if (room.admin) { %>
@@ -1095,8 +1101,20 @@ $(function() {
     node.textContent = '🃏 ไพ่โกหก · ' + (isRevolver(state) ? '🔫 รอดคนสุดท้ายชนะ' : '♥ เหลือหัวใจคนสุดท้ายชนะ') + (state.devilMode ? ' · 😈' : '');
   }
 
+  const LR_CUES = {
+    round: { sound: 'go', haptic: 'tap', rank: 2 },
+    play: { sound: 'popup', haptic: 'tap', rank: 1 },
+    'reveal-truth': { sound: 'ding', haptic: 'good', rank: 5 },
+    'reveal-lie': { sound: 'dong', haptic: 'bad', rank: 6 },
+    'reveal-devil': { sound: 'dong', haptic: 'big', rank: 6 },
+    eliminated: { sound: 'dong', haptic: 'big', rank: 8 },
+    winner: { sound: 'tada', haptic: 'big', rank: 9 }
+  };
+  window.gameCues.bindToggle('#lrSoundBtn');
+
   function renderState(state, initial) {
     if (!state) return;
+    window.gameCues.feed('liar', state.history, LR_CUES);
     if (pending && pendingTurn !== state.turnNumber) { pending = false; pendingTurn = null; }
     currentState = state;
     autoSelectFirst(state);
@@ -1186,20 +1204,26 @@ $(function() {
   });
 
   $('#lrHowToOpen').on('click', function() {
+    // วิธีเล่นแบบภาพ: ไอคอน + ป้ายสั้น ๆ (ไม่ใช่ย่อหน้ายาว)
+    const row = function(icon, head, sub) {
+      return '<div class="lr-how-row"><span class="lr-how-ico" aria-hidden="true">' + icon + '</span><span><b>' + head + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span></div>';
+    };
+    const punish = isRevolver(currentState)
+      ? row('🔫', 'คนแพ้ลั่นไก', 'ปืน 6 ช่อง กระสุน 1 นัด · ปัง = ตกรอบ')
+      : row('♥♥♥', 'คนแพ้เสียหัวใจ 1 ดวง', 'เริ่ม 3 ดวง · หมด = ตกรอบ');
     Swal.fire({
       title: '🃏 ไพ่โกหก เล่นยังไง',
-      html: '<div style="text-align:left; line-height:1.55;">' +
-        '<p><strong>ชนะ = รอดคนสุดท้าย</strong> ไม่ใช่ทิ้งไพ่ให้หมดมือ</p>' +
-        '<p>ไพ่ A K Q อย่างละ 6 + โจ๊กเกอร์ 2 · ทุกรอบสับใหม่ แจกคนละ 5 ใบ แล้วสุ่ม “ไพ่บนโต๊ะ” (การ์ดใหญ่บนโต๊ะ)</p>' +
-        '<p><strong>ถึงตาคุณ:</strong> แตะเลือก 1–3 ใบ แล้วกดลง ไพ่คว่ำ = อ้างว่าเป็นไพ่บนโต๊ะ — จะโกหกก็ได้</p>' +
-        '<p><strong>คนถัดไปเท่านั้น</strong> ที่ท้าได้: กด <strong>โกหก!</strong> หงายไพ่ หรือลงต่อ (= เชื่อ)</p>' +
-        '<p>หงายแล้ว: มีใบไม่ตรงแม้ใบเดียว = คนลงแพ้ · ตรงหมด = คนท้าแพ้ → รอบใหม่</p>' +
-        (isRevolver(currentState)
-          ? '<p><strong>คนแพ้ลั่นไกปืนตัวเอง</strong> 🔫 ปืน 6 ช่อง กระสุน 1 นัด ยิงแล้วช่องเลื่อน — โอกาสโดนเพิ่มทุกนัด (1/6 → 1/5 → … ) ปัง = ตกรอบ</p>'
-          : '<p><strong>คนแพ้เสียหัวใจ 1 ดวง</strong> เริ่ม 3 ดวง (♥♥♥) หมด = ตกรอบ</p>') +
-        '<p>ไพ่หมดมือ = ข้ามตาจนจบรอบ · เหลือคนเดียวที่มีไพ่ = ต้องกดโกหก!</p>' +
-        (currentState && currentState.devilMode ? '<p>😈 <strong>ไพ่ปีศาจ</strong> (เหลือ 3 คนขึ้นไป): ต้องลงใบเดียว ถ้าโดนท้า ทุกคนยกเว้นคนลงรับโทษ</p>' : '') +
-        '<p>ตาละ 30 วิ หมดแล้วระบบลงใบแรกให้ (ต้องท้า = ท้าให้) · โจ๊กเกอร์ = ของจริงเสมอ · แตะใบเดิมสองครั้งเร็ว ๆ = ลงใบนั้นทันที</p></div>',
+      html: '<div class="lr-how">' +
+        row('🏆', 'รอดคนสุดท้ายชนะ', 'ไม่ใช่ทิ้งไพ่ให้หมดมือ') +
+        row('🂠', 'ไพ่ A · K · Q + 🃏', 'แจกคนละ 5 ใบ · สุ่มไพ่บนโต๊ะทุกรอบ') +
+        row('👆', 'ถึงตาคุณ: ลง 1–3 ใบคว่ำ', 'อ้างว่าเป็นไพ่บนโต๊ะ · โกหกได้') +
+        row('🚨', 'คนถัดไป: ท้า “โกหก!” หรือลงต่อ', 'ลงต่อ = เชื่อ') +
+        row('🔍', 'หงายไพ่', 'ไม่ตรงสักใบ = คนลงแพ้ · ตรงหมด = คนท้าแพ้') +
+        punish +
+        (currentState && currentState.devilMode ? row('😈', 'ไพ่ปีศาจ', 'ลงใบเดียว · โดนท้า = ทุกคนยกเว้นคนลงรับโทษ') : '') +
+        row('⏱', '30 วินาทีต่อตา', 'หมดเวลา = ระบบลงใบแรกให้') +
+        row('🃏', 'โจ๊กเกอร์ = ของจริงเสมอ', 'แตะใบเดิมสองครั้ง = ลงทันที') +
+        '</div>',
       background: '#102016', color: '#fff', confirmButtonColor: '#ef4444', confirmButtonText: 'เข้าใจแล้ว'
     });
   });
