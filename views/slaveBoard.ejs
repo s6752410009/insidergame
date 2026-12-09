@@ -15,6 +15,8 @@
   }
   .slave .sl-tools #slHistBtn { border-radius: 50%; }
   @media (max-width: 640px) { .slave .sl-tools #slHistBtn { flex: 0 0 44px; min-width: 44px; width: 44px; height: 44px; padding: 0; } }
+  /* 320px: 7 ปุ่ม (รวม /m) x 44px + ช่องว่าง กว้างเกิน 308px ทำให้หน้าเลื่อนซ้าย — ลดความกว้างปุ่ม คงความสูง 44px */
+  @media (max-width: 340px) { .slave .sl-tools button, .slave .sl-tools #slHistBtn { min-width: 40px; padding-left: 4px; padding-right: 4px; border-radius: 14px; } .slave .sl-tools button[data-control-icon] { flex: 1 1 40px !important; width: auto !important; min-width: 40px !important; padding-left: 4px !important; padding-right: 4px !important; } .slave .sl-tools #slHistBtn { flex: 1 1 40px; width: auto; } }
   /* กติกา/บันทึก อยู่หลังปุ่ม ? ทุกขนาดจอ ไม่แสดงบนกระดาน */
   .sl-info-dialog .sl-under-table { display: block; margin: 0; padding: 0; border: 0; max-width: none; }
   .sl-info-dialog details { display: block; font-size: 0.875rem; margin-bottom: 4px; }
