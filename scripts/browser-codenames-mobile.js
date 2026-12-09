@@ -257,7 +257,7 @@ async function boardState(page) {
             await delay(300);
             await checkHistory.checkFit(host.page, { bar: '.cn-tools', label: 'codenames/host/360', assert });
             await host.page.click('#cnSideBtn');
-            await host.page.waitForSelector('#cnSide #cnEndBtn', { state: 'visible', timeout: 4000 });
+            await host.page.waitForSelector('#cnSide .cn-side-head #cnEndBtn', { state: 'visible', timeout: 4000 });
             await host.page.click('#cnSideClose');
             await host.page.setViewportSize({ width: 390, height: 844 });
             await delay(300);
