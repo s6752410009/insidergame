@@ -306,7 +306,10 @@ async function main() {
         await validateSessions(sessions, 'day-discussion');
         screenshots.push(...await screenshotPhase(sessions, 'werewolf', 'day-discussion', artifactDir));
         // ประวัติ 🕘 (เดิมการ์ดสรุปถูกซ่อนบนมือถือ): ต้องมีไทม์ไลน์คืน 1 เป็นแถวภาพ ไม่มีประโยค ไม่เลื่อนหน้า
-        await require('./history-sheet-check')(sessions[0].page, { button: '#wwHistBtn', label: 'werewolf/day1', minRows: 1, require: [/1/], assert, shot: require('path').join(process.env.HISTORY_SHOT_DIR || artifactDir, 'werewolf-history-day1-390.png') });
+        // ห้องนี้ปิด "เปิดบทเมื่อตาย" (ค่าเริ่มต้น) → ทุกบทต้องไม่เห็นป้ายบทของใครเลย และไม่เห็นว่าใครทำอะไรตอนกลางคืน
+        for (const session of sessions) {
+            await require('./history-sheet-check')(session.page, { button: '#wwHistBtn', label: 'werewolf/day1/' + session.client.label, minRows: 1, require: [/คืน 1/], forbidSel: ['[data-role]'], forbid: [/หมาป่าชนะ|ชาวบ้านชนะ|ตรวจ|ป้องกัน|รักษา/], assert, shot: session === sessions[0] ? require('path').join(process.env.HISTORY_SHOT_DIR || artifactDir, 'werewolf-history-day1-390.png') : null });
+        }
 
         // Host skip button only on the host's screen
         for (const session of sessions) {
@@ -351,6 +354,8 @@ async function main() {
         await sessions[0].page.setViewportSize({ width: 360, height: 740 });
         await delay(500);
         await assertOneScreen(sessions[0], 'day-vote/360x740');
+        await require('./history-sheet-check').checkFit(sessions[0].page, { bar: '.ww-topbar-actions', label: 'werewolf/day-vote/360', assert });
+        await require('./history-sheet-check')(sessions[0].page, { button: '#wwHistBtn', label: 'werewolf/day-vote/360', minRows: 1, forbidSel: ['[data-role]'], assert, shot: require('path').join(process.env.HISTORY_SHOT_DIR || artifactDir, 'werewolf-history-day1-360.png') });
         await sessions[0].page.screenshot({ path: require('path').join(artifactDir, 'day-vote-360.png') });
         await sessions[0].page.setViewportSize({ width: 390, height: 844 });
 
@@ -381,7 +386,10 @@ async function main() {
         await delay(3000);
         await validateSessions(sessions, 'finished');
         screenshots.push(...await screenshotPhase(sessions, 'werewolf', 'finished', artifactDir));
-        await require('./history-sheet-check')(sessions[0].page, { button: '#wwHistBtn', label: 'werewolf/finished', minRows: 2, assert, shot: require('path').join(process.env.HISTORY_SHOT_DIR || artifactDir, 'werewolf-history-finished-390.png') });
+        // จบเกม: บททุกคนเปิดแล้ว → แถวคนตายมีป้ายบท · วันที่ 1 มีคะแนนโหวต (N เสียง) และสาเหตุ "โหวตออก" · ป้ายฝ่ายที่ชนะ
+        await require('./history-sheet-check')(sessions[0].page, { button: '#wwHistBtn', label: 'werewolf/finished', minRows: 3, require: [/วัน 1/, /คืน 1/, /\d+ เสียง/, /โหวตออก/, /ชนะ/], assert, shot: require('path').join(process.env.HISTORY_SHOT_DIR || artifactDir, 'werewolf-history-finished-390.png') });
+        const finishedRoleChips = await sessions[0].page.evaluate(() => { document.getElementById('wwHistBtn').click(); const n = document.querySelectorAll('.hs:not([hidden]) [data-kind="death"] [data-role]').length; document.getElementById('wwHistBtn').click(); return n; });
+        assert(finishedRoleChips >= 1, 'finished: dead players show their (now public) role chip');
 
         const pageErrors = sessions.flatMap(session => session.errors.filter(error =>
             !/Failed to load resource|Blocked attempt to show a 'beforeunload'/i.test(error)

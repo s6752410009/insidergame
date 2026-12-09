@@ -536,8 +536,19 @@ async function act(p, mode, opts = {}) {
         await delay(900);
         await mpage.screenshot({ path: path.join(SHOTS, 'multi-after-390.png') });
         // ประวัติ 🕘: เห็นว่าใครลงไพ่ใบไหน (ไพ่จิ๋วสี) · ลง 3 ใบ = ×3 · ไม่มีประโยค · หน้าไม่เลื่อน
+        // ไพ่ที่จั่ว (ของใคร) ห้ามโผล่ในประวัติ — แถวจั่ว/หมดเวลาไม่มีไพ่จิ๋ว
+        const ccHidden = { forbidSel: ['[data-kind="draw"] .hs-cc', '[data-kind="timeout"] .hs-cc', '[data-kind="pass"] .hs-cc'] };
+        const HSHOTS = process.env.HISTORY_SHOT_DIR || SHOTS;
         for (const hp of [mpage, watcherM.page]) {
-            await require('./history-sheet-check')(hp, { button: '#ccHistBtn', label: 'colorcards/390', minRows: 3, shot: path.join(SHOTS, hp === mpage ? 'history-390.png' : 'history-watcher-390.png'), assert });
+            await require('./history-sheet-check')(hp, { button: '#ccHistBtn', label: 'colorcards/390', minRows: 3, require: [/รอบ 1/, /ลง/], ...ccHidden, shot: path.join(HSHOTS, hp === mpage ? 'colorcards-history-390.png' : 'colorcards-history-watcher-390.png'), assert });
+        }
+        // 360×740: แถบบน 7 ปุ่ม ≥44px ไม่ล้น (หัวห้องมีปุ่ม ⏹ ด้วย) · หน้าไม่เลื่อน · แผ่นประวัติพอดีจอ
+        for (const hp of [...new Set([players[0].page, watcherM.page])]) {
+            await hp.setViewportSize({ width: 360, height: 740 });
+            await delay(300);
+            await require('./history-sheet-check').checkFit(hp, { bar: '.cc-top', label: 'colorcards/360', assert });
+            await require('./history-sheet-check')(hp, { button: '#ccHistBtn', label: 'colorcards/360', minRows: 3, ...ccHidden, shot: hp === players[0].page ? path.join(HSHOTS, 'colorcards-history-host-360.png') : null, assert });
+            await hp.setViewportSize({ width: 390, height: 844 });
         }
         console.log(`3b. ลงหลายใบผ่าน UI: ${lead.name} → ${c3.name} → ${c2.name} · เพิ่มได้/ลำดับ/เอาออก/ปุ่ม "ลง 3 ใบ" · คนอื่นเห็น "${watchLine.trim()}" ✓`);
 

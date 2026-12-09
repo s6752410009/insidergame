@@ -390,7 +390,7 @@ function punish(room, playerId, reason) {
         return { playerId, died: false, shots: 0, lives: player.lives };
     }
     eliminate(room, player, reason || 'life');
-    pushHistory(room, '💀', `${player.name} หัวใจหมด — ตกรอบแล้ว`, 'eliminated',player.playerId);
+    pushHistory(room, '💀', `${player.name} หัวใจหมด — ตกรอบแล้ว`, 'eliminated',player.playerId, { heart: true });
     return { playerId, died: true, shots: 0, lives: 0 };
 }
 
@@ -574,13 +574,13 @@ function autoResolvePhase(room) {
         // นับก่อนสั่ง — beginTurn ของตาถัดไปอ่านค่านี้ (กรณีวนกลับมาคนเดิม)
         actor.idleStrikes = (Number(actor.idleStrikes) || 0) + 1;
         if (state.lastPlay && (state.forcedCall || !actor.hand.length)) {
-            pushHistory(room, '⏰', `${actor.name} หมดเวลา — ท้าอัตโนมัติ`,null,actor.playerId);
+            pushHistory(room, '⏰', `${actor.name} หมดเวลา — ท้าอัตโนมัติ`,'timeout',actor.playerId, { auto: 'call' });
             return submitChallenge(room, actor.playerId, { auto: true });
         }
         if (!actor.hand.length) {
             return beginTurn(room, nextAlive(room, actor.playerId, p => p.alive && p.hand.length > 0)?.playerId || actor.playerId);
         }
-        pushHistory(room, '⏰', `${actor.name} หมดเวลา — ลง 1 ใบอัตโนมัติ`,null,actor.playerId);
+        pushHistory(room, '⏰', `${actor.name} หมดเวลา — ลง 1 ใบอัตโนมัติ`,'timeout',actor.playerId, { auto: 'play' });
         return submitPlay(room, actor.playerId, [actor.hand[0]], { auto: true });
     } catch (error) {
         return beginTurn(room, nextAlive(room, actor.playerId)?.playerId || actor.playerId);
@@ -633,7 +633,7 @@ function handlePlayerLeft(room, playerId) {
     if (!player || !player.alive) return state;
 
     eliminate(room, player, 'left');
-    pushHistory(room, '🚪', `${player.name} ออกจากเกม — นับว่าตกรอบ`,null,player.playerId);
+    pushHistory(room, '🚪', `${player.name} ออกจากเกม — นับว่าตกรอบ`,'left',player.playerId);
 
     if (checkWinner(room)) return state;
 

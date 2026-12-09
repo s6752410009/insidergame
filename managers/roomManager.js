@@ -113,7 +113,10 @@ function serializeRoom(room, stamp = nowIso()) {
         // คำใครไม่เหมือน: คะแนนสะสมในห้อง + คู่คำที่ห้องใช้แล้ว ต้องรอดรีสตาร์ต/deploy
         undercoverScores: room.undercoverScores || undefined,
         undercoverUsedPairs: Array.isArray(room.undercoverUsedPairs) ? room.undercoverUsedPairs : undefined,
-        partyUsed: room.partyUsed && typeof room.partyUsed === 'object' ? room.partyUsed : undefined
+        partyUsed: room.partyUsed && typeof room.partyUsed === 'object' ? room.partyUsed : undefined,
+        // Insider: ประวัติรอบที่จบแล้ว (แผ่น 🕘) ต้องรอดรีสตาร์ต/deploy
+        insiderRoundLog: Array.isArray(room.insiderRoundLog) ? room.insiderRoundLog : undefined,
+        insiderRoundCount: room.insiderRoundCount || undefined
     };
 }
 

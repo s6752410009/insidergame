@@ -153,7 +153,30 @@ const PRIMARY = ['#lrPlayBtn', '#lrChallengeBtn', '#myHand .lr-playing', '#lrBac
                 logShot = true;
                 const watcher = players.find(x => x !== p);
                 // ประวัติ 🕘: แถวภาพ (อวาตาร์ + ไอคอน + ไพ่จิ๋วที่หงายแล้ว) · ไม่มีประโยค · หน้าไม่เลื่อน
-                await require('./history-sheet-check')(watcher.page, { button: '#lrLogBtn', label: 'liar/' + watcher.tag, minRows: 3, shot: path.join(process.env.HISTORY_SHOT_DIR || SHOT_DIR, 'liar-history-' + watcher.tag + '-390.png'), assert });
+                // ไพ่ที่ลงคว่ำห้ามโผล่หน้าไพ่ (แสดงเป็นหลังไพ่ + คำอ้าง) — ทุกคนในโต๊ะ ทั้ง 390 และ 360
+                const hiddenCards = { forbidSel: ['[data-kind="play"] .hs-card-mini'] };
+                for (const viewer of players) {
+                    await require('./history-sheet-check')(viewer.page, { button: '#lrLogBtn', label: 'liar/' + viewer.tag, minRows: 3, require: [/รอบ \d/, /บอก/], ...hiddenCards, shot: viewer === watcher ? path.join(process.env.HISTORY_SHOT_DIR || SHOT_DIR, 'liar-history-' + viewer.tag + '-390.png') : null, assert });
+                }
+                // หัวรอบต้องอยู่เหนือแถวของรอบตัวเอง: คำอ้างในกลุ่มต้องตรงกับไพ่บนโต๊ะของรอบนั้น
+                await watcher.page.click('#lrLogBtn');
+                await watcher.page.waitForSelector('.hs:not([hidden]) .hs-card');
+                const grouping = await watcher.page.evaluate(() => {
+                    let rank = null; let ok = 0; const bad = [];
+                    document.querySelectorAll('.hs:not([hidden]) .hs-body > *').forEach(el => {
+                        if (el.classList.contains('hs-sep')) { rank = el.querySelector('.hs-card-mini')?.textContent || null; return; }
+                        if (el.dataset.kind !== 'play' || !rank) return;
+                        if (el.querySelector('.hs-tag').textContent.includes(rank)) ok += 1; else bad.push(rank + ' ≠ ' + el.querySelector('.hs-tag').textContent);
+                    });
+                    return { ok, bad };
+                });
+                await watcher.page.keyboard.press('Escape');
+                assert(grouping.ok >= 1 && !grouping.bad.length, 'liar: แถวลงไพ่อยู่ใต้หัวรอบผิดรอบ ' + JSON.stringify(grouping));
+                await watcher.page.setViewportSize({ width: 360, height: 740 });
+                await delay(200);
+                await require('./history-sheet-check')(watcher.page, { button: '#lrLogBtn', label: 'liar/360/' + watcher.tag, minRows: 3, ...hiddenCards, shot: path.join(process.env.HISTORY_SHOT_DIR || SHOT_DIR, 'liar-history-' + watcher.tag + '-360.png'), assert });
+                await require('./history-sheet-check').checkFit(watcher.page, { bar: '.lr-meta', label: 'liar/360/' + watcher.tag, assert });
+                await watcher.page.setViewportSize({ width: 390, height: 844 });
             }
             await delay(500);
         }

@@ -157,7 +157,8 @@ async function playTurn(page) {
                     histChecked = true;
                     // ประวัติ 🕘: แถวภาพ (อวาตาร์ + ไอคอน + ไพ่จิ๋ว) ไม่มีประโยค · ไม่มีไพ่บนมือคนอื่น
                     await delay(400);
-                    await require('./history-sheet-check')(page, { button: '#slHistBtn', label: 'slave/390', minRows: 2, require: [/รอบ 1/], shot: path.join(SHOTS, '7-history-390.png'), assert });
+                    await require('./history-sheet-check')(page, { button: '#slHistBtn', label: 'slave/390', minRows: 2, require: [/รอบ 1/], forbidSel: ['[data-kind="exchange"] .hs-card-mini'], shot: path.join(process.env.HISTORY_SHOT_DIR || SHOTS, 'slave-history-390.png'), assert });
+                    await require('./history-sheet-check').checkFit(page, { bar: '.sl-tools', label: 'slave/390', assert });
                 }
                 await delay(300);
                 continue;
@@ -183,11 +184,9 @@ async function playTurn(page) {
         pages.push(small);
         await oneScreen(small, '360×740 เริ่มรอบ', ['#slHand .sl-card', '#slPile', '#slExit', '#slInfo']);
         await small.screenshot({ path: path.join(SHOTS, '6-start-360.png') });
-        assert(await small.locator('#slHistBtn').isVisible(), 'ปุ่มประวัติเห็นที่ 360');
-        await small.locator('#slHistBtn').click();
-        await small.waitForSelector('.hs:not([hidden]) .hs-card');
-        await small.screenshot({ path: path.join(SHOTS, '7-history-360.png') });
-        await small.keyboard.press('Escape');
+        // 360×740: แถบบนทุกปุ่ม ≥44px ไม่ล้น · หน้าไม่เลื่อน · แผ่นประวัติพอดีจอ ปิดด้วย Escape · ไม่มีไพ่ที่แลก
+        await require('./history-sheet-check').checkFit(small, { bar: '.sl-tools', label: 'slave/360', assert });
+        await require('./history-sheet-check')(small, { button: '#slHistBtn', label: 'slave/360', minRows: 0, forbidSel: ['[data-kind="exchange"] .hs-card-mini'], shot: path.join(process.env.HISTORY_SHOT_DIR || SHOTS, 'slave-history-360.png'), assert });
         assert(small.jsErrors.length === 0, 'JS error (360): ' + small.jsErrors.join(' | '));
         console.log('3. 360×740: มือ + กองกลาง ในจอเดียว ✓');
 

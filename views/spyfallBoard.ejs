@@ -580,12 +580,13 @@
     .sf-top-meta { width: 100%; flex-wrap: nowrap; justify-content: flex-start; gap: 4px; }
     .sf-top-meta .sf-chip { padding: 6px 10px; min-height: 44px; white-space: nowrap; }
     .sf-top-meta #sfRoundChip { margin-right: auto; }
-    .sf-top-meta .sf-chip-btn { min-width: 36px; padding: 6px 2px; justify-content: center; }
-    .sf-top-meta #sfRoundChip { padding: 6px 8px; }
-    .sf-top-meta #sfHistBtn { min-width: 36px; padding: 6px 2px; }
-    .sf-top-meta #sfRoleOpen { font-size: 0; gap: 0; min-width: 36px; justify-content: center; padding: 6px; }
-    .sf-top-meta #sfRoleOpen::before { content: '🎭'; font-size: 1.05rem; }
-    .sf-top-meta #sfSidebarBtn { font-size: 0; gap: 0; min-width: 36px; justify-content: center; }
+    /* แถบบนมือถือ 7 ปุ่ม × 44px พอดีจอ 360: รอบ (1/3) ย้ายไปแทนคำว่า "ตอนนี้" ในแถบตอนนี้ */
+    .sf-top-meta #sfRoundChip { display: none !important; }
+    .sf-top-meta #sfExitBtn { margin-right: auto; }
+    .sf-top-meta .sf-chip-btn { flex: 0 0 44px; width: 44px; min-width: 44px; padding: 0; justify-content: center; }
+    .sf-top-meta #sfRoleOpen { font-size: 0; gap: 0; }
+    .sf-top-meta #sfRoleOpen::before { content: attr(data-ico); font-size: 1.15rem; }
+    .sf-top-meta #sfSidebarBtn { font-size: 0; gap: 0; }
     .sf-top-meta #sfSidebarBtn i { font-size: 1rem; }
     .sf-top-meta #sfEndGameBtn { display: none !important; }
     .sf-now-bar { flex: none; position: static; padding: 8px 12px; }
@@ -632,7 +633,7 @@
   .sf-role-open { display: none; }
   @media (min-width: 641px) { .sf-role-open { display: none !important; } }
   /* ปุ่มแชทอยู่ในแถบบน ไม่ลอยทับปุ่มยืนยัน */
-  .sf-top-meta .chat-toggle { position: relative !important; inset: auto !important; min-height: 44px; min-width: 36px; margin: 0; padding: 0 4px; box-shadow: none; }
+  .sf-top-meta .chat-toggle { position: relative !important; inset: auto !important; min-height: 44px; min-width: 44px; margin: 0; padding: 0 4px; box-shadow: none; }
 </style>
 
 <div id="connectionStatus" class="sf-connection">กำลัง reconnect...</div>
@@ -648,7 +649,7 @@
       <div class="sf-top-meta">
         <button type="button" id="sfExitBtn" class="sf-chip sf-chip-btn sf-chip-exit" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">🚪 ออก</button>
         <span id="sfRoundChip" class="sf-chip sf-round-chip" style="display:none;"></span>
-        <button type="button" id="sfRoleOpen" class="sf-chip sf-chip-btn sf-role-open" aria-expanded="false" aria-controls="sfRoleCard" aria-label="บทของฉัน" title="บทของฉัน">🎭 บท</button>
+        <button type="button" id="sfRoleOpen" class="sf-chip sf-chip-btn sf-role-open" aria-expanded="false" aria-controls="sfRoleCard" aria-label="บทของฉัน" title="บทของฉัน" data-ico="🎭">🎭 บท</button>
         <span class="sf-chip sf-chip-id">🆔 <%= room.roomId %></span>
         <span class="sf-chip" id="sfPlayerCountChip">👥 <%= room.playerCount %>/<%= room.maxPlayers %></span>
         <span id="phaseChip" class="sf-chip sf-phase">🎭 รอเริ่ม</span>
@@ -1232,7 +1233,8 @@ $(function() {
     $('#sfMain').toggleClass('is-playing', ['discussion', 'accuse', 'final', 'vote', 'finished'].indexOf(state.phase) !== -1);
     $('#sfMain').toggleClass('stage-first', ['vote', 'finished', 'accuse', 'final'].indexOf(state.phase) !== -1);
     const playing = ['discussion', 'accuse', 'final', 'vote', 'finished'].indexOf(state.phase) !== -1;
-    $('#sfRoleOpen').toggle(playing).text(state.self && state.self.isSpy && state.canGuessLocation ? '🕶️ บท · ทาย' : '🎭 บท');
+    const spyGuessing = !!(state.self && state.self.isSpy && state.canGuessLocation);
+    $('#sfRoleOpen').toggle(playing).text(spyGuessing ? '🕶️ บท · ทาย' : '🎭 บท').attr('data-ico', spyGuessing ? '🕶️' : '🎭');
     if (!playing) setRoleSheet(false);
 
     if (state.phase === 'accuse' && state.accusation) {
@@ -1285,45 +1287,67 @@ $(function() {
   // ---------- ประวัติ (แผ่นล่างร่วม) · รอบที่จบแล้วเฉลยสถานที่/สายลับได้ (เกมเฉลยแล้ว) · รอบปัจจุบันไม่มีข้อมูลลับ ----------
   let histState = null;
   const hist = window.HistorySheet ? window.HistorySheet.mount({ button: '#sfHistBtn', title: 'ประวัติ', onOpen: function() { renderHistory(histState); } }) : null;
-  function histAv(state, id) {
+  const HS = window.HistorySheet;
+  function histWho(state, id, fallbackName) {
     const p = (state.players || []).find(function(x) { return x.playerId === id; });
-    return '<span class="hs-av">' + playerAvatarHtml(p || { playerId: id }, 30) + '</span>';
+    const av = '<span class="hs-av">' + playerAvatarHtml(p || { playerId: id }, 30) + '</span>';
+    return HS.who(av, (p && p.name) || fallbackName || '?');
   }
+  // แถวสด: ใคร → ทำอะไร → กับใคร + ป้ายสั้น (เป็นข้อมูลสาธารณะอยู่แล้ว ไม่มีสถานที่/บท)
+  const LIVE = { ask: ['🎤', 'ถาม'], stop: ['🛑', 'หยุดเวลา'], accuse: ['👉', 'กล่าวหา'], reject: ['✋', 'ไม่ผ่าน'] };
   function histLive(state, h) {
-    const by = h.by ? histAv(state, h.by) : '';
+    const meta = LIVE[h.kind];
+    if (!meta) return '';
     const self = h.by === state.self?.playerId ? ' is-self' : '';
-    const tgt = h.target ? histAv(state, h.target) : '';
-    const ico = { ask: '🎤', stop: '🛑', accuse: '👉', reject: '✋' }[h.kind];
-    if (!ico) return '';
-    return '<div class="hs-row' + self + '" data-kind="' + h.kind + '">' + by + '<span class="hs-ico" aria-hidden="true">' + ico + '</span><span class="hs-mid">' + tgt + '</span></div>';
+    return '<div class="hs-row' + self + '" data-kind="' + h.kind + '">' + (h.by ? histWho(state, h.by) : '') +
+      '<span class="hs-ico" aria-hidden="true">' + meta[0] + '</span><span class="hs-mid">' + (h.target ? histWho(state, h.target) : '') + '</span>' +
+      HS.tag(meta[1], h.kind === 'reject' ? 'muted' : (h.kind === 'ask' ? '' : 'gold')) + '</div>';
   }
+  // สรุปรอบที่จบแล้ว (เกมเฉลยแล้ว): สถานที่ · ใครเป็นสายลับ · ใครโดนชี้ · สายลับทายอะไร · ฝ่ายที่ชนะ
   function histRound(state, r) {
-    const win = r.team === 'citizens';
+    const citizensWon = r.team === 'citizens';
     const loc = gameIconHtml({ id: r.locationName, image: r.locationImage, icon: r.locationIcon || '📍', alt: r.locationName }, { className: 'game-icon' });
-    return '<div class="hs-sep">🎭 รอบ ' + r.round + '</div>' +
-      '<div class="hs-row" data-round="' + r.round + '"><span class="hs-ico hs-loc" title="' + escapeHtml(r.locationName) + '">' + loc + '</span>' +
-      '<span class="hs-mid"><small>' + escapeHtml(r.locationName) + '</small></span><span class="hs-ico" aria-hidden="true">' + (win ? '🎉' : '🕶️') + '</span></div>' +
-      '<div class="hs-row"><span class="hs-ico" aria-hidden="true">🕵️</span>' + histAv(state, r.spyId) +
-      (r.accuserId ? '<span class="hs-ico" aria-hidden="true">👉</span>' + histAv(state, r.accuserId) : '') +
-      (r.accusedId ? '<span class="hs-ico" aria-hidden="true">🎯</span>' + histAv(state, r.accusedId) : '') +
-      (r.spyGuess ? '<span class="hs-mid"><small>' + escapeHtml(r.spyGuess) + '</small></span>' : '') + '</div>';
+    let out = '<div class="hs-row" data-round="' + r.round + '" data-kind="recap"><span class="hs-ico hs-loc" aria-hidden="true">' + loc + '</span>' +
+      '<span class="hs-mid"><b>' + escapeHtml(r.locationName) + '</b></span>' +
+      HS.tag(citizensWon ? '🎉 พลเมืองชนะ' : '🕶️ สายลับชนะ', citizensWon ? 'up' : 'down') + '</div>' +
+      '<div class="hs-row" data-kind="spy"><span class="hs-ico" aria-hidden="true">🕵️</span>' + histWho(state, r.spyId, r.spyName) + HS.tag('สายลับ', 'gold') + '</div>';
+    if (r.accusedId) {
+      out += '<div class="hs-row" data-kind="accused">' + (r.accuserId ? histWho(state, r.accuserId) : '<span class="hs-ico" aria-hidden="true">🗳️</span>') +
+        '<span class="hs-ico" aria-hidden="true">🎯</span><span class="hs-mid">' + histWho(state, r.accusedId) + '</span>' +
+        HS.tag(r.accusedId === r.spyId ? 'จับถูก' : 'จับผิด', r.accusedId === r.spyId ? 'up' : 'down') + '</div>';
+    }
+    if (r.spyGuess && typeof r.spyGuess === 'object') {
+      out += '<div class="hs-row" data-kind="guess">' + histWho(state, r.spyId, r.spyName) + '<span class="hs-ico" aria-hidden="true">📍</span>' +
+        '<span class="hs-mid"><b>' + escapeHtml(r.spyGuess.locationName || '') + '</b></span>' +
+        HS.tag(r.spyGuess.correct ? '✅ ทายถูก' : '❌ ทายผิด', r.spyGuess.correct ? 'up' : 'down') + '</div>';
+    }
+    return out;
   }
   function renderHistory(state) {
     if (state) histState = state;
     if (!hist || !hist.isOpen() || !histState) return;
     const st = histState;
     const m = st.match;
-    const rounds = ((m && m.rounds) || []).slice().reverse();
+    const done = {};
+    ((m && m.rounds) || []).forEach(function(r) { done[r.round] = r; });
     const cur = m ? m.round : 1;
-    const live = st.phase === 'finished' ? [] : (st.history || []).filter(function(h) { return (h.round || 1) === cur; }).map(function(h) { return histLive(st, h); }).filter(Boolean);
-    const out = (live.length ? '<div class="hs-sep">▶ รอบ ' + cur + '</div>' + live.join('') : '') + rounds.map(function(r) { return histRound(st, r); }).join('');
-    hist.render(out || '<div class="hs-empty">ยังไม่มี</div>', rounds.length + live.length);
+    const live = {};
+    (st.history || []).forEach(function(h) { const n = h.round || 1; (live[n] = live[n] || []).push(h); });
+    const nums = Object.keys(Object.assign({}, done, live)).map(Number).concat([cur]).filter(function(n, i, a) { return a.indexOf(n) === i; }).sort(function(a, b) { return b - a; });
+    const out = nums.map(function(n) {
+      const liveRows = (live[n] || []).map(function(h) { return histLive(st, h); }).filter(Boolean);
+      const recap = done[n] ? histRound(st, done[n]) : '';
+      if (!recap && !liveRows.length) return '';
+      return '<div class="hs-sep">' + (done[n] ? '🎭' : '▶') + ' รอบ ' + n + '</div>' + recap + liveRows.join('');
+    }).join('');
+    hist.render(out || '<div class="hs-empty">ยังไม่มี</div>', true);
   }
 
   function renderRoundChip(state) {
     const m = state && state.match;
-    if (!m) { $('#sfRoundChip').hide(); return; }
     const compact = window.matchMedia('(max-width: 640px)').matches;
+    $('.sf-now-label').text(m && compact ? 'รอบ ' + m.round + '/' + m.totalRounds : 'ตอนนี้');
+    if (!m) { $('#sfRoundChip').hide(); return; }
     $('#sfRoundChip').text('รอบ ' + m.round + '/' + m.totalRounds + (m.dealerName && !compact ? ' · เจ้ามือ ' + m.dealerName : '')).show();
   }
 

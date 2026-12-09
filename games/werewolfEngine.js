@@ -1074,20 +1074,24 @@ function pushHistory(room, message, type = 'system') {
  * ไทม์ไลน์สำหรับแผ่นประวัติ 🕘 — เก็บเฉพาะสิ่งที่ทุกคนเห็นอยู่แล้ว: ใครตายตอนไหน (diff ของ alive ระหว่างเฟส)
  * ผลโหวต และบทของคนตาย *เฉพาะเมื่อห้องเปิด "เปิดบทเมื่อตาย"* (ไม่งั้นไม่ใส่ — ไม่รั่วบท/สาเหตุการตาย)
  */
+// สาเหตุการตายที่ทุกคนรู้อยู่แล้ว: โหวตออก / โดนเปิดโปง / เปิดโปงพลาด / ออกจากเกม · ตายกลางคืน = 'night' (ไม่บอกว่าใครฆ่า)
+const PUBLIC_DEATH_CAUSES = new Set(['vote', 'expose', 'expose-miss', 'left', 'night']);
 function recordTimeline(room, kind, extra = {}) {
     const gs = room.gameState;
     const revealOnDeath = room.settings?.werewolfRevealOnDeath === true;
     const known = new Set(gs.timelineDead || []);
     const deaths = (gs.players || []).filter(p => p.alive === false && !known.has(p.playerId)).map(p => {
         known.add(p.playerId);
-        return { playerId: p.playerId, ...(revealOnDeath && p.role ? { role: p.role } : {}) };
+        const cause = PUBLIC_DEATH_CAUSES.has(p.deathCause) ? p.deathCause : (kind === 'night' ? 'night' : null);
+        return { playerId: p.playerId, ...(cause ? { cause } : {}), ...(revealOnDeath && p.role ? { role: p.role } : {}) };
     });
     gs.timelineDead = [...known];
     gs.timeline = [{ kind, n: gs.dayNumber || 0, deaths, ...extra }, ...(gs.timeline || [])].slice(0, 60);
 }
 
-function markPlayerDead(player, reason) {
+function markPlayerDead(player, reason, cause = 'night') {
     player.alive = false;
+    player.deathCause = cause;
     player.revealedRole = player.roleInfo?.thaiName || player.role;
     player.lastNightResult = reason || null;
 }
@@ -1277,8 +1281,10 @@ function ensureActionMaps(room) {
 }
 
 function startNightPhase(room, incrementDay = true) {
-    if (room.gameState.lastResolvedDay) {
-        recordTimeline(room, 'day', { outcome: room.gameState.lastResolvedDay.resolutionType || null, princeId: room.gameState.lastResolvedDay.princeRevealedId || null });
+    // บันทึกวันที่เพิ่งจบ — เฉพาะตอนมาจากกลางวันจริง (กันผลโหวตเมื่อวานค้างไปติดวันอื่น)
+    if (['day-discussion', 'day-vote'].includes(room.gameState.phase)) {
+        const day = room.gameState.lastResolvedDay || {};
+        recordTimeline(room, 'day', { outcome: day.resolutionType || null, princeId: day.princeRevealedId || null, ...(day.topVotes ? { votes: day.topVotes } : {}) });
     }
     clearPlayerTransientState(room);
     resetNightActions(room);
@@ -1508,7 +1514,9 @@ function startGame(room) {
 
 function finishGame(room, winner, message) {
     if (room.gameState.phase !== 'finished') {
-        recordTimeline(room, room.gameState.phase === 'night' ? 'night' : 'day', { outcome: room.gameState.lastResolvedDay?.resolutionType || null, final: true });
+        const isNight = room.gameState.phase === 'night';
+        const day = isNight ? null : (room.gameState.lastResolvedDay || null);
+        recordTimeline(room, isNight ? 'night' : 'day', { outcome: day?.resolutionType || null, ...(day?.topVotes ? { votes: day.topVotes } : {}), final: true });
     }
     room.gameState.phase = 'finished';
     room.gameState.phaseEndsAt = null;
@@ -1865,7 +1873,7 @@ function resolvePendingRevealActions(room) {
         }
 
         if (isWerewolfRole(target.role)) {
-            markPlayerDead(target, 'ถูกจอมเปิดโปงจับได้ว่าเป็นหมาป่า');
+            markPlayerDead(target, 'ถูกจอมเปิดโปงจับได้ว่าเป็นหมาป่า', 'expose');
             events.push(buildDayPublicEvent('reveal-hit', {
                 actorName: actor.name,
                 targetName: target.name
@@ -1874,7 +1882,7 @@ function resolvePendingRevealActions(room) {
             return;
         }
 
-        markPlayerDead(actor, 'เปิดโปงผิดเป้าและตายแทน');
+        markPlayerDead(actor, 'เปิดโปงผิดเป้าและตายแทน', 'expose-miss');
         events.push(buildDayPublicEvent('reveal-miss', {
             actorName: actor.name,
             targetName: target.name
@@ -2316,6 +2324,8 @@ function resolveDayVote(room) {
     const voteThreshold = Math.floor(getTotalDayVoteWeight(room) / 2) + 1;
     const dayVoteTallies = getDayVoteTallies(room);
     const rankedTargets = Object.entries(dayVoteTallies).sort((a, b) => b[1] - a[1]);
+    // คะแนนโหวตเปิดให้ทุกคนเห็นอยู่แล้ว (voteCount) — เก็บ 3 อันดับแรกไว้ให้ไทม์ไลน์ 🕘
+    const topVotes = rankedTargets.slice(0, 3).map(([playerId, n]) => ({ playerId, n }));
     const hasValidTarget = rankedTargets.length > 0
         && rankedTargets[0][1] >= voteThreshold
         && (rankedTargets.length === 1 || rankedTargets[0][1] > rankedTargets[1][1]);
@@ -2331,6 +2341,7 @@ function resolveDayVote(room) {
             eliminatedPlayerId: null,
             princeRevealedId: eliminatedPlayer.playerId,
             resolutionType: 'prince-reveal',
+            topVotes,
             skippedByMajority: false,
             skipVoteWeight: getDaySkipVoteWeight(room),
             publicEvents
@@ -2344,7 +2355,7 @@ function resolveDayVote(room) {
     }
 
     if (eliminatedPlayer && eliminatedPlayer.alive !== false) {
-        markPlayerDead(eliminatedPlayer, 'ถูกโหวตออกในเวลากลางวัน');
+        markPlayerDead(eliminatedPlayer, 'ถูกโหวตออกในเวลากลางวัน', 'vote');
         publicEvents.push(buildDayPublicEvent('vote-elimination', {
             targetName: eliminatedPlayer.name,
             roleName: room.settings?.werewolfRevealOnDeath === true ? (eliminatedPlayer.roleInfo?.thaiName || null) : null
@@ -2362,10 +2373,11 @@ function resolveDayVote(room) {
             room.gameState.lastResolvedDay = {
                 eliminatedPlayerId: eliminatedPlayer.playerId,
                 resolutionType: 'vote-elimination',
+                topVotes,
                 publicEvents,
             };
             syncAlivePlayerIds(room);
-            recordTimeline(room, 'day', { outcome: 'vote-elimination', final: true });
+            recordTimeline(room, 'day', { outcome: 'vote-elimination', votes: topVotes, final: true });
             pushHistory(room, `${eliminatedPlayer.name} คือคนบ้า และชนะคนเดียวทันทีหลังถูกโหวตออก`, 'result');
             return { resolved: true, winner: room.gameState.winner };
         }
@@ -2390,6 +2402,7 @@ function resolveDayVote(room) {
         eliminatedPlayerId: eliminatedPlayer?.playerId || null,
         resolutionType: eliminatedPlayer ? 'vote-elimination' : 'vote-no-elimination',
         skippedByMajority: false,
+        topVotes,
         skipVoteWeight: getDaySkipVoteWeight(room),
         publicEvents
     };
@@ -3725,7 +3738,7 @@ function handlePlayerLeft(room, playerId) {
 
     ensureActionMaps(room);
     if (player) {
-        markPlayerDead(player, 'ออกจากเกม');
+        markPlayerDead(player, 'ออกจากเกม', 'left');
         pushHistory(room, `${player.name} ออกจากเกม`, 'system');
     }
     // roomManager.leaveRoom ถอดที่นั่งออกจาก gameState ไปก่อนแล้ว (ออกเอง/เตะ/หลุดเกินเวลา)

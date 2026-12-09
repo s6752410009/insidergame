@@ -75,8 +75,8 @@
   .ww-topbar-title { font-family: 'Orbitron', sans-serif; font-size: 0.88rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ww-topbar-meta { font-size: 0.82rem; color: #cfd8eb; }
   .ww-topbar-actions { display: flex; gap: 6px; flex-shrink: 0; }
-  .ww-hist-role { width: 28px; height: 28px; object-fit: cover; border-radius: 8px; }
-  .ww-hist-role.game-icon-fallback { font-size: 1.1rem; width: auto; height: auto; }
+  .ww-hist-role { width: 20px; height: 20px; object-fit: cover; border-radius: 5px; }
+  .ww-hist-role.game-icon-fallback { font-size: 0.95rem; width: auto; height: auto; }
   .ww-topbar-btn { border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; background: rgba(255,255,255,0.05); color: #f4f6fb; font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 0.78rem; padding: 6px 10px; cursor: pointer; white-space: nowrap; }
   .ww-topbar-btn.danger { background: linear-gradient(135deg, #c0392b, #7f1d1d); border: 0; }
   /* ปุ่มออกต้องเห็นชัดทุกเฟส และแตะง่าย (≥44px) */
@@ -1153,33 +1153,62 @@
     }
 
     // ---------- ประวัติ (แผ่นล่างร่วม) · ไทม์ไลน์คืน/วัน · บทของคนตายโผล่เฉพาะเมื่อห้องเปิด "เปิดบทเมื่อตาย" (เซิร์ฟเวอร์ไม่ส่งมาถ้าปิด) ----------
-    const wwHist = window.HistorySheet ? window.HistorySheet.mount({ button: '#wwHistBtn', title: 'ประวัติ', onOpen: function() { renderWwHistory(); } }) : null;
-    $('#wwHistBtnDesk').html(window.HistorySheet ? window.HistorySheet.clockIcon : '🕘').on('click', function() { if (wwHist) wwHist.isOpen() ? wwHist.close() : wwHist.open(); });
-    function wwHistAv(id) {
-      const p = (currentState.players || []).find(function(x) { return x.playerId === id; }) || { playerId: id, avatar: '👤' };
-      return '<span class="hs-av" style="--c:' + escapeHtml(p.color || '#f5c86b') + '">' + wwAvatarFace(p, 30) + '</span>';
+    const HS = window.HistorySheet;
+    const wwHist = HS ? HS.mount({
+      button: '#wwHistBtn', title: 'ประวัติ',
+      onOpen: function() { $('#wwHistBtnDesk').attr('aria-expanded', 'true'); renderWwHistory(); },
+      onClose: function() { $('#wwHistBtnDesk').attr('aria-expanded', 'false'); }
+    }) : null;
+    $('#wwHistBtnDesk').html(HS ? HS.clockIcon : '🕘').attr({ 'aria-haspopup': 'dialog', 'aria-expanded': 'false' }).on('click', function() { if (wwHist) wwHist.isOpen() ? wwHist.close() : wwHist.open(); });
+    function wwHistWho(id) {
+      const p = (currentState.players || []).find(function(x) { return x.playerId === id; }) || { playerId: id, avatar: '👤', name: '?' };
+      return HS.who('<span class="hs-av" style="--c:' + escapeHtml(p.color || '#f5c86b') + '">' + wwAvatarFace(p, 30) + '</span>', p.name || '?');
     }
-    function wwHistRow(ico, mid, id, role) {
-      return '<div class="hs-row' + (id === playerId ? ' is-self' : '') + '">' + (id ? wwHistAv(id) : '') + '<span class="hs-ico" aria-hidden="true">' + ico + '</span><span class="hs-mid">' + (mid || '') + '</span>' +
-        (role ? '<span class="hs-ico" title="' + escapeHtml(resolveRoleMeta(role).alt) + '">' + roleIcon(role, 'ww-hist-role') + '</span>' : '') + '</div>';
+    // บทของคนตาย: จากไทม์ไลน์ (ห้องเปิด "เปิดบทเมื่อตาย") หรือจาก players เมื่อบทเป็นสาธารณะแล้ว (จบเกม = ทุกบท · เจ้าชายเปิดตัว)
+    function wwHistRole(id, fromTimeline) {
+      const p = (currentState.players || []).find(function(x) { return x.playerId === id; });
+      const role = fromTimeline || (p && (currentState.phase === 'finished' || p.princeRevealed) ? p.roleId : null);
+      if (!role) return '';
+      const meta = resolveRoleMeta(role);
+      return '<span class="hs-tag is-gold" data-role="' + escapeHtml(role) + '">' + roleIcon(role, 'ww-hist-role') + escapeHtml(meta.label || meta.alt || '') + '</span>';
+    }
+    // สาเหตุที่ทุกคนรู้อยู่แล้ว → ไอคอน + ป้ายสั้น
+    const WW_CAUSE = { night: ['💀', 'ตายกลางคืน', 'down'], vote: ['🗳️', 'โหวตออก', 'down'], expose: ['🔍', 'โดนเปิดโปง', 'down'], 'expose-miss': ['🎯', 'เปิดโปงพลาด', 'down'], left: ['🚪', 'ออกจากเกม', 'muted'] };
+    function wwHistDeath(d, kind) {
+      const c = WW_CAUSE[d.cause] || (kind === 'night' ? WW_CAUSE.night : ['💀', 'ตาย', 'down']);
+      return '<div class="hs-row' + (d.playerId === playerId ? ' is-self' : '') + '" data-kind="death" data-cause="' + escapeHtml(d.cause || '') + '">' +
+        '<span class="hs-ico" aria-hidden="true">' + c[0] + '</span>' + wwHistWho(d.playerId) +
+        '<span class="hs-mid">' + HS.tag(c[1], c[2]) + '</span>' + wwHistRole(d.playerId, d.role) + '</div>';
+    }
+    function wwHistNote(ico, label, tone, extra) {
+      return '<div class="hs-row" data-kind="note"><span class="hs-ico" aria-hidden="true">' + ico + '</span><span class="hs-mid">' + HS.tag(label, tone) + (extra || '') + '</span></div>';
+    }
+    function wwHistVotes(votes) {
+      if (!votes || !votes.length) return '';
+      return votes.map(function(v) {
+        return '<div class="hs-row" data-kind="votes"><span class="hs-ico" aria-hidden="true">🗳️</span>' + wwHistWho(v.playerId) + '<span class="hs-mid"></span><b class="hs-tag is-gold">' + escapeHtml(v.n) + ' เสียง</b></div>';
+      }).join('');
     }
     function renderWwHistory() {
       if (!wwHist || !wwHist.isOpen()) return;
       const tl = currentState.timeline || [];
-      let deaths = 0;
-      let out = currentState.winner ? '<div class="hs-row" data-kind="winner"><span class="hs-ico" aria-hidden="true">🏆</span><span class="hs-mid">' + teamIcon(currentState.winner) + '</span></div>' : '';
+      let out = currentState.winner ? '<div class="hs-row" data-kind="winner"><span class="hs-ico" aria-hidden="true">🏆</span><span class="hs-mid">' + HS.tag(teamIcon(currentState.winner) + ' ' + (WW_WINNER[currentState.winner] || 'ชนะ'), 'gold') + '</span></div>' : '';
       tl.forEach(function(e) {
-        out += '<div class="hs-sep">' + (e.kind === 'night' ? '🌙' : '☀️') + ' ' + (e.n || '') + '</div>';
-        (e.deaths || []).forEach(function(d) { deaths += 1; out += wwHistRow(e.kind === 'night' ? '💀' : '🗳️', '', d.playerId, d.role); });
-        if (!(e.deaths || []).length) {
-          if (e.kind === 'night') out += wwHistRow('🕊️', '<small>0</small>');
-          else if (e.outcome === 'skip-majority') out += wwHistRow('⏭️', '');
-          else if (e.outcome === 'prince-reveal' && e.princeId) out += wwHistRow('👑', '', e.princeId);
-          else out += wwHistRow('🗳️', '<small>🚫</small>');
+        out += '<div class="hs-sep">' + (e.kind === 'night' ? '🌙 คืน ' : '☀️ วัน ') + escapeHtml(e.n || '') + '</div>';
+        if (e.kind === 'day') out += wwHistVotes(e.votes);
+        (e.deaths || []).forEach(function(d) { out += wwHistDeath(d, e.kind); });
+        if (e.kind === 'day' && e.outcome === 'prince-reveal' && e.princeId) {
+          out += '<div class="hs-row" data-kind="prince"><span class="hs-ico" aria-hidden="true">👑</span>' + wwHistWho(e.princeId) + '<span class="hs-mid">' + HS.tag('เจ้าชายรอด', 'gold') + '</span></div>';
+        }
+        if (!(e.deaths || []).length && e.outcome !== 'prince-reveal') {
+          if (e.kind === 'night') out += wwHistNote('🕊️', 'ไม่มีใครตาย', 'up');
+          else if (e.outcome === 'skip-majority') out += wwHistNote('⏭️', 'ข้ามโหวต', 'muted');
+          else out += wwHistNote('🗳️', 'ไม่มีใครออก', 'muted');
         }
       });
-      wwHist.render(out || '<div class="hs-empty">ยังไม่มี</div>', deaths);
+      wwHist.render(out || '<div class="hs-empty">ยังไม่มี</div>', true);
     }
+    const WW_WINNER = { village: 'ชาวบ้านชนะ', werewolf: 'หมาป่าชนะ', fool: 'คนบ้าชนะ', serialKiller: 'ฆาตกรชนะ', solo: 'ฝ่ายเดี่ยวชนะ' };
 
     function showGmToast(message, duration) {
       var $toast = $('#gmToast');

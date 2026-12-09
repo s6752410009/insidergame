@@ -188,10 +188,22 @@ async function main() {
             await session.page.click('#sfReadyVoteBtn');
             await delay(250);
         }
-        console.log('2f. history sheet during play: no spy/location reveal yet');
-        for (const session of [spySession, citizenSessions[0]]) {
-            await require('./history-sheet-check')(session.page, { button: '#sfHistBtn', label: 'spyfall/play/' + session.client.label, minRows: 0, forbid: [/🕵️|🎭/], assert, shot: path.join(process.env.HISTORY_SHOT_DIR || artifactDir, 'spyfall-history-play-' + session.client.label + '.png') });
+        console.log('2f. history sheet during play: asks shown (who → who), no spy/location reveal yet — every role');
+        const checkHistory = require('./history-sheet-check');
+        const locationName = revealStates.find(state => !state.self.isSpy).location.name;
+        const hiddenNow = { forbid: [new RegExp(locationName), /🕵️|สายลับ|พลเมืองชนะ|จับถูก|จับผิด|ทายถูก|ทายผิด/], forbidSel: ['[data-kind="recap"]', '[data-kind="spy"]', '[data-kind="accused"]', '[data-kind="guess"]'] };
+        for (const session of sessions) {
+            await checkHistory(session.page, { button: '#sfHistBtn', label: 'spyfall/play/' + session.client.label, minRows: 1, require: [/ถาม/], ...hiddenNow, assert, shot: path.join(process.env.HISTORY_SHOT_DIR || artifactDir, 'spyfall-history-play-' + session.client.label + '.png') });
         }
+        console.log('2g. 360x740: top bar fits (7 × 44px), no page scroll, history sheet fits + still hides the secret');
+        for (const session of [spySession, citizenSessions[0]]) {
+            await session.page.setViewportSize({ width: 360, height: 740 });
+            await delay(300);
+            await checkHistory.checkFit(session.page, { bar: '.sf-top-meta', label: 'spyfall/360/' + session.client.label, assert });
+            await checkHistory(session.page, { button: '#sfHistBtn', label: 'spyfall/360/' + session.client.label, minRows: 1, ...hiddenNow, assert, shot: path.join(process.env.HISTORY_SHOT_DIR || artifactDir, 'spyfall-history-play-' + session.client.label + '-360.png') });
+        }
+        for (const session of [spySession, citizenSessions[0]]) await session.page.setViewportSize({ width: 390, height: 844 });
+        await checkHistory.checkFit(citizenSessions[1].page, { bar: '.sf-top-meta', label: 'spyfall/390', assert });
         console.log('3. capture vote');
         await Promise.all(sessions.map(session => waitUiPhase(session, 'vote')));
         await validateSessions(sessions, 'vote');
@@ -228,8 +240,12 @@ async function main() {
         }
         screenshots.push(...await screenshotPhase(sessions, 'spyfall', 'finished', artifactDir));
         for (const session of sessions.slice(0, 2)) {
-            await require('./history-sheet-check')(session.page, { button: '#sfHistBtn', label: 'spyfall/finished/' + session.client.label, minRows: 2, require: [/รอบ 1/], assert, shot: path.join(process.env.HISTORY_SHOT_DIR || artifactDir, 'spyfall-history-finished-' + session.client.label + '.png') });
+            await require('./history-sheet-check')(session.page, { button: '#sfHistBtn', label: 'spyfall/finished/' + session.client.label, minRows: 3, require: [/รอบ 1/, new RegExp(locationName), /พลเมืองชนะ|สายลับชนะ/, /จับถูก|จับผิด/, /ถาม/], forbid: [/\[object Object\]/], assert, shot: path.join(process.env.HISTORY_SHOT_DIR || artifactDir, 'spyfall-history-finished-' + session.client.label + '.png') });
         }
+        await sessions[0].page.setViewportSize({ width: 360, height: 740 });
+        await delay(300);
+        await require('./history-sheet-check').checkFit(sessions[0].page, { bar: '.sf-top-meta', label: 'spyfall/finished/360', assert });
+        await require('./history-sheet-check')(sessions[0].page, { button: '#sfHistBtn', label: 'spyfall/finished/360', minRows: 3, assert, shot: path.join(process.env.HISTORY_SHOT_DIR || artifactDir, 'spyfall-history-finished-360.png') });
 
         const pageErrors = sessions.flatMap(session => session.errors.filter(error =>
             !/Failed to load resource|Blocked attempt to show a 'beforeunload'/i.test(error)

@@ -405,10 +405,6 @@
   /* ---------- feed / sidebar / guide ---------- */
   .hs-cc { display: inline-grid; place-items: center; min-width: 26px; height: 34px; padding: 0 4px; border-radius: 6px; color: #fff; font: 800 0.95rem/1 var(--hs-display); border: 2px solid #fff; box-shadow: 0 1px 2px oklch(0 0 0 / 0.4); }
   .hs-cc.is-y { color: oklch(0.24 0.04 258); }
-  .cc-history { margin-top: 14px; border-radius: 14px; background: var(--cc-surface); border: 1px solid var(--cc-line-soft); }
-  .cc-history summary { min-height: 44px; display: flex; align-items: center; padding: 0 14px; cursor: pointer; font-weight: 700; font-size: 0.9rem; color: var(--cc-soft); }
-  .cc-feed { padding: 0 14px 10px; display: grid; gap: 4px; max-height: 220px; overflow-y: auto; }
-  .cc-feed-item { font-size: 0.84rem; color: var(--cc-soft); overflow-wrap: anywhere; }
   .cc-sidebar { position: fixed; top: 0; right: -320px; width: 300px; max-width: 86vw; height: 100%; background: oklch(0.27 0.034 258); border-left: 1px solid oklch(0.86 0.12 85 / 0.22); padding: 18px; z-index: 9000; transition: right 0.25s ease; overflow-y: auto; color: oklch(0.97 0.01 250); font-family: 'Bai Jamjuree', sans-serif; }
   .cc-sidebar.open { right: 0; }
   .cc-sidebar h4 { margin: 0 0 10px; font-family: 'Chakra Petch', sans-serif; }
@@ -464,12 +460,12 @@
   }
   /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง =====
      แถบบนแถวเดียว (ออก · รอบ · ปุ่มไอคอน · แชท) → แถบ "ตอนนี้" → คู่แข่ง → โต๊ะ (กินที่เหลือ) → มือ (dock ติดล่าง)
-     บันทึกเกมอยู่ในแผงผู้เล่น (👥) */
+     ประวัติอยู่ในแผ่น 🕘 (ปุ่มนาฬิกาบนแถบบน) */
   @media (max-width: 640px) {
     html.cc-active, html.cc-active body.content, html.cc-active .container-fluid { height: 100dvh; overflow: hidden !important; }
     .cc { height: 100dvh; display: flex; flex-direction: column; padding: 6px 12px calc(var(--dock-h) + 6px); }
     .cc > * { flex: none; }
-    .cc-top { flex-wrap: nowrap; align-items: center; gap: 6px; padding: 0 0 6px; }
+    .cc-top { flex-wrap: nowrap; align-items: center; gap: 4px; padding: 0 0 6px; }
     .cc-tools { display: contents; }
     .cc-top > :first-child { order: 1; flex: 1 1 auto; min-width: 0; padding-right: 0; }
     .cc-tools > * { order: 2; flex: none; }
@@ -477,11 +473,17 @@
     .cc-title { display: none; }
     .cc-kicker { font-size: 0; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #ccRoundNo { display: block; font-size: 0.8rem; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .cc-tools .cc-pill { min-width: 44px; justify-content: center; padding: 0 10px; }
+    .cc-tools .cc-pill { width: 44px; min-width: 44px; justify-content: center; padding: 0; }
     #ccSidebarBtn, #ccEndBtn { font-size: 0; gap: 0; }
     #ccSidebarBtn::before { content: '👥'; font-size: 1.05rem; }
     #ccEndBtn::before { content: '⏹'; font-size: 1.05rem; }
     .cc-top .chat-toggle { order: 3; position: relative !important; inset: auto !important; top: auto !important; flex: none; min-height: 44px; min-width: 44px; margin: 0; padding: 0 12px; box-shadow: none; }
+    /* จอแคบ (≤400): แถบบน 7 ปุ่ม × 44px พอดี 360 — ป้าย "รอบ" ย้ายไปต่อท้ายป้ายเฟสในแถบตอนนี้ */
+    @media (max-width: 400px) {
+      .cc-top > :first-child { display: none; }
+      .cc-tools > #ccExitBtn { margin-right: auto; }
+      .cc-top .chat-toggle { width: 44px; padding: 0; }
+    }
     .cc-now { padding: 7px 12px 9px; }
     .cc-opps { margin-top: 6px; }
     /* คนเยอะ (5 คนขึ้นไป) ซ่อนรูป ให้โต๊ะยังพอดีจอ */
@@ -491,8 +493,6 @@
     .cc-table { flex: 1 1 auto; min-height: 0; margin-top: 4px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: center; }
     .cc-center { min-height: 0; }
     .cc-state { margin-top: 8px; }
-    .cc-sidebar .cc-history { margin: 0 0 16px; }
-    .cc-sidebar .cc-feed { max-height: 45dvh; }
   }
   @media (prefers-reduced-motion: reduce) {
     .cc-ring svg, .cc-flow-arrows i, .cc-deck.is-can::after, .cc-btn--call { animation: none !important; }
@@ -517,7 +517,7 @@
       <button type="button" id="ccHowBtn" class="cc-pill" data-control-icon="help" aria-label="วิธีเล่น" title="วิธีเล่น">วิธีเล่น</button>
       <button type="button" id="ccSoundBtn" class="cc-pill" aria-pressed="true" data-control-icon="sound" aria-label="เสียงเกม" title="เสียงเกม">เสียง: เปิด</button>
       <button type="button" id="ccHistBtn" class="cc-pill hs-btn" aria-label="ประวัติ" title="ประวัติ"></button>
-      <button type="button" id="ccSidebarBtn" class="cc-pill" aria-expanded="false" aria-controls="playerSidebar" aria-label="ผู้เล่นและบันทึกเกม">ผู้เล่น</button>
+      <button type="button" id="ccSidebarBtn" class="cc-pill" aria-expanded="false" aria-controls="playerSidebar" aria-label="ผู้เล่น">ผู้เล่น</button>
       <% if (room.admin) { %>
       <button type="button" id="ccEndBtn" class="cc-pill cc-pill--danger" aria-label="จบเกม">จบเกม</button>
       <% } %>
@@ -782,7 +782,7 @@ $(function() {
   function renderTop() {
     $('#ccRoundNo').text(S.round ? 'รอบ ' + S.round + (S.config && S.config.target ? ' · ถึง ' + S.config.target + ' แต้ม' : '') : 'รอบ -');
     const d = describeNow();
-    $('#ccNowPhase').text(d.phase);
+    $('#ccNowPhase').text(d.phase + (S.round && window.matchMedia('(max-width: 400px)').matches ? ' · รอบ ' + S.round : ''));
     $('#ccNowCopy').html(d.text);
     $('#ccNow').toggleClass('is-mine', !!d.mine);
     $('#ccNowLast').text(lastLine());
@@ -1195,30 +1195,48 @@ $(function() {
     const ring = !c.color && color && HIST_COLOR[color] ? 'box-shadow:0 0 0 2px ' + HIST_COLOR[color] + ';' : '';
     return '<span class="hs-cc' + (c.color === 'y' ? ' is-y' : '') + '" style="background:' + fill + ';' + ring + '" role="img" aria-label="' + esc(cardName(c)) + '">' + esc(c.kind === 'num' ? c.value : (HIST_MARK[c.kind] || '')) + '</span>';
   }
-  function histAv(id) {
+  const HS = window.HistorySheet;
+  function histWho(id) {
     const p = (S.seats || []).find(x => x.playerId === id);
-    return p ? '<span class="hs-av">' + avatarHtml(p, 30) + '</span>' : '';
+    return p ? HS.who('<span class="hs-av">' + avatarHtml(p, 30) + '</span>', p.name) : '';
   }
+  const FIRST = { skip: ['⛔', 'โดนข้าม'], rev: ['🔁', 'เริ่มก่อน'], d2: ['➕', '+2 · โดนข้าม'], wild: ['🌈', 'เลือกสีได้'] };
   function histRow(h) {
-    const by = h.by ? histAv(h.by) : '';
+    const by = h.by ? histWho(h.by) : '';
     const self = h.by === playerId ? ' is-self' : '';
-    const row = (ico, mid, num) => '<div class="hs-row' + self + '" data-kind="' + esc(h.kind) + '">' + by +
-      '<span class="hs-ico" aria-hidden="true">' + ico + '</span><span class="hs-mid">' + mid + '</span>' + (num || '') + '</div>';
-    if (h.kind === 'play' && h.cards) return row('🃏', '<span class="hs-cards">' + h.cards.map(c => histChip(c, h.color)).join('') + '</span>' + (h.cards.length > 1 ? '<small>×' + h.cards.length + '</small>' : ''));
-    if (h.kind === 'draw') return row(h.skipped ? '⛔' : '📥', (h.n > 1 ? '<small>×' + h.n + '</small>' : ''), h.n > 1 ? '<span class="hs-num is-down">+' + h.n + '</span>' : '');
-    if (h.kind === 'call') return row('📣', '<small>1</small>');
-    if (h.kind === 'caught') return '<div class="hs-row' + self + '" data-kind="caught">' + by + '<span class="hs-ico" aria-hidden="true">🚨</span><span class="hs-mid">' + histAv(h.target) + '</span><span class="hs-num is-down">+2</span></div>';
+    const row = (ico, mid, end) => '<div class="hs-row' + self + '" data-kind="' + esc(h.kind) + '">' + by +
+      '<span class="hs-ico" aria-hidden="true">' + ico + '</span><span class="hs-mid">' + (mid || '') + '</span>' + (end || '') + '</div>';
+    if (h.kind === 'play' && h.cards) return row('🃏', '<span class="hs-cards">' + h.cards.map(c => histChip(c, h.color)).join('') + '</span>' + (h.cards.length > 1 ? '<small>×' + h.cards.length + '</small>' : ''), HS.tag('ลง', ''));
+    if (h.kind === 'draw') return row(h.skipped ? '⛔' : '📥', '', h.n > 1 ? HS.tag('จั่ว +' + h.n, 'down') : HS.tag(h.passed ? 'จั่ว · ผ่าน' : 'จั่ว 1', 'muted'));
+    if (h.kind === 'timeout') return row('⏰', '', HS.tag(h.n ? 'หมดเวลา · จั่ว ' + h.n : 'หมดเวลา · ผ่าน', 'muted'));
+    if (h.kind === 'pass') return row('⏭️', '', HS.tag('เก็บไว้ · ผ่าน', 'muted'));
+    if (h.kind === 'empty') return row('🫙', '', HS.tag('กองหมด · ผ่าน', 'muted'));
+    if (h.kind === 'first') { const f = FIRST[h.effect] || ['🎴', 'ใบแรก']; return row(f[0], '', HS.tag('ใบแรก · ' + f[1], h.effect === 'd2' ? 'down' : 'gold')); }
+    if (h.kind === 'call') return row('📣', '', HS.tag('เหลือใบเดียว!', 'gold'));
+    if (h.kind === 'caught') return row('🚨', histWho(h.target), HS.tag('จับได้ · +2', 'down'));
     if (h.kind === 'round-win') return row('🏆', '<small>รอบ ' + esc(h.round) + '</small>', '<span class="hs-num is-up">+' + esc(h.points) + '</span>');
-    if (h.kind === 'left') return row('🚪', '');
-    if (h.kind === 'round') { const m = /รอบที่ (\d+)/.exec(h.text || ''); return '<div class="hs-sep">🎴 รอบ ' + esc(m ? m[1] : '') + '</div>'; }
-    if (h.kind === 'reshuffle') return row('🔀', '');
-    if (h.kind === 'finished') return row('🏁', '');
+    if (h.kind === 'left') return row('🚪', '', HS.tag('ออกจากเกม', 'muted'));
+    if (h.kind === 'reshuffle') return row('🔀', '', HS.tag('สับกองใหม่', 'muted'));
+    if (h.kind === 'finished') return row('🏁', '', HS.tag('จบเกม', 'gold'));
     return '';
   }
   function renderFeed() {
     if (!hist || !hist.isOpen()) return;
-    const list = (S.history || []).map(histRow).filter(Boolean);
-    hist.render(list.length ? list.join('') : '<div class="hs-empty">ยังไม่มี</div>', list.length);
+    // ใหม่สุดอยู่บน · แถว "รอบ" ถูกเขียนตอนเริ่มรอบ → จัดกลุ่มให้หัวรอบอยู่เหนือแถวของรอบตัวเอง
+    const groups = [];
+    let cur = [];
+    (S.history || []).forEach(h => {
+      if (h.kind === 'round') { groups.push({ head: h, rows: cur }); cur = []; }
+      else cur.push(h);
+    });
+    if (cur.length) groups.push({ head: null, rows: cur });
+    const out = groups.map(g => {
+      const rows = g.rows.map(histRow).filter(Boolean).join('');
+      const n = g.head ? (g.head.round || (/รอบที่ (\d+)/.exec(g.head.text || '') || [])[1] || '') : '';
+      const head = g.head ? '<div class="hs-sep">🎴 รอบ ' + esc(n) + (g.head.top ? ' · ใบแรก ' + histChip(g.head.top) : '') + '</div>' : '';
+      return head + rows;
+    }).join('');
+    hist.render(out || '<div class="hs-empty">ยังไม่มี</div>', true);
   }
 
   // ---------- motion ----------
@@ -1721,7 +1739,7 @@ $(function() {
     if (open) document.getElementById('closeSidebarBtn').focus();
   }
   $('#ccSidebarBtn').on('click', function() { setSidebarOpen(!$('#playerSidebar').hasClass('open')); });
-  // มือถือ: กระดานพอดีจอเดียว — บันทึกเกมย้ายเข้าแผงผู้เล่น (ปุ่ม 👥) · ปุ่มแชทย้ายเข้าแถบบนแถวเดียว
+  // มือถือ: กระดานพอดีจอเดียว — ประวัติอยู่ในแผ่น 🕘 · ปุ่มแชทย้ายเข้าแถบบนแถวเดียว
   if (window.matchMedia('(max-width: 640px)').matches) {
     $('#toggleChat').appendTo('.cc-top');
   }

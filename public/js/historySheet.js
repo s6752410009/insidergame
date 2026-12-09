@@ -12,6 +12,23 @@
   function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
   }
+  // ชื่อสั้น (ตัดที่ ~8 ตัวอักษร) ใต้/ข้างอวาตาร์ — แถวประวัติต้องบอกได้ว่า "ใคร" ไม่ใช่วงกลมเปล่า
+  function shortName(name, max) {
+    var chars = Array.from(String(name == null ? '' : name).trim());
+    max = max || 8;
+    return chars.length > max ? chars.slice(0, max - 1).join('') + '…' : chars.join('');
+  }
+  // อวาตาร์ + ชื่อสั้น: avHtml = HTML ของรูป (ห่อ .hs-av ให้ถ้ายังไม่ได้ห่อ)
+  function who(avHtml, name, opts) {
+    opts = opts || {};
+    var av = /class="hs-av/.test(avHtml || '') ? avHtml : '<span class="hs-av"' + (opts.color ? ' style="--c:' + esc(opts.color) + '"' : '') + '>' + (avHtml || '👤') + '</span>';
+    var nm = shortName(name, opts.max);
+    return '<span class="hs-who' + (opts.cls ? ' ' + opts.cls : '') + '">' + av + (nm ? '<span class="hs-name">' + esc(nm) + '</span>' : '') + '</span>';
+  }
+  // ป้ายสั้น (2–3 คำ) ทำให้ไอคอนมีความหมาย: tone = up | down | gold | muted
+  function tag(text, tone) {
+    return '<span class="hs-tag' + (tone ? ' is-' + tone : '') + '">' + esc(text) + '</span>';
+  }
   function pick(x) { return typeof x === 'string' ? document.querySelector(x) : x || null; }
 
   function mount(opts) {
@@ -76,6 +93,7 @@
         });
       }
       body.scrollTop = top;
+      if (n === true) n = body.querySelectorAll('.hs-row').length; // ตัวนับ = จำนวนแถวที่เห็น (ความหมายเดียวกันทุกเกม)
       if (n !== undefined) { count.textContent = n ? String(n) : ''; count.hidden = !n; }
       return api;
     }
@@ -102,5 +120,5 @@
     return api;
   }
 
-  root.HistorySheet = { mount: mount, esc: esc, clockIcon: CLOCK };
+  root.HistorySheet = { mount: mount, esc: esc, clockIcon: CLOCK, who: who, tag: tag, shortName: shortName };
 })(window);

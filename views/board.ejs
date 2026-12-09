@@ -2292,7 +2292,9 @@ body.gm-role #chatBox .gm-quick-reply .gm-quick-label { font-size: 13px !importa
     html.ins-board #vote2 .selection-counter, html.ins-board #vote2 #vote2SelectedNames { display: none !important; }
     html.ins-board #vote2 #confirmVote2Btn { margin-top: 0 !important; }
     html.ins-board #vote2 #vote2LiveBoard { margin-top: 8px !important; padding: 8px 10px !important; }
-    html.ins-board #vote2 #vote2LiveFeedList { display: none !important; }
+    /* โหวตสด (ใคร → ใคร) แถวเดียวเลื่อนแนวนอน ไม่ดันจอ · ดูครบในแผ่น 🕘 */
+    html.ins-board #vote2 #vote2LiveFeedList { display: flex !important; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; max-height: 40px; padding-top: 4px !important; gap: 4px; scrollbar-width: none; }
+    html.ins-board #vote2 #vote2LiveFeedList .vote2-live-pill { flex: none; max-width: none; white-space: nowrap; font-size: 0.78rem; padding: 3px 8px; }
     /* ผลเกม: เลื่อนในกล่องผลได้ ปุ่มกลับห้องติดล่างกล่อง */
     html.ins-board #vote2Result { width: 100% !important; margin: 4px 0 8px !important; padding: 14px !important; box-sizing: border-box; max-height: calc(100dvh - 72px); overflow-y: auto; }
     html.ins-board #vote2Result .ins-end-actions { position: sticky; bottom: -14px; z-index: 1; margin: 10px -14px 0; padding: 10px 14px 14px; background: #19203a; }
@@ -4249,53 +4251,74 @@ $(function() {
         setVote2InteractionLocked(false);
     });
 
-    // ---------- ประวัติรอบ 🕘 (แผ่นล่างร่วม) · บันทึกเฉพาะตอนรอบจบ (vote2Ended) = คำลับ/จอมบงการเปิดเผยแล้ว · ไม่มีข้อมูลระหว่างเล่น ----------
-    var INS_HIST_KEY = 'insiderHistory:' + roomId;
-    function insHistLoad() { try { return JSON.parse(sessionStorage.getItem(INS_HIST_KEY) || '[]'); } catch (e) { return []; } }
-    function insFace(p) {
-        return '<span class="hs-av">' + (window.renderPlayerAvatar
-            ? window.renderPlayerAvatar({ playerId: p.playerId || p.name, avatar: p.avatar || '👤', avatarFrame: p.avatarFrame, avatarImage: p.avatarImage, color: p.color, playerName: p.name }, { size: 30 })
-            : escapeHtml(p.avatar || '👤')) + '</span>';
+    // ---------- ประวัติรอบ 🕘 (แผ่นล่างร่วม) · เก็บที่เซิร์ฟเวอร์ (room.insiderRoundLog) เฉพาะรอบที่จบแล้ว = คำลับ/จอมบงการเฉลยแล้ว
+    // ระหว่างชี้ตัว: โหวตสด (ใคร → ใคร) ซึ่งทุกคนเห็นบนกระดานอยู่แล้ว · ไม่มีข้อมูลลับของรอบปัจจุบัน
+    var HS = window.HistorySheet;
+    var insRoundLog = [];
+    var insLiveVotes = null; // { voterChoices } ล่าสุด ช่วง vote2 เท่านั้น
+    function insPlayerByKey(key) {
+        var list = typeof currentRoomPlayers !== 'undefined' ? currentRoomPlayers : [];
+        return list.find(function(p) { return p.playerId === key || p.displayName === key || p.playerName === key; }) || null;
     }
-    function recordInsiderHistory(result) {
-        if (!result) return;
-        var list = insHistLoad();
-        var key = JSON.stringify([result.word, (result.allRoles || []).map(function(r) { return r.name + r.role; }), result.hasWon, result.decidedBy || '']);
-        if (list.length && list[0].key === key) return; // rejoin ส่งผลเดิมซ้ำ
-        var byName = {};
-        (typeof currentRoomPlayers !== 'undefined' ? currentRoomPlayers : []).forEach(function(p) {
-            byName[p.displayName || p.playerName] = { name: p.displayName || p.playerName, playerId: p.playerId, avatar: p.avatar, avatarFrame: p.avatarFrame, avatarImage: p.avatarImage, color: p.color };
-            byName[p.playerName] = byName[p.displayName || p.playerName];
-        });
-        function who(name) { return byName[name] || { name: name }; }
-        list.unshift({
-            key: key,
-            word: result.word || null,
-            hasWon: !!result.hasWon,
-            timedOut: !!result.timedOut,
-            decidedBy: result.decidedBy || null,
-            insiders: (result.allRoles || []).filter(function(r) { return r.role === 'จอมบงการ'; }).map(function(r) { return who(r.name); }),
-            picked: result.pickedName ? who(result.pickedName) : null,
-            votes: (result.voteDetail || []).filter(function(v) { return v.nbVote2 > 0; }).slice(0, 3).map(function(v) { return { p: who(v.name), n: v.nbVote2 }; })
-        });
-        try { sessionStorage.setItem(INS_HIST_KEY, JSON.stringify(list.slice(0, 12))); } catch (e) { /* ignore */ }
-        paintInsiderHistory();
+    function insWho(ref) {
+        ref = ref || {};
+        var p = insPlayerByKey(ref.playerId) || insPlayerByKey(ref.name) || {};
+        var name = ref.name || p.displayName || p.playerName || '?';
+        var av = window.renderPlayerAvatar
+            ? window.renderPlayerAvatar({ playerId: p.playerId || ref.playerId || name, avatar: p.avatar || '👤', avatarFrame: p.avatarFrame, avatarImage: p.avatarImage, color: p.color, playerName: name }, { size: 30 })
+            : escapeHtml(p.avatar || '👤');
+        return HS.who('<span class="hs-av">' + av + '</span>', name);
     }
-    var insHist = window.HistorySheet ? window.HistorySheet.mount({ button: '#insHistBtn', title: 'ประวัติ', onOpen: function() { paintInsiderHistory(); } }) : null;
+    function insWinnerTag(r) {
+        if (r.timedOut || r.everyoneLoses) return HS.tag('⏰ หมดเวลา · ทุกคนแพ้', 'muted');
+        return r.hasWon ? HS.tag('🔵 พลเมืองชนะ', 'up') : HS.tag('🔴 จอมบงการชนะ', 'down');
+    }
+    function insRoundHtml(r) {
+        var out = '<div class="hs-sep">🎲 รอบ ' + escapeHtml(r.n) + '</div>' +
+            '<div class="hs-row" data-kind="word"><span class="hs-ico" aria-hidden="true">🔤</span><span class="hs-mid"><b>' + escapeHtml(r.word || '—') + '</b></span>' + insWinnerTag(r) + '</div>' +
+            '<div class="hs-row" data-kind="questions"><span class="hs-ico" aria-hidden="true">❓</span><span class="hs-mid">' + HS.tag('ถาม ' + (Number(r.questions) || 0) + ' ข้อ', 'gold') + '</span></div>';
+        (r.insiders || []).forEach(function(p) {
+            out += '<div class="hs-row" data-kind="insider"><span class="hs-ico" aria-hidden="true">🕵️</span>' + insWho(p) + '<span class="hs-mid"></span>' + HS.tag('จอมบงการ', 'down') + '</div>';
+        });
+        if (!(r.insiders || []).length && !r.timedOut) out += '<div class="hs-row" data-kind="insider"><span class="hs-ico" aria-hidden="true">🕵️</span><span class="hs-mid">' + HS.tag('ไม่มีจอมบงการ', 'muted') + '</span></div>';
+        if (r.picked) {
+            var caught = (r.insiders || []).some(function(p) { return p.name === r.picked.name; });
+            out += '<div class="hs-row" data-kind="picked"><span class="hs-ico" aria-hidden="true">' + (r.decidedBy === 'vote1' ? '🙋' : '🎯') + '</span>' + insWho(r.picked) + '<span class="hs-mid"></span>' +
+                HS.tag((r.decidedBy === 'vote1' ? 'คนทายถูก' : 'โดนชี้') + (caught ? ' · ✓ ใช่' : ' · ✗ ไม่ใช่'), caught ? 'up' : 'down') + '</div>';
+        }
+        (r.votes || []).forEach(function(v) {
+            out += '<div class="hs-row" data-kind="votes"><span class="hs-ico" aria-hidden="true">🗳️</span>' + insWho(v) + '<span class="hs-mid"></span><b class="hs-tag is-gold">' + escapeHtml(v.n) + ' เสียง</b></div>';
+        });
+        return out;
+    }
+    function insLiveHtml() {
+        var choices = (insLiveVotes && insLiveVotes.voterChoices) || [];
+        if (!choices.length) return '';
+        return '<div class="hs-sep">▶ โหวตตอนนี้</div>' + choices.map(function(c) {
+            return '<div class="hs-row" data-kind="live-vote">' + insWho({ name: c.voterName }) + '<span class="hs-ico" aria-hidden="true">👉</span><span class="hs-mid">' +
+                (c.targets || []).map(function(t) { return insWho({ name: t }); }).join('') + '</span></div>';
+        }).join('');
+    }
+    var insHist = HS ? HS.mount({ button: '#insHistBtn', title: 'ประวัติ', onOpen: function() { paintInsiderHistory(); requestInsiderRoundLog(); } }) : null;
     function paintInsiderHistory() {
         if (!insHist || !insHist.isOpen()) return;
-        var list = insHistLoad();
-        insHist.render(list.length ? list.map(function(r, i) {
-            var n = list.length - i;
-            return '<div class="hs-sep">🎲 รอบ ' + n + '</div>' +
-                '<div class="hs-row"><span class="hs-ico" aria-hidden="true">🔤</span><span class="hs-mid"><b>' + escapeHtml(r.word || '—') + '</b></span>' +
-                    '<span class="hs-ico" style="width:auto;padding:0 6px;white-space:nowrap" aria-hidden="true" title="' + (r.hasWon ? 'พลเมืองชนะ' : 'จอมบงการชนะ') + '">' + (r.timedOut ? '⏰' : (r.hasWon ? '🔵🏆' : '🔴🏆')) + '</span></div>' +
-                '<div class="hs-row"><span class="hs-ico" aria-hidden="true">🕵️</span><span class="hs-mid">' + (r.insiders.length ? r.insiders.map(insFace).join('') : '<small>—</small>') + '</span>' +
-                    (r.votes.length ? '<span class="hs-ico" aria-hidden="true">🗳️</span><span class="hs-mid">' + r.votes.map(function(v) { return insFace(v.p) + '<b class="hs-num">' + v.n + '</b>'; }).join('') + '</span>' : '') + '</div>';
-        }).join('') : '<div class="hs-empty">ยังไม่มีรอบที่จบ</div>', list.length);
+        var html = insLiveHtml() + insRoundLog.map(insRoundHtml).join('');
+        insHist.render(html || '<div class="hs-empty">ยังไม่มีรอบที่จบ</div>', true);
     }
+    function setInsiderRoundLog(log) {
+        insRoundLog = Array.isArray(log) ? log : [];
+        paintInsiderHistory();
+    }
+    function requestInsiderRoundLog() {
+        socket.emit('insider_requestRoundLog', {}, function(res) { if (res && res.success) setInsiderRoundLog(res.log); });
+    }
+    socket.on('insiderRoundLog', setInsiderRoundLog);
+    socket.on('connect', function() { setTimeout(requestInsiderRoundLog, 400); });
+    setTimeout(requestInsiderRoundLog, 600);
 
     socket.on('vote2Progress', function(progress) {
+        insLiveVotes = progress || null;
+        paintInsiderHistory();
         renderVote2Progress(progress);
         syncSubmittedVote2FromProgress(progress);
     });
@@ -4303,7 +4326,8 @@ $(function() {
         socket.on('vote2Ended', function(result) {
         console.log('[vote2Ended] Received:', result);
         lastVote2Result = result;
-        recordInsiderHistory(result);
+        insLiveVotes = null;
+        paintInsiderHistory();
         stopVote2Countdown();
         hideAllGameElements();
         

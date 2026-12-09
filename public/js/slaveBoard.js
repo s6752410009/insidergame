@@ -107,24 +107,38 @@
       const suit = ['♣', '♦', '♥', '♠'][id % 4];
       return '<span class="hs-card-mini' + (suit === '♦' || suit === '♥' ? ' is-red' : '') + '" aria-label="' + esc(rank + suit) + '">' + esc(rank) + '<i>' + suit + '</i></span>';
     }
+    const HS = global.HistorySheet;
+    function histWho(id) {
+      const p = state.seats.find(x => x.playerId === id);
+      return p ? HS.who('<span class="hs-av">' + avatar(p.avatar) + '</span>', p.name) : '';
+    }
     function histRow(f) {
-      const p = state.seats.find(x => x.playerId === f.playerId);
-      const av = p ? '<span class="hs-av">' + avatar(p.avatar) + '</span>' : '';
-      const row = (ico, mid, num) => '<div class="hs-row' + (f.playerId === playerId ? ' is-self' : '') + '" data-kind="' + esc(f.kind) + '">' + av +
-        '<span class="hs-ico" aria-hidden="true">' + ico + '</span><span class="hs-mid">' + mid + '</span>' + (num || '') + '</div>';
+      const row = (ico, mid, end) => '<div class="hs-row' + (f.playerId === playerId ? ' is-self' : '') + '" data-kind="' + esc(f.kind) + '">' + histWho(f.playerId) +
+        '<span class="hs-ico" aria-hidden="true">' + ico + '</span><span class="hs-mid">' + (mid || '') + '</span>' + (end || '') + '</div>';
       if (f.kind === 'play') return row('🃏', '<span class="hs-cards">' + f.cards.map(histCard).join('') + '</span>' + (f.cards.length > 1 ? '<small>×' + f.cards.length + '</small>' : ''));
-      if (f.kind === 'pass') return row('⏭️', '');
-      if (f.kind === 'placed') return row(PLACE_ICON[f.place - 1] || '🏁', '<small>' + esc(titles[f.place - 1] || '') + '</small>', '<span class="hs-num is-up">' + f.place + '</span>');
-      if (f.kind === 'pile-clear') return '<div class="hs-row" data-kind="pile-clear"><span class="hs-ico" aria-hidden="true">🧹</span><span class="hs-mid"></span></div>';
+      if (f.kind === 'pass') return row('⏭️', '', HS.tag('ผ่าน', 'muted'));
+      if (f.kind === 'placed') return row(PLACE_ICON[f.place - 1] || '🏁', '', HS.tag('ที่ ' + f.place + (titles[f.place - 1] ? ' · ' + titles[f.place - 1] : ''), f.place <= 2 ? 'up' : 'down'));
+      if (f.kind === 'pile-clear') return '<div class="hs-row" data-kind="pile-clear"><span class="hs-ico" aria-hidden="true">🧹</span><span class="hs-mid">' + HS.tag('ทุกคนผ่าน · เปิดกองใหม่', 'muted') + '</span></div>';
+      if (f.kind === 'exchange') return (f.pairs || []).map(x => '<div class="hs-row' + (x.from === playerId || x.to === playerId ? ' is-self' : '') + '" data-kind="exchange">' + histWho(x.from) +
+        '<span class="hs-ico" aria-hidden="true">⇄</span><span class="hs-mid">' + histWho(x.to) + '</span>' + HS.tag('แลก ' + x.count + ' ใบ', 'gold') + '</div>').join('') ||
+        '<div class="hs-row" data-kind="exchange"><span class="hs-ico" aria-hidden="true">⇄</span><span class="hs-mid">' + HS.tag('แลกไพ่ครบ', 'gold') + '</span></div>';
       if (f.kind === 'round-start') return '<div class="hs-sep">🎴 รอบ ' + esc(f.round) + '</div>';
-      if (f.kind === 'round-end') return '<div class="hs-sep">🏁 จบรอบ ' + esc(f.round) + '</div>';
-      if (f.kind === 'left') return row('🚪', '');
+      if (f.kind === 'round-end') return '<div class="hs-row" data-kind="round-end"><span class="hs-ico" aria-hidden="true">🏁</span><span class="hs-mid">' + HS.tag('จบรอบ ' + f.round, 'gold') + '</span></div>';
+      if (f.kind === 'left') return row('🚪', '', HS.tag('ออกจากห้อง', 'muted'));
       return '';
     }
     function paintHistory() {
       if (!hist || !hist.isOpen()) return;
-      const list = (state.feed || []).slice().reverse().map(histRow).filter(Boolean);
-      hist.render(list.length ? list.join('') : '<div class="hs-empty">ยังไม่มี</div>', list.length);
+      // ใหม่สุดอยู่บน · "เริ่มรอบ" ถูกเขียนก่อนแถวของรอบ → จัดกลุ่มให้หัวรอบอยู่เหนือแถวของรอบตัวเอง
+      const groups = [];
+      let cur = [];
+      (state.feed || []).slice().reverse().forEach(f => {
+        if (f.kind === 'round-start') { groups.push({ head: f, rows: cur }); cur = []; }
+        else cur.push(f);
+      });
+      if (cur.length) groups.push({ head: null, rows: cur });
+      const out = groups.map(g => (g.head ? histRow(g.head) : '') + g.rows.map(histRow).join('')).join('');
+      hist.render(out || '<div class="hs-empty">ยังไม่มี</div>', true);
     }
     function seats() {
       const nextKey = JSON.stringify([state.phase, state.turnId, state.self?.exchangeCount, state.seats]);

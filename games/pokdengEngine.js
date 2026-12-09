@@ -332,9 +332,9 @@ function pushFx(room, event) {
     state.fx = [...(state.fx || []), { seq: state.fxSeq, ...event }].slice(-16);
 }
 
-function pushHistory(room, icon, text, kind = null, by = null) {
+function pushHistory(room, icon, text, kind = null, by = null, meta = null) {
     room.gameState.history = [
-        { icon, text, kind, ...(by ? { by } : {}), at: new Date().toISOString() },
+        { icon, text, kind, ...(by ? { by } : {}), ...(meta || {}), at: new Date().toISOString() },
         ...(room.gameState.history || [])
     ].slice(0, 40);
 }
@@ -381,7 +381,7 @@ function applyRebuy(room, player, auto = false) {
     player.chips += REBUY_CHIPS;
     player.buyIn += REBUY_CHIPS;
     player.rebuyUsed = true;
-    pushHistory(room, '🪙', `${player.name} ขอชิปใหม่ +${REBUY_CHIPS}${auto ? ' (อัตโนมัติ)' : ''}`);
+    pushHistory(room, '🪙', `${player.name} ขอชิปใหม่ +${REBUY_CHIPS}${auto ? ' (อัตโนมัติ)' : ''}`, 'rebuy', player.playerId, { n: REBUY_CHIPS });
     pushFx(room, { kind: 'rebuy', playerId: player.playerId, amount: REBUY_CHIPS });
 }
 
@@ -571,7 +571,7 @@ function submitSkip(room, playerId, context = null) {
     player.decided = true;
     player.skipped = true;
     player.betTimeouts = 0;
-    pushHistory(room, '💤', `${player.name} ข้ามรอบนี้`);
+    pushHistory(room, '💤', `${player.name} ข้ามรอบนี้`, 'skip', player.playerId);
     return afterBetChange(room);
 }
 
@@ -593,7 +593,7 @@ function sitIn(room, player) {
         player.decided = false;
         player.skipped = false;
     }
-    pushHistory(room, '🙋', `${player.name} กลับมาเล่น`);
+    pushHistory(room, '🙋', `${player.name} กลับมาเล่น`, 'back', player.playerId);
 }
 
 function submitRebuy(room, playerId) {
@@ -858,7 +858,7 @@ function settleGroup(room, players, dealerEval, caught) {
             }
         }
         pool = leftover;
-        pushHistory(room, '⚠️', `เจ้ามือ ${dealer.name} จ่ายไม่ครบ — แบ่งจ่ายตามสัดส่วน`, 'shortfall');
+        pushHistory(room, '⚠️', `เจ้ามือ ${dealer.name} จ่ายไม่ครบ — แบ่งจ่ายตามสัดส่วน`, 'shortfall', dealer.playerId, { hand: state.handNumber });
     }
     winners.forEach(r => {
         r.player.chips += r.bet + r.won;
@@ -930,6 +930,7 @@ function settleHand(room) {
     state.handLog = [
         {
             handNumber: state.handNumber,
+            at: new Date().toISOString(),
             dealerId: dealer.playerId,
             dealer: { cards: state.lastResult.dealer.cards, label: dealerEval.label, delta: dealerDelta },
             rows: rows.map(r => ({ playerId: r.playerId, cards: r.cards, label: r.label, outcome: r.outcome, delta: r.delta, multiplier: r.multiplier }))
@@ -1081,7 +1082,7 @@ function autoResolvePhase(room) {
                 p.sittingOut = true;
                 p.decided = true;
                 p.skipped = true;
-                pushHistory(room, '💤', `${p.name} หมดเวลา ${AFK_BET_TIMEOUTS} รอบติดกัน — พักเล่น`);
+                pushHistory(room, '💤', `${p.name} หมดเวลา ${AFK_BET_TIMEOUTS} รอบติดกัน — พักเล่น`, 'sitout', p.playerId);
                 pushFx(room, { kind: 'sitout', playerId: p.playerId });
             } else if (p.chips >= MIN_BET && isConnected(room, p)) {
                 p.chips -= MIN_BET;
@@ -1211,7 +1212,7 @@ function handlePlayerLeft(room, playerId) {
 
     if (playerId === state.dealerId && inHandPhase) {
         refundBets(room);
-        pushHistory(room, '↩️', 'เจ้ามือออกกลางรอบ — ยกเลิกรอบนี้ คืนเดิมพันทุกคน');
+        pushHistory(room, '↩️', 'เจ้ามือออกกลางรอบ — ยกเลิกรอบนี้ คืนเดิมพันทุกคน', 'cancel', playerId, { hand: state.handNumber });
         return startHand(room);
     }
 

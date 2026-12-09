@@ -520,6 +520,8 @@ function resetGame(gameState) {
 
     gameState.word = '';
     gameState.countdown = null;
+    gameState.answeredQuestionIds = [];
+    gameState.roundLogged = false;
     gameState.resultVote1 = null;
     gameState.resultVote2 = null;
     gameState.status = '';
@@ -907,6 +909,37 @@ function recordInsiderStatsOnce(room) {
     notifyGameEndAfterRecord(room);
 }
 
+// ประวัติรอบ 🕘 ของห้อง (ฝั่งเซิร์ฟเวอร์ · รอด refresh/เปลี่ยนเครื่อง/รีสตาร์ต) — บันทึกเฉพาะตอนรอบจบ
+// = คำลับ/จอมบงการเฉลยแล้ว · ระหว่างเล่นไม่มีข้อมูลรอบปัจจุบันเลย
+const INSIDER_ROUND_LOG_MAX = 12;
+function recordInsiderRoundLog(room) {
+    const gs = room?.gameState;
+    const result = gs?.resultVote2;
+    if (!gs || !result || gs.roundLogged) return;
+    gs.roundLogged = true;
+    const byName = new Map((gs.players || []).map(p => [p.name, p]));
+    const who = name => {
+        const p = byName.get(name);
+        return { playerId: p?.playerId || null, name: name || '' };
+    };
+    room.insiderRoundCount = (Number(room.insiderRoundCount) || 0) + 1;
+    const entry = {
+        n: room.insiderRoundCount,
+        at: Date.now(),
+        word: result.word || gs.word || null,
+        hasWon: !!result.hasWon,
+        timedOut: !!result.timedOut,
+        everyoneLoses: !!result.everyoneLoses,
+        decidedBy: result.decidedBy || null,
+        questions: Array.isArray(gs.answeredQuestionIds) ? gs.answeredQuestionIds.length : 0,
+        insiders: (result.allRoles || []).filter(r => r.role === traitorRole).map(r => who(r.name)),
+        picked: result.pickedName ? who(result.pickedName) : null,
+        votes: (result.voteDetail || []).filter(v => v.nbVote2 > 0).slice(0, 3).map(v => ({ ...who(v.name), n: v.nbVote2 }))
+    };
+    room.insiderRoundLog = [entry, ...(Array.isArray(room.insiderRoundLog) ? room.insiderRoundLog : [])].slice(0, INSIDER_ROUND_LOG_MAX);
+    io.to(room.roomId).emit('insiderRoundLog', room.insiderRoundLog);
+}
+
 // หมดเวลาคุยแต่ยังไม่มีใครทายคำถูก → ทุกคนแพ้ (รวม GM และจอมบงการ)
 function endInsiderGameOnTimeout(room) {
     if (!room?.gameState || room.gameState.status !== 'in_progress') return;
@@ -933,6 +966,7 @@ function endInsiderGameOnTimeout(room) {
         allRoles: getInsiderScoringPlayers(gameState).map(p => ({ name: p.name, role: p.role }))
     };
     io.to(roomId).emit('vote2Ended', gameState.resultVote2);
+    recordInsiderRoundLog(room);
     recordInsiderStatsOnce(room);
     scheduleInsiderReturnToLobby(room);
 }
@@ -1194,6 +1228,7 @@ function finishInsiderRound(room) {
     gs.discussionEndsAt = null;
     if (gs.tiebreak) gs.tiebreak.endsAt = null;
     io.to(room.roomId).emit('vote2Ended', gs.resultVote2);
+    recordInsiderRoundLog(room);
     recordInsiderStatsOnce(room);
     scheduleInsiderReturnToLobby(room);
 }
@@ -13171,6 +13206,14 @@ io.sockets.on('connection', function(socket) {
         sendChatMessageToRoom(io, roomId, player.playerName, safeMessage, player.color, data.replyTo, playerId, player.avatar || '👤', player.avatarFrame || 'none', player.avatarImage || null);
     });
 
+    // ประวัติรอบ Insider 🕘 (เฉพาะรอบที่จบแล้ว) — ส่งให้คนที่เพิ่งเปิดหน้า/ต่อเน็ตใหม่
+    safeOn(socket, 'insider_requestRoundLog', function(data, callback) {
+        if (typeof callback !== 'function') return;
+        const room = socket.roomId ? roomManager.getRoom(socket.roomId) : null;
+        const member = room?.players?.some(p => p.playerId === socket.playerId);
+        callback({ success: !!member, log: member && Array.isArray(room.insiderRoundLog) ? room.insiderRoundLog : [] });
+    });
+
     // GM Quick Reaction (ผู้ดำเนินเกมตอบด่วน)
     safeOn(socket, 'gmReaction', function(data) {
         const roomId = socket.roomId;
@@ -13195,6 +13238,11 @@ io.sockets.on('connection', function(socket) {
             ? room.chatHistory.find(entry => entry && entry.messageId === targetMessageId)
             : null;
         if (historyEntry) historyEntry.gmReaction = data.reactionType;
+        // นับคำถามที่ GM ตอบในช่วงถาม–ตอบ (คำตอบเห็นกันทั้งห้องอยู่แล้ว) → ประวัติรอบ 🕘
+        if (room.gameState.status === 'in_progress' && targetMessageId) {
+            const answered = Array.isArray(room.gameState.answeredQuestionIds) ? room.gameState.answeredQuestionIds : [];
+            if (!answered.includes(targetMessageId)) room.gameState.answeredQuestionIds = [...answered, targetMessageId].slice(-500);
+        }
 
         // ส่ง reaction ไปให้ทุกคนในห้อง
         io.to(roomId).emit('gmReactionReceived', {

@@ -167,8 +167,10 @@ function exchangeCards(room,id,ids,step) {
             low.hand=low.hand.filter(c=>!tribute.includes(c)).concat(e.returns).sort((a,b)=>a-b);
             high.hand=high.hand.filter(c=>!e.returns.includes(c)).concat(tribute).sort((a,b)=>a-b);
         });
+        // ใครแลกกับใครกี่ใบ = รู้กันทั้งโต๊ะ (ตามตำแหน่ง) · ไม่ใส่ไพ่ที่แลก
+        const pairs=s.exchanges.map(e=>({ from:e.from, to:e.to, count:e.count }));
         s.exchanges=[]; s.phase='turn'; s.turnId=s.openingId; s.firstPlay=false;
-        log(s,'แลกไพ่ครบแล้ว · สลาฟเปิดกอง', 'exchange');
+        log(s,'แลกไพ่ครบแล้ว · สลาฟเปิดกอง', 'exchange', null, { pairs });
     }
     deadline(s);
 }

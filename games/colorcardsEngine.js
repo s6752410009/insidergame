@@ -399,14 +399,14 @@ function startRound(room, rng = Math.random, presetDeck = null) {
     const card = getCard(first);
     state.currentColor = card.color;
 
-    pushHistory(room, '🎴', `รอบที่ ${state.round} — แจกคนละ ${HAND_SIZE} ใบ ใบแรก ${cardLabel(card)}`, 'round');
+    pushHistory(room, '🎴', `รอบที่ ${state.round} — แจกคนละ ${HAND_SIZE} ใบ ใบแรก ${cardLabel(card)}`, 'round', { round: state.round, top: describeCard(first) });
     pushFx(room, { kind: 'deal', round: state.round, top: describeCard(first), dealerId: seats[dealer].playerId });
 
     const firstIdx = nextActiveIndex(room, dealer, 1);
     const firstSeat = seats[firstIdx];
     state.turn = { playerId: seats[dealer].playerId, drawnCardId: null, startedAt: Date.now(), seq: state.turnSeq };
     if (card.kind === 'skip') {
-        pushHistory(room, '⛔', `ใบแรกเป็นข้าม — ${firstSeat.name} โดนข้าม`);
+        pushHistory(room, '⛔', `ใบแรกเป็นข้าม — ${firstSeat.name} โดนข้าม`, 'first', { by: firstSeat.playerId, effect: 'skip' });
         pushFx(room, { kind: 'skip', playerId: firstSeat.playerId });
         state.turn.playerId = firstSeat.playerId;
         advance(room, 1);
@@ -414,21 +414,21 @@ function startRound(room, rng = Math.random, presetDeck = null) {
         if (activeSeats(room).length > 2) {
             state.direction = -1;
             pushFx(room, { kind: 'reverse', direction: -1 });
-            pushHistory(room, '🔁', `ใบแรกเป็นกลับทิศ — ${seats[dealer].name} (คนแจก) เริ่มก่อน แล้ววนทางซ้าย`);
+            pushHistory(room, '🔁', `ใบแรกเป็นกลับทิศ — ${seats[dealer].name} (คนแจก) เริ่มก่อน แล้ววนทางซ้าย`, 'first', { by: seats[dealer].playerId, effect: 'rev' });
         } else {
             pushFx(room, { kind: 'skip', playerId: firstSeat.playerId });
-            pushHistory(room, '🔁', `ใบแรกเป็นกลับทิศ (2 คน = ข้าม) — ${seats[dealer].name} เริ่มก่อน`);
+            pushHistory(room, '🔁', `ใบแรกเป็นกลับทิศ (2 คน = ข้าม) — ${seats[dealer].name} เริ่มก่อน`, 'first', { by: seats[dealer].playerId, effect: 'rev' });
         }
         setTurn(room, dealer);
     } else if (card.kind === 'd2') {
         drawCards(room, firstSeat, 2, rng);
-        pushHistory(room, '➕', `ใบแรกเป็น +2 — ${firstSeat.name} จั่ว 2 แล้วโดนข้าม`);
+        pushHistory(room, '➕', `ใบแรกเป็น +2 — ${firstSeat.name} จั่ว 2 แล้วโดนข้าม`, 'first', { by: firstSeat.playerId, effect: 'd2', n: 2 });
         pushFx(room, { kind: 'penalty', playerId: firstSeat.playerId, count: 2, reason: 'd2' });
         state.turn.playerId = firstSeat.playerId;
         advance(room, 1);
     } else {
         if (card.kind === 'wild') {
-            pushHistory(room, '🌈', `ใบแรกเป็นเปลี่ยนสี — ${firstSeat.name} ลงสีไหนก็ได้`);
+            pushHistory(room, '🌈', `ใบแรกเป็นเปลี่ยนสี — ${firstSeat.name} ลงสีไหนก็ได้`, 'first', { by: firstSeat.playerId, effect: 'wild' });
         }
         setTurn(room, firstIdx);
     }
@@ -675,7 +675,7 @@ function drawCard(room, playerId, context = null, rng = Math.random) {
     const got = drawCards(room, seat, 1, rng);
     pushFx(room, { kind: 'draw', playerId, count: got.length });
     if (!got.length) {
-        pushHistory(room, '🫙', `${seat.name} จั่วไม่ได้ (ไพ่หมดกอง) — ผ่าน`);
+        pushHistory(room, '🫙', `${seat.name} จั่วไม่ได้ (ไพ่หมดกอง) — ผ่าน`, 'empty', { by: playerId });
         advance(room, 1);
         return state;
     }
@@ -697,7 +697,7 @@ function drawCard(room, playerId, context = null, rng = Math.random) {
 function passTurn(room, playerId, context = null) {
     const { state, seat } = assertTurn(room, playerId, context);
     if (!state.turn.drawnCardId) throw new Error('ต้องจั่วก่อนถึงจะผ่านได้');
-    pushHistory(room, '⏭️', `${seat.name} เก็บใบที่จั่วไว้ — ผ่าน`);
+    pushHistory(room, '⏭️', `${seat.name} เก็บใบที่จั่วไว้ — ผ่าน`, 'pass', { by: playerId });
     pushFx(room, { kind: 'pass', playerId });
     advance(room, 1);
     return state;
@@ -894,7 +894,7 @@ function autoResolvePhase(room, rng = Math.random) {
     }
     if (!isBotId(seat.playerId)) seat.idle = (Number(seat.idle) || 0) + 1;
     if (state.turn.drawnCardId) {
-        pushHistory(room, '⏰', `${seat.name} หมดเวลา — ผ่าน`);
+        pushHistory(room, '⏰', `${seat.name} หมดเวลา — ผ่าน`, 'timeout', { by: seat.playerId, n: 0 });
         pushFx(room, { kind: 'timeout', playerId: seat.playerId });
         advance(room, 1);
         return state;
@@ -905,7 +905,7 @@ function autoResolvePhase(room, rng = Math.random) {
     state.pendingKind = null;
     pushFx(room, { kind: count > 1 ? 'penalty' : 'draw', playerId: seat.playerId, count: got.length, reason: 'stack' });
     pushFx(room, { kind: 'timeout', playerId: seat.playerId });
-    pushHistory(room, '⏰', `${seat.name} หมดเวลา — จั่ว ${got.length} ใบแล้วผ่าน`);
+    pushHistory(room, '⏰', `${seat.name} หมดเวลา — จั่ว ${got.length} ใบแล้วผ่าน`, 'timeout', { by: seat.playerId, n: got.length });
     advance(room, 1);
     return state;
 }
