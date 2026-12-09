@@ -24,6 +24,7 @@
     { id: 'hilo', game: 'hilo', ico: '🎲', label: 'ไฮโล', blurb: 'เขย่าเต๋า 3 ลูก แทงต่ำ สูง ไฮ 11 ตอง', group: 'cards' },
     { id: 'fishprawncrab', game: 'fishprawncrab', ico: '🦀', label: 'น้ำเต้าปูปลา', blurb: 'แทงรูป ออกกี่ลูกได้เท่านั้นเท่า', group: 'cards' },
     { id: 'dummy', game: 'dummy', ico: '🃏', label: 'ดัมมี่', blurb: 'จั่ว เก็บ เกิด ฝาก แล้วน็อก', group: 'cards' },
+    { id: 'liardice', game: 'liardice', ico: '🎲', label: 'เต๋าโกหก', blurb: 'ทายเต๋าใต้ถ้วยทั้งโต๊ะ บลัฟหรือจับโกหก', group: 'cards' },
     { id: 'codenames', game: 'codenames', ico: '🕵️', label: 'สายลับคำใบ้', blurb: 'ใบ้คำเดียว ให้ทีมเปิดสายลับให้ครบ', group: 'team' },
     { id: 'wavelength', game: 'wavelength', ico: '📡', label: 'คลื่นความคิด', blurb: 'ใบ้ 1 คำ ทีมหมุนเข็มให้ตรงเป้า', group: 'team' },
     { id: 'drawguess', game: 'drawguess', ico: '🎨', label: 'วาดแล้วทาย', blurb: 'ผลัดกันวาด ที่เหลือแข่งกันทาย', group: 'team' },
@@ -1103,6 +1104,37 @@
         <li><i>🏆</i><span>เล่น 3 มือ <strong>แต้มรวมมากสุดชนะ</strong></span></li>
       </ul>
       <%- guideNav('dummy') %>
+    </article>
+
+    <%
+      // เต๋าแบบเดียวกับกระดานเต๋าโกหก (liarDiceBoard) — ชิปทาย "จำนวน × หน้า" และลูกที่นับเรืองทอง
+      const ldBid = function (q, f) { return '<span class="ldp-bid"><b>' + q + '</b><i>×</i>' + dtDie(f) + '</span>'; };
+      const ldHit = function (f, hit) { return '<span class="ldp-d' + (hit ? ' is-hit' : '') + '">' + dtDie(f) + '</span>'; };
+    %>
+    <article class="guide-card hp-game mode-dice" id="liardice">
+      <%- guideHead('liardice', ['🎲 เต๋า 5 ลูก', '🤖 มีบอท', '⏱ ตาละ 20 วิ']) %>
+      <h2>ทายเต๋าทั้งโต๊ะ → ทายสูงขึ้น หรือ โกหก!</h2>
+      <p>ทุกคนเขย่าเต๋า 5 ลูกใต้ถ้วย เห็นแค่ของตัวเอง · ทาย <strong>จำนวน × หน้า</strong> = ทั้งโต๊ะมีหน้านั้นอย่างน้อยเท่านั้นลูก · <strong>เต๋า 1 นับเป็นทุกหน้า</strong></p>
+
+      <h3 class="guide-sub">ทายต่อจาก <%- ldBid(3, 4) %></h3>
+      <div class="dtp-grid">
+        <%- dtPay(ldBid(4, 2), 'จำนวนมากขึ้น', '✓', 'หน้าไหนก็ได้', 'low') %>
+        <%- dtPay(ldBid(3, 5), 'หน้าสูงขึ้น', '✓', 'จำนวนเท่าเดิม', 'low') %>
+        <%- dtPay(ldBid(3, 3), 'หน้าต่ำลง', '✕', 'ทายแบบนี้ไม่ได้', 'lose') %>
+      </div>
+
+      <h3 class="guide-sub">โกหก! = เปิดถ้วยแล้วนับ (ทาย <%- ldBid(4, 5) %>)</h3>
+      <div class="ldp-count"><%- [5, 1, 3, 5, 2, 6, 1, 4].map(function (f) { return ldHit(f, f === 5 || f === 1); }).join('') %><span class="dtp-x">นับได้ 4</span></div>
+      <div class="dtp-grid">
+        <%- dtPay(ldHit(5, true) + '<b>≥</b>', 'นับได้ถึง', 'คนจับ −1', 'ทายจริง', 'eleven') %>
+        <%- dtPay(ldHit(5, true) + '<b>&lt;</b>', 'นับไม่ถึง', 'คนทาย −1', 'จับโกหกได้', 'high') %>
+      </div>
+
+      <ul class="hp-points">
+        <li><i>🎲</i><span>คนเสียเต๋า<strong>เริ่มรอบใหม่</strong> · เต๋าหมดคือตกรอบ</span></li>
+        <li><i>🏆</i><span>เหลือเต๋า<strong>คนสุดท้ายชนะ</strong> · 🕘 ดูประวัติทุกรอบได้</span></li>
+      </ul>
+      <%- guideNav('liardice') %>
     </article>
 
     <%

@@ -1,6 +1,6 @@
 {
   "name": "concept-boardgame",
-  "version": "6.13.0",
+  "version": "6.14.0",
   "dependencies": {
     "body-parser": "^1.20.4",
     "compression": "^1.8.1",
@@ -60,6 +60,8 @@
     "smoke:dice:mobile": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/browser-dice-mobile.js",
     "build:dummy:cover": "node scripts/build-dummy-cover.js",
     "smoke:dummy:mobile": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/browser-dummy-mobile.js",
+    "build:liardice:cover": "node scripts/build-liardice-cover.js",
+    "smoke:liardice:mobile": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/browser-liardice-mobile.js",
     "build:dice:symbols": "node scripts/build-fishprawncrab-symbols.js",
     "build:dice:covers": "node scripts/build-dice-covers.js",
     "build:mystery:cover": "node scripts/build-mystery-cover.js",

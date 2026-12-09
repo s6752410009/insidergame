@@ -1,14 +1,123 @@
 <%- contentFor('content') %>
-<%# เต๋าโกหก — หน้าชั่วคราว (Task 2) ให้ route render ได้และโหลด state จาก socket · กระดานจริงมาใน Task 3
-    state ที่ฝังมาเป็นของผู้ดูคนเดียว (engine.buildClientState) — เต๋าคนอื่นไม่มาก่อนเปิดถ้วย %>
-<div id="liardice-board" data-room-id="<%= room.roomId %>" data-mode="liardice"
-  style="max-width:640px;margin:24px auto;padding:16px;text-align:left;background:#1d2026;color:#f3f4f6;border-radius:16px">
-  <h1 style="font-size:1.2rem;margin:0 0 8px">เต๋าโกหก</h1>
-  <p id="liardice-phase" style="margin:0">
-    <%= liarDiceState ? ('รอบ ' + liarDiceState.round + ' · ' + liarDiceState.phase) : 'กำลังโหลดโต๊ะ…' %>
-  </p>
-  <p id="liardice-dice" style="margin:8px 0 0"></p>
-  <p style="margin:12px 0 0"><a href="/room/<%= encodeURIComponent(room.roomId) %>" style="color:#ffd66b">กลับห้อง</a></p>
+<%# เต๋าโกหก — จอเดียวไม่เลื่อน (390×844, 360×740) · สื่อด้วยภาพ: ถ้วย เต๋า 3D ชิปทาย อวาตาร์ ป้ายฉลอง
+    แบบอย่างคือดัมมี่/เศรษฐี/โต๊ะเต๋า (โทเคนสีกรมท่า/ทอง ฟอนต์ Chakra Petch ป้ายริบบิ้น แผง /m)
+    อ้างอิงคอมโพเนนต์: Material Design 3 (Apache-2.0) — top app bar, segmented buttons, stepper, bottom sheet
+    สไตล์อยู่ /static/css/liarDiceBoard.css · การทำงานอยู่ /js/liarDiceBoard.js
+    state มาทาง socket 'liardice_state' — เต๋าคนอื่นไม่เคยมาถึงหน้านี้ก่อนเปิดถ้วย %>
+<link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/chatPanel.css">
+<link rel="stylesheet" href="/static/css/liarDiceBoard.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
+
+<div id="ldConn" class="ld-toast is-conn" hidden>กำลังเชื่อมต่อใหม่...</div>
+
+<div id="liardice-board" class="ld" data-room-id="<%= room.roomId %>" data-mode="liardice" data-phase="<%= typeof liarDiceState !== 'undefined' && liarDiceState ? liarDiceState.phase : 'lobby' %>">
+  <div class="ld-top">
+    <button type="button" class="ld-icon ld-exit" id="ldExitBtn" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">ออก</button>
+    <div class="ld-round" id="ldRound"><span class="ld-round-ico" aria-hidden="true">🎲</span><b id="ldRoundTxt">รอบ –</b></div>
+    <span class="ld-top-gap"></span>
+    <button type="button" class="ld-icon ld-icon--emoji" id="ldHistBtn" aria-label="ประวัติรอบ" title="ประวัติรอบ"><span aria-hidden="true">🕘</span><b class="ld-hist-n" id="ldHistN" hidden></b></button>
+    <button type="button" class="ld-icon" id="ldHelpBtn" data-control-icon="help" aria-label="กติกา" title="กติกา">?</button>
+    <button type="button" class="ld-icon" id="ldSoundBtn" data-control-icon="sound" aria-pressed="true" aria-label="เสียงเกม" title="เสียงเกม">เสียง</button>
+    <button type="button" id="toggleChat" class="ld-icon ld-chat-btn" aria-expanded="false" aria-controls="chatBox" data-control-icon="chat" aria-label="แชท" title="แชท">แชท <span id="chatUnreadDot" class="unread-dot" style="display:none;"></span></button>
+  </div>
+
+  <div class="ld-opps" id="ldOpps" aria-label="คู่แข่ง"></div>
+
+  <div class="ld-now" id="ldNow" role="status" aria-live="polite">
+    <span class="ld-now-ico" id="ldNowIco" aria-hidden="true">🎲</span>
+    <b class="ld-now-txt" id="ldNowText">กำลังเปิดโต๊ะ</b>
+    <span class="ld-now-sec" id="ldNowSec"></span>
+    <span class="ld-now-bar" aria-hidden="true"><i id="ldNowBar"></i></span>
+  </div>
+
+  <div class="ld-table" id="ldTable">
+    <span class="ld-total" id="ldTotal"></span>
+    <div class="ld-bid" id="ldBid" aria-live="polite"></div>
+    <div class="ld-reveal" id="ldReveal" hidden></div>
+    <div class="ld-trail" id="ldTrail" data-hscroll role="list" aria-label="การทายรอบนี้"></div>
+  </div>
+
+  <div class="ld-mine" id="ldMine" aria-label="เต๋าของฉัน"></div>
+
+  <div class="ld-dock" id="ldDock">
+    <div class="ld-faces" id="ldFaces" role="radiogroup" aria-label="หน้าเต๋าที่ทาย"></div>
+    <div class="ld-row">
+      <div class="ld-step" role="group" aria-label="จำนวน">
+        <button type="button" class="ld-step-btn" id="ldQtyMinus" aria-label="ลดจำนวน">−</button>
+        <span class="ld-step-val" id="ldQty" aria-live="polite"></span>
+        <button type="button" class="ld-step-btn" id="ldQtyPlus" aria-label="เพิ่มจำนวน">+</button>
+      </div>
+      <button type="button" class="ld-btn ld-btn--primary" id="ldBidBtn" disabled>ทาย</button>
+      <button type="button" class="ld-btn ld-btn--liar" id="ldCallBtn" disabled>โกหก!</button>
+    </div>
+  </div>
+</div>
+
+<div class="ld-fx" id="ldFx" aria-hidden="true"></div>
+<div class="ld-sheet" id="ldSheet" role="dialog" aria-modal="true" aria-labelledby="ldSheetTitle" hidden>
+  <div class="ld-sheet-scrim" data-close="1"></div>
+  <div class="ld-sheet-card" id="ldSheetCard"></div>
+</div>
+<div class="ld-end" id="ldEnd" role="dialog" aria-modal="true" aria-label="สรุปผล" hidden></div>
+
+<div id="ldDebug" class="ld-debug" hidden role="dialog" aria-label="เมนูทดสอบ /m">
+  <div class="ld-debug-head" id="ldDebugHead">
+    <span class="ld-debug-title">🛠 /m</span>
+    <span class="ld-dbg-headtgt" id="ldDbgHeadTarget" aria-live="polite"></span>
+    <span class="ld-debug-tools">
+      <button type="button" id="ldDebugToggle" class="ld-debug-toggle" aria-label="ย่อ">–</button>
+      <button type="button" id="ldDebugClose" class="ld-debug-toggle" aria-label="ปิดเมนูทดสอบ">✕</button>
+    </span>
+  </div>
+  <div class="ld-debug-body">
+    <div class="ld-dbg-target">
+      <span class="ld-dbg-lbl">🎯 ทำกับ:</span><b id="ldDbgTargetName">—</b>
+      <div id="ldDbgTargets" class="ld-dbg-targets" role="radiogroup" aria-label="เลือกผู้เล่นเป้าหมาย"></div>
+    </div>
+    <div class="ld-dbg-status" id="ldDbgStatus" role="status" aria-live="polite"></div>
+
+    <details class="ld-dbg-sec" open><summary>👀 ดูเต๋า <small>ทุกถ้วย</small></summary>
+      <div class="ld-dbg-reveal" id="ldDbgReveal"></div>
+    </details>
+
+    <details class="ld-dbg-sec" open><summary>🎲 ตั้งเต๋า <small>แตะลูกเพื่อเปลี่ยนหน้า</small></summary>
+      <div class="ld-dbg-set" id="ldDbgSet"></div>
+      <div class="ld-dbg-grid">
+        <button type="button" data-dbg="setDice">🎲 ตั้งเต๋านี้</button>
+        <button type="button" data-dbg="takeDie" class="is-ghost">➖ เอาออก 1</button>
+        <button type="button" data-dbg="giveDie" class="is-ghost">➕ ให้ 1 ลูก</button>
+      </div>
+    </details>
+
+    <details class="ld-dbg-sec"><summary>⏰ เวลา · 🤖 บอท · 🏁 รอบ</summary>
+      <div class="ld-dbg-grid">
+        <button type="button" data-dbg="skipTimer" class="is-ghost">⏭ ข้ามเวลา</button>
+        <button type="button" data-dbg="botTurn" class="is-ghost">🤖 บอทเล่นตานี้</button>
+        <button type="button" data-dbg="endRound" class="is-danger">🏁 จบรอบนี้</button>
+      </div>
+    </details>
+    <div class="ld-debug-note">ไม่แจ้งในแชท · ดูอย่างเดียวยังนับสถิติ · แก้เกม = ไม่นับ</div>
+  </div>
+</div>
+
+<div id="chatBox" class="chat-box" role="dialog" aria-modal="true" aria-labelledby="ldChatTitle" aria-hidden="true" style="display:none;">
+  <div class="chat-header">
+    <div class="chat-title" id="ldChatTitle">แชท</div>
+    <button type="button" id="closeChat" class="chat-close" aria-label="ปิดแชท">✕</button>
+  </div>
+  <div id="replyPreview" class="chat-reply-preview-bar" style="display:none;">
+    <div class="reply-content">
+      <span class="reply-indicator">ตอบกลับ</span>
+      <span class="reply-player-name"></span>:
+      <span class="reply-message-content"></span>
+    </div>
+    <button type="button" class="reply-cancel-btn" aria-label="ยกเลิกการตอบกลับ">✕</button>
+  </div>
+  <div id="chatMessages" class="chat-messages" role="log" aria-live="polite"></div>
+  <div class="chat-input-wrap">
+    <textarea id="chatInput" rows="1" placeholder="พิมพ์ข้อความ..." aria-label="พิมพ์ข้อความ"></textarea>
+    <button type="button" id="sendChat" class="btn-chat-send" aria-label="ส่ง">ส่ง</button>
+  </div>
 </div>
 
 <%- contentFor('script') %>
@@ -16,28 +125,13 @@
   window.__LIARDICE__ = {
     roomId: <%- JSON.stringify(String(room.roomId)) %>,
     playerId: <%- JSON.stringify(String(player.playerId || '')) %>,
+    playerName: <%- JSON.stringify(String(player.name || player.playerName || '')).replace(/</g, '\\u003c') %>,
+    isHost: <%= room.admin === true ? 'true' : 'false' %>,
     isSiteAdmin: <%= room.isSiteAdmin === true ? 'true' : 'false' %>,
     state: <%- JSON.stringify(typeof liarDiceState !== 'undefined' && liarDiceState ? liarDiceState : null).replace(/</g, '\\u003c') %>
   };
-  (function() {
-    var boot = window.__LIARDICE__;
-    var phaseEl = document.getElementById('liardice-phase');
-    var diceEl = document.getElementById('liardice-dice');
-    function render(state) {
-      if (!state || state.mode !== 'liardice') return;
-      boot.state = state;
-      phaseEl.textContent = 'รอบ ' + state.round + ' · ' + state.phase;
-      diceEl.textContent = state.self && state.self.dice.length ? 'เต๋าของคุณ: ' + state.self.dice.join(' ') : '';
-    }
-    render(boot.state);
-    if (typeof io !== 'function') return;
-    var socket = io({ reconnection: true, transports: ['websocket', 'polling'] });
-    socket.on('connect', function() {
-      socket.emit('initPlayer', boot.playerId);
-      socket.emit('setRoom', { roomId: boot.roomId, playerId: boot.playerId });
-      socket.emit('liardice_requestState', { roomId: boot.roomId });
-    });
-    socket.on('liardice_state', render);
-    socket.on('redirectToLobby', function() { window.location.href = '/room/' + boot.roomId; });
-  })();
 </script>
+<script src="/js/chatPanel.js"></script>
+<script src="/js/roomExit.js"></script>
+<script src="/assets/games/setthi/setthi-art.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
+<script src="/js/liarDiceBoard.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>

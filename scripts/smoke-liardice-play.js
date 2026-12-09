@@ -240,7 +240,7 @@ async function scenarioBots(base) {
     assert(s0.self.dice.length === 5 && s0.self.dice.every(d => d >= 1 && d <= 6) && s0.totalDice === 30, 'คนละ 5 ลูก รวม 30');
     assert(s0.players.every(p => p.diceCount === 5), 'ทุกที่นั่งเห็นแค่จำนวนเต๋า');
     const html = await (await fetch(`${base}/game/${roomId}?playerId=${encodeURIComponent(human.id)}`)).text();
-    assert(html.includes('id="liardice-board"') && html.includes('liardice_requestState'), 'หน้าเกม render กระดานเต๋าโกหก (ชั่วคราว)');
+    assert(html.includes('id="liardice-board"') && html.includes('/js/liarDiceBoard.js'), 'หน้าเกม render กระดานเต๋าโกหก');
     assert(!/debugUsed|"eliminated"/.test(html), 'หน้าเกมไม่ฝังข้อมูลหลังบ้าน');
 
     // ถึงตาคนจริงเมื่อไร ลองคำสั่งผิดก่อน (state ไม่ขยับ)

@@ -1469,3 +1469,13 @@ body.content .container-fluid {
 .dmp-card.is-pick { transform: translateY(-8px); box-shadow: 0 0 0 2px #f5c86b, 0 6px 12px rgba(0, 0, 0, 0.4); }
 .dmp-take { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0 4px; padding: 10px 12px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.05); }
 .dmp-tile.is-speto .dmp-card + .dmp-card { margin-left: 8px; }
+
+/* ---------- เต๋าโกหก: ชิปทาย + ลูกที่นับเรืองทอง (แบบกระดาน liarDiceBoard) ---------- */
+.ldp-bid { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px 2px 10px; border-radius: 999px; background: linear-gradient(180deg, #f8d98a, #e0a93c); color: #1a2332; vertical-align: middle; }
+.ldp-bid b { font-family: 'Chakra Petch', sans-serif; font-size: 1.05rem; }
+.ldp-bid i { font-style: normal; font-weight: 700; }
+.ldp-bid .dtp-die { width: 24px; height: 24px; padding: 3px; }
+.ldp-count { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 4px; padding: 10px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.05); }
+.ldp-d { display: inline-flex; border-radius: 8px; opacity: 0.45; }
+.ldp-d.is-hit { opacity: 1; box-shadow: 0 0 0 2px #ffe28a, 0 0 12px rgba(255, 214, 107, 0.8); }
+.dtp-art > b { color: #fff; font-family: 'Chakra Petch', sans-serif; font-size: 1.2rem; }
