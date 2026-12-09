@@ -307,14 +307,15 @@ function lobbyPicks(room) {
 
 function lobbyMembers(room) {
     const picks = lobbyPicks(room);
+    // บอท (bot_ id, socket ปลอม) นั่งเป็นผู้เล่นได้ — หัวห้องเติมผ่าน codenames_addBots แล้วระบบจัดทีมให้ (assignBotSeat)
     return (room.players || [])
-        .filter(p => !isBotId(p.playerId))
         .map(p => {
             const pick = picks[p.playerId] || null;
             return {
                 playerId: p.playerId,
                 name: displayName(p),
                 online: !!p.socketId,
+                isBot: isBotId(p.playerId),
                 team: pick && isTeam(pick.team) ? pick.team : null,
                 role: pick ? (pick.role === 'spectator' ? 'spectator' : (isTeam(pick.team) ? (pick.role === 'spymaster' ? 'spymaster' : 'operative') : null)) : null
             };
@@ -381,6 +382,19 @@ function shuffleTeams(room, rng = Math.random) {
         counts[team] += 1;
     });
     return writePicks(room, next);
+}
+
+/** บอทที่เพิ่งเข้าห้องรอ: ลงทีมที่คนน้อยกว่า · ทีมนั้นยังไม่มีหัวหน้า = เป็นหัวหน้า ไม่งั้นเป็นลูกทีม */
+function assignBotSeat(room, botId) {
+    assertLobby(room);
+    if (!isBotId(botId) || !roomPlayer(room, botId)) return lobbyPicks(room);
+    const picks = { ...lobbyPicks(room) };
+    const seated = Object.keys(picks).filter(id => roomPlayer(room, id) && picks[id] && isTeam(picks[id].team));
+    const count = team => seated.filter(id => picks[id].team === team).length;
+    const hasMaster = team => seated.some(id => picks[id].team === team && picks[id].role === 'spymaster');
+    const team = count('blue') < count('red') ? 'blue' : 'red';
+    picks[botId] = { team, role: hasMaster(team) ? 'operative' : 'spymaster' };
+    return writePicks(room, picks);
 }
 
 // ทีมเดียวที่มีคน (อีกทีมว่าง) = โหมดร่วมมือ · คืนสีทีม หรือ null ถ้าเป็นโหมดสองทีม/ยังไม่มีใคร
@@ -453,7 +467,6 @@ function startGame(room, rng = Math.random, now = Date.now()) {
     // คู่มือ: สองทีม = กุญแจบอกทีมเริ่ม (สุ่ม) · ร่วมมือ = ทีมผู้เล่นเริ่มก่อน
     const startingTeam = coopTeam || (rng() < 0.5 ? 'red' : 'blue');
     const roster = (room.players || [])
-        .filter(p => !isBotId(p.playerId))
         .map(p => {
             const pick = picks[p.playerId];
             // คนที่หลุดตอนเริ่มและยังไม่ได้เลือกทีม = ผู้ชม
@@ -1257,6 +1270,7 @@ function buildAdminReveal(room) {
 }
 
 module.exports = {
+    assignBotSeat,
     id: MODE,
     label: 'สายลับคำใบ้',
     description: 'สองทีมแข่งกันหาสายลับบนกระดาน 25 คำ — หัวหน้าใบ้คำเดียว ลูกทีมช่วยกันเปิด ระวังมือสังหาร · 4–12 คน (2–3 คนเล่นทีมเดียวได้)',

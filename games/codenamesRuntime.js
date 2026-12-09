@@ -9,6 +9,8 @@
  */
 
 const engine = require('./codenamesEngine');
+const botKit = require('./partyBotKit');
+const { createCodenamesBotPlan } = require('./codenamesBots');
 
 const MODE = 'codenames';
 const TICK_MS = Number(process.env.CODENAMES_TICK_MS) || 1000;
@@ -25,7 +27,18 @@ module.exports = function createCodenamesRuntime(getDeps) {
         return isRoom(room) && room.gameState && room.gameState.status === 'playing';
     }
 
+    // บอท (games/codenamesBots.js): ตั้งเวลาใหม่ทุกครั้งที่ยิง state
+    const botPlan = createCodenamesBotPlan(engine, room => emitRoomState(room));
+    const bots = botKit.createBotScheduler({
+        label: MODE,
+        getRoom: roomId => deps().roomManager.getRoom(roomId),
+        isRoom: room => isPlaying(room),
+        plan: room => botPlan(room),
+        report: (room, error) => { if (typeof deps().reportGameError === 'function') deps().reportGameError(room, '[codenames] bot action failed', error); }
+    });
+
     function clearTimers(roomId) {
+        bots.clear(roomId);
         const handle = tickers.get(roomId);
         if (handle) {
             clearInterval(handle);
@@ -68,6 +81,7 @@ module.exports = function createCodenamesRuntime(getDeps) {
         if (!isRoom(room)) return;
         const { io } = deps();
         ensureTicker(room);
+        if (!targetSocketId) bots.schedule(room);
         if (targetSocketId && playerId) {
             io.to(targetSocketId).emit('codenamesState', buildPayload(room, playerId));
             return;
@@ -101,8 +115,9 @@ module.exports = function createCodenamesRuntime(getDeps) {
         if (!state || state.phase !== 'finished' || state.statsRecordedAt) return;
         const { statsManager, notifyGameEndAfterRecord, scheduleFinishedGameReturnToLobby } = deps();
         state.statsRecordedAt = new Date().toISOString();
-        // โหมดร่วมมือไม่มีทีมคู่แข่งจริง — ไม่นับแพ้/ชนะในสถิติ (กันปั๊มชนะ)
-        if (state.winner && !state.coop) {
+        // โหมดร่วมมือไม่มีทีมคู่แข่งจริง — ไม่นับแพ้/ชนะในสถิติ (กันปั๊มชนะ) · มีบอทร่วมเล่น = เกมทดสอบ ไม่นับ
+        const withBots = (state.roster || []).some(p => botKit.isBotId(p.playerId));
+        if (state.winner && !state.coop && !withBots) {
             const result = engine.buildResult(room);
             statsManager.recordGameEnd(room.roomId, { ...result, roomName: room.name });
         }
@@ -134,6 +149,7 @@ module.exports = function createCodenamesRuntime(getDeps) {
             return;
         }
         ensureTicker(room);
+        bots.schedule(room);
     }
 
     function handleLeft(room, playerId) {
@@ -195,9 +211,16 @@ module.exports = function createCodenamesRuntime(getDeps) {
         };
     }
 
+    // บอทที่หัวห้องเพิ่งเติม: จัดลงทีม/บทให้เลย (เริ่มเกมได้ทันที หรือกดสุ่มทีมใหม่ก็ได้)
+    function seatBots(room, botIds) {
+        if (!isRoom(room)) return;
+        (botIds || []).forEach(id => engine.assignBotSeat(room, id));
+    }
+
     return {
         MODE,
         engine,
+        seatBots,
         isRoom,
         clearTimers,
         ensureTicker,

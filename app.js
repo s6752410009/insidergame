@@ -3940,7 +3940,9 @@ const PARTY_MODE_BOT_EVENTS = [
     ['avalon_addBots', 'avalon', () => getGameEngine('avalon').maxPlayers],
     ['undercover_addBots', 'undercover', () => getGameEngine('undercover').maxPlayers],
     ['spyfall_addBots', 'spyfall', () => getGameEngine('spyfall').maxPlayers],
-    ['insider_addBots', 'insider', () => insiderEngine.maxPlayers]
+    ['insider_addBots', 'insider', () => insiderEngine.maxPlayers],
+    // สายลับคำใบ้: บอทลงทีมที่คนน้อยกว่าให้เลย (ไม่งั้นเริ่มเกมไม่ได้เพราะ "ยังไม่ได้เลือกทีม")
+    ['codenames_addBots', 'codenames', () => codenamesRuntime.engine.maxPlayers, (room, botId) => codenamesRuntime.seatBots(room, [botId])]
 ];
 // เกมที่มีบอทนั่งอยู่ = เกมทดสอบ ไม่บันทึกสถิติ/อันดับของใครเลย (เหมือนปริศนาฆาตกรรม)
 function isBotTestRoom(room) {
@@ -3948,7 +3950,7 @@ function isBotTestRoom(room) {
         || (room?.gameState?.players || []).some(player => playerManager.isBotPlayerId(player?.playerId || player?.id));
 }
 
-async function addPartyBotsToRoom(socket, data, { mode, seatCap: modeCap, inFlight }) {
+async function addPartyBotsToRoom(socket, data, { mode, seatCap: modeCap, inFlight, afterJoin = null }) {
     const roomId = data?.roomId || socket.roomId;
     const requesterId = socket.playerId;
     const room = roomManager.getRoom(roomId);
@@ -3984,6 +3986,7 @@ async function addPartyBotsToRoom(socket, data, { mode, seatCap: modeCap, inFlig
             await playerManager.updatePlayerAvatar(botId, PARTY_BOT_AVATARS[slot]);
             if (roomManager.isRoomGameInProgress(room) || room.gameStarting || room.players.length >= seatCap) break;
             roomManager.joinRoom(roomId, botId, `bot_socket_${uuidv4()}`, null, { bypassLock: true });
+            if (typeof afterJoin === 'function') afterJoin(room, botId);
             added += 1;
         }
     } finally {
@@ -9825,11 +9828,11 @@ io.sockets.on('connection', function(socket) {
     });
 
     // เกมวงที่เพิ่มบอทภายหลัง: หัวห้องเติมทีละตัวในห้องรอ · เกมที่มีบอท = เกมทดสอบ ไม่นับสถิติ/อันดับ
-    PARTY_MODE_BOT_EVENTS.forEach(([eventName, mode, seatCap]) => {
+    PARTY_MODE_BOT_EVENTS.forEach(([eventName, mode, seatCap, afterJoin]) => {
         safeOn(socket, eventName, async function(data, callback) {
             const done = typeof callback === 'function' ? callback : function() {};
             try {
-                const result = await addPartyBotsToRoom(socket, data, { mode, seatCap: seatCap(), inFlight: partyModeBotAddInFlight });
+                const result = await addPartyBotsToRoom(socket, data, { mode, seatCap: seatCap(), inFlight: partyModeBotAddInFlight, afterJoin });
                 done({ success: true, ...result });
             } catch (error) {
                 done({ success: false, error: error.message || 'เพิ่มบอทไม่สำเร็จ' });
