@@ -198,6 +198,20 @@ async function main() {
         });
         await guessers[0].page.setViewportSize({ width: 390, height: 844 });
         await delay(400);
+        // หัวห้องช่วงทาย: มีปุ่มข้าม/จบเกม/🕘 ในแถบบน — ต้องพอดีทั้ง 390 และ 360 (วิธีเล่นย้ายเข้าหัวแผ่น 📜)
+        {
+            const hostS = sessions[0];
+            assert(await hostS.page.isVisible('#wlSkipBtn'), 'หัวห้องเห็นปุ่มข้ามช่วงทาย');
+            for (const size of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
+                await hostS.page.setViewportSize(size);
+                await delay(400);
+                await checkHistory.checkFit(hostS.page, { bar: '.wl-tools', label: `wavelength/guess/host/${size.width}`, assert });
+            }
+            assert(await hostS.page.locator('#wlSheet .wl-sheet-head #wlHowBtn').count() === 1, 'มือถือ: วิธีเล่นอยู่ในหัวแผ่น 📜');
+            await shot(hostS, 'guess-host-360');
+            await hostS.page.setViewportSize({ width: 390, height: 844 });
+            await delay(300);
+        }
         await drag(guessers[0].page, 50, 28);
         await drag(guessers[1].page, 50, 70);
         await delay(300);

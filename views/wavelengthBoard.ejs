@@ -462,6 +462,8 @@
     .wl.sheet-open .wl-sheet { display: block; position: fixed; left: 0; right: 0; bottom: 0; max-height: 88dvh; overflow-y: auto; z-index: 9001; padding: 12px 14px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0; background: var(--wl-bg); border-top: 1px solid var(--wl-line); box-shadow: 0 -12px 40px oklch(0 0 0 / 0.5); }
     .wl-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--wl-display); }
     .wl-sheet .wl-board { margin-top: 8px; }
+    /* วิธีเล่นย้ายเข้าหัวแผ่น 📜 บนมือถือ (แถบบนของหัวห้องมีปุ่มข้าม + 🕘 · ต้องพอดี 360) */
+    .wl-sheet-head #wlHowBtn { margin-left: auto; }
     .wl-sheet-backdrop.is-open { display: block; position: fixed; inset: 0; z-index: 9000; background: oklch(0 0 0 / 0.6); }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -722,9 +724,12 @@ $(function() {
     const a = polar(50 - halfUnits, r), b = polar(50 + halfUnits, r);
     return 'M' + CX + ' ' + CY + ' L' + a.x.toFixed(2) + ' ' + a.y.toFixed(2) + ' A' + r + ' ' + r + ' 0 0 1 ' + b.x.toFixed(2) + ' ' + b.y.toFixed(2) + ' Z';
   }
+  // แถบแต้มบนหน้าปัด: ใช้ชุดเดียวกันทั้งหน้าปัดใหญ่และหน้าปัดย่อในแผ่น 🕘 (4 ฟ้า · 3 ส้มปะการัง · 2 ทอง)
+  const BAND_COLORS = { 2: '#f2c66d', 3: '#f08a5d', 4: '#7cc4ff' };
+  function dialBands() { return S.bands && S.bands.length ? S.bands : [{ points: 4, halfWidth: 4 }, { points: 3, halfWidth: 11 }, { points: 2, halfWidth: 18 }]; }
   function buildBands() {
-    const bands = S.bands && S.bands.length ? S.bands : [{ points: 4, halfWidth: 4 }, { points: 3, halfWidth: 11 }, { points: 2, halfWidth: 18 }];
-    const colors = { 2: '#f2c66d', 3: '#f08a5d', 4: '#7cc4ff' };
+    const bands = dialBands();
+    const colors = BAND_COLORS;
     const sorted = bands.slice().sort((x, y) => y.halfWidth - x.halfWidth);
     let html = '';
     sorted.forEach(b => { html += '<path d="' + wedge(b.halfWidth, 196) + '" fill="' + colors[b.points] + '"/>'; });
@@ -1340,7 +1345,7 @@ $(function() {
     };
     let out = '<svg class="wl-hs-dial" viewBox="0 0 64 36" aria-hidden="true"><path d="M3 33 A29 29 0 0 1 61 33 Z" fill="#22344f"/>';
     if (target != null) {
-      [[18, '#fb8a6b'], [11, '#f5c86b'], [4, '#5eead4']].forEach(function(b) { out += wedge(Number(target) - b[0], Number(target) + b[0], b[1]); });
+      dialBands().slice().sort(function(x, y) { return y.halfWidth - x.halfWidth; }).forEach(function(b) { out += wedge(Number(target) - b.halfWidth, Number(target) + b.halfWidth, BAND_COLORS[b.points] || '#94a3b8'); });
     }
     (pins || []).forEach(function(p) {
       if (p.pin == null) return;
@@ -1875,6 +1880,7 @@ $(function() {
       '</div>';
   }
   $('#wlHowBtn').on('click', function() {
+    if (typeof setSheetOpen === 'function') setSheetOpen(false);
     Swal.fire({ title: 'คลื่นความคิด เล่นยังไง', html: howToHtml(), background: '#13213a', color: '#fff', confirmButtonText: 'เข้าใจแล้ว', confirmButtonColor: '#0f766e', width: 'min(520px, 94vw)' });
   });
 
@@ -1897,9 +1903,14 @@ $(function() {
   $('#wlSheetBtn').on('click', function() { setSheetOpen(!$('#wlRoot').hasClass('sheet-open')); });
   $('#wlSheetClose, #wlSheetBackdrop').on('click', function() { setSheetOpen(false); });
   const phoneMq = window.matchMedia('(max-width: 640px)');
+  const howAnchor = document.createComment('howto');
+  document.getElementById('wlHowBtn').before(howAnchor);
   function placeChatToggle() {
     if (phoneMq.matches) $('#toggleChat').appendTo('.wl-tools');
     else $('#toggleChat').insertAfter('#chatBox');
+    // มือถือ: วิธีเล่น ย้ายเข้าหัวแผ่น 📜 ให้แถบบนพอดี 360 ทุกช่วง (หัวห้องมีปุ่มข้าม/จบเกม/🕘)
+    if (phoneMq.matches) document.getElementById('wlSheetClose').before(document.getElementById('wlHowBtn'));
+    else howAnchor.after(document.getElementById('wlHowBtn'));
     fitDial();
   }
   placeChatToggle();
