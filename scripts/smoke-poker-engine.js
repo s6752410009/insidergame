@@ -370,4 +370,64 @@ assert(rankChart.guideHtml('poker5', guideRows, 300).includes('วางกอ�
 assert(rankChart.guideHtml('poker4', guideRows).includes('วางกอง 500'), 'ไม่รู้ค่าวางกองใช้ 500');
 assert(/หมดเวลาลงชิป/.test(rankChart.guideHtml('poker5', guideRows)), 'วิธีเล่นต้องบอกว่าหมดเวลาแล้วเกิดอะไร');
 
+// ---------- ประวัติรอบ (แผ่น "ประวัติ"): มีหลังเล่น · เปิดไพ่เฉพาะที่ถึงเปิดเทียบ · ไม่มีไพ่หมอบ · สรุปจบโต๊ะ ----------
+(function handHistory() {
+    // 1) เปิดเทียบ: ห้าใบเก — handLog ของ five (เล่นไปแล้วด้านบน 1 รอบก่อน nextHand)
+    const view = poker5.buildClientState(five, 'p0');
+    assert(Array.isArray(view.handLog) && view.handLog.length === 1, 'หลังจบรอบมีประวัติ 1 รอบ');
+    const log1 = view.handLog[0];
+    assert(log1.hand === 1 && !log1.foldWin && log1.pot === 1500 && log1.handName, 'ประวัติ: รอบที่ · กอง · ชื่อมือ');
+    assert(log1.show.length === 3 && log1.show.every(r => r.cards.length === 3 && r.title), 'เปิดเทียบ = โชว์ไพ่ 3 ใบของทุกคนที่ถึงเปิด');
+    assert(log1.winners.length >= 1 && log1.winners[0].amount > 0, 'ประวัติมีผู้ชนะและยอดที่ได้');
+    assert(log1.nets.reduce((a, r) => a + r.net, 0) === 0, 'กำไร/ขาดทุนต่อรอบรวมเป็น 0');
+    // show = ใบที่เก็บเทียบ 3 ใบ/คน ไม่ซ้ำกันข้ามคน (ไม่ปนใบที่ทิ้งคืนกลาง)
+    const shownIds = log1.show.flatMap(r => r.cards);
+    assert(new Set(shownIds).size === 9, 'ไพ่ที่เปิด 9 ใบไม่ซ้ำ');
+    assert(shownIds.every(id => /^(10|[2-9AJQK])[SHDC]$/.test(id)), 'ไพ่ในประวัติเป็นรหัสสั้น ไม่ใช่ object');
+    assert(JSON.stringify(view.handLog).length < 1200, 'handLog 1 รอบ 3 คนต้องเล็ก ' + JSON.stringify(view.handLog).length);
+
+    // 2) คนอื่นหมอบ: ไม่มีการเปิดไพ่ใดๆ ลงประวัติ
+    const room = makeRoom(poker5, 3);
+    const secretImgs = [];
+    room.gameState.players.forEach(p => secretImgs.push(...p.hand));
+    room.gameState.players.forEach(p => { poker5.submitSelect(room, p.playerId, p.hand.filter(id => !hands.bestThreeFrom(p.hand).cards.includes(id))); });
+    assert(room.gameState.phase === 'bet', 'ทิ้งครบ เข้าเดิมพัน');
+    const foldedKept = [];
+    let guardFold = 0;
+    while (room.gameState.phase === 'bet' && guardFold++ < 10) {
+        const actor = room.gameState.players.find(p => p.playerId === room.gameState.toActPlayerId);
+        foldedKept.push(...actor.kept);
+        poker5.submitBet(room, actor.playerId, 'fold');
+    }
+    assert(['reveal', 'between'].includes(room.gameState.phase), 'หมอบจนเหลือคนเดียว = จบรอบ');
+    const foldView = poker5.buildClientState(room, 'p1');
+    const fl = foldView.handLog[0];
+    assert(fl.foldWin === true && fl.show.length === 0 && fl.handName === 'คนอื่นหมอบ', 'หมอบหมด: ไม่มีไพ่เปิดในประวัติ');
+    const rawFold = JSON.stringify(foldView.handLog);
+    secretImgs.forEach(id => assert(!rawFold.includes('"' + id + '"'), 'ประวัติห้ามมีไพ่ลับ/ไพ่หมอบ ' + id));
+    assert(fl.nets.reduce((a, r) => a + r.net, 0) === 0 && fl.nets.find(r => r.playerId === fl.winners[0].playerId).net > 0, 'ผู้ชนะกำไร');
+
+    // 3) จบโต๊ะ: มีสรุปอันดับกำไร/ขาดทุนทั้งโต๊ะ
+    room.players = room.players.filter(p => p.playerId === 'p0');
+    poker5.handlePlayerLeft(room, 'p2');
+    assert(room.gameState.phase === 'finished', 'เหลือคนเดียว = จบโต๊ะ');
+    const endView = poker5.buildClientState(room, 'p0');
+    assert(Array.isArray(endView.standings) && endView.standings.length >= 2, 'จบโต๊ะมีอันดับ');
+    assert(endView.standings.every((r, i, a) => i === 0 || a[i - 1].net >= r.net), 'อันดับเรียงตามกำไร');
+    assert(endView.standings.reduce((a, r) => a + r.net, 0) === 0, 'กำไรรวมทั้งโต๊ะเป็น 0');
+    assert(poker5.buildClientState(five, 'p0').standings === null, 'ยังไม่จบโต๊ะ = ไม่มีอันดับ');
+
+    // 4) poker4: เปิดเทียบได้ ประวัติมี ใบที่ 3
+    const r4 = makeRoom(poker4, 2);
+    r4.gameState.players.forEach(p => poker4.submitSelect(r4, p.playerId, p.hand.slice(0, 2)));
+    let g4 = 0;
+    while (['bet', 'deal3'].includes(r4.gameState.phase) && g4++ < 40) {
+        if (r4.gameState.phase === 'deal3') { r4.gameState.phaseEndsAt = Date.now() - 1; poker4.autoResolvePhase(r4); continue; }
+        const actor = r4.gameState.players.find(p => p.playerId === r4.gameState.toActPlayerId);
+        poker4.submitBet(r4, actor.playerId, 'check');
+    }
+    const v4 = poker4.buildClientState(r4, 'p0');
+    assert(v4.handLog.length === 1 && v4.handLog[0].show.length === 2 && v4.handLog[0].show.every(r => r.cards.length === 3), 'สี่ใบเก: เปิดเทียบ 3 ใบ อยู่ในประวัติ');
+})();
+
 console.log(`OK ${passed} asserts`);

@@ -557,6 +557,7 @@
     renderEnd();
     if (sheetKind === 'score') openSheet('score');
     if (sheetKind === 'meld') openSheet('meld', sheetArg);
+    paintHistory();
     paintDebug();
   }
 
@@ -901,6 +902,45 @@
   function discardSheetHtml() {
     var list = (S && S.discard) || [];
     return sheetHead('🗑️ กองทิ้ง · ' + list.length + ' ใบ') + '<div class="dm-big-cards">' + list.map(function(c) { return mini(c, c.by); }).join('') + '</div>';
+  }
+  // ---------- ประวัติ (แผ่นล่างร่วม HistorySheet) · ใหม่สุดอยู่บน · เฉพาะสิ่งที่ทุกคนเห็นบนโต๊ะ ----------
+  var HIST_KINDS = { take: 1, meld: 1, layoff: 1, discard: 1, knock: 1, head: 1, fool: 1, left: 1, deal: 1, handEnd: 1, finished: 1 };
+  function histRow(h) {
+    var by = h.by ? seatOf(h.by) : null;
+    var cards = (h.cards || []).map(function(id) { return miniId(id, h.by); }).join('');
+    var num = '';
+    if (h.kind === 'head' || h.kind === 'fool') {
+      var m = /([+−-]\d+)/.exec(h.text || '');
+      if (m) num = '<span class="hs-num ' + (h.kind === 'head' ? 'is-up' : 'is-down') + '">' + esc(m[1]) + '</span>';
+    }
+    var label = '';
+    if (h.kind === 'knock') label = '<small>' + (/มืด/.test(h.text || '') ? 'น็อกมืด' : 'น็อก') + '</small>';
+    else if (h.kind === 'take') label = '<small>×' + (h.cards || []).length + '</small>';
+    else if (h.kind === 'deal' || h.kind === 'handEnd' || h.kind === 'finished' || (h.kind === 'left' && !by)) label = '<small>' + esc(h.text) + '</small>';
+    return '<div class="hs-row' + (by && by.playerId === playerId ? ' is-self' : '') + '" data-kind="' + esc(h.kind || '') + '">' +
+      (by ? tok(by) : '') + '<span class="hs-ico" aria-hidden="true">' + esc(h.icon || '•') + '</span>' +
+      '<span class="hs-mid">' + (cards ? '<span class="hs-cards">' + cards + '</span>' : '') + label + '</span>' + num + '</div>';
+  }
+  function handResultRow(r) {
+    var knocker = r.knockerId ? seatOf(r.knockerId) : null;
+    var chips = (r.rows || []).slice().sort(function(a, b) { return b.net - a.net; }).map(function(x) {
+      var p = seatOf(x.playerId);
+      return '<span class="hs-chip">' + (p ? tok(p) : '') + '<b class="hs-num ' + tone3(x.net) + '">' + signed(x.net) + '</b></span>';
+    }).join('');
+    return '<div class="hs-row hs-row--hand" data-hand="' + r.hand + '"><span class="hs-ico" aria-hidden="true">' + (r.reason === 'knock' || knocker ? '💥' : '📭') + '</span>' +
+      '<b class="hs-hn">' + r.hand + '</b><span class="hs-mid">' + chips + '</span></div>';
+  }
+  function historyHtml() {
+    var cur = ((S && S.history) || []).filter(function(h) { return HIST_KINDS[h.kind]; });
+    var past = ((S && S.handResults) || []).slice().reverse();
+    var out = '';
+    if (cur.length) out += '<div class="hs-sep">🃏 มือ ' + (S.hand || 1) + '</div>' + cur.map(histRow).join('');
+    if (past.length) out += '<div class="hs-sep">🏁 ผลมือก่อน</div>' + past.map(handResultRow).join('');
+    return out || '<div class="hs-empty">ยังไม่มี</div>';
+  }
+  var hist = window.HistorySheet ? window.HistorySheet.mount({ button: '#dmHistBtn', title: 'ประวัติ', onOpen: function() { paintHistory(); } }) : null;
+  function paintHistory() {
+    if (hist && hist.isOpen()) hist.render(historyHtml(), ((S && S.history) || []).filter(function(h) { return HIST_KINDS[h.kind]; }).length);
   }
   function openSheet(kind, arg) {
     var html = kind === 'help' ? helpHtml() : kind === 'score' ? scoreHtml() : kind === 'meld' ? meldSheetHtml(arg) : kind === 'discard' ? discardSheetHtml() : null;

@@ -198,7 +198,7 @@ async function tokenProblems(page) {
 async function main() {
     const server = await bootServer(PORT);
     const base = `http://127.0.0.1:${PORT}`;
-    const browser = await chromium.launch();
+    const browser = await chromium.launch(require("./browserOptions")());
     const started = Date.now();
     try {
         const ids = [randomUUID(), randomUUID()];
