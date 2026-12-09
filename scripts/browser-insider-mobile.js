@@ -25,6 +25,7 @@ let checks = 0;
 function assert(c, m) { if (!c) throw new Error(m); checks += 1; }
 // INSIDER_FIT_SOFT=1: รายงานจุดที่ไม่พอดีจอแต่เล่นต่อจนจบ (ใช้ตอนไล่แก้ CSS)
 const SOFT = process.env.INSIDER_FIT_SOFT === '1';
+function assert_noRows(n) { if (n) throw new Error('ประวัติระหว่างเล่นต้องว่าง แต่มี ' + n + ' แถว'); }
 function fitAssert(c, m) { if (!c && SOFT) { console.log('  ⚠️ ' + m); return; } assert(c, m); }
 const IGNORE = /favicon|manifest|service-worker|autoplay|play\(\) failed|AudioContext|\.mp3|vibrate|googleapis|gstatic|ERR_SOCKET_NOT_CONNECTED|Failed to load resource/i;
 
@@ -198,6 +199,11 @@ function fitProbe(selectors) {
         await snap('07-vote1');
         for (const p of voters1) await p.page.click('.ins-vote1-btn[data-vote1="no"]');
 
+        // ---------- 7b. ประวัติ 🕘 ระหว่างเล่น: ต้องว่าง (ห้ามรั่วคำลับ/จอมบงการก่อนรอบจบ)
+        for (const p of players) {
+            await require('./history-sheet-check')(p.page, { button: '#insHistBtn', label: 'insider/play/' + p.tag, minRows: 0, forbid: [/🕵️|🔴|🔤/], assert: fitAssert, shot: path.join(process.env.HISTORY_SHOT_DIR || SHOT_DIR, 'insider-history-play-' + p.tag + '.png') });
+            assert_noRows(await p.page.$$eval('.hs:not([hidden]) .hs-row', e => e.length));
+        }
         // ---------- 8. ชี้ตัว
         for (const p of players) await p.page.waitForSelector('.btn-vote2-player', { state: 'visible', timeout: 10000 });
         for (const p of players) {
@@ -212,6 +218,10 @@ function fitProbe(selectors) {
         for (const p of players) await p.page.waitForSelector('#vote2Result', { state: 'visible', timeout: 25000 });
         await delay(1200);
         await snap('09-result');
+        // ---------- 10. ประวัติ 🕘 หลังรอบจบ: มีคำลับ + จอมบงการ เป็นแถวภาพ
+        for (const p of players.slice(0, 2)) {
+            await require('./history-sheet-check')(p.page, { button: '#insHistBtn', label: 'insider/end/' + p.tag, minRows: 2, require: [/รอบ 1/], assert: fitAssert, shot: path.join(process.env.HISTORY_SHOT_DIR || SHOT_DIR, 'insider-history-end-' + p.tag + '.png') });
+        }
 
         console.log(`✅ Insider มือถือจอเดียวจบ ผ่าน ${checks} checks · ${shots.length} ภาพ → ${SHOT_DIR}`);
     } catch (error) {
