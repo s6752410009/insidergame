@@ -3354,6 +3354,7 @@ function scheduleUndercoverReturnToLobby(room) {
 
 function syncUndercoverPhaseTimer(room) {
     if (!room || room.settings.gameMode !== 'undercover') return;
+    undercoverBots.schedule(room);
     const state = room.gameState;
     if (!state || state.phase === 'finished' || state.phase === 'lobby' || !state.phaseEndsAt) {
         clearUndercoverPhaseTimer(room.roomId, false);
@@ -3670,15 +3671,19 @@ function clearAvalonPhaseTimer(roomId, resetPhaseEndsAt = true) {
  * ทุกเฟสของอวาลอนมีเวลาจำกัด — คนหลุด/ไม่กด เกมต้องเดินต่อเองได้
  * (engine.autoResolvePhase ตัดสินแทน: พร้อมให้ / เลือกทีมให้ / โหวตเห็นด้วย / การ์ดสำเร็จ / สุ่มเป้า)
  */
-// บอทอวาลอน (games/avalonBots.js) — ตั้งเวลาใหม่ทุกครั้งที่ sync timer (รวมตอนกู้ห้องหลังรีสตาร์ต)
-const avalonBots = partyBotKit.createBotScheduler({
-    label: 'avalon',
-    getRoom: roomId => roomManager.getRoom(roomId),
-    isRoom: room => room?.settings?.gameMode === 'avalon',
-    plan: room => avalonBotPlan(room),
-    report: (room, error) => reportGameError(room, '[avalon] bot action failed', error)
-});
-const avalonBotPlan = require('./games/avalonBots').createAvalonBotPlan(getGameEngine('avalon'), room => emitAvalonRoomState(room));
+// บอทเกมวง — แผนของแต่ละโหมดอยู่ใน games/<mode>Bots.js · ตั้งเวลาใหม่ทุกครั้งที่ sync timer (รวมตอนกู้ห้องหลังรีสตาร์ต)
+function createModeBots(mode, makePlan, emit) {
+    let plan = null;
+    return partyBotKit.createBotScheduler({
+        label: mode,
+        getRoom: roomId => roomManager.getRoom(roomId),
+        isRoom: room => room?.settings?.gameMode === mode,
+        plan: room => (plan || (plan = makePlan(getGameEngine(mode), emit)))(room),
+        report: (room, error) => reportGameError(room, `[${mode}] bot action failed`, error)
+    });
+}
+const avalonBots = createModeBots('avalon', require('./games/avalonBots').createAvalonBotPlan, room => emitAvalonRoomState(room));
+const undercoverBots = createModeBots('undercover', require('./games/undercoverBots').createUndercoverBotPlan, room => emitUndercoverRoomState(room));
 
 function syncAvalonPhaseTimer(room) {
     if (!room || room.settings.gameMode !== 'avalon') return;
@@ -3837,7 +3842,8 @@ function botSeatCap(room, modeCap, requested) {
 const partyModeBotAddInFlight = new Set();
 const PARTY_MODE_BOT_EVENTS = [
     ['party_addBots', 'party', () => partyRuntime.engine.maxPlayers || 20],
-    ['avalon_addBots', 'avalon', () => getGameEngine('avalon').maxPlayers]
+    ['avalon_addBots', 'avalon', () => getGameEngine('avalon').maxPlayers],
+    ['undercover_addBots', 'undercover', () => getGameEngine('undercover').maxPlayers]
 ];
 // เกมที่มีบอทนั่งอยู่ = เกมทดสอบ ไม่บันทึกสถิติ/อันดับของใครเลย (เหมือนปริศนาฆาตกรรม)
 function isBotTestRoom(room) {
