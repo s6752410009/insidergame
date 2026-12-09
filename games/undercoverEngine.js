@@ -715,7 +715,8 @@ function resolveVotes(room) {
 
     const rule = sanitizeTieRule(state.tieRule);
     if (leaders.length > 1 && !state.isRevote && rule !== 'none') {
-        pushVoteLog(room, { kind: 'tie', counts: { ...counts }, candidates: [...leaders], rule });
+        // ไม่เก็บคะแนนรอบแรกของคนที่เสมอ — ระหว่างรอโหวตใหม่ จอเดิมบอกแค่ว่าใครเสมอ
+        pushVoteLog(room, { kind: 'tie', candidates: [...leaders], rule });
         pushFx(room, { kind: 'tie', candidates: leaders });
         return rule === 'speak' ? startTieBreak(room, leaders) : startVote(room, leaders);
     }
@@ -1117,8 +1118,9 @@ function buildClientState(room, viewerPlayerId) {
             role: entry.role ? roleMeta(entry.role) : null,
             reason: entry.reason || null,
             rule: entry.rule || null,
-            counts: { ...(entry.counts || {}) },
-            votes: { ...(entry.votes || {}) },
+            // แถวเสมอไม่มีคะแนน (และ room state เก่าที่เคยเก็บไว้ก็ไม่ส่ง)
+            counts: entry.kind === 'tie' ? {} : { ...(entry.counts || {}) },
+            votes: entry.kind === 'tie' ? {} : { ...(entry.votes || {}) },
             candidates: [...(entry.candidates || [])],
             guess: entry.guess === undefined ? undefined : entry.guess,
             correct: entry.correct === undefined ? undefined : entry.correct

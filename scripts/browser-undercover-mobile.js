@@ -439,10 +439,11 @@ async function layoutProblems(page) {
             assert(/เสมอกัน: /.test(await v.page.textContent('#ucNowSub')), `${v.tag}: โหวตใหม่ต้องบอกว่าใครเสมอกัน`);
         }
         await snap('09b-revote');
-        // 🕘 โหวตเสมอ: คนที่เสมอ + จำนวนเสียง (ไม่บอกว่าใครโหวตใคร) · คำใบ้เพิ่มอยู่บนแถวเสมอ (ใหม่→เก่า)
+        // 🕘 โหวตเสมอ: บอกแค่ว่าใครเสมอ (ไม่มีคะแนนรอบแรกระหว่างรอโหวตใหม่ · ไม่บอกว่าใครโหวตใคร) · คำใบ้เพิ่มอยู่บนแถวเสมอ (ใหม่→เก่า)
         {
+            assert((hostView().voteLog || []).filter(e => e.kind === 'tie').every(e => !Object.keys(e.counts || {}).length && !Object.keys(e.votes || {}).length), 'payload: แถวเสมอไม่มีคะแนนรอบแรก');
             const info = await checkHistory(viewers[0].page, {
-                button: '#ucHistBtn', label: 'undercover/revote', assert, minRows: 2,
+                button: '#ucHistBtn', label: 'undercover/revote', assert, minRows: 2, forbidSel: ['[data-kind="tie"] .hs-num'],
                 require: [/เสมอ · ใบ้เพิ่ม/, /ใบ้เพิ่ม/], shot: path.join(SHOT_DIR, 'hist-revote-390.png')
             });
             assert(/▶ รอบนี้/.test(info.text), 'รอบที่กำลังเล่นมีป้าย ▶ รอบนี้');

@@ -939,7 +939,7 @@ $(function() {
     if (e.kind === 'tie') {
       return (e.candidates || []).map(function(id) {
         return '<div class="hs-row" data-kind="tie">' + histWho(id) + '<span class="hs-ico" aria-hidden="true">⚖️</span><span class="hs-mid">' +
-          HS.tag(e.rule === 'speak' ? 'เสมอ · ใบ้เพิ่ม' : 'เสมอ · โหวตใหม่', 'gold') + '</span><span class="hs-num">' + ((e.counts || {})[id] || 0) + ' เสียง</span></div>';
+          HS.tag(e.rule === 'speak' ? 'เสมอ · ใบ้เพิ่ม' : 'เสมอ · โหวตใหม่', 'gold') + '</span></div>';
       }).join('');
     }
     if (e.kind === 'left') {
