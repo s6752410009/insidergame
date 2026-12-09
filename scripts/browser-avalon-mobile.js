@@ -11,6 +11,7 @@ const { spawn } = require('child_process');
 const { randomUUID } = require('crypto');
 const { io } = require('socket.io-client');
 const { chromium } = require('playwright');
+const { auditBoard } = require('./mobile-e2e-utils');
 
 const OUT = process.argv[2] || path.join(process.env.GAME_DATA_DIR, 'shots');
 fs.mkdirSync(OUT, { recursive: true });
@@ -118,6 +119,7 @@ async function layoutProblems(page) {
             page.on('console', m => { if (m.type() === 'error' && !/mp3|favicon|autoplay|vibrate|fonts\.g|ERR_/i.test(m.text())) p.errors.push('console: ' + m.text().slice(0, 140)); });
             await page.goto(`${base}/game/${roomId}?playerId=${p.id}`, { waitUntil: 'domcontentloaded' });
             await page.waitForSelector('#avSeats .av-seat');
+            await auditBoard(page, 'avalon', { text: false, sound: '#avSoundBtn' });
             p.page = page;
         }
         const socketPlayers = players.filter(p => !pagePlayers.includes(p));

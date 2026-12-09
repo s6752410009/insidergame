@@ -646,6 +646,7 @@
         <span class="sf-chip" id="sfPlayerCountChip">👥 <%= room.playerCount %>/<%= room.maxPlayers %></span>
         <span id="phaseChip" class="sf-chip sf-phase">🎭 รอเริ่ม</span>
         <button type="button" id="sfHowToOpen" class="sf-chip sf-chip-btn" data-control-icon="help" aria-label="วิธีเล่น" title="วิธีเล่น">📖 วิธีเล่น</button>
+        <button type="button" id="sfSoundBtn" class="sf-chip sf-chip-btn" aria-pressed="true" data-control-icon="sound" aria-label="เสียงเกม" title="เสียงเกม">🔊 เสียง</button>
         <button type="button" id="sfSidebarBtn" class="sf-chip sf-chip-btn"><i class="fas fa-users"></i> ผู้เล่น</button>
         <%# แสดงเสมอแล้วซ่อนด้วย JS — หัวหน้าห้องคนใหม่ (คนเดิมออก) จะได้ปุ่มทันทีไม่ต้องรีเฟรช %>
         <button type="button" id="sfEndGameBtn" class="sf-chip sf-chip-btn sf-chip-danger"<% if (!room.admin) { %> style="display:none;"<% } %>>⏹ ยุติเกม</button>
@@ -1305,8 +1306,17 @@ $(function() {
   $('#sfRoleClose, #sfRoleBackdrop').on('click', function() { setRoleSheet(false); });
   $('#toggleChat').appendTo('.sf-top-meta');
 
+  const SF_CUES = {
+    gold: { sound: 'go', rank: 2 },
+    green: { sound: 'tada', haptic: 'big', rank: 9 },
+    red: { sound: 'dong', haptic: 'bad', rank: 9 },
+    amber: { sound: 'popup', haptic: 'tap', rank: 4 }
+  };
+  window.gameCues.bindToggle('#sfSoundBtn');
+
   function renderState(state) {
     if (leaving) return;
+    if (state) window.gameCues.feed('spyfall', state.history, SF_CUES);
     if (!state) {
       // ไม่ได้อยู่ในรอบนี้ (เช่นเข้าห้องตอนเกมเริ่มไปแล้ว) — บอกให้ชัด แทนที่จะค้าง "กำลังโหลด"
       if (!currentState || !currentState.self) {

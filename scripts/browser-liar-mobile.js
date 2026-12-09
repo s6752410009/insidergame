@@ -14,7 +14,7 @@ const path = require('path');
 const { randomUUID } = require('crypto');
 const { io } = require('socket.io-client');
 const { chromium } = require('playwright');
-const { spawnServer, stopServer, snapshotDataFiles, restoreDataFiles } = require('./mobile-e2e-utils');
+const { spawnServer, stopServer, snapshotDataFiles, restoreDataFiles, auditBoard } = require('./mobile-e2e-utils');
 
 const SHOT_DIR = process.env.LIAR_SHOT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'liar-mobile-'));
 fs.mkdirSync(SHOT_DIR, { recursive: true });
@@ -101,6 +101,8 @@ const PRIMARY = ['#lrPlayBtn', '#lrChallengeBtn', '#myHand .lr-playing', '#lrBac
                 fitAssert(f.wide <= 1, `${label}/${p.tag} ${size.width}×${size.height}: หน้าเลื่อนแนวนอน (${f.wide}px)`);
                 fitAssert(f.hidden.length === 0, `${label}/${p.tag} ${size.width}×${size.height}: ปุ่ม/ไพ่ต้องอยู่ในจอ ${f.hidden.join(', ')}`);
             }
+            // ไม่มีกติกาตั้งบนบอร์ด (text node <= 60 ตัว) + มีปุ่มปิดเสียง
+            await auditBoard(p.page, `${label}/${p.tag}`, { sound: '#lrSoundBtn' });
             assert(p.errors.length === 0, `${label}/${p.tag}: ${p.errors.join(' | ')}`);
         }
         async function snapAll(label) {

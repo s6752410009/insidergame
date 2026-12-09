@@ -14,6 +14,7 @@ const os = require('os');
 const { spawn } = require('child_process');
 const { randomUUID } = require('crypto');
 const { chromium } = require('playwright');
+const { auditBoard } = require('./mobile-e2e-utils');
 
 const PORT = Number(process.env.POKDENG_MOBILE_PORT) || 9031;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -141,6 +142,7 @@ const text = (p, sel) => p.page.$eval(sel, el => el.textContent.trim()).catch(()
             for (const p of who) {
                 const problems = await layoutProblems(p.page);
                 assert(problems.length === 0, `${label}/${p.tag}: layout ${problems.join(' | ')}`);
+                if (/\/game\//.test(p.page.url())) await auditBoard(p.page, `${label}/${p.tag}`);
                 // จอเดียวจบ (เฉพาะกระดาน ไม่ใช่ห้องรอ): หน้าไม่เลื่อนขึ้นลง · ปุ่มใน #pdActions + ไพ่ในมือ + ปุ่มออก อยู่ในจอครบ ไม่โดนทับ
                 const onBoard = /\/game\//.test(p.page.url());
                 const fit = !onBoard ? { scroll: 0, bad: [] } : await p.page.evaluate(() => {

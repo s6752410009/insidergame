@@ -582,6 +582,7 @@
       <div class="cp-meta">
         <button type="button" id="cpExitBtn" class="cp-chip cp-chip-btn cp-chip-exit" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">🚪 ออก</button>
         <button type="button" id="cpHowToOpen" class="cp-chip cp-chip-btn" aria-label="วิธีเล่น" data-control-icon="help" title="วิธีเล่น">📖<span class="cp-chip-label"> วิธีเล่น</span></button>
+        <button type="button" id="cpSoundBtn" class="cp-chip cp-chip-btn" aria-pressed="true" data-control-icon="sound" aria-label="เสียงเกม" title="เสียงเกม">🔊 เสียง</button>
         <button type="button" id="cpSidebarBtn" class="cp-chip cp-chip-btn" aria-label="ผู้เล่น">👥<span class="cp-chip-label"> ผู้เล่น</span></button>
         <button type="button" id="cpLogOpen" class="cp-chip cp-chip-btn cp-log-open" aria-label="บันทึกเกม" aria-expanded="false" aria-controls="cpLogCard">📜</button>
         <% if (room.admin) { %>
@@ -1312,6 +1313,16 @@ $(function() {
     winner:      { label: '🏆 ชนะ!',        color: '#f5c86b' }
   };
 
+  const CP_CUES = {
+    challenge: { sound: 'popup', haptic: 'tap', rank: 3 },
+    block: { sound: 'popup', haptic: 'tap', rank: 3 },
+    coup: { sound: 'dong', haptic: 'bad', rank: 6 },
+    assassinate: { sound: 'dong', haptic: 'bad', rank: 6 },
+    eliminated: { sound: 'dong', haptic: 'big', rank: 8 },
+    winner: { sound: 'tada', haptic: 'big', rank: 9 }
+  };
+  window.gameCues.bindToggle('#cpSoundBtn');
+
   let flashTimer = null;
   function showFlash(kind, subtitle) {
     const style = FLASH_STYLES[kind];
@@ -1418,6 +1429,7 @@ $(function() {
       window.partyPlay.resetPing();
     }
     currentState = state;
+    window.gameCues.feed('coup', state.history, CP_CUES);
 
     const now = describeNow(state);
     $('#actionAreaTitle').text(actionAreaTitle(state));

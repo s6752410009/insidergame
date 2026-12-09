@@ -351,6 +351,8 @@
     .av-brand { display: none; }
     .av-top-actions { width: 100%; gap: 6px; }
     .av-top-actions #avExitBtn { margin-right: auto; }
+    .av-top-actions .av-chip { padding: 0 9px; }
+    .av-top-actions .av-role-text { display: none; }
     .av-log-open { display: inline-flex; }
     .av-top-actions .chat-toggle { position: relative !important; inset: auto !important; z-index: auto !important; min-height: 44px; min-width: 44px; height: 44px; margin: 0; padding: 0 12px; border-radius: 12px; box-shadow: none; font-size: 0.88rem; }
     .av-status { flex: none; position: static; padding: 6px 12px; gap: 2px 8px; box-shadow: none; }
@@ -428,8 +430,9 @@
     </div>
     <div class="av-top-actions">
       <button type="button" id="avExitBtn" class="av-chip av-chip--exit" data-control-icon="exit" aria-label="ออกจากเกม" title="ออกจากเกม">🚪 ออก</button>
-      <button type="button" id="avRoleBtn" class="av-chip" aria-label="ดูบทของฉัน">บทของฉัน</button>
+      <button type="button" id="avRoleBtn" class="av-chip" aria-label="ดูบทของฉัน" title="บทของฉัน">🎭<span class="av-role-text"> บทของฉัน</span></button>
       <button type="button" id="avLogBtn" class="av-chip av-log-open" aria-label="สรุปภารกิจและบันทึกเกม" aria-expanded="false" aria-controls="avLogSheet">📜</button>
+      <button type="button" id="avSoundBtn" class="av-chip" aria-pressed="true" data-control-icon="sound" aria-label="เสียงเกม" title="เสียงเกม">🔊 เสียง</button>
       <button type="button" id="avHowBtn" class="av-chip" aria-label="วิธีเล่น" data-control-icon="help" title="วิธีเล่น">?<span class="av-chip-label">วิธีเล่น</span></button>
       <button type="button" id="avPlayersBtn" class="av-chip" aria-label="ผู้เล่น" aria-expanded="false" aria-controls="playerSidebar">☰</button>
     </div>
@@ -1265,8 +1268,23 @@ $(function() {
     else if (self.canUseLady) window.partyPlay.pingTurn({ key: 'av-lady-' + S.step, title: 'นางแห่งทะเลสาบ', subtitle: 'เลือกส่องฝ่ายของ 1 คน' });
   }
 
+  const AV_CUES = {
+    start: { sound: 'go', haptic: 'tap', rank: 1 },
+    proposal: { sound: 'popup', haptic: 'tap', rank: 2 },
+    'vote-pass': { sound: 'ding', haptic: 'good', rank: 4 },
+    'vote-fail': { sound: 'dong', haptic: 'bad', rank: 4 },
+    'quest-success': { sound: 'ding', haptic: 'good', rank: 7 },
+    'quest-fail': { sound: 'dong', haptic: 'bad', rank: 7 },
+    assassin: { sound: 'dong', haptic: 'big', rank: 6 },
+    lady: { sound: 'popup', haptic: 'tap', rank: 2 },
+    winner: { sound: 'tada', haptic: 'big', rank: 9 },
+    abandoned: { sound: 'dong', rank: 3 }
+  };
+  window.gameCues.bindToggle('#avSoundBtn');
+
   function render(state) {
     if (!state || !state.phase) return;
+    window.gameCues.feed('avalon', state.history, AV_CUES);
     const prevStep = S && S.step;
     S = state;
     if (S.phase !== 'assassin') assassinPick = null;

@@ -5,6 +5,7 @@ const path = require('path');
 const { chromium } = require('playwright');
 const {
     assert,
+    auditBoard,
     attachStateEvent,
     bindRoom,
     closeSessions,
@@ -106,6 +107,7 @@ async function main() {
         }
 
         const screenshots = [];
+        await auditBoard(sessions[0].page, 'spyfall', { text: false, sound: '#sfSoundBtn' });
         console.log('1. capture reveal across spy + citizen tabs');
         await validateSessions(sessions, 'reveal');
         screenshots.push(...await screenshotPhase(sessions, 'spyfall', 'reveal', artifactDir));
