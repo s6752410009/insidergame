@@ -4,7 +4,9 @@
  *
  *   node scripts/market-autoplayer.js                 ตารางสรุปทุกแบบ 30 วัน
  *   node scripts/market-autoplayer.js first           20 นาทีแรกแบบละเอียด
- *   node scripts/market-autoplayer.js styles|ablate|stalls|race
+ *   node scripts/market-autoplayer.js all 30 casual       เฉพาะผู้เล่นแบบเดียว (casual engaged neglect mindless-casual mindless-engaged first-choice)
+ *   node scripts/market-autoplayer.js styles 30 casual    สามสายทักษะ
+ *   node scripts/market-autoplayer.js ablate 14           ตัดทีละอย่างว่าหายไปเท่าไร
  */
 const C = require('../public/js/solo/market-core');
 const D = require('../public/js/solo/market-defs');
@@ -79,7 +81,7 @@ function choiceValue(S, ch, online, lens) { return (ch.p ? ch.p * fxValue(S, ch.
 function decide(S, policy, online) {
     if (!S.ev || policy.events === 'ignore') return;
     const list = E.EVENTS[S.ev.id].choices.map((ch, c) => ({ c, ch })).filter(x => C.choiceOpen(S, x.ch) && C.choiceNeed(S, x.ch.need));
-    list.sort((a, b) => choiceValue(S, b.ch, online) - choiceValue(S, a.ch, online));
+    if (policy.events === 'smart') list.sort((a, b) => choiceValue(S, b.ch, online) - choiceValue(S, a.ch, online));
     for (const x of list) { const r = act(S, { a: 'event', n: S.ev.n, c: x.c }); if (r.ok) { S._choices = S._choices || {}; const k = r.id + ':' + x.c; S._choices[k] = (S._choices[k] || 0) + 1; return; } }
 }
 function shop(S, policy) {
@@ -231,11 +233,10 @@ if (require.main === module) {
     const row = (name, r) => { const d = i => r.days[Math.min(r.days.length, i) - 1]; console.log(pad(name, 22), [1, 7, 14, 30].filter(i => i <= r.days.length).map(i => `d${i}: 10^${d(i).total.toFixed(1)} ย้าย${d(i).moves} Lv${d(i).fame} แผง${d(i).stalls} คน${d(i).staff}`).join(' | '), '| ย้ายวันที่', r.moves.map(x => x.toFixed(1)).join(','), '| แห้งสุด', r.dry, 'ครั้ง วัน', r.dryDay, 'สัปดาห์แรก', r.firstWeekDry); };
     const days = Number(process.argv[3]) || 30;
     if (mode === 'first') { const f = firstMinutes(); f.log.forEach(x => console.log((x.t / MIN).toFixed(2), x.k, x.id, x.lv || '')); console.log('ช่วงห่างสุด (นาที)', f.gap.toFixed(2)); }
-    if (mode === 'all') {
-        row('casual', simulate({ who: 'casual', days })); row('engaged', simulate({ who: 'engaged', days })); row('neglect', simulate({ who: 'neglect', days }));
-        row('mindless 4/วัน', simulate({ who: 'casual', policy: MINDLESS, days })); row('mindless 11/วัน', simulate({ who: 'engaged', policy: MINDLESS, days }));
-    }
-    if (mode === 'styles') for (const who of ['casual', 'engaged']) for (const skills of ['active', 'premium', 'offline']) row(who + ' ' + skills, simulate({ who, days, policy: { skills } }));
+    const only = process.argv[4];
+    const PLAYERS = { casual: ['casual'], engaged: ['engaged'], neglect: ['neglect'], 'mindless-casual': ['casual', MINDLESS], 'mindless-engaged': ['engaged', MINDLESS], 'first-choice': ['casual', Object.assign({}, MINDLESS, { events: 'first', orders: true, tap: true })] };
+    if (mode === 'all') Object.keys(PLAYERS).filter(k => !only || k === only).forEach(k => row(k, simulate({ who: PLAYERS[k][0], policy: PLAYERS[k][1], days })));
+    if (mode === 'styles') for (const who of only ? [only] : ['casual', 'engaged']) for (const skills of ['active', 'premium', 'offline']) row(who + ' ' + skills, simulate({ who, days, policy: { skills } }));
     if (mode === 'ablate') for (const [n, p] of Object.entries({ full: {}, 'ไม่จัดผัง': { layout: false }, 'พนักงานมั่ว': { staff: 'first' }, 'ไม่มีพนักงาน': { staff: 'none' }, 'ไม่สนเหตุการณ์': { events: 'ignore' }, 'ไม่แตะ': { tap: false }, 'ซื้อถูกสุด': { buy: 'cheapest' }, 'spec แรกเสมอ': { spec: 'first' } })) row(n, simulate({ who: 'casual', days, policy: p }));
     console.log('เวลา', Date.now() - t0, 'ms');
 }

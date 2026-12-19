@@ -87,7 +87,7 @@
         G.perm = S.rep * (1 + S.ach.length * .01);
         return G;
     }
-    const tillCap = (S, G) => Math.min(12 * HOUR, 2 * HOUR + Math.min(5 * HOUR, (S.fame.lv - 1) * 12 * MIN) + (G || bag(S)).offcap * MIN);
+    const tillCap = (S, G) => Math.round(Math.min(12 * HOUR, 2 * HOUR + Math.min(5 * HOUR, (S.fame.lv - 1) * 12 * MIN) + (G || bag(S)).offcap * MIN));
     const offEff = G => Math.min(1.15, .5 + G.off);
 
     // ---------- ทำเล: ผลต่อช่องและเวลา ----------
@@ -476,6 +476,7 @@
         s.lv = Math.min(D.MAX_LEVEL, s.lv + n);
         S.st.maxLv = Math.max(stat(S, 'maxLv'), s.lv);
         D.MILESTONES.forEach(m => { if (from < m && s.lv >= m) { news(S, 'milestone', id, { lv: m }); addFame(S, 4 + Math.round(Math.sqrt(m) * 2)); } });
+        for (let m = 350; m <= s.lv; m += 50) if (from < m) { news(S, 'milestone', id, { lv: m }); addFame(S, 40); }
     }
     function gainXp(S, id, hours) {
         const p = S.staff[id], before = staffLv(p);
@@ -517,21 +518,21 @@
             const isOn = online(S, t), cap = tillCap(S, G);
             let next = Math.min(now, (Math.floor(t / BLOCK) + 1) * BLOCK);
             const cut = x => { if (x > t && x < next) next = x; };
-            if (isOn) cut(S.seen + ONLINE_MS); else if (S.tillMs < cap) cut(t + (cap - S.tillMs));
+            if (isOn) cut(S.seen + ONLINE_MS);
             S.buffs.forEach(b => cut(b.until));
             if (!S.ev) cut(S.evNext);
             if (S.loc === 'rail') cut(Math.floor(t / (30 * MIN)) * 30 * MIN + 4 * MIN);
-            const dt = next - t, idle = !isOn && S.tillMs >= cap;
-            if (!idle) {
+            const dt = next - t, paid = isOn ? dt : Math.min(dt, Math.max(0, cap - S.tillMs)); // กล่องเต็มกลางช่วง = คิดถึงแค่ตอนเต็ม
+            if (paid > 0) {
                 const k = isOn + '|' + Math.floor(t / BLOCK) + '|' + (S.loc === 'rail' && trainPassing(t)) + '|' + S.buffs.filter(b => b.until > t).length;
                 if (!rate || k !== key) { rate = rates(S, t, isOn ? 'on' : 'off', G); key = k; }
-                const got = N.of(rate.total * dt / 1000);
+                const got = N.of(rate.total * paid / 1000);
                 if (isOn) earn(S, got);
                 else {
                     S.till = N.add(S.till, got);
-                    S.tillMs = Math.min(cap, S.tillMs + dt);
+                    S.tillMs += paid;
                 }
-                bump(S, 'served', rate.people * dt / 10000);
+                bump(S, 'served', rate.people * paid / 10000);
             }
             if (!isOn) {
                 if (!S.away) S.away = { from: t, ms: 0 };
@@ -806,6 +807,7 @@
             S.rep = Math.min(1e200, S.rep * moveGain(S));
             if (offer.length) {
                 S.cards[x.card] = (S.cards[x.card] || 0) + 1;
+                news(S, 'card', x.card, { lv: S.cards[x.card] });
                 if (S.deck.indexOf(x.card) < 0 && S.deck.length < D.cardSlots(S.moves + 1)) S.deck.push(x.card);
             }
             S.moves++;
@@ -920,12 +922,14 @@
         if (raw.v > target) return { error: 'newer' };
         let S = JSON.parse(JSON.stringify(raw));
         while (S.v < target) { if (!steps[S.v]) return { error: 'broken' }; const v = S.v; S = steps[v](S); S.v = v + 1; }
+        // ของสำคัญหายหรือผิดรูป = ไม่เดา ไม่เขียนทับ (ช่องอื่นที่เพิ่มทีหลังเติมค่าเริ่มต้นให้)
+        for (const k of ['cash', 'life', 'total', 'till']) if (!N.valid(S[k])) return { error: 'broken' };
+        for (const k of ['stalls', 'staff', 'skills', 'cards', 'fame']) if (!S[k] || typeof S[k] !== 'object' || Array.isArray(S[k])) return { error: 'broken' };
         const base = create(Number.isFinite(S.t) ? S.t : now, { seed: S.seed, look: S.look });
         Object.keys(base).forEach(k => {
             const a = base[k], b = S[k];
             if (b === undefined || (b === null && a !== null && k !== 'seed') || (a !== null && typeof a !== typeof b) || Array.isArray(a) !== Array.isArray(b)) S[k] = a;
         });
-        for (const k of ['cash', 'life', 'total', 'till']) if (!N.valid(S[k])) return { error: 'broken' };
         const keep = (o, defs) => Object.keys(o).forEach(id => { if (!own(defs, id) || !o[id]) delete o[id]; });
         keep(S.stalls, D.STALLS); keep(S.staff, D.STAFF); keep(S.skills, D.SKILLS); keep(S.cards, D.CARDS); keep(S.evSeen, E.EVENTS);
         S.deck = S.deck.filter(id => own(S.cards, id)); S.cust = S.cust.filter(id => own(D.CUSTOMERS, id)); S.ach = S.ach.filter(id => own(E.ACHIEVEMENTS, id));
