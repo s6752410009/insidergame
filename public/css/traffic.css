@@ -244,7 +244,6 @@ html.tf-playing .container-fluid { padding-bottom: 0 !important; min-height: 0 !
 .tf-unlock b, .tf-unlock span:not(.tf-ico) { display: block; line-height: 1.3; }
 .tf-unlock span:not(.tf-ico) { font-size: .9rem; }
 .tf-newach { display: grid; gap: 6px; }
-.tf-newach > div { background: #fff3c4; }
 .tf-save { min-height: 20px; color: var(--muted); font-size: .88rem; }
 .tf-save.is-err { color: var(--red-dark); font-weight: 600; }
 .tf-actions { position: sticky; bottom: calc(-16px - var(--sb)); display: grid; gap: 8px; margin: 0 -16px calc(-16px - var(--sb)) !important; padding: 10px 16px calc(12px + var(--sb)); background: #f4f6fb; box-shadow: 0 -8px 12px -10px rgba(23, 32, 51, .3); }
@@ -284,7 +283,7 @@ html.tf-playing .container-fluid { padding-bottom: 0 !important; min-height: 0 !
 .tf-goal > i, .tf-next { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #d4dbe8; }
 .tf-goal u, .tf-next u { display: block; height: 100%; background: var(--blue); transform-origin: 0 0; transition: transform .25s; }
 .tf-goal.is-main { flex: 1.2; background: #dfe8ff; }
-.tf-goal.is-done { background: #fff0b8; } .tf-goal.is-done u { background: var(--gold); }
+.tf-goal.is-done { background: #c9d9ff; } .tf-goal.is-done u { background: var(--gold); }
 .tf-goal.is-done .tf-goal-star, .tf-goal.is-keep .tf-goal-star { color: #eda200; }
 .tf-goal.is-keep u { background: var(--gold); }
 .tf-goal.is-bad { background: #e4e7ee; color: #6b7489; } .tf-goal.is-bad .tf-ico { filter: grayscale(1); opacity: .55; } .tf-goal.is-bad u { background: #9ba5b8; }
