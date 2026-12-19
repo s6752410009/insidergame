@@ -55,7 +55,7 @@
     };
     const SHADOW = { car: 'shadow_car', moto: 'shadow_moto', tuktuk: 'shadow_tuktuk', songthaew: 'shadow_songthaew', bus: 'shadow_bus', truck: 'shadow_truck', ambulance: 'shadow_van', robber: 'shadow_car', police: 'shadow_car', delivery: 'shadow_delivery', icecream: 'shadow_van', learner: 'shadow_car', parade: 'shadow_float' };
     const WRECK = { car: 'wreck_car', moto: 'wreck_moto', tuktuk: 'wreck_tuktuk', songthaew: 'wreck_songthaew', bus: 'wreck_bus', truck: 'wreck_truck', ambulance: 'wreck_ambulance', robber: 'wreck_getaway', police: 'wreck_police', delivery: 'wreck_delivery', icecream: 'wreck_icecream', learner: 'wreck_learner', parade: 'wreck_parade' };
-    const EVENT_ICON = { platoon: 'tool_greenwave', rain: 'event_rain', night: 'event_night', fog: 'event_fog', powercut: 'event_powercut', flood: 'event_flood', roadworks: 'event_roadworks', breakdown: 'event_breakdown', surge: 'event_crowd', school: 'event_school', market: 'event_market', ambulance: 'event_ambulance', chase: 'event_police', parade: 'event_parade', icecream: 'event_market', train: 'event_train', boat: 'event_boat', crowd: 'event_pedestrians' };
+    const EVENT_ICON = { platoon: 'perk_fast_cars', rain: 'event_rain', night: 'event_night', fog: 'event_fog', powercut: 'event_powercut', flood: 'event_flood', roadworks: 'event_roadworks', breakdown: 'event_breakdown', surge: 'event_crowd', school: 'event_school', market: 'event_market', ambulance: 'event_ambulance', chase: 'event_police', parade: 'event_parade', icecream: 'event_market', train: 'event_train', boat: 'event_boat', crowd: 'event_pedestrians' };
     const TOOL_ICON = { officer: 'tool_officer', freeze: 'tool_freeze', tow: 'tool_tow', wave: 'tool_greenwave', calm: 'tool_calm' };
     const PERK_ICON = { flex: 'perk_detour', zen: 'perk_patience', heart: 'perk_extra_heart', sensor: 'perk_quick_light', tyres: 'perk_good_tyres', turbo: 'perk_turbo', busline: 'perk_bus_bonus', keeper: 'perk_combo', surfer: 'perk_champion', garage: 'perk_repair', radio: 'perk_long_green', robot: 'perk_taxi_bonus', lunch: 'perk_moto_bonus', insurance: 'perk_shield', sweets: 'perk_savings', shelter: 'perk_slow_time', news: 'perk_foresight', express: 'perk_fast_cars', gamble: 'perk_luck', careful: 'perk_safe_junction', rhythm: 'perk_music', skywalk: 'perk_wide_road' };
 
@@ -96,7 +96,7 @@
         ['cone', 'barricade'].forEach(n => add(n, n, U_PER_M * 1.5, U_PER_M * 1.5));
         add('ov_roadworks', 'ov_roadworks', U_PER_M, U_PER_M);
         Object.keys(atlas.sprites).forEach(n => {
-            if (!/^(event_|tool_|ui_)/.test(n)) return;
+            if (!/^(event_|tool_|ui_)/.test(n) && n !== EVENT_ICON.platoon) return;
             const s = sprite(n), h = icon, w = Math.round(icon * s.w / s.h);
             items.push({ key: n, s, w, h, ox: w / 2, oy: h / 2 });
         });

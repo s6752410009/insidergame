@@ -11,7 +11,7 @@
     const GOAL = {
         clear: ['perk_safe_junction', 'ปล่อยรถ'], survive: ['ui_clock', 'รอดจนหมดเวลา'], ambulances: ['event_ambulance', 'ส่งรถพยาบาล'], parades: ['event_parade', 'ส่งขบวนแห่'],
         chases: ['event_police', 'เปิดทางให้ตำรวจ'], trains: ['event_train', 'รถไฟผ่านปลอดภัย'], boats: ['event_boat', 'เปิดทางให้เรือ'], peds: ['event_pedestrians', 'พาคนข้าม'],
-        platoons: ['tool_greenwave', 'ปล่อยครบชุด'], waves: ['tool_greenwave', 'คลื่นเขียว'], score: ['ui_trophy', 'คะแนน'], combo: ['perk_combo', 'คอมโบ'], hearts: ['ui_heart', 'หัวใจครบ'], buses: ['perk_bus_bonus', 'ส่งรถเมล์'],
+        platoons: ['perk_fast_cars', 'ปล่อยครบชุด'], waves: ['tool_greenwave', 'คลื่นเขียว'], score: ['ui_trophy', 'คะแนน'], combo: ['perk_combo', 'คอมโบ'], hearts: ['ui_heart', 'หัวใจครบ'], buses: ['perk_bus_bonus', 'ส่งรถเมล์'],
         delivery: ['perk_moto_bonus', 'ส่งไรเดอร์'], nocrash: ['perk_shield', 'ไม่มีรถชน'], calm: ['perk_patience', 'ไม่มีใครหมดความอดทน'], taps: ['tool_officer', 'แตะไม่เกิน'], notools: ['tool_officer', 'ไม่ใช้เครื่องมือ'], time: ['ui_clock', 'เร็วกว่า']
     };
     /** การ์ดของใหม่: ภาพ + ชื่อ + บรรทัดเดียว (โชว์ครั้งแรกครั้งเดียว) */
@@ -26,7 +26,7 @@
         greenwave: ['tool_greenwave', 'คลื่นเขียว', 'ผ่าน 3 แยกไม่หยุด ได้โบนัส'], icecream: ['icecream', 'รถไอติม', 'รถข้างๆ หายหงุดหงิด'], learner: ['learner', 'มือใหม่', 'ไฟเขียวแล้วยังลังเล'],
         scramble: ['ped_b_1', 'ห้าแยกคนข้าม', 'แตะค้าง = แดงหมด ให้คนข้าม'], roadworks: ['event_roadworks', 'ซ่อมถนน', 'คนงานปล่อยรถเป็นชุด'], parade: ['parade_swan', 'ขบวนแห่', 'อย่าให้ไฟแดงตัดขบวน'],
         fog: ['event_fog', 'หมอกลง', 'คนขับมองไม่เห็นกัน'], avenue: ['tool_greenwave', 'ถนนใหญ่', 'ไล่ไฟเขียวตามรถ'], breakdown: ['car_broken', 'รถเสีย', 'แตะรถเพื่อเรียกรถลาก'],
-        platoon: ['tool_greenwave', 'รถมาเป็นชุด', 'ปล่อยผ่านทั้งชุด อย่าให้หยุด'], market: ['event_market', 'ตลาดนัด', 'ตุ๊กตุ๊กแห่มาจากทางนี้'], needless: ['signal_amber', 'เบรกเก้อ', 'อย่าสลับให้ทางที่ไม่มีรถ'],
+        platoon: ['perk_fast_cars', 'รถมาเป็นชุด', 'ปล่อยผ่านทั้งชุด อย่าให้หยุด'], market: ['event_market', 'ตลาดนัด', 'ตุ๊กตุ๊กแห่มาจากทางนี้'], needless: ['signal_amber', 'เบรกเก้อ', 'อย่าสลับให้ทางที่ไม่มีรถ'],
         songthaew: ['songthaew_red', 'สองแถว', 'จอดรับคนขวางเลน']
     };
     const TEACH = { 'truck+rain': ['truck', 'rain'], 'boat+train': ['drawbridge', 'train'], rescue: ['onelane', 'ambulance'], floodboss: ['flood', 'drawbridge'], ringparade: ['roundabout', 'parade'], paradeboss: ['parade', 'scramble'], twobridges: ['drawbridge', 'fog'], blackoutfog: ['powercut', 'fog'], chasetrain: ['chase', 'train'], megacross: ['scramble', 'roundabout'], storm: ['rain', 'powercut'], finale: ['train', 'chase'] };
@@ -65,6 +65,7 @@
         function introCards() {
             if (g.mode !== 'campaign') return [];
             const t = g.level.teach, keys = (TEACH[t] || [t]).slice();
+            (g.level.events || []).forEach(e => { if (e.t === 'platoon') keys.push('platoon'); });
             Object.keys(g.level.mix).forEach(k => { if (SPOT[k]) keys.push(SPOT[k]); });
             return keys.filter((k, i) => CARD[k] && !Store.seen['card:' + k] && keys.indexOf(k) === i).slice(0, 2);
         }
@@ -245,6 +246,13 @@
             hand.style.transform = `translate(${pos.x.toFixed(0)}px,${pos.y.toFixed(0)}px)`;
         }
         function need(key, n) { return (Store.seen['did:' + key] || 0) < n; }
+        /** แยกที่รถคันนี้กำลังจะถึง · green = ตอนนี้ได้ไฟเขียวอยู่ */
+        function approach(v) {
+            const s = g.segs[v.route[v.ri]], c = g.segs[v.route[v.ri + 1]];
+            if (!s || !c || c.mask === undefined || c.node === undefined || c.node < 0) return null;
+            const n = g.nodes[c.node];
+            return n.type === 'x' || n.type === 't3' || n.type === 'o' ? { n, d: s.len - v.s, green: Boolean((c.mask >> n.phase) & 1) } : null;
+        }
         function findHint() {
             for (let i = 0; i < g.nodes.length; i++) {
                 const n = g.nodes[i];
@@ -259,9 +267,13 @@
                 if (n.scramble && n.sig === C.HELD && n.crowd < 1 && !n.walkers.length && need('holdUp', 2)) return { key: 'holdUp', node: i, kind: 'tap' };
             }
             if (need('broken', 2)) { const v = g.vehicles.find(q => q.broken && !q.towing); if (v) return { key: 'broken', tow: v.id, kind: 'tap' }; }
+            if (need('platoon', 5)) for (let i = 0; i < g.vehicles.length; i++) { // ชุดรถกำลังถึงไฟแดง: ชี้ให้เปิดเขียวรอ
+                const v = g.vehicles[i], at = v.platoon && !v.platoon.cut ? approach(v) : null;
+                if (at && !at.green && at.d < 130 && at.n.sig === C.GREEN && at.n.since > 20) return { key: 'platoon', node: at.n.i, kind: 'tap', slow: need('platoon', 2) };
+            }
             if (g.mode === 'campaign' && g.level.index < 3 && need('switch', 14) && switches < 6) { // สอนสลับไฟ: ฝั่งแดงรอเยอะกว่าชัดเจน
                 let best = null, gain = 1.6;
-                for (let i = 0; i < g.nodes.length; i++) { const n = g.nodes[i]; if (n.type !== 'x' || n.passive || n.sig !== C.GREEN || n.since < 50 || n.crash) continue; const d = C.pressure(g, n, 1 - n.phase) - C.pressure(g, n, n.phase) * 1.2; if (d > gain) { gain = d; best = i; } }
+                for (let i = 0; i < g.nodes.length; i++) { const n = g.nodes[i]; if (n.type !== 'x' || n.passive || n.sig !== C.GREEN || n.since < 50 || n.crash || g.vehicles.some(v => { const at = v.platoon && !v.platoon.cut ? approach(v) : null; return at && at.n === n && at.green; })) continue; const d = C.pressure(g, n, 1 - n.phase) - C.pressure(g, n, n.phase) * 1.2; if (d > gain) { gain = d; best = i; } }
                 if (best !== null) return { key: 'switch', node: best, kind: 'tap', slow: need('switch', 2) };
             }
             return null;
