@@ -1,6 +1,6 @@
 """Solo "traffic" art, step 1 of 2: models and renders every 3D sprite top-down with Blender (Cycles, orthographic).
 
-  Blender -b --factory-startup -P scripts/build-solo-traffic-art.py -- --out DIR --kenney DIR [--only prefix,prefix] [--cover FILE]
+  nice -n 15 Blender -b -t 2 --factory-startup -P scripts/build-solo-traffic-art.py -- --out DIR --kenney DIR [--only prefix,prefix] [--cover FILE]
 
 --kenney points at `models/` of https://github.com/KenneyNL/Starter-Kit-City-Builder (CC0). Everything else is modelled here.
 Convention: 1 m = 32 px, +Y (image up) is forward, pivot = model origin = image centre. Step 2 (build-solo-traffic-art.js)
@@ -21,22 +21,18 @@ os.makedirs(OUT, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 S = bpy.context.scene
 S.render.engine = 'CYCLES'
-S.cycles.samples = 96
-S.cycles.use_denoising = False
+# kept light on purpose (runs on laptops): 2 fixed threads, few samples + denoiser. Cycles because Eevee has no shadow catcher.
+S.render.threads_mode = 'FIXED'; S.render.threads = 2
+S.cycles.samples = 20
+S.cycles.use_denoising = True
 S.cycles.pixel_filter_type = 'BLACKMAN_HARRIS'
 S.cycles.filter_width = 1.25
-S.cycles.max_bounces = 4
+S.cycles.max_bounces = 3
 S.render.film_transparent = True
 S.render.image_settings.file_format = 'PNG'
 S.render.image_settings.color_mode = 'RGBA'
 S.view_settings.view_transform = 'Standard'
-try:
-    prefs = bpy.context.preferences.addons['cycles'].preferences
-    prefs.compute_device_type = 'METAL'; prefs.get_devices()
-    for d in prefs.devices: d.use = True
-    S.cycles.device = 'GPU'
-except Exception as e:
-    print('cpu render', e)
+S.cycles.device = 'CPU'
 world = bpy.data.worlds.new('w'); S.world = world; world.use_nodes = True
 BG = next(n for n in world.node_tree.nodes if n.type == 'BACKGROUND')
 BG.inputs[0].default_value = (.86, .93, 1, 1)
@@ -543,7 +539,7 @@ def shoot(name, canvas, kind):
     S.render.resolution_x, S.render.resolution_y = rx, ry; cam.data.ortho_scale = max(rx, ry) / PPM
     S.render.filepath = os.path.join(OUT, name + '.png'); bpy.ops.render.render(write_still=True)
 def want(n):
-    """--only re-renders the named prefixes; a plain run resumes and skips files already in --out"""
+    """--only re-renders the named prefixes; a plain run resumes and skips files already in --out (delete a PNG to redo it)"""
     if COVER: return False
     return any(n.startswith(p) for p in ONLY) if ONLY else not any(os.path.exists(os.path.join(OUT, f'{k}~{n}.png')) for k in 'vpc')
 def catcher():
