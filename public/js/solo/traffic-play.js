@@ -11,14 +11,14 @@
     const GOAL = {
         clear: ['perk_safe_junction', 'ปล่อยรถ'], survive: ['ui_clock', 'รอดจนหมดเวลา'], ambulances: ['event_ambulance', 'ส่งรถพยาบาล'], parades: ['event_parade', 'ส่งขบวนแห่'],
         chases: ['event_police', 'เปิดทางให้ตำรวจ'], trains: ['event_train', 'รถไฟผ่านปลอดภัย'], boats: ['event_boat', 'เปิดทางให้เรือ'], peds: ['event_pedestrians', 'พาคนข้าม'],
-        waves: ['tool_greenwave', 'คลื่นเขียว'], score: ['ui_trophy', 'คะแนน'], combo: ['perk_combo', 'คอมโบ'], hearts: ['ui_heart', 'หัวใจครบ'], buses: ['perk_bus_bonus', 'ส่งรถเมล์'],
+        platoons: ['tool_greenwave', 'ปล่อยครบชุด'], waves: ['tool_greenwave', 'คลื่นเขียว'], score: ['ui_trophy', 'คะแนน'], combo: ['perk_combo', 'คอมโบ'], hearts: ['ui_heart', 'หัวใจครบ'], buses: ['perk_bus_bonus', 'ส่งรถเมล์'],
         delivery: ['perk_moto_bonus', 'ส่งไรเดอร์'], nocrash: ['perk_shield', 'ไม่มีรถชน'], calm: ['perk_patience', 'ไม่มีใครหมดความอดทน'], taps: ['tool_officer', 'แตะไม่เกิน'], notools: ['tool_officer', 'ไม่ใช้เครื่องมือ'], time: ['ui_clock', 'เร็วกว่า']
     };
     /** การ์ดของใหม่: ภาพ + ชื่อ + บรรทัดเดียว (โชว์ครั้งแรกครั้งเดียว) */
     const CARD = {
         tap: ['signal_green', 'แตะแยก', 'สลับไฟให้อีกฝั่งไป'], turns: ['mark_left', 'รถเลี้ยว', 'ดูไฟเลี้ยวก่อนสลับ'], spillback: ['car_red', 'สองแยก', 'ถนนเต็ม รถจะค้างถึงแยกหลัง'],
         moto: ['moto_red', 'มอเตอร์ไซค์', 'มุดไปหัวแถว ออกตัวไว'], crossing: ['ped_a_1', 'ทางม้าลาย', 'แตะให้คนข้าม แตะอีกทีให้รถไป'], tuktuk: ['tuktuk_blue', 'ตุ๊กตุ๊ก', 'จอดรับคนข้างทาง'],
-        ambulance: ['ambulance', 'รถพยาบาล', 'เปิดเขียวให้ทันเวลา'], train: ['train_loco', 'รถไฟ', 'แตะเอาไม้กั้นลงก่อนรถไฟถึง'], night: ['event_night', 'กลางคืน', 'มองหาไฟหน้ารถในความมืด'],
+        ambulance: ['ambulance', 'รถพยาบาล', 'เปิดเขียวให้ทันเวลา'], train: ['train_loco', 'รถไฟ', 'แตะเอาไม้กั้นลงก่อนรถไฟถึง'], night: ['event_night', 'กลางคืน', 'คนขับง่วง ออกตัวช้า อย่าสลับบ่อย'],
         buslane: ['bus_red', 'รถเมล์', 'คันยาว คะแนนเยอะ'], turn3: ['signal_turn_green', 'ไฟเลี้ยวขวา', 'สามจังหวะ แตะวนไป'], powercut: ['event_powercut', 'ไฟดับ', 'แตะรัวๆ 5 ครั้ง'],
         delivery: ['delivery_cyan', 'ไรเดอร์', 'ใจร้อนสุดๆ คะแนนสองเท่า'], roundabout: ['roundabout', 'วงเวียน', 'ปิดประตูเมื่อวงแน่น'], chase: ['police', 'ไล่ล่า', 'ฝ่าไฟแดง! เคลียร์แยกให้ว่าง'],
         stadium: ['ped_fan_1', 'บอลเลิก', 'แตะค้าง = แดงหมด ให้คนข้าม'], truck: ['truck_orange', 'รถบรรทุก', 'ออกตัวช้า เบรกยาว'], rain: ['event_rain', 'ฝนตก', 'ถนนลื่น เบรกยาวขึ้น'],
@@ -26,11 +26,12 @@
         greenwave: ['tool_greenwave', 'คลื่นเขียว', 'ผ่าน 3 แยกไม่หยุด ได้โบนัส'], icecream: ['icecream', 'รถไอติม', 'รถข้างๆ หายหงุดหงิด'], learner: ['learner', 'มือใหม่', 'ไฟเขียวแล้วยังลังเล'],
         scramble: ['ped_b_1', 'ห้าแยกคนข้าม', 'แตะค้าง = แดงหมด ให้คนข้าม'], roadworks: ['event_roadworks', 'ซ่อมถนน', 'คนงานปล่อยรถเป็นชุด'], parade: ['parade_swan', 'ขบวนแห่', 'อย่าให้ไฟแดงตัดขบวน'],
         fog: ['event_fog', 'หมอกลง', 'คนขับมองไม่เห็นกัน'], avenue: ['tool_greenwave', 'ถนนใหญ่', 'ไล่ไฟเขียวตามรถ'], breakdown: ['car_broken', 'รถเสีย', 'แตะรถเพื่อเรียกรถลาก'],
+        platoon: ['tool_greenwave', 'รถมาเป็นชุด', 'ปล่อยผ่านทั้งชุด อย่าให้หยุด'], market: ['event_market', 'ตลาดนัด', 'ตุ๊กตุ๊กแห่มาจากทางนี้'], needless: ['signal_amber', 'เบรกเก้อ', 'อย่าสลับให้ทางที่ไม่มีรถ'],
         songthaew: ['songthaew_red', 'สองแถว', 'จอดรับคนขวางเลน']
     };
     const TEACH = { 'truck+rain': ['truck', 'rain'], 'boat+train': ['drawbridge', 'train'], rescue: ['onelane', 'ambulance'], floodboss: ['flood', 'drawbridge'], ringparade: ['roundabout', 'parade'], paradeboss: ['parade', 'scramble'], twobridges: ['drawbridge', 'fog'], blackoutfog: ['powercut', 'fog'], chasetrain: ['chase', 'train'], megacross: ['scramble', 'roundabout'], storm: ['rain', 'powercut'], finale: ['train', 'chase'] };
     /** ชนิดรถ/เหตุการณ์ที่เจอระหว่างเล่น → การ์ด */
-    const SPOT = { moto: 'moto', tuktuk: 'tuktuk', songthaew: 'songthaew', bus: 'buslane', truck: 'truck', delivery: 'delivery', learner: 'learner', ambulance: 'ambulance', chase: 'chase', parade: 'parade', icecream: 'icecream', train: 'train', boat: 'drawbridge', rain: 'rain', night: 'night', fog: 'fog', powercut: 'powercut', flood: 'flood', roadworks: 'roadworks', breakdown: 'breakdown' };
+    const SPOT = { moto: 'moto', tuktuk: 'tuktuk', songthaew: 'songthaew', bus: 'buslane', truck: 'truck', delivery: 'delivery', learner: 'learner', ambulance: 'ambulance', chase: 'chase', parade: 'parade', icecream: 'icecream', train: 'train', boat: 'drawbridge', rain: 'rain', night: 'night', fog: 'fog', powercut: 'powercut', flood: 'flood', roadworks: 'roadworks', breakdown: 'breakdown', platoon: 'platoon', market: 'market', needless: 'needless' };
     const LOSE = { patience: ['ui_clock', 'รถรอนานเกินไป'], crash: ['event_breakdown', 'รถชนกัน'], ambulance: ['event_ambulance', 'รถพยาบาลไปไม่ทัน'], parade: ['event_parade', 'ขบวนแห่โดนตัด'], train: ['event_train', 'ลืมเอาไม้กั้นลง'], boat: ['event_boat', 'เรือรอนานเกินไป'], crowd: ['event_pedestrians', 'คนรอข้ามนานเกินไป'], time: ['ui_clock', 'หมดเวลา'], quit: ['ui_clock', 'จบรอบ'], gamble: ['perk_luck', 'เดิมพันพลาด'] };
 
     function create(ui) {
@@ -149,6 +150,10 @@
                 case 'saved': banner('ส่งถึงมือหมอแล้ว'); Snd.play('combo'); break;
                 case 'caught': banner('จับโจรได้! +' + e.points); Snd.play('combo'); break;
                 case 'paradeDone': banner('ขบวนผ่านครบ! +' + e.points); Snd.play('combo'); break;
+                case 'platoonDone': Snd.play('combo'); break;
+                case 'platoonCut': Snd.play('horn', 2); break;
+                case 'needless': Snd.play('horn', 1); Snd.haptic([20, 30, 20]); spot('needless'); break;
+                case 'escaped': banner('โจรหนีไปได้', true); break;
                 case 'grow': scene.grow(); banner('เมืองโตขึ้น!'); Snd.play('wave'); break;
                 case 'offer': offerTimer = setTimeout(offer, 1100); state = 'offer'; break;
                 case 'over': over(); break;

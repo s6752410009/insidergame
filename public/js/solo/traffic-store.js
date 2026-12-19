@@ -80,8 +80,14 @@
 
     // ---------- รายวัน ----------
     async function startDaily(runId) {
-        try { const r = await call('POST', '/daily/start', { runId }); if (r.ok) { daily = Object.assign({}, daily, r.json.daily); changed('daily'); return { ok: true, ranked: r.json.ranked, seed: r.json.seed || daily.seed, date: daily.date }; } return { ok: false, error: r.json.error || 'เริ่มไม่ได้ ลองใหม่อีกครั้ง' }; }
-        catch (e) { return { ok: false, error: 'ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง' }; }
+        try {
+            let r = null;
+            for (let i = 0; i < 3 && !r; i++) { // เน็ตสะดุด: ส่งซ้ำด้วย runId เดิมทันที server จึงนับเป็นรอบเดียวกัน
+                try { r = await call('POST', '/daily/start', { runId }); if (r.status >= 500 && i < 2) r = null; } catch (e) { if (i === 2) throw e; }
+                if (!r) await new Promise(ok => setTimeout(ok, 900));
+            }
+            if (r.ok) { daily = Object.assign({}, daily, r.json.daily); changed('daily'); return { ok: true, ranked: r.json.ranked, seed: r.json.seed || daily.seed, date: daily.date }; } return { ok: false, error: r.json.error || 'เริ่มไม่ได้ ลองใหม่อีกครั้ง' };
+        } catch (e) { return { ok: false, error: 'ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง' }; }
     }
     async function board(kind) { const r = await call('GET', kind === 'daily' ? '/daily/leaderboard' : '/leaderboard'); if (!r.ok) throw new Error('board'); return r.json.entries || []; }
     async function debug(action, detail) { try { const r = await call('POST', '/debug', { action, detail: detail || '' }); if (r.ok && r.json.data && (action === 'unlock' || action === 'lock')) setBase(r.json.data); return r.ok ? null : (r.json.error || 'ใช้คำสั่งนี้ไม่ได้'); } catch (e) { return 'ต่อเน็ตไม่ได้'; } }

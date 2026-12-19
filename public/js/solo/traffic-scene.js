@@ -127,6 +127,9 @@
             case 'boatDone': ghosts.push({ x: n.x, y: n.y, dir: n.x > 180 ? -1 : 1, t: 0 }); float('+' + e.points, n.x, n.y, COL.white, 17); break;
             case 'trainSafe': float('+' + e.points, n.x, n.y - 16, COL.white, 17); break;
             case 'train': if (!e.ok) shake(1.6); break;
+            case 'platoonDone': float('ครบชุด! +' + e.points, e.x, e.y, '#8fd0ff', 18, 1.4); break;
+            case 'platoonCut': { const v = g.vehicles.find(q => q.id === e.id); if (v) { C.pose(g, v, 1, P); float('ชุดขาด', P.x, P.y - 10, '#ff9a92', 17, 1.2); } break; }
+            case 'needless': if (n) float('เบรกเก้อ ' + e.cars + ' คัน', n.x, n.y - 14, '#ff9a92', 16, 1.2); break;
             case 'build': spawn('spark', n.x, n.y, 0, 0, 0.8, 2.4); break;
             }
         }
@@ -357,6 +360,9 @@
                 v._fade = Math.max(0, Math.min(1, 1.15 - Math.max(-P.x, P.x - 360, -P.y, P.y - 520) / 24)); // เข้า-ออกขอบเมืองแบบค่อยๆ ชัด ไม่โผล่กะทันหัน
                 if (v._fade < 0.05) v._in = false;
                 ctx.globalAlpha = v._fade;
+                if (v._in && v.platoon && !v.platoon.cut) { // รถที่มาเป็นชุด: แผ่นแสงสีฟ้าใต้ท้องรถ เห็นว่าคันไหนไปด้วยกัน
+                    ctx.setTransform(-P.dy, P.dx, -P.dx, -P.dy, px, py); ctx.fillStyle = 'rgba(70,160,255,0.75)'; ctx.beginPath(); ctx.roundRect(-(v.T.wid / 2 + 2.6) * S, -(v.T.len / 2 + 3) * S, (v.T.wid + 5.2) * S, (v.T.len + 6) * S, 4 * S); ctx.fill();
+                }
                 if (v._in && !v.wreck) put(sheet.cars[v.type].shadow, px + 1.6 * S, py + 2.4 * S, P.dx, P.dy);
             }
             for (let i = 0; i < n; i++) {
@@ -577,6 +583,20 @@
                 }
             }
         }
+        function drawTide() { // ฝั่งที่รถกำลังมาเยอะ: ลูกศรวิ่งเข้าจากขอบเมือง
+            if (!g.tide) return;
+            const hot = g.tide.hot;
+            for (let i = 0; i < hot.length; i++) {
+                const p = g.portals[hot[i]], h = (p.arm + 2) % 4, dx = M.DX[h], dy = M.DY[h], bx = Math.max(cam.vx + 8, Math.min(cam.vx2 - 8, p.x)) + M.DY[p.arm] * 24, by = Math.max(cam.vy + 8, Math.min(cam.vy2 - 8, p.y)) - M.DX[p.arm] * 24;
+                for (let k = 0; k < 3; k++) {
+                    const x = bx + dx * k * 8, y = by + dy * k * 8;
+                    ctx.globalAlpha = reduce.matches ? 0.9 : 0.35 + 0.65 * Math.max(0, Math.sin(time * 6 - k * 0.9));
+                    const a = X(x, y), b = Y(x, y), vx = (X(x + dx, y + dy) - a) * 4.2, vy = (Y(x + dx, y + dy) - b) * 4.2;
+                    for (let q = 0; q < 2; q++) { ctx.lineCap = 'round'; ctx.lineWidth = (q ? 3 : 6) * dpr; ctx.strokeStyle = q ? '#ffc928' : COL.ink; ctx.beginPath(); ctx.moveTo(a - vx - vy, b - vy + vx); ctx.lineTo(a, b); ctx.lineTo(a - vx + vy, b - vy - vx); ctx.stroke(); }
+                }
+            }
+            ctx.lineCap = 'butt'; ctx.globalAlpha = 1;
+        }
         function drawOffscreen() { // คิวที่ล้นออกนอกจอ
             for (let i = 0; i < g.portals.length; i++) {
                 const p = g.portals[i];
@@ -615,7 +635,7 @@
             if (look.night > 0.2) { ctx.globalAlpha = look.night; drawStops(); ctx.globalAlpha = 1; } // แถบไฟต้องเห็นแม้มืด
             drawParts(dt);
             if (g.freeze > 0) { ctx.fillStyle = 'rgba(120,190,255,0.20)'; ctx.fillRect(0, 0, cam.pw, cam.ph); ctx.strokeStyle = 'rgba(190,226,255,0.95)'; ctx.lineWidth = 8 * dpr; ctx.strokeRect(0, 0, cam.pw, cam.ph); }
-            drawLamps(); drawForecast(); flat(); drawMood(); drawNodeInfo(dt); drawOffscreen(); drawFloats(dt); flat();
+            drawLamps(); drawForecast(); flat(); drawTide(); drawMood(); drawNodeInfo(dt); drawOffscreen(); drawFloats(dt); flat();
         }
 
         /** จุดบนจอ (css px ใน root) → { node } | { tow } | null */

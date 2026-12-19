@@ -9,7 +9,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
     const coin = '<span class="tf-coin" aria-hidden="true"></span>';
     const starRow = n => `<span class="tf-stars" role="img" aria-label="${n} ดาว">${[0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}">★</i>`).join('')}</span>`;
-    const UNIT = { clear: 'คัน', survive: '', ambulances: 'คัน', parades: 'ขบวน', chases: 'ครั้ง', trains: 'ขบวน', boats: 'ลำ', peds: 'คน', waves: 'ครั้ง', buses: 'คัน', delivery: 'คัน', taps: 'ครั้ง', time: 'วิ', combo: '', score: '', hearts: '' };
+    const UNIT = { clear: 'คัน', survive: '', ambulances: 'คัน', parades: 'ขบวน', chases: 'ครั้ง', trains: 'ขบวน', boats: 'ลำ', peds: 'คน', platoons: 'ชุด', waves: 'ครั้ง', buses: 'คัน', delivery: 'คัน', taps: 'ครั้ง', time: 'วิ', combo: '', score: '', hearts: '' };
     const goalText = x => Play.GOAL[x.type][1] + (['survive', 'hearts', 'nocrash', 'calm', 'notools'].indexOf(x.type) >= 0 ? '' : ` ${num(x.n)} ${UNIT[x.type] || ''}`);
     const CITY_ICON = { river: 'event_boat', rail: 'event_train', ring: 'ui_signal', walk: 'event_pedestrians' };
     const MOD_ICON = { wet: 'event_rain', owl: 'event_night', busday: 'perk_bus_bonus', bikes: 'perk_moto_bonus', hurry: 'perk_fast_cars', heavy: 'event_roadworks', newbie: 'perk_safe_junction', tuk: 'perk_taxi_bonus', slowlight: 'perk_slow_time', sunny: 'perk_patience' };
@@ -173,7 +173,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const mods = i.modifiers || [], done = i.result, used = i.started;
         el.innerHTML = `<article class="tf-hero is-daily"><canvas width="800" height="460" aria-hidden="true"></canvas><div class="tf-hero-text"><h2>รายวัน ${dateThai(i.date)}</h2><p>เมืองเดียวกันทุกคน แข่งกันวันละรอบเดียว</p></div>${i.streak ? `<span class="tf-streak">${A.icon('perk_combo', 26)}${i.streak} วันติด</span>` : ''}</article>
             ${mods.length ? `<div class="tf-mods">${mods.map(m => `<div>${A.icon(MOD_ICON[m] || 'perk_luck', 42)}<b>${D.MODIFIERS[m] ? D.MODIFIERS[m].title : m}</b></div>`).join('')}</div>` : '<div class="tf-mods"><div>' + A.icon('perk_luck', 42) + '<b>กติกาลับ เปิดดูตอนเริ่ม</b></div></div>'}
-            ${done ? `<div class="tf-dailydone"><span>คะแนนของคุณวันนี้</span><b>${num(done.score)}</b><small id="tfMyRank"></small></div>` : used ? `<p class="tf-warnbox"><b>!</b><span>รอบจัดอันดับของวันนี้ใช้ไปแล้ว ซ้อมต่อได้ไม่จำกัด</span></p>` : ''}
+            ${done && done.abandoned ? `<p class="tf-warnbox"><b>!</b><span>รอบจัดอันดับของวันนี้ปิดไปแล้วเพราะออกกลางคัน ซ้อมต่อได้ไม่จำกัด</span></p>` : done ? `<div class="tf-dailydone"><span>คะแนนของคุณวันนี้</span><b>${num(done.score)}</b><small id="tfMyRank"></small></div>` : used ? `<p class="tf-warnbox"><b>!</b><span>รอบจัดอันดับของวันนี้ใช้ไปแล้ว ซ้อมต่อได้ไม่จำกัด</span></p>` : ''}
             ${loadout('free')}
             ${used || done ? '<button type="button" class="tf-btn tf-btn--tonal tf-btn--xl" data-act="daily-practice">ซ้อมเมืองวันนี้</button>' : '<button type="button" class="tf-btn tf-btn--primary tf-btn--xl" data-act="daily">เล่นรอบจัดอันดับ</button>'}
             <section class="tf-box"><h3>อันดับวันนี้</h3><ol class="tf-board" id="tfBoard-daily">${boardHtml('daily')}</ol></section>`;
@@ -233,7 +233,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const ui = {
         pause(api) {
             const ranked = api.meta.ranked, g = api.game, camp = g.mode === 'campaign';
-            sheet(`<h2>พักก่อน</h2>${ranked ? `<p class="tf-warnbox"><b>!</b><span>รอบจัดอันดับ: ปิดหรือรีเฟรชหน้า = จบรอบทันที</span></p>` : ''}
+            sheet(`<h2>พักก่อน</h2>${ranked ? `<p class="tf-warnbox"><b>!</b><span>รอบจัดอันดับ: ปิดหรือรีเฟรชหน้า = จบรอบทันที และพักรวมได้ไม่เกิน 10 นาที</span></p>` : ''}
                 <button type="button" class="tf-btn tf-btn--primary tf-btn--xl" data-act="resume">เล่นต่อ</button>
                 <div class="tf-row">${camp ? '<button type="button" class="tf-btn tf-btn--tonal" data-act="restart">เริ่มใหม่</button>' : ''}<button type="button" class="tf-btn tf-btn--tonal" data-act="${camp ? 'quit' : 'end'}">${camp ? 'ออก' : 'จบรอบนี้'}</button></div>
                 <div class="tf-row tf-toggles"><button type="button" class="tf-toggle" id="tfSheetSound" aria-label="เสียง"><span>เสียง</span><i></i></button><button type="button" class="tf-toggle" data-act="eco" aria-pressed="${Store.prefs.eco}"><span>ประหยัดแบต</span><i></i></button></div>`, { cls: 'is-center', onClose: () => api.resume() });
