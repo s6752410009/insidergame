@@ -189,7 +189,7 @@
             events: [].concat(at('platoon', [10, 21, 32, 43, 54, 65, 76, 87], { on: ['A.N', 'B.N', 'C.S', 'D.S'], n: 3 }), at('boat', [12, 40, 70], { on: 'B1' }), at('boat', [18, 46, 76], { on: 'B2' })),
             goal: { type: 'platoons', n: 3 }, stars: [{ type: 'boats', n: 6 }, { type: 'platoons', n: 6 }] },
         { id: '5-4', name: 'ไฟดับในสายหมอก', teach: 'blackoutfog', map: { nodes: { A: { x: 180, y: 160, t: 't3', main: 'EW' }, B: { x: 180, y: 360 } }, links: ['A-B'], edges: ['A.N', 'A.E', 'A.W', 'B.W', 'B.E', 'B.S'] },
-            always: ['night', 'fog'], time: 105, load: 0.52, patience: 1.3, rates: { '*': 6, 'A.E': 8, 'A.W': 8 }, mix: { car: 5, moto: 2, delivery: 1, learner: 1 }, turn: 0.7, full: true,
+            always: ['fog'], time: 105, load: 0.52, patience: 1.15, rates: { '*': 6, 'A.E': 8, 'A.W': 8 }, mix: { car: 5, moto: 2, delivery: 1, learner: 1 }, turn: 0.7, full: true,
             events: [].concat(at('platoon', [10, 22, 34, 46, 58, 70, 82, 94], { on: ['A.N', 'B.S', 'A.E', 'B.W'], n: 4, sway: 5 }), at('powercut', [36], { on: 'A' }), at('chase', [54], { on: ['A.N', 'B.S'] }), at('powercut', [60], { on: 'B' })),
             goal: { type: 'platoons', n: 3 }, stars: [{ type: 'chases', n: 1 }, { type: 'platoons', n: 7 }] },
         { id: '5-5', name: 'ไล่ล่าข้ามทางรถไฟ', teach: 'chasetrain', map: { nodes: { A: { x: 100, y: 130 }, B: { x: 260, y: 130 }, L1: { x: 100, y: 270, t: 'l' }, L2: { x: 260, y: 270, t: 'l' }, C: { x: 100, y: 400 }, D: { x: 260, y: 400 } }, links: ['A-B', 'A-L1', 'L1-C', 'B-L2', 'L2-D', 'C-D'], edges: ['A.W', 'B.E', 'A.N', 'B.N', 'C.W', 'D.E', 'C.S', 'D.S'], rails: [{ y: 270, nodes: ['L1', 'L2'] }] },
