@@ -25,6 +25,7 @@ html.tf-playing .container-fluid { padding-bottom: 0 !important; min-height: 0 !
 .tf *, .tf *::before, .tf *::after { box-sizing: border-box; }
 .tf [hidden] { display: none !important; }
 :where(.tf) :is(h1, h2, h3, p, ul, ol) { margin: 0; padding: 0; color: inherit; }
+.tf h2, .tf h3 { color: inherit; }
 :where(.tf) :is(h2, h3) { font-family: var(--num); font-weight: 700; line-height: 1.25; }
 .tf ul, .tf ol { list-style: none; }
 :where(.tf) button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }

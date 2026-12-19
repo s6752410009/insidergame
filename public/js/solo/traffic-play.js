@@ -31,7 +31,7 @@
     const TEACH = { 'truck+rain': ['truck', 'rain'], 'boat+train': ['drawbridge', 'train'], rescue: ['onelane', 'ambulance'], floodboss: ['flood', 'drawbridge'], ringparade: ['roundabout', 'parade'], paradeboss: ['parade', 'scramble'], twobridges: ['drawbridge', 'fog'], blackoutfog: ['powercut', 'fog'], chasetrain: ['chase', 'train'], megacross: ['scramble', 'roundabout'], storm: ['rain', 'powercut'], finale: ['train', 'chase'] };
     /** ชนิดรถ/เหตุการณ์ที่เจอระหว่างเล่น → การ์ด */
     const SPOT = { moto: 'moto', tuktuk: 'tuktuk', songthaew: 'songthaew', bus: 'buslane', truck: 'truck', delivery: 'delivery', learner: 'learner', ambulance: 'ambulance', chase: 'chase', parade: 'parade', icecream: 'icecream', train: 'train', boat: 'drawbridge', rain: 'rain', night: 'night', fog: 'fog', powercut: 'powercut', flood: 'flood', roadworks: 'roadworks', breakdown: 'breakdown' };
-    const LOSE = { patience: ['perk_patience', 'รถรอนานเกินไป'], crash: ['event_breakdown', 'รถชนกัน'], ambulance: ['event_ambulance', 'รถพยาบาลไปไม่ทัน'], parade: ['event_parade', 'ขบวนแห่โดนตัด'], train: ['event_train', 'ลืมเอาไม้กั้นลง'], boat: ['event_boat', 'เรือรอนานเกินไป'], crowd: ['event_pedestrians', 'คนรอข้ามนานเกินไป'], time: ['ui_clock', 'หมดเวลา'], quit: ['ui_clock', 'จบรอบ'], gamble: ['perk_luck', 'เดิมพันพลาด'] };
+    const LOSE = { patience: ['ui_clock', 'รถรอนานเกินไป'], crash: ['event_breakdown', 'รถชนกัน'], ambulance: ['event_ambulance', 'รถพยาบาลไปไม่ทัน'], parade: ['event_parade', 'ขบวนแห่โดนตัด'], train: ['event_train', 'ลืมเอาไม้กั้นลง'], boat: ['event_boat', 'เรือรอนานเกินไป'], crowd: ['event_pedestrians', 'คนรอข้ามนานเกินไป'], time: ['ui_clock', 'หมดเวลา'], quit: ['ui_clock', 'จบรอบ'], gamble: ['perk_luck', 'เดิมพันพลาด'] };
 
     function create(ui) {
         const root = $('tfStage'), scene = Scene.create(root), hand = $('tfHand'), cardEl = $('tfCard'), countEl = $('tfCount');
@@ -190,6 +190,7 @@
             $('tfAxis').hidden = true;
         }
         function fmt(sec) { return Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0'); }
+        function short(v) { return v < 1000 ? String(v) : (Math.floor(v / 100) / 10) + 'k'; }
         function updateHud() {
             if (!g) return;
             if (shown.hearts !== g.hearts + '/' + g.maxHearts) { shown.hearts = g.hearts + '/' + g.maxHearts; $('tfHearts').innerHTML = (g.maxHearts > 4 ? `<i class="on">♥</i><b>${g.hearts}</b>` : Array.from({ length: g.maxHearts }, (_, i) => `<i class="${i < g.hearts ? 'on' : ''}">♥</i>`).join('')) ; $('tfHearts').setAttribute('aria-label', `หัวใจ ${g.hearts} ดวง`); }
@@ -200,7 +201,7 @@
             if (g.mode === 'campaign') [g.level.goal].concat(g.level.stars).forEach((x, i) => {
                 const v = C.goalValue(g, x.type), n = x.type === 'survive' ? g.timeLimit / C.HZ : (x.n || 1), low = x.type === 'taps' || x.type === 'time', keep = x.type === 'hearts' || x.type === 'nocrash' || x.type === 'calm' || x.type === 'notools' || low;
                 const bad = low ? v > n : keep && v < n, done = !keep && v >= n;
-                put('tfGoal' + i, x.type === 'survive' ? fmt(Math.max(0, n - v)) : keep && !low ? (bad ? '✕' : '✓') : (x.n >= 1000 ? `${(v / 1000).toFixed(1)}k/${(n / 1000).toFixed(1)}k` : `${v}/${n}`));
+                put('tfGoal' + i, x.type === 'survive' ? fmt(Math.max(0, n - v)) : keep && !low ? (bad ? '✕' : '✓') : (x.n >= 1000 ? `${short(v)}/${short(n)}` : `${v}/${n}`));
                 const f = keep && !low ? (bad ? 0 : 1) : Math.min(1, v / n), key = 'bar' + i, fx = f.toFixed(2);
                 if (shown[key] !== fx) { shown[key] = fx; $('tfGoalBar' + i).style.transform = `scaleX(${fx})`; }
                 const cls = 'tf-goal' + (i ? '' : ' is-main') + (done ? ' is-done' : '') + (bad ? ' is-bad' : '') + (keep && !bad ? ' is-keep' : ''), el = $('tfGoal' + i).parentNode;

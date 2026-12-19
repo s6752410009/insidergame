@@ -75,7 +75,7 @@
     }
     function play(name, arg) { if (SFX[name] && on()) SFX[name](arg); }
     /** เสียงใหญ่ของเว็บ (mp3) */
-    function cue(name) { if (window.gameCues) window.gameCues.play(name); }
+    function cue(name) { if (!on()) return; const a = new Audio('/static/sound/' + name + '.mp3'); a.volume = 0.3; const p = a.play(); if (p && p.catch) p.catch(() => {}); }
     function haptic(p) { if (typeof window.gameHaptic === 'function') window.gameHaptic(p); }
     window.TrafficSound = { play, cue, haptic, ambience, stop, unlock: ready, enabled: on };
 })();
