@@ -27,7 +27,7 @@
         truck: { id: 'truck', title: 'รถบรรทุก', len: 32, wid: 11, vmax: 48, acc: 16, brk: 27, pat: 42, pts: 25, delay: 0.55 },
         ambulance: { id: 'ambulance', title: 'รถพยาบาล', len: 20, wid: 10, vmax: 76, acc: 58, brk: 66, pat: 999, pts: 80, delay: 0, siren: true, dueSec: 22, special: true },
         robber: { id: 'robber', title: 'รถโจร', len: 17, wid: 9, vmax: 84, acc: 80, brk: 80, pat: 999, pts: 30, delay: 0, weave: true, runsRed: true, reckless: true, special: true },
-        police: { id: 'police', title: 'รถตำรวจ', len: 17, wid: 9, vmax: 84, acc: 80, brk: 80, pat: 999, pts: 50, delay: 0, weave: true, runsRed: true, reckless: true, siren: true, special: true },
+        police: { id: 'police', title: 'รถตำรวจ', len: 17, wid: 9, vmax: 84, acc: 80, brk: 80, pat: 999, pts: 50, delay: 0, runsRed: true, reckless: true, siren: true, special: true },
         delivery: { id: 'delivery', title: 'ไรเดอร์ส่งของ', len: 10, wid: 6, vmax: 76, acc: 84, brk: 80, pat: 12, pts: 20, delay: 0, two: true, reckless: true },
         icecream: { id: 'icecream', title: 'รถไอติม', len: 18, wid: 10, vmax: 30, acc: 24, brk: 50, pat: 45, pts: 30, delay: 0.3, aura: 80, special: true },
         parade: { id: 'parade', title: 'ขบวนแห่', len: 20, wid: 11, vmax: 36, acc: 30, brk: 52, pat: 999, pts: 25, delay: 0.05, special: true },
@@ -54,7 +54,7 @@
     /** เหตุการณ์ — ทุกอย่างขึ้นไอคอนเตือนล่วงหน้าอย่างน้อย lead วินาที (ขั้นต่ำ 3) */
     const EVENTS = {
         rain: { id: 'rain', title: 'ฝนตก', icon: 'rain', lead: 4, dur: 22, desc: 'เบรกยาวขึ้นเกือบสองเท่า' },
-        night: { id: 'night', title: 'กลางคืน', icon: 'night', lead: 4, dur: 30, desc: 'เห็นรถจากไฟหน้า' },
+        night: { id: 'night', title: 'กลางคืน', icon: 'night', lead: 4, dur: 30, desc: 'ถนนโล่ง รถวิ่งเร็วขึ้น เบรกไม่ค่อยทัน' },
         fog: { id: 'fog', title: 'หมอกลง', icon: 'fog', lead: 4, dur: 20, desc: 'คนขับมองไม่เห็นรถขวาง' },
         powercut: { id: 'powercut', title: 'ไฟดับ', icon: 'power', lead: 3, dur: 25, desc: 'แตะรัวๆ 5 ครั้งเพื่อเปิดไฟ' },
         flood: { id: 'flood', title: 'น้ำท่วมเลน', icon: 'flood', lead: 4, dur: 20, desc: 'เลนนี้วิ่งช้ามาก' },
@@ -64,12 +64,13 @@
         school: { id: 'school', title: 'โรงเรียนเลิก', icon: 'school', lead: 4, dur: 22, desc: 'คนข้ามเยอะ รถชะลอ' },
         market: { id: 'market', title: 'ตลาดนัด', icon: 'market', lead: 4, dur: 22, desc: 'ตุ๊กตุ๊กกับสองแถวแห่มาจากทางนี้' },
         ambulance: { id: 'ambulance', title: 'รถพยาบาล', icon: 'ambulance', lead: 4, dur: 0, desc: 'ต้องออกจากแผนที่ให้ทันเวลา' },
-        chase: { id: 'chase', title: 'ตำรวจไล่โจร', icon: 'police', lead: 4, dur: 0, desc: 'ฝ่าไฟแดงทุกแยก เคลียร์ทางให้ว่าง' },
+        chase: { id: 'chase', title: 'ตำรวจไล่โจร', icon: 'police', lead: 4, dur: 0, desc: 'เคลียร์ทางให้ว่าง ถ้าตำรวจติด โจรหนีได้' },
         parade: { id: 'parade', title: 'ขบวนแห่', icon: 'parade', lead: 5, dur: 0, desc: 'ห้ามไฟแดงตัดขบวน' },
         icecream: { id: 'icecream', title: 'รถไอติม', icon: 'icecream', lead: 3, dur: 0, desc: 'วิ่งช้า แต่รถรอบข้างหายหงุดหงิด' },
         train: { id: 'train', title: 'รถไฟ', icon: 'train', lead: 6, dur: 0, desc: 'ต้องเอาไม้กั้นลงก่อนรถไฟถึง' },
         boat: { id: 'boat', title: 'เรือ', icon: 'boat', lead: 4, dur: 0, desc: 'เปิดสะพานให้เรือผ่าน' },
-        crowd: { id: 'crowd', title: 'คนรอข้าม', icon: 'crowd', lead: 3, dur: 0, desc: 'คนกลุ่มใหญ่มารอข้าม' }
+        crowd: { id: 'crowd', title: 'คนรอข้าม', icon: 'crowd', lead: 3, dur: 0, desc: 'คนกลุ่มใหญ่มารอข้าม' },
+        platoon: { id: 'platoon', title: 'รถมาเป็นชุด', icon: 'wave', lead: 5, dur: 0, desc: 'ปล่อยผ่านทั้งชุดโดยไม่ให้หยุด' }
     };
 
     /** เครื่องมือ: ค่าตามเลเวลอัปเกรด 0–3 (เลเวล 0 = ของฟรี) · target = สิ่งที่ต้องแตะเลือก */
