@@ -31,10 +31,12 @@ function client() {
 }
 const api = '/api/solo/traffic';
 const body = (game, runId) => C.exportRun(game, runId);
+const down = on => { const f = path.join(DATA_DIR, 'test-db-down'); if (on) fs.writeFileSync(f, '1'); else fs.unlinkSync(f); };
+const clock = ms => fs.writeFileSync(path.join(DATA_DIR, 'test-clock'), String(ms));
 const win = levelId => { for (let i = 1; ; i++) { const r = A.playRun({ mode: 'campaign', levelId, seed: 'api' + i }, 'expert'); if (r.result.stars === 3) return r; } };
 
 (async () => {
-    const child = spawn(process.execPath, [path.join(__dirname, '..', 'app.js')], { cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: String(PORT), MONGO_URL: '', MONGODB_URI: '', NODE_ENV: 'test', ALLOW_LEGACY_SOCKET_IDENTITY: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, ['-r', path.join(__dirname, 'trafficTestHooks.js'), path.join(__dirname, '..', 'app.js')], { cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: String(PORT), MONGO_URL: '', MONGODB_URI: '', NODE_ENV: 'test', ALLOW_LEGACY_SOCKET_IDENTITY: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = ''; child.stdout.on('data', c => { out += c; }); child.stderr.on('data', c => { out += c; });
     try {
         const limit = Date.now() + 40000;
@@ -73,6 +75,33 @@ const win = levelId => { for (let i = 1; ; i++) { const r = A.playRun({ mode: 'c
         r = await a.call('POST', api + '/result', body(d, 'api-daily-2')); assert.equal(r.status, 200); assert.equal(r.json.data.lastResult.ranked, false);
         r = await a.call('GET', api + '/daily/leaderboard'); assert.deepEqual(r.json.entries, []);
 
+        // ฐานข้อมูลล่มชั่วคราว: ต้องบอกให้ส่งใหม่ ไม่ใช่ปฏิเสธถาวร และไม่โชว์ข้อความของฐานข้อมูล
+        const hit = client(); await hit.login(randomUUID()); await hit.call('POST', api + '/equip', { skin: 'city' });
+        down(true);
+        for (const [url, b] of [['/result', body(w.game, 'api-dbdown-1')], ['/daily/start', { runId: 'api-dbdown-2' }], ['/buy', { kind: 'tool', id: 'officer', level: 1 }]]) {
+            r = await hit.call('POST', api + url, b);
+            assert.equal(r.status, 503, url + ' while the player store is down: ' + JSON.stringify(r.json)); assert.equal(r.json.retry, true); assert.match(r.json.error, /^[ก-๙ ]+$/); assert.ok(!/Mongo|ECONN/.test(JSON.stringify(r.json)));
+        }
+        down(false);
+        r = await hit.call('POST', api + '/result', body(w.game, 'api-dbdown-1')); assert.equal(r.status, 200); assert.equal(r.json.data.plays, 1, 'the same run is accepted after recovery');
+
+        // คำตอบของ /daily/start หาย: runId เดิมต่อได้ราว 60 วินาที · ส่งผลช้าได้ 60 นาที
+        for (const [wait, ok] of [[45, true], [75, false]]) {
+            const p = client(); await p.login(randomUUID()); clock(0);
+            assert.equal((await p.call('POST', api + '/daily/start', { runId: 'api-slow-1' })).json.ranked, true);
+            clock(wait * 1000); r = await p.call('GET', api + '/state'); assert.ok(Math.abs(r.json.daily.openAgeMs - wait * 1000) < 5000, 'state tells how old the open run is');
+            assert.equal((await p.call('POST', api + '/daily/start', { runId: 'api-slow-1' })).json.ranked, ok, `same runId after ${wait} s`);
+        }
+        for (const [minutes, ranked] of [[45, true], [75, false]]) {
+            const p = client(); await p.login(randomUUID()); clock(0);
+            r = await p.call('POST', api + '/daily/start', { runId: 'api-late-1' }); assert.equal(r.json.pauseBudgetSec, 3600);
+            const run = A.playRun({ mode: 'daily', seed: r.json.seed, tools: [] }, 'idle').game;
+            clock(minutes * 60000); r = await p.call('POST', api + '/result', body(run, 'api-late-1'));
+            assert.equal(r.status, 200); assert.equal(r.json.data.lastResult.ranked, ranked, `ranked score sent after ${minutes} min`);
+            if (!ranked) assert.equal(r.json.data.daily.last.late, true);
+        }
+        clock(0);
+
         assert.equal((await a.call('POST', api + '/debug', { action: 'unlock' })).status, 403, '/m is for site admins');
         assert.equal((await anon.call('POST', api + '/debug', { action: 'unlock' })).status, 403);
         r = await boss.call('POST', api + '/debug', { action: 'unlock', detail: 'all' }); assert.equal(r.status, 200); assert.equal(r.json.data.debugUnlock, true);
@@ -88,7 +117,7 @@ const win = levelId => { for (let i = 1; ; i++) { const r = A.playRun({ mode: 'c
             assert.ok(hit, '/m must show in the ' + view + ' view'); assert.equal(hit.category, 'admin'); assert.equal(hit.meta.playerId, admin);
         }
         const ends = ((await store.query({ view: 'game', limit: 200 })).logs || []).filter(x => x.meta && x.meta.event === 'game_end' && x.gameMode === 'solo_traffic' && x.meta.levelId === '1-1');
-        assert.equal(ends.length, 1, 'a resent result is logged once');
+        assert.equal(ends.length, 2, 'a resent result is logged once (one per player)');
         assert.ok(!/\[solo\] failed to load/.test(out));
         console.log('traffic api: ok');
     } catch (error) { console.error(error, out.slice(-800)); process.exitCode = 1; }

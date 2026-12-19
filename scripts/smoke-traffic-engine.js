@@ -455,6 +455,7 @@ test('result is computed by the server; client totals are ignored', () => {
     assert.equal(data.levels['1-1'].stars, r.result.stars); assert.equal(data.levels['1-1'].best, r.result.score); assert.equal(data.lastResult.score, r.result.score);
     assert.ok(data.coins < 200 && data.coins === data.lastResult.coins); assert.ok(data.achievements.first);
     const again = G.recordResult(data, post(r, 'run-aaaaaa'), ctx); assert.equal(again.plays, 1); assert.equal(again.coins, data.coins);
+    const rec = data.recent.find(x => x.runId === 'run-aaaaaa'); assert.deepEqual([rec.score, rec.ticks, rec.ranked], [data.lastResult.score, data.lastResult.ticks, false], 'the record says which play was counted');
     assert.throws(() => G.recordResult(data, post(r, 'run-bbbbbb'), ctx), /ส่งผลไปแล้ว/);
     assert.ok(G.summary(data).includes('★ 3/120'));
 });
@@ -491,6 +492,10 @@ test('achievements: at least 20, ids unique, all checkable', () => {
     assert.ok(P.ACHIEVEMENTS.length >= 20); assert.equal(new Set(P.ACHIEVEMENTS.map(a => a.id)).size, P.ACHIEVEMENTS.length);
     const r = win('1-1').result; P.ACHIEVEMENTS.forEach(a => assert.equal(typeof a.check(P.normalize(null), r), 'boolean', a.id));
 });
+test('levels: action starts early where review 2 asked, 4-2 cannot be met by waiting', () => {
+    ['1-5', '3-1', '3-6'].forEach(id => assert.equal(L.getLevel(id).events.find(e => e.t === 'platoon').at, 6, id));
+    assert.deepEqual(L.getLevel('4-2').goal, { type: 'combo', n: 12 });
+});
 test('daily: first started run is ranked, real time required, practice never ranks', () => {
     const seed = G._internal.dailySeed('2026-12-19'), g = A.playRun({ mode: 'daily', seed, tools: [] }, 'clumsy').game, ms = g.tick / 30 * 1000;
     const open = { daily: { open: { date: '2026-12-19', runId: 'run-ranked', at: now.getTime() - ms - 500 } } };
@@ -498,8 +503,9 @@ test('daily: first started run is ranked, real time required, practice never ran
     assert.equal(G._internal.dailyEntry('2026-12-19')(d).score, d.daily.last.score); assert.equal(G._internal.dailyEntry('2026-12-20')(d), null);
     assert.throws(() => G.recordResult(null, post({ game: g }, 'run-nostart'), ctx), /ยังไม่ได้เริ่ม/);
     assert.throws(() => G.recordResult(open, post({ game: g }, 'run-other1'), ctx), /จัดอันดับให้จบ/);
-    const slow = JSON.parse(key(open)); slow.daily.open.at -= 11 * 60000; const late = G.recordResult(slow, post({ game: g }, 'run-ranked'), ctx);
-    assert.equal(late.lastResult.ranked, false); assert.ok(late.daily.last.abandoned); assert.equal(G._internal.dailyEntry('2026-12-19')(late), null);
+    const slow = JSON.parse(key(open)); slow.daily.open.at -= 59 * 60000; assert.equal(G.recordResult(slow, post({ game: g }, 'run-ranked'), ctx).lastResult.ranked, true, 'an hour to deliver');
+    slow.daily.open.at -= 2 * 60000; const late = G.recordResult(slow, post({ game: g }, 'run-ranked'), ctx);
+    assert.equal(late.lastResult.ranked, false); assert.ok(late.daily.last.abandoned); assert.equal(late.daily.last.late, true); assert.equal(G._internal.dailyEntry('2026-12-19')(late), null);
     const p = G.recordResult(d, post({ game: g }, 'run-practice'), ctx); assert.equal(p.lastResult.ranked, false); assert.equal(p.lastResult.coins - p.lastResult.achievements.length * 20, 0);
     assert.throws(() => G.recordResult({ daily: { open: { date: '2026-12-19', runId: 'run-ranked', at: now.getTime() - 5000 } } }, post({ game: g }, 'run-ranked'), ctx), /เร็วเกิน/);
     assert.throws(() => G.recordResult(null, post({ game: g }, 'run-oldday'), { playerId: 'p', now: new Date('2026-12-25T05:00:00Z') }), /หมดเวลา/);

@@ -186,7 +186,7 @@
         });
         out.coins = first + repeat;
         data.coins += out.coins; data.coinsEarned += out.coins;
-        data.recent.push({ runId: run.runId, seed: r.seed, mode: r.mode });
+        data.recent.push({ runId: run.runId, seed: r.seed, mode: r.mode, score: r.score, ticks: r.ticks, ranked: out.ranked }); // คะแนนที่นับจริงของ runId นี้ (ส่งซ้ำจากอีกแท็บแล้วไม่ตรงกัน client ต้องบอกผู้เล่น)
         data.recent = data.recent.slice(-RECENT_KEEP);
         data.lastResult = out;
         return data;

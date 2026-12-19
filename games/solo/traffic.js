@@ -14,8 +14,8 @@ const P = require('../../public/js/solo/traffic-progress');
 const GAME_ID = 'traffic';
 const SLICE_MS = 8;             // เล่นซ้ำต่อช่วงไม่เกินเท่านี้ แล้วคืนคิวให้งานอื่น
 const MAX_ACTIVE = 2, MAX_WAITING = 24;
-const START_RETRY_MS = 10 * 1000;       // /daily/start ซ้ำด้วย runId เดิมในช่วงนี้ = เน็ตหลุด ไม่ใช่โหลดหน้าใหม่
-const PAUSE_BUDGET_MS = 10 * 60 * 1000; // รอบจัดอันดับ: เวลาพัก + เวลาส่งผลซ้ำ รวมกันได้ไม่เกินนี้
+const START_RETRY_MS = 60 * 1000;       // /daily/start ซ้ำด้วย runId เดิมในช่วงนี้ = เน็ตหลุด ไม่ใช่โหลดหน้าใหม่
+const PAUSE_BUDGET_MS = 60 * 60 * 1000; // รอบจัดอันดับ: เวลาพัก + เวลาส่งผลซ้ำ รวมกันได้ไม่เกินนี้
 const DAILY_SECRET = process.env.TRAFFIC_DAILY_SECRET || process.env.SESSION_SECRET || 'traffic-daily';
 const DEBUG_ACTIONS = ['reveal', 'unlock', 'lock', 'hearts', 'event', 'spawn', 'skip', 'win'];
 
@@ -140,7 +140,7 @@ function recordResult(prevData, payload, ctx) {
             // รอบจัดอันดับต้องใช้เวลาจริงเท่ากับที่เล่น (จำลองล่วงหน้าแล้วส่งทันทีไม่ได้)
             if (passed < result.ticks / C.HZ * 1000 * 0.95 - 3000) fail('เวลาเร็วเกินกว่าที่คนเล่นได้');
             ranked = passed <= result.ticks / C.HZ * 1000 + PAUSE_BUDGET_MS;
-            if (!ranked) abandonDaily(info.data, info.date);
+            if (!ranked) abandonDaily(info.data, info.date).daily.last.late = true; // บอกผู้เล่นตามจริงว่าส่งช้า ไม่ใช่ออกกลางคัน
         }
     }
     return P.mergeRun(info.data, { runId: info.runId, result, ranked, date: info.date }, now.toISOString());
@@ -193,7 +193,7 @@ function registerRoutes(router, helpers) {
         try {
             await ensurePersistedPlayer(playerId);
         } catch (error) {
-            return res.status(403).json({ success: false, error: 'เปิดหน้าใหม่แล้วลองอีกครั้ง' });
+            return res.status(503).json({ success: false, error: 'ระบบไม่ว่างชั่วคราว ลองใหม่อีกครั้ง', retry: true });
         }
         // หลังจากนี้ไม่มี await: อ่าน-แก้-เขียนในจังหวะเดียว
         return handler(req.body && typeof req.body === 'object' ? req.body : {}, playerId, res);
@@ -204,7 +204,7 @@ function registerRoutes(router, helpers) {
         const open = data && data.daily.open && data.daily.open.date === date ? data.daily.open : null;
         const last = data && data.daily.last && data.daily.last.date === date ? data.daily.last : null;
         // seed ออกให้ตอน /daily/start เท่านั้น (ไม่งั้นซ้อมก่อนเริ่มรอบจัดอันดับได้)
-        return { date, seed: last ? seed : null, city: L.endlessLevel(seed, C.hashString(seed)).kind, modifiers: C.dailyModifiers(seed), started: Boolean(open), closed: Boolean(last), rankedRunId: open ? open.runId : null, result: last, streak: data ? P.liveStreak(data, date) : 0 };
+        return { date, seed: last ? seed : null, city: L.endlessLevel(seed, C.hashString(seed)).kind, modifiers: C.dailyModifiers(seed), started: Boolean(open), closed: Boolean(last), rankedRunId: open ? open.runId : null, openAgeMs: open ? now.getTime() - open.at : 0, startRetryMs: START_RETRY_MS, result: last, streak: data ? P.liveStreak(data, date) : 0 };
     }
 
     router.get('/state', (req, res) => {
