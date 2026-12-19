@@ -6247,14 +6247,16 @@ function soloSummaries(playerId) {
     });
 }
 
-function soloLeaderboard(gameId, limit = 20) {
+// entryOf/order: ตารางอันดับเสริมของเกม (เช่น รายวัน) ถ้าไม่ใช่ตารางหลัก
+function soloLeaderboard(gameId, limit = 20, entryOf = null, order = null) {
     const game = soloGames.getSoloGame(gameId);
-    if (!game || typeof game.leaderboardEntry !== 'function') return [];
-    const asc = game.leaderboardOrder === 'asc';
+    const toEntry = entryOf || (game && game.leaderboardEntry);
+    if (!game || typeof toEntry !== 'function') return [];
+    const asc = (order || game.leaderboardOrder) === 'asc';
     return soloStats.listGame(gameId)
         .map(row => {
             let entry = null;
-            try { entry = game.leaderboardEntry(row.data); } catch (error) { entry = null; }
+            try { entry = toEntry(row.data); } catch (error) { entry = null; }
             if (!entry || !Number.isFinite(Number(entry.score))) return null;
             const player = playerManager.getPlayer(row.playerId);
             if (!player) return null;
@@ -6287,7 +6289,8 @@ app.get('/solo/:gameId', function(req, res, next) {
     res.render(`solo/${game.meta.id}.ejs`, {
         player,
         soloGame: game.meta,
-        soloData: req.playerId ? soloStats.getData(req.playerId, game.meta.id) : null
+        soloData: req.playerId ? soloStats.getData(req.playerId, game.meta.id) : null,
+        isSiteAdmin: isSiteAdminPlayer(req.playerId)
     });
 });
 
@@ -6323,17 +6326,23 @@ soloApi.post('/result', async function(req, res) {
     const playerId = getTrustedPlayerId(req);
     if (!playerId) return res.status(403).json({ success: false, error: 'เปิดหน้าใหม่แล้วลองอีกครั้ง' });
     if (!soloRateLimit(`result:${playerId}`, 30, 60 * 1000)) {
-        return res.status(429).json({ success: false, error: 'ส่งผลถี่เกินไป รอสักครู่' });
+        return res.status(429).json({ success: false, error: 'ส่งผลถี่เกินไป รอสักครู่', retry: true });
     }
     try {
         await ensurePersistedPlayer(playerId);
         const game = req.soloGame;
+        const now = new Date();
+        // งานตรวจที่กินเวลา (เช่น เล่นซ้ำทั้งรอบ) ทำแบบ async ก่อน แล้วค่อยอ่าน-แก้-เขียนสถิติโดยไม่มี await คั่น
+        const verified = typeof game.verifyResult === 'function'
+            ? await game.verifyResult(soloStats.getData(playerId, game.meta.id) || null, req.body || {}, { playerId, now })
+            : null;
         const prev = soloStats.getData(playerId, game.meta.id) || null;
-        const next = game.recordResult(prev, req.body || {}, { playerId, now: new Date() });
+        const next = game.recordResult(prev, req.body || {}, { playerId, now, verified });
         soloStats.setData(playerId, game.meta.id, next);
-        logSoloGame(playerId, game.meta, 'จบเกม', 'success', {
+        const repeated = typeof game.isRepeat === 'function' && game.isRepeat(prev, req.body);
+        if (!repeated) logSoloGame(playerId, game.meta, 'จบเกม', 'success', {
             event: 'game_end',
-            ...pickPrimitiveFields(req.body, ['log', 'seed', 'runId'])
+            ...(typeof game.logFields === 'function' ? game.logFields(next) : pickPrimitiveFields(req.body, ['log', 'seed', 'runId']))
         });
         return res.json({
             success: true,
@@ -6341,7 +6350,8 @@ soloApi.post('/result', async function(req, res) {
             summary: typeof game.summary === 'function' ? game.summary(next) : null
         });
     } catch (error) {
-        return res.status(400).json({ success: false, error: error.message || 'บันทึกผลไม่สำเร็จ' });
+        // retry: ยังไม่ได้ตรวจผล (ระบบไม่ว่าง) ส่งรอบเดิมใหม่ได้ · ไม่มี = ผลนี้ถูกปฏิเสธ
+        return res.status(error.retry ? error.status || 503 : 400).json({ success: false, error: error.message || 'บันทึกผลไม่สำเร็จ', ...(error.retry ? { retry: true } : {}) });
     }
 });
 soloApi.get('/stats', function(req, res) {
@@ -6363,6 +6373,10 @@ soloGames.listSoloGames().forEach(meta => {
         soloStats,
         rateLimit: soloRateLimit,
         ensurePersistedPlayer,
+        isSiteAdmin: isSiteAdminPlayer,
+        leaderboard: (entryOf, { order = 'desc', limit = 20 } = {}) => soloLeaderboard(game.meta.id, limit, entryOf, order),
+        // การใช้สิทธิ์แอดมินในเกมเดี่ยว → หมวด admin (ขึ้นแท็บแอดมินเหมือนเศรษฐี/สลาฟ)
+        adminLog: (playerId, message, extra) => addServerLog(io, 'admin', null, `${resolveDisplayPlayerName(playerId, playerId)} ${game.meta.title}: ${message}`, 'warning', { gameMode: `solo_${meta.id}`, meta: { playerId, ...(extra || {}) } }),
         // จด log หลังบ้าน (เริ่ม/จบ/ผลแต่ละตา) ของเกมนี้
         log: (playerId, message, type, meta) => logSoloGame(playerId, game.meta, message, type, meta || {})
     });
