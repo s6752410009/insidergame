@@ -691,7 +691,6 @@
             if (v.still === 10) v.stopped = true;
             if (g.tick >= g.graceUntil) v.wait++;
             v.waited++;
-            if (v.due > 0 && v.still > 15) v.due--;
         } else {
             v.still = 0;
             if (v.wait > 0) v.wait -= 0.35;
@@ -706,7 +705,8 @@
             emit(g, { t: 'angry', id: v.id });
             loseHeart(g, 'patience', { id: v.id });
         }
-        if (v.due > 0 && --v.due <= 0 && !v.late) {
+        if (v.due > 0) v.due = Math.max(0, v.due - (v.still > 15 ? 2 : 1)); // จอดนิ่ง = เวลาหมดเร็วเป็นสองเท่า
+        if (v.dueMax > 0 && v.due === 0 && !v.late) {
             v.late = true; v.siren = false;
             g.stats.failed++;
             emit(g, { t: 'late', id: v.id });
