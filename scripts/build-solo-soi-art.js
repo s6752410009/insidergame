@@ -17,8 +17,11 @@ const CLAN_COLOR = { market: '#ff1f3d', temple: '#ffc400', canal: '#14d2ff', roo
 const SETS = {
     units: { ids: Defs.UNIT_IDS, defs: Defs.UNITS, looks: Defs.SLOTS, groups: Object.keys(Defs.CLANS).map(c => ({ title: Defs.CLANS[c].title, color: CLAN_COLOR[c], ids: Defs.UNIT_IDS.filter(u => Defs.UNITS[u].clan === c) })) },
     enemies: { ids: Defs.ENEMY_IDS, defs: Defs.ENEMIES, looks: ['base'], groups: Object.keys(Defs.FAMILIES).map((c, i) => ({ title: Defs.FAMILIES[c].title, color: ['#7a45ff', '#43cfff', '#12c9f5', '#ff3fc0', '#c23dff'][i], ids: Defs.ENEMY_IDS.filter(u => Defs.ENEMIES[u].family === c) })) },
-    bosses: { ids: Defs.BOSS_IDS, defs: Defs.BOSSES, looks: ['base'], groups: [] }
+    bosses: { ids: Defs.BOSS_IDS, defs: Defs.BOSSES, looks: ['p1', 'p2', 'p3'], groups: [] },
+    props: { ids: ['cart', 'cannon', 'gate', 'kidgoat', 'tail', 'wall', 'snack', 'dishes', 'shots'], defs: {}, looks: ['base', 's0', 's1', 's2'], groups: [] }
 };
+/** the cannon's axle on the cart and the length of its barrel, CSS px from the pivots (y down) */
+const CART = { mount: { s0: [41, -69], s1: [43, -68], s2: [47, -65] }, muzzle: 40 };
 const SET = arg('--set', 'units'), G = SETS[SET], ids = G.ids;
 const OUT = path.join(__dirname, '../public/assets/games/solo/soi', SET);
 const uri = f => 'data:image/png;base64,' + fs.readFileSync(f).toString('base64');
@@ -43,25 +46,55 @@ async function page(w = 800, h = 600) { const b = await chromium.launch(); const
 function webp(url, f, q) { const t = f + '.png'; save(url, t); execFileSync('cwebp', ['-quiet', '-q', String(q), '-alpha_q', '90', '-m', '6', '-sharp_yuv', t, '-o', f]); fs.unlinkSync(t); return fs.statSync(f).size; }
 
 /** frames on disk for one unit look: { idle: [files], ... } */
+let LIST = {};
+function frames(dir, u, look) {
+    const o = {}, all = LIST[dir] = LIST[dir] || fs.readdirSync(dir), re = new RegExp(`^${u}-${look}-(.+)-(\\d+)\\.png$`), hit = {};
+    for (const f of all) { const m = re.exec(f); if (m && m[1] !== 'still') (hit[m[1]] = hit[m[1]] || [])[+m[2]] = path.join(dir, f); }
+    for (const a of [...ORDER.filter(k => hit[k]), ...Object.keys(hit).filter(k => !ORDER.includes(k)).sort()]) o[a] = hit[a]; return o;
+}
 function frames(dir, u, look) { const o = {}; for (const a of ORDER) { const l = []; for (let i = 0; fs.existsSync(path.join(dir, `${u}-${look}-${a}-${i}.png`)); i++) l.push(path.join(dir, `${u}-${look}-${a}-${i}.png`)); if (l.length) o[a] = l; } return o; }
+
+/** soi/manifest.json = every atlas of every set in one file; atlas, card and layer paths are relative to soi/ */
+function merge() {
+    const root = path.join(OUT, '..'), all = { about: 'rect = [x, y, w, h, dx, dy]: draw the w*h pixels of the atlas at pivot + (dx, dy); divide by the scale of the set for CSS px (1 model unit = 30 CSS px). The pivot is the ground point under the character. units, kidgoat, cart face right; enemies, bosses and the gate are drawn facing left.', fps: {}, sets: {} };
+    for (const k of ['units', 'enemies', 'bosses', 'props', 'scenes']) {
+        const f = path.join(root, k, k + '.json'); if (!fs.existsSync(f)) continue; const m = JSON.parse(fs.readFileSync(f)); Object.assign(all.fps, m.fps || {});
+        if (k === 'scenes') { all.scenes = m; continue; }
+        for (const u in m[k]) for (const l in m[k][u]) { const e = m[k][u][l]; if (e.atlas) e.atlas = k + '/' + e.atlas; if (e.card) e.card = k + '/' + e.card; }
+        all.sets[k] = { scale: m.scale, items: m[k], ...(m.cart ? { cart: m.cart } : {}), ...(m.moves ? { moves: m.moves } : {}) };
+    }
+    fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify(all));
+}
+/** district layers: trims each layer, softens what is behind the lanes, paints the sky */
+async function scenes() {
+    const dir = arg('--raw'), root = path.join(__dirname, '../public/assets/games/solo/soi/scenes'), { b, p } = await page(); await p.addScriptTag({ content: SKYFN }); fs.mkdirSync(root, { recursive: true });
+    const M = path.join(root, 'scenes.json'), man = fs.existsSync(M) ? JSON.parse(fs.readFileSync(M)) : {}; Object.assign(man, { about: 'Layers back to front; draw characters of the roof lane after "roof", of the street lane after "street", then "front". rect = [x, y, w, h] in a 1688 x 960 picture (2x pixels). street/roof = y of the two lanes. 1000 field units = the full width.', w: 1688, h: 960, scale: 2, street: 600, roof: 346, order: ['sky', ...LAYERS] }); man.items = man.items || {};
+    for (const n of arg('--only', SCENES.join(',')).split(',')) {
+        const e = man.items[n] = {}; let sum = 0; const put = (url, l, rect, q) => { const f = `${n}-${l}.webp`; sum += webp(url, path.join(root, f), q); e[l] = { file: 'scenes/' + f, rect }; };
+        put(await p.evaluate(([s, n]) => sky(s, 844, 480, n).toDataURL(), [SKIES[n], n]), 'sky', [0, 0, 1688, 960], 80);
+        for (const l of LAYERS) { const r = await p.evaluate(async ({ u, l }) => { const i = await load(u), t = trim(i), c = document.createElement('canvas'); c.width = t.w; c.height = t.h; const g = c.getContext('2d'); g.filter = { skyline: 'blur(1.6px) brightness(.82) saturate(.9)', shops: 'blur(.5px) brightness(.86) saturate(.92)', roof: 'brightness(.92)', street: 'brightness(.95)', front: 'brightness(.72)' }[l]; g.drawImage(i, -t.x, -t.y); return { url: c.toDataURL(), t }; }, { u: uri(path.join(dir, `${n}-${l}.png`)), l }); put(r.url, l, [r.t.x, r.t.y, r.t.w, r.t.h], l === 'skyline' ? 68 : 76); }
+        console.log(n, (sum / 1024).toFixed(0) + ' KB');
+    }
+    fs.writeFileSync(M, JSON.stringify(man)); await b.close(); merge();
+}
 
 async function pack() {
     const raw = arg('--raw'), still = arg('--still'), { b, p } = await page(); fs.mkdirSync(OUT, { recursive: true });
     const M = path.join(OUT, SET + '.json'), man = fs.existsSync(M) ? JSON.parse(fs.readFileSync(M)) : {}; let total = 0, cards = 0;
-    man.about = 'rect = [x, y, w, h, dx, dy]: draw the w*h pixels of the atlas at pivot + (dx, dy); divide by scale for CSS px. The pivot is the ground point under the character.'; man[SET] = man[SET] || {};
+    man.about = 'rect = [x, y, w, h, dx, dy]: draw the w*h pixels of the atlas at pivot + (dx, dy); divide by scale for CSS px. The pivot is the ground point under the character.'; man[SET] = man[SET] || {}; if (SET === 'props') man.cart = CART; if (SET === 'bosses') man.moves = 'Frames 0-2 of a move are the telegraph (hold 2 until the engine releases it), 3-4 the release. stun = off balance; phase = played in the look of the new phase.';
     for (const u of ids) for (const look of G.looks) {
         const f = raw ? frames(raw, u, look) : {}, s = still && path.join(still, `${u}-${look}-still-0.png`), e = ((man[SET][u] = man[SET][u] || {})[look] = man[SET][u][look] || {});
         if (Object.keys(f).length) {
             const box = JSON.parse(fs.readFileSync(path.join(raw, 'boxes.json'))), B = box.boxes[u], px = (B[0] + box.room[0]) * box.ppu, ph = (B[3] + box.room[3]) * box.ppu;
             man.scale = box.ppu / 30; man.fps = box.fps; const list = Object.entries(f).flatMap(([a, l]) => l.map(x => ({ a, url: uri(x) }))), r = await p.evaluate(l => pack(l), list);
-            const n = webp(r.url, path.join(OUT, `${u}-${look}.webp`), 82); total += n; e.atlas = `${u}-${look}.webp`; e.size = [r.w, r.h]; e.anims = {};
+            const n = webp(r.url, path.join(OUT, `${u}-${look}.webp`), +arg('--q', 82)); total += n; e.atlas = `${u}-${look}.webp`; e.size = [r.w, r.h]; e.anims = {};
             for (const [i, q] of r.frames.entries()) if (q[4] <= 0 || q[5] <= 0 || q[4] + q[2] >= Math.round((B[0] + B[1] + box.room[0] + box.room[1]) * box.ppu) || q[5] + q[3] >= Math.round((B[2] + B[3] + box.room[2] + box.room[3]) * box.ppu)) console.log('CUT OFF', u, look, list[i].a);
             r.frames.forEach((q, i) => (e.anims[list[i].a] = e.anims[list[i].a] || []).push([q[0], q[1], q[2], q[3], Math.round(q[4] - px), Math.round(q[5] - ph)])); console.log(u, look, r.w + 'x' + r.h, (n / 1024).toFixed(1) + ' KB');
         }
-        if (s && fs.existsSync(s)) { cards += webp(await p.evaluate(x => fit(x, 176, 6), uri(s)), path.join(OUT, `${u}-${look}-card.webp`), 84); e.card = `${u}-${look}-card.webp`; }
+        if (SET !== 'props' && s && fs.existsSync(s)) { cards += webp(await p.evaluate(x => fit(x, 176, 6), uri(s)), path.join(OUT, `${u}-${look}-card.webp`), 84); e.card = `${u}-${look}-card.webp`; }
         if (!Object.keys(e).length) delete man[SET][u][look];
     }
-    fs.writeFileSync(M, JSON.stringify(man)); console.log('atlases', (total / 1024).toFixed(0), 'KB, cards', (cards / 1024).toFixed(0), 'KB'); await b.close();
+    fs.writeFileSync(M, JSON.stringify(man)); merge(); console.log('atlases', (total / 1024).toFixed(0), 'KB, cards', (cards / 1024).toFixed(0), 'KB'); await b.close();
 }
 
 const FONT = '<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&display=swap" rel="stylesheet">';
@@ -151,4 +184,4 @@ async function all() {
     }
     await b.close(); const dst = path.join(out, `${SET}-${ids.length}-anim${look === 'base' ? '' : '-' + look}.webp`); execFileSync('nice', ['img2webp', '-loop', '0', '-lossy', '-q', '72', '-m', '3', ...files.flatMap(x => ['-d', '50', x]), '-o', dst]); fs.rmSync(tmp, { recursive: true }); console.log(dst, (fs.statSync(dst).size / 1024 / 1024).toFixed(1) + ' MB');
 }
-({ pack, look, sheet, phases, strip, all }[argv[0]] || (() => { throw new Error('pack | look | sheet | phases | strip | all'); }))().catch(e => { console.error(e); process.exit(1); });
+({ pack, scenes, merge, look, sheet, phases, strip, all }[argv[0]] || (() => { throw new Error('pack | look | sheet | phases | strip | all'); }))().catch(e => { console.error(e); process.exit(1); });
