@@ -9,11 +9,11 @@
  */
 (function attachGameCues(global) {
     var SOUNDS = {
-        ding: { src: '/sound/ding.mp3', volume: 0.34 },
-        dong: { src: '/sound/dong.mp3', volume: 0.3 },
-        go: { src: '/sound/go.mp3', volume: 0.22 },
-        popup: { src: '/sound/popup.mp3', volume: 0.2 },
-        tada: { src: '/sound/tada.mp3', volume: 0.3 }
+        ding: { src: '/static/sound/ding.mp3', volume: 0.34 },
+        dong: { src: '/static/sound/dong.mp3', volume: 0.3 },
+        go: { src: '/static/sound/go.mp3', volume: 0.22 },
+        popup: { src: '/static/sound/popup.mp3', volume: 0.2 },
+        tada: { src: '/static/sound/tada.mp3', volume: 0.3 }
     };
     var HAPTICS = {
         tap: 12,
