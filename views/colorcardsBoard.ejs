@@ -269,6 +269,7 @@
   }
   .cc-dock.is-myturn { border-top-color: var(--cc-gold); box-shadow: 0 -1px 0 var(--cc-gold), 0 -10px 34px oklch(0.86 0.12 85 / 0.22); }
   .cc-dock-inner { max-width: 980px; margin: 0 auto; position: relative; }
+  #connectionStatus { background: var(--cc-red); color: #fff; border-color: transparent; box-shadow: 0 8px 24px oklch(0 0 0 / 0.5); }
   html.cc-off .cc-dock-inner { opacity: 0.55; }
   /* แถวปุ่มสูงคงที่ มือไม่ขยับเมื่อปุ่มเปลี่ยน */
   .cc-actions { display: flex; gap: 8px; padding: 0 12px; height: 56px; align-items: stretch; justify-content: center; }
@@ -347,6 +348,7 @@
     padding: 4px 18px; border-radius: 999px; background: var(--cc-gold); color: var(--cc-gold-ink); font-family: var(--cc-display); font-weight: 700; font-size: 1.1rem;
     opacity: 0;
   }
+  .cc-dock:not(.is-myturn) .cc-yourturn, .cc-slot:has(.is-on) ~ .cc-yourturn { visibility: hidden; }
   .cc-yourturn.is-on { animation: ccYourTurn 1.6s var(--cc-ease) both; }
   @keyframes ccYourTurn { 0% { opacity: 0; transform: translate(-50%, 10px) scale(0.8); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.06); } 80% { opacity: 1; transform: translate(-50%, 0) scale(1); } 100% { opacity: 0; transform: translate(-50%, -6px); } }
 
@@ -437,18 +439,22 @@
   .cc-picker-cancel { display: block; width: 100%; margin-top: 10px; min-height: 48px; border-radius: 14px; border: 1px solid oklch(1 0 0 / 0.14); background: transparent; color: oklch(0.88 0.02 250); font-weight: 700; cursor: pointer; }
 
   /* ---------- results sheet ---------- */
-  .cc-sheet { position: fixed; inset: 0; z-index: 9500; display: none; align-items: center; justify-content: center; padding: 16px; background: oklch(0.1 0.02 258 / 0.66); overflow-y: auto; }
+  .cc-sheet { position: fixed; inset: 0; z-index: 9500; display: none; align-items: center; justify-content: center; padding: 60px 12px 12px; background: oklch(0.1 0.02 258 / 0.72); }
   .cc-sheet.is-on { display: flex; }
-  .cc-sheet-card { width: min(100%, 520px); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 18px 16px 16px; border-radius: 22px; background: var(--cc-surface, oklch(0.27 0.034 258)); border: 1px solid oklch(0.86 0.12 85 / 0.35); color: oklch(0.97 0.01 250); font-family: 'Bai Jamjuree', sans-serif; box-shadow: 0 30px 70px oklch(0 0 0 / 0.55); animation: ccSheet 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .cc-sheet-card { width: min(100%, 520px); max-height: 100%; display: flex; flex-direction: column; padding: 16px; border-radius: 22px; background: var(--cc-surface, oklch(0.27 0.034 258)); border: 1px solid oklch(0.86 0.12 85 / 0.35); color: oklch(0.97 0.01 250); font-family: 'Bai Jamjuree', sans-serif; box-shadow: 0 30px 70px oklch(0 0 0 / 0.55); animation: ccSheet 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .cc-sheet-card > * { flex: none; }
+  /* รายชื่อเลื่อนได้ ปุ่มอยู่ล่างจอเสมอ */
+  .cc-sheet-scroll { flex: 0 1 auto !important; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-radius: 12px; }
   .cc-sheet-kicker { font-family: 'Chakra Petch', sans-serif; font-weight: 600; letter-spacing: 0.12em; font-size: 0.76rem; color: oklch(0.86 0.12 85); text-align: center; }
   .cc-sheet-title { margin: 4px 0 2px; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 1.45rem; text-align: center; line-height: 1.25; overflow-wrap: anywhere; }
   .cc-sheet-sub { margin: 0 0 12px; text-align: center; color: oklch(0.88 0.02 250); font-size: 0.92rem; }
   .cc-rows { display: grid; gap: 6px; text-align: left; }
   .cc-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 8px 10px; border-radius: 12px; background: oklch(0 0 0 / 0.22); }
-  .cc-row.is-win { background: oklch(0.86 0.12 85 / 0.16); box-shadow: inset 0 0 0 1px oklch(0.86 0.12 85 / 0.5); }
+  .cc-row.is-win { background: oklch(0.36 0.06 258); box-shadow: inset 0 0 0 1px oklch(0.86 0.12 85 / 0.5); }
   .cc-rank { font-family: 'Chakra Petch', sans-serif; font-weight: 700; color: oklch(0.86 0.12 85); text-align: center; }
   .cc-row-name { font-weight: 700; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cc-row-val { font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cc-row-total { display: block; text-align: right; font-size: 0.78rem; font-weight: 600; color: oklch(0.86 0.12 85); }
   .cc-row-cards { grid-column: 2 / span 2; display: flex; flex-wrap: wrap; gap: 3px; }
   .cc-row-cards .cc-card { --cw: 26px; --ch: 37px; --fs: 0.42; border-radius: 5px; cursor: default; }
   .cc-row-cards .cc-card .cc-idx { display: none; }
@@ -544,6 +550,14 @@
     .cc-opp-score { grid-column: 1 / span 2; line-height: 1.1; }
     .cc-now-last { display: none; }
     .cc-ring { display: none; }
+    .cc-banner { left: 25%; top: 62%; max-width: 46vw; }
+    .cc-sheet { padding: 54px 8px 8px; }
+    .cc-sheet-card { padding: 10px 14px; }
+    .cc-sheet-title { font-size: 1.15rem; margin: 0; }
+    .cc-sheet-sub { margin-bottom: 6px; }
+    .cc-sheet-kicker, .cc-sheet-note { display: none; }
+    .cc-sheet-actions { margin-top: 8px; flex-wrap: nowrap; }
+    .cc-sheet-actions .cc-btn { flex: 1 1 0; padding: 0 8px; font-size: 0.9rem; }
     .cc-slot { padding-left: 10px; padding-right: 10px; }
     .cc-hand-wrap { padding: 0 6px; }
     .cc-actions { padding: 0 8px; gap: 6px; }
@@ -711,7 +725,6 @@ $(function() {
   const KIND_NAME = { skip: 'ข้าม', rev: 'กลับทิศ', d2: '+2', wild: 'เปลี่ยนสี', d4: '+4' };
   const PHONE = window.matchMedia('(max-width: 640px), (max-height: 500px) and (orientation: landscape)');
   const SPLIT = window.matchMedia('(max-height: 500px) and (orientation: landscape)');
-  const THAI_COUNT = ['', 'หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด'];
 
   // สัญลักษณ์ประจำสี (ช่วยคนตาบอดสี): แดง ▲ เหลือง ● เขียว ■ น้ำเงิน ◆
   const SHAPE = {
@@ -850,7 +863,7 @@ $(function() {
     if (!S.turn) return { phase: 'รอเริ่ม', text: 'รอเริ่มเกม…', mine: false };
     if (self && self.left) return { phase: 'ดูอยู่', text: 'คุณออกจากเกมนี้แล้ว · ตา ' + esc(S.turn.name || ''), mine: false };
     if (S.turn.playerId === playerId) {
-      if (S.pendingDraw > 0) return { phase: 'ตาคุณ', text: a.canPlay ? 'ซ้อน +2/+4 ต่อ หรือรับ ' + S.pendingDraw + ' ใบ' : 'ไม่มีไพ่ซ้อน — รับ ' + S.pendingDraw + ' ใบ', mine: true };
+      if (S.pendingDraw > 0) return { phase: 'ตาคุณ', text: a.canPlay ? 'ซ้อน ' + (S.pendingKind === 'd4' ? '+4' : '+2/+4') + ' หรือรับ ' + S.pendingDraw + ' ใบ' : 'ไม่มีไพ่ซ้อน — รับ ' + S.pendingDraw + ' ใบ', mine: true };
       if (S.turn.drawn) return { phase: 'ตาคุณ', text: 'ใบที่จั่วลงได้ — ลงเลย หรือเก็บไว้แล้วผ่าน', mine: true };
       const col = S.currentColor ? swatchHtml(S.currentColor) + ' ' + COLOR_NAME[S.currentColor] : 'สีไหนก็ได้';
       const sym = S.top && S.currentColor ? (S.top.kind === 'num' ? ' หรือ <span class="cc-now-key">' + S.top.value + '</span>' : (isWild(S.top) ? '' : ' หรือ <span class="cc-now-key">' + KIND_NAME[S.top.kind] + '</span>')) : '';
@@ -911,7 +924,7 @@ $(function() {
         (showScore ? '<span class="cc-opp-score">' + p.score + ' แต้ม</span>' : '') +
       '</div>';
     }).join(''));
-    $('#ccFlow').toggleClass('is-rev', S.direction === -1);
+    $('#ccFlow').toggleClass('is-rev', S.direction === -1).css('visibility', (S.seats || []).filter(p => !p.left).length > 2 ? '' : 'hidden');
   }
 
   // ---------- table ----------
@@ -1280,6 +1293,7 @@ $(function() {
   }
   function minisHtml(ids) { return '<span class="cc-minis" aria-hidden="true">' + ids.map(miniHtml).join('') + '</span>'; }
   function refreshSelection() {
+    document.getElementById('ccHint').classList.remove('is-on'); // แตะใหม่สำเร็จ ข้อความเดิมหมดอายุ
     paintSelection();
     renderActions();
   }
@@ -1452,25 +1466,26 @@ $(function() {
       sub = esc(S.finishReason || '') + (target && S.winner ? ' · ' + S.winner.score + ' แต้ม' : '');
     } else if (rr) {
       title = (iWon ? 'คุณ' : esc(rr.winnerName)) + ' ทิ้งหมดมือ!';
-      sub = 'ได้ ' + rr.points + ' แต้มจากไพ่ในมือคนอื่น · เป้า ' + (target || '') + ' แต้ม';
+      sub = '+' + rr.points + ' แต้มจากไพ่ที่เหลือ · แข่งถึง ' + (target || '');
     }
     // มือที่เหลือของแต่ละคนรอบนี้ = เหตุผลว่าใครได้/เสียแต้มเท่าไร
     const handRows = rr ? rr.hands.map((h, i) => '<div class="cc-row' + (h.playerId === rr.winnerId ? ' is-win' : '') + '">' +
         '<span class="cc-rank">' + (h.playerId === rr.winnerId ? '🏆' : (i + 1)) + '</span>' +
         '<span class="cc-row-name">' + esc(h.name) + (h.playerId === playerId ? ' (คุณ)' : '') + '</span>' +
-        '<span class="cc-row-val">' + (h.playerId === rr.winnerId ? '+' + rr.points + ' แต้ม' : h.value + ' แต้ม') + '</span>' +
+        '<span class="cc-row-val">' + (h.playerId === rr.winnerId ? '+' + rr.points + ' แต้ม' : h.value + ' แต้ม') +
+          (target && !finished && seatById(h.playerId) ? '<span class="cc-row-total">รวม ' + seatById(h.playerId).score + '</span>' : '') + '</span>' +
         (h.cards.length ? '<span class="cc-row-cards">' + sortHand(h.cards).map(c => cardHtml(c)).join('') + '</span>' : '') +
       '</div>').join('') : '';
     let rows = '';
     if (target) {
       const board = finished && S.standings ? S.standings : (S.seats || []).slice().sort((x, y) => y.score - x.score);
-      const totals = '<div class="cc-sheet-kicker" style="margin-top:12px;">คะแนนรวม (ถึง ' + target + ')</div>' + board.map((p, i) =>
+      const totals = '<div class="cc-sheet-kicker">คะแนนรวม (ถึง ' + target + ')</div>' + board.map((p, i) =>
         '<div class="cc-row' + ((finished && p.won) ? ' is-win' : '') + '"><span class="cc-rank">' + (i + 1) + '</span>' +
         '<span class="cc-row-name">' + esc(p.name) + (p.playerId === playerId ? ' (คุณ)' : '') + (p.left ? ' · ออกแล้ว' : '') + '</span>' +
         '<span class="cc-row-val">' + p.score + (rr && rr.winnerId === p.playerId && rr.points ? '<span class="cc-row-delta">+' + rr.points + '</span>' : '') + '</span></div>').join('');
       rows = finished
         ? totals + (handRows ? '<div class="cc-sheet-kicker" style="margin-top:12px;">ไพ่ที่เหลือ รอบสุดท้าย</div>' + handRows : '')
-        : handRows + totals;
+        : handRows; // คะแนนรวมอยู่ในแถวเดียวกันแล้ว
     } else if (rr) {
       rows = handRows;
     } else if (finished && S.standings) {
@@ -1497,7 +1512,7 @@ $(function() {
       '<div class="cc-sheet-kicker">' + (finished ? 'จบเกม' : 'จบรอบ ' + S.round) + '</div>' +
       '<h2 class="cc-sheet-title" id="ccSheetTitle">' + title + '</h2>' +
       '<p class="cc-sheet-sub">' + sub + '</p>' +
-      '<div class="cc-rows">' + rows + '</div>' + actions);
+      '<div class="cc-sheet-scroll"><div class="cc-rows">' + rows + '</div></div>' + actions);
     sheet.addClass('is-on');
   }
   // ---------- ประวัติ (แผ่นล่างร่วม) · ใหม่สุดอยู่บน · ภาพล้วน: อวาตาร์ + ไอคอน + ไพ่จิ๋ว ----------
@@ -1661,14 +1676,14 @@ $(function() {
           flyFrom(el, from, { rot: e.playerId === playerId ? 0 : -18, duration: many ? 320 : 420, delay: many ? i * 130 : 0 });
           if (i > 0 && !reduceMotion) setTimeout(sfx.play, i * 130);
         });
-        if (many) {
-          const who = e.playerId === playerId ? 'คุณ' : nameOf(e.playerId);
+        if (many && e.playerId !== playerId) {
+          const who = nameOf(e.playerId);
           const top = e.card || list[list.length - 1];
           const what = top.kind === 'num' ? String(top.value) : KIND_NAME[top.kind];
-          setTimeout(() => banner(who + 'ลง ' + what + ' ' + (THAI_COUNT[list.length] || list.length) + 'ใบ!', 'บนสุด สี' + COLOR_NAME[e.color]), reduceMotion ? 0 : list.length * 130);
+          setTimeout(() => banner('ลง ' + what + ' ×' + list.length, who + ' · สีต่อไป ' + COLOR_NAME[e.color]), reduceMotion ? 0 : list.length * 130);
         }
-        if (e.card && (e.card.kind === 'wild' || e.card.kind === 'd4') && e.color) {
-          setTimeout(() => banner('เปลี่ยนเป็นสี' + COLOR_NAME[e.color], (e.playerId === playerId ? 'คุณ' : nameOf(e.playerId)) + ' เลือก'), 260);
+        if (e.card && (e.card.kind === 'wild' || e.card.kind === 'd4') && e.color && e.playerId !== playerId) {
+          setTimeout(() => { if (S.currentColor === e.color) banner('เปลี่ยนเป็นสี' + COLOR_NAME[e.color], nameOf(e.playerId) + ' เลือก'); }, 260);
         }
         const glow = document.getElementById('ccGlow');
         glow.classList.remove('is-flash'); void glow.offsetWidth; glow.classList.add('is-flash');

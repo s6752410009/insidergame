@@ -289,9 +289,45 @@ async function run({ browser, base, socket, ack, SHOTS, assert, layoutProblems, 
         assert(!t.sent.some(x => x.ev === 'colorcards_pass') && await page.locator('#ccPlayDrawnBtn').isVisible(), 'แตะจั่วเบิ้ล ไม่กลายเป็นผ่าน');
         await delay(300); await page.locator('#ccPassBtn').click(); await delay(300);
         assert(t.sent.some(x => x.ev === 'colorcards_pass'), 'เก็บไว้ = ผ่าน');
+
+        // ---- 6. โดน +4 / จบรอบ / เน็ตหลุด ----
+        for (const reducedMotion of ['no-preference', 'reduce']) {
+            await page.emulateMedia({ reducedMotion });
+            t = await deal({ hand: H7, top: 'r5', turn: 2 });
+            const f = t.state.drawPile.concat(t.state.seats[1].hand).find(c => sim.engine.getCard(c).kind === 'd4');
+            t.state.drawPile = t.state.drawPile.filter(c => c !== f);
+            t.state.seats[1].hand = t.state.seats[1].hand.filter(c => c !== f);
+            t.state.seats[2].hand.push(f);
+            t.run('colorcards_play', { cardId: f, color: 'b' }, t.state.seats[2].playerId);
+            await sim.push(page); await delay(700);
+            const hit = await page.evaluate(() => { const b = document.getElementById('ccBanner'); return { t: b.innerText, o: Number(getComputedStyle(b).opacity) }; });
+            assert(/โดน \+4/.test(hit.t) && /จาก บอทข้าวหอม/.test(hit.t) && hit.o > 0.9, `โดน +4 บอกชัดว่าใครทำ (${reducedMotion}) ` + JSON.stringify(hit));
+        }
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        for (const [w, h] of [[360, 640], [390, 844], [667, 375]]) {
+            await page.setViewportSize({ width: w, height: h }); await delay(200);
+            t = await deal({ hand: ['r7'], top: 'r5', names: NAMES, target: 500, others: 9 });
+            await tap(page, 'แดง 7'); await page.locator('#ccPlayBtn').click(); await delay(600);
+            const end = await page.evaluate(() => { const b = document.getElementById('ccNextBtn').getBoundingClientRect(); const ti = document.getElementById('ccSheetTitle').getBoundingClientRect(); const c = document.getElementById('toggleChat').getBoundingClientRect(); const e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { bottom: b.bottom, vh: innerHeight, hit: e && e.id, overlap: c.bottom > ti.top && c.top < ti.bottom && c.right > ti.left + ti.width * 0.25 && c.left < ti.right - ti.width * 0.25 }; });
+            await shot(`roundend-8p-${w}`);
+            assert(end.bottom <= end.vh && end.hit === 'ccNextBtn' && !end.overlap, `จบรอบ 8 คน ${w}×${h}: ปุ่มรอบต่อไปอยู่ในจอ ` + JSON.stringify(end));
+        }
+        await page.setViewportSize({ width: 390, height: 844 }); await delay(200);
+        t = await deal({ hand: H7, top: 'r5' });
+        await page.evaluate(() => window.__sock.disconnect());
+        await delay(150);
+        assert(await page.locator('#connectionStatus').isVisible(), 'เน็ตหลุดมีป้ายบอก');
+        await tap(page, 'แดง 7'); await page.locator('#ccPlayBtn').click(); await delay(250);
+        assert(!t.sent.length && /เน็ตหลุด/.test(await text(page, '#ccHint')) && (await picked(page)).includes(' > '), 'ลงไพ่ตอนเน็ตหลุด → บอก และไพ่ที่เลือกยังอยู่');
+        await shot('offline-390');
+        await page.evaluate(() => window.__sock.connect());
+        await page.waitForFunction(() => window.__sock.connected && getComputedStyle(document.getElementById('connectionStatus')).display === 'none', null, { timeout: 8000 });
+        await delay(300);
+        await page.locator('#ccPlayBtn').click(); await delay(350);
+        assert(plays(t).length === 1, 'ต่อกลับมาแล้วลงต่อได้ทันที');
         assert(!/\buno\b/i.test(await page.evaluate(() => document.documentElement.innerText)), 'ไม่มีชื่อเครื่องหมายการค้าบนหน้า');
         assert(!errors.length, 'UX page error: ' + errors.slice(0, 3).join(' | '));
-        console.log('U5. ไวลด์บอกจำนวนสีที่ถือ · จั่วเบิ้ลไม่กลายเป็นผ่าน · ไม่มี error ✓');
+        console.log('U5. ไวลด์บอกจำนวนสีที่ถือ · จั่วเบิ้ลไม่กลายเป็นผ่าน · โดน +4 บอกว่าใคร · จบรอบ 8 คนปุ่มอยู่ในจอ · เน็ตหลุด/กลับ · ไม่มี error ✓');
     } catch (e) {
         await shot('FAIL').catch(() => {});
         throw e;

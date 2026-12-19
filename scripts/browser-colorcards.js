@@ -588,7 +588,7 @@ async function act(p, mode, opts = {}) {
             await delay(700);
             await players[1].page.screenshot({ path: path.join(SHOTS, 'roundend-390.png') });
             const sheetText = await players[1].page.locator('#ccSheetCard').innerText();
-            assert(/แต้ม/.test(sheetText) && /คะแนนรวม/.test(sheetText), 'สรุปจบรอบมีหน่วยแต้มและคะแนนรวม');
+            assert(/แต้ม/.test(sheetText) && /รวม \d+/.test(sheetText), 'สรุปจบรอบมีหน่วยแต้มและคะแนนรวม');
             assert(await players[0].page.locator('#ccNextBtn').isVisible(), 'หัวห้องเห็นปุ่มเริ่มรอบต่อไป');
             const exitRound = await exitVisible(players[1].page, '#ccSheetExitBtn');
             assert(exitRound.ok, 'จบรอบ: ปุ่มออกเห็นในชีตสรุป — ' + exitRound.why);
