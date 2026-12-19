@@ -45,6 +45,7 @@ html.tf-playing .container-fluid { padding-bottom: 0 !important; min-height: 0 !
 .tf .tf-btn--primary:hover { background: #cb271f; box-shadow: var(--e2); color: #fff; }
 .tf .tf-btn--tonal { background: var(--tonal); color: #203257; }
 .tf .tf-btn--tonal:hover { background: #d5def2; }
+.tf .tf-panel .tf-btn--tonal, .tf .tf-panel .tf-btn--tonal:hover { background: var(--blue); color: #fff; }
 .tf .tf-btn--text { background: transparent; color: #2c4a86; }
 .tf .tf-btn--xl { width: 100%; min-height: 56px; border-radius: 28px; font-size: 1.14rem; }
 .tf-btn:disabled { opacity: .55; }
