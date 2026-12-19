@@ -96,18 +96,20 @@ const concurrency = (async () => {
 
     // ---------- ความยากมีจริง ----------
     const N = FULL ? 10 : 5, M = FULL ? 10 : 3, show = [], byDistrict = {}, lanes = {};
+    const bad = [], must = (ok, why) => { if (!ok) bad.push(why); }; // เก็บทุกด่านที่พลาดแล้วบอกทีเดียว
     for (const st of S.STAGES) {
         const cfg = A.loadout(st), x = A.trial(cfg, 'expert', N), need = N === 5 ? 4 : 8;
-        assert.ok(x.wins >= need, `${st.id}: expert wins ${x.wins}/${N}`);
+        must(x.wins >= need, `${st.id}: expert wins ${x.wins}/${N}`);
         let three = x.three, i = 0; const rec = (A.DECKS[st.id] || {}).three; while (!three && i < 24) { three += A.play(A.loadout(st, rec), 'expert', 'three' + i++).result.stars === 3 ? 1 : 0; }
-        assert.ok(three, st.id + ': three stars are reachable');
-        assert.ok(!A.play(cfg, 'idle', 's0').result.win, st.id + ': doing nothing loses');
+        must(three, st.id + ': three stars are reachable');
+        must(!A.play(cfg, 'idle', 's0').result.win, st.id + ': doing nothing loses');
         const c = A.trial(cfg, 'clumsy', N), d = byDistrict[st.district] || (byDistrict[st.district] = { c: 0, n: 0, bc: 0, bn: 0 }); d.c += c.wins; d.n += N; if (st.boss) { d.bc += c.wins; d.bn += N; }
         if (st.district > 1) A.MINDLESS.forEach(p => {
             const m = A.trial(cfg, p, M), cap = st.boss ? (M === 3 ? 1 : 1) : M * 0.35; lanes[p] = (lanes[p] || 0) + m.wins;
-            assert.ok(m.wins <= Math.max(1, cap), `${st.id}: ${p} wins ${m.wins}/${M}`); assert.equal(m.three, 0, `${st.id}: ${p} must not earn three stars`);
+            must(m.wins <= Math.max(1, cap), `${st.id}: ${p} wins ${m.wins}/${M}`); must(m.three === 0, `${st.id}: ${p} must not earn three stars`);
         });
     }
+    assert.deepEqual(bad, []);
     Object.keys(byDistrict).forEach(k => show.push(`${k}:${Math.round(100 * byDistrict[k].c / byDistrict[k].n)}%`));
     const rate = Object.values(byDistrict).map(d => d.c / d.n); assert.ok(rate[0] > rate[2] && rate[2] > rate[4] - 0.05 && rate[4] < 0.75 && rate[4] > 0.2, 'difficulty rises: ' + show);
     Object.keys(lanes).forEach(p => assert.ok(lanes[p] / (40 * M) <= 0.1, `${p} overall ${lanes[p]}/${40 * M}`));

@@ -240,7 +240,7 @@ if __name__ == '__main__':
     todo = arg('--units', ','.join(UNITS)).split(','); t0 = time.time(); times = {}
     for u in todo:
         fn, box = UNITS[u]
-        for look in (arg('--looks') or (','.join(l for k, l in PHASES if k == u) if (u, 'p1') in PHASES else 'base')).split(','):
+        for look in (arg('--looks') or (','.join(l for k, l in PHASES if k == u) if any(k == u for k, _ in PHASES) else 'base')).split(','):
             for anim in (PHASES.get((u, look), list(ANIM.get(u, {}))) if arg('--anims') == 'all' else arg('--anims', 'still').split(',')):
                 frames = animate(u, anim); b = box if anim == 'still' else tuple(v + m for v, m in zip(box, (1.4, 1.5, .4, 1.2)))   # room to move
                 for i, pose in enumerate(frames):

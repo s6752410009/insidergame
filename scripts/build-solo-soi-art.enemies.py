@@ -332,7 +332,7 @@ FOES = {
     'shade': (shade, (1.1, 1.1, .35, 2.0)), 'runner': (runner, (1.9, 1.5, .35, 2.4)), 'brute': (brute, (1.9, 2.1, .5, 3.8)), 'splitter': (splitter, (1.5, 1.5, .4, 2.6)),
     'pot': (pot, (1.5, 1.4, .4, 2.6)), 'umbrella': (umbrella, (1.4, 1.8, .4, 2.9)), 'bomber': (bomber, (1.1, 1.2, .35, 2.9)), 'trolley': (trolley, (1.6, 1.6, .5, 2.8)),
     'mole': (mole, (1.6, 1.7, .5, 2.5)), 'slime': (slime, (1.6, 1.6, .6, 2.0)), 'thief': (thief, (1.6, 1.6, .35, 2.5)),
-    'lantern': (lantern, (1.3, 1.3, .2, 2.6)), 'moth': (moth, (1.5, 1.4, .2, 2.4)), 'kite': (kite, (1.9, 1.4, .2, 3.1)),
+    'lantern': (lantern, (1.3, 1.3, .2, 2.6)), 'moth': (moth, (1.5, 1.4, .2, 2.4)), 'kite': (kite, (2.4, 1.4, .5, 3.1)),
     'medic': (medic, (1.6, 1.8, .4, 2.6)), 'drummer': (drummer, (1.3, 1.6, .4, 2.7)), 'mirror': (mirror, (1.4, 1.5, .4, 3.0)), 'weaver': (weaver, (1.8, 1.5, .5, 2.3)),
 }
 UNITS.update(FOES)
@@ -375,7 +375,7 @@ add('runner', {**biped(1.2, .5, .42, .12, back=.5, shift=.7, top=1.7, waddle=2, 
     D(z=.9, pit=0, arm=-80, arm2=-80, jaw=.8, feet=[(.6, .5), (-.6, .55)] * 2, sway=10, draw=[slash((0, 0, .1), 1.3, 130, 50, '#ffb3f4', .08)]), D(z=.1, bob=-.2, pit=-10, arm=30, arm2=30, sz=.9, sx=1.06, feet=[(.3, 0), (-.1, 0)] * 2, sway=-16, draw=[puffs([(.4, -.5, .1, .16), (-.4, -.4, .1, .14)])])])
 add('brute', {**biped(.9, .28, .16, .06, back=.95, shift=1.2, top=2.6, waddle=5, arms=lambda t, k: D(arm=cyc(t, 16 * k), arm2=cyc(t, -16 * k))), 'death': wisp(1.7, 1.6)}, [   # overhead slam
     D(pit=5, arm=40, arm2=40, anger=1, sz=.98), D(x=-.14, pit=12, arm=120, arm2=110, head=10, jaw=.8, anger=1, sz=1.05, feet=[(.1, .1), (0, 0)] * 2), D(x=.14, pit=-10, arm=70, arm2=60, jaw=1, anger=1, sz=1.02, sway=20), D(x=.24, bob=-.12, pit=-22, arm=22, arm2=16, head=-6, jaw=.2, anger=1, sz=.92, sx=1.05, sway=30, draw=[burst((2.0, -.7, .6), .5), shock(.9, '#ffffff', (1.4, -.4)), puffs([(1.9, -1.0, .2, .26), (.9, -1.1, .14, .2)])]), D(x=.08, pit=-4, arm=10, arm2=8)], [   # backhand that sends them flying
-    D(pit=3, arm=-30, anger=1, turn=-20), D(x=-.1, pit=6, arm=-64, anger=1, jaw=.4, turn=8, sz=.95), D(x=.2, pit=-8, arm=74, anger=1, jaw=1, turn=-62, sway=24, draw=[slash((1.2, -.8, 1.5), 1.35, -70, 60, '#d9c8ff', .22)]), D(x=.26, pit=-6, arm=98, anger=1, jaw=.7, turn=-74, sway=30, draw=[burst((2.0, -1.0, 2.0), .5), speed([(2.9, -1.0, 2.2, .7), (2.8, -1.0, 1.8, .6)])])])
+    D(pit=3, arm=-30, anger=1, turn=-20), D(x=-.1, pit=6, arm=-64, anger=1, jaw=.4, turn=8, sz=.95), D(x=.2, pit=-8, arm=74, anger=1, jaw=1, turn=-62, sway=24, draw=[slash((.9, -1.9, 1.6), 1.6, -62, 62, '#d9c8ff', .14)]), D(x=.26, pit=-6, arm=98, anger=1, jaw=.7, turn=-74, sway=30, draw=[burst((2.0, -1.0, 2.0), .5), speed([(2.9, -1.0, 2.2, .7), (2.8, -1.0, 1.8, .6)])])])
 add('splitter', floaty(1, .08, arms=wave), lunge((1.4, -.6, 1.0), .42, .32, D(arm=-14), D(arm=-20), D(arm=18), D(arm=18)), [
     D(sx=.92, sz=1.04, fx=0, blink=.2), D(sx=1.06, sz=.94, fx=.2, jaw=.9, blink=1), D(fx=.6, jaw=1, sz=1.04, draw=[star((0, -.8, 1.0), .4, '#ffffff', 8, .5), star((0, -.9, 1.0), .24, LAMP, 8, .5)]), D(fx=1, jaw=.7, sz=.97, draw=[star((0, -.8, 1.5), .16, '#ffffff', 4, .3), star((0, -.8, .6), .13, '#ffffff', 4, .3)])])
 lidb = lambda t, k: D(prop=.05 + .12 * k * max(0, math.sin(6.283 * 2 * t)))
