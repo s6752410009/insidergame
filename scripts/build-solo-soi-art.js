@@ -81,6 +81,28 @@ async function sheet() {
     await shot(`<style>*{margin:0}body{width:1180px;padding:20px;font:13px sans-serif;color:#fff;${NIGHT}}.l{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px;margin:10px 0 24px}</style>${small(48, 'every unit fitted to 48 px')}${small(0, 'real size in the game')}`, 1180, path.join(out, `${SET}-48px.png`));
 }
 
+/** district skies, painted here: gradient, stars, moon, clouds (w x h in 2x pixels) */
+const SKIES = { market: ['#141a66', '#3a2a9c', '#7a3fb4', '#ffd98a', .8], canal: ['#0f1d5e', '#1f3f98', '#2f78b8', '#bfe4ff', .22], rooftops: ['#1b1462', '#4a2a9c', '#a03f9c', '#ffc4ea', .76], railway: ['#0e1850', '#243a8c', '#4a5cb8', '#cfe0ff', .2], mall: ['#191858', '#2b2880', '#3d3aa0', null, 0] };
+const SKYFN = `window.sky = ([a, b, c, moon, mx], W, H, name) => { const k = document.createElement('canvas'); k.width = W; k.height = H; const g = k.getContext('2d'), G = g.createLinearGradient(0, 0, 0, H * .62); G.addColorStop(0, a); G.addColorStop(.55, b); G.addColorStop(1, c); g.fillStyle = G; g.fillRect(0, 0, W, H);
+    let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+    if (moon) { for (let i = 0; i < 90; i++) { g.globalAlpha = .25 + .6 * r(); g.fillStyle = '#fff'; const q = r() < .12 ? 2.6 : 1.4; g.beginPath(); g.arc(r() * W, r() * H * .42, q, 0, 7); g.fill(); } g.globalAlpha = 1;
+      const x = mx * W, y = H * .16, R = name === 'rooftops' ? H * .12 : H * .062, M = g.createRadialGradient(x, y, R * .9, x, y, R * 4); M.addColorStop(0, moon + '66'); M.addColorStop(1, moon + '00'); g.fillStyle = M; g.fillRect(0, 0, W, H); g.fillStyle = moon; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); g.globalAlpha = .14; g.fillStyle = b; [[-.3, -.2, .22], [.25, .3, .16], [.3, -.35, .1], [-.2, .4, .12]].forEach(([p, q, t]) => { g.beginPath(); g.arc(x + p * R, y + q * R, t * R, 0, 7); g.fill(); });
+      for (let i = 0; i < 7; i++) { const cx = r() * W, cy = H * (.1 + .26 * r()), w = W * (.06 + .08 * r()); g.globalAlpha = .2; g.fillStyle = '#b9b4ff'; g.beginPath(); for (let j = 0; j < 5; j++) g.ellipse(cx + (j - 2) * w * .42, cy - (j % 2) * w * .1, w * .34, w * .13, 0, 0, 7); g.fill(); } g.globalAlpha = 1; }
+    return k; };`;
+const SCENES = ['market', 'canal', 'rooftops', 'railway', 'mall'], LAYERS = ['skyline', 'shops', 'roof', 'street', 'front'];
+/** one look at a district with characters standing in both lanes. Arguments after --who: id@lane@x from the raw folders */
+async function look() {
+    const dir = arg('--raw'), out = arg('--out'), { b, p } = await page(); await p.addScriptTag({ content: SKYFN }); const list = arg('--only', SCENES.join(',')).split(','), who = arg('--who', '').split(',').filter(Boolean).map(t => t.split('@')); const root = path.join(__dirname, '../public/assets/games/solo/soi');
+    const mans = Object.fromEntries(['units', 'enemies', 'bosses', 'props'].filter(k => fs.existsSync(path.join(root, k, k + '.json'))).map(k => [k, JSON.parse(fs.readFileSync(path.join(root, k, k + '.json')))]));
+    const cast = who.map(([id, lane, x, anim = 'idle', lk]) => { for (const k in mans) if (mans[k][k][id]) { const e = mans[k][k][id], q = e[lk] || e.base || Object.values(e)[0]; return { url: 'data:image/webp;base64,' + fs.readFileSync(path.join(root, k, q.atlas)).toString('base64'), r: q.anims[anim][0], s: mans[k].scale, lane, x: +x }; } console.log('not packed', id); }).filter(Boolean);
+    for (const n of list) {
+        const url = await p.evaluate(async ({ n, S, L, cast }) => { const im = []; for (const u of L) im.push(u && await load(u)); const W = 1688, H = 960, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(sky(S, W, H, n), 0, 0); im.slice(0, 4).forEach(i => i && g.drawImage(i, 0, 0, W, H));
+            for (const q of [...cast].sort((a, b) => b.lane - a.lane)) { const i = await load(q.url), k = 2 / q.s, y = q.lane == 1 ? 600 - 254 : 600, [X, Y, w, h, dx, dy] = q.r; g.fillStyle = 'rgba(8,8,40,.35)'; g.beginPath(); g.ellipse(q.x * 1.688, y + 3, 44, 9, 0, 0, 7); g.fill(); g.drawImage(i, X, Y, w, h, q.x * 1.688 + dx * k, y + dy * k, w * k, h * k); }
+            if (im[4]) g.drawImage(im[4], 0, 0, W, H); const o = document.createElement('canvas'); o.width = W; o.height = 780; o.getContext('2d').drawImage(c, 0, -90); return o.toDataURL('image/png'); }, { n, S: SKIES[n], L: LAYERS.map(l => { const f = path.join(dir, `${n}-${l}.png`); return fs.existsSync(f) ? uri(f) : null; }), cast });
+        save(url, path.join(out, `scene-${n}.png`)); console.log(path.join(out, `scene-${n}.png`));
+    }
+    await b.close();
+}
 /** every phase of every boss at one scale, with our dog for size */
 async function phases() {
     const dir = arg('--still'), out = arg('--out'), { b, p } = await page(), box = JSON.parse(fs.readFileSync(path.join(dir, 'boxes.json')));
@@ -129,4 +151,4 @@ async function all() {
     }
     await b.close(); const dst = path.join(out, `${SET}-${ids.length}-anim${look === 'base' ? '' : '-' + look}.webp`); execFileSync('nice', ['img2webp', '-loop', '0', '-lossy', '-q', '72', '-m', '3', ...files.flatMap(x => ['-d', '50', x]), '-o', dst]); fs.rmSync(tmp, { recursive: true }); console.log(dst, (fs.statSync(dst).size / 1024 / 1024).toFixed(1) + ' MB');
 }
-({ pack, sheet, phases, strip, all }[argv[0]] || (() => { throw new Error('pack | sheet | phases | strip | all'); }))().catch(e => { console.error(e); process.exit(1); });
+({ pack, look, sheet, phases, strip, all }[argv[0]] || (() => { throw new Error('pack | look | sheet | phases | strip | all'); }))().catch(e => { console.error(e); process.exit(1); });
