@@ -118,13 +118,20 @@
     STAGES.forEach(function (s) { BY_ID[s.id] = s; });
 
     // ---------- โหมดยาก: ด่านเดิมแต่กติกาย่านเปลี่ยน ธาตุศัตรูหมุนใหม่ ----------
-    const HARD_K = 1;
+    // ตัวคูณความยากโหมดยากต่อด่าน (scripts/soi-autoplayer.js tunehard)
+    const HARD_K = [
+        5.47, 4.89, 2.48, 3.11, 4.36, 3.9, 2.77, 1.57, 3.9, 3.11,
+        2.77, 2.48, 2.48, 3.11, 1.76, 1.97, 2.21, 2.21, 1.97, 1.76,
+        2.21, 1.97, 1.57, 1.97, 3.9, 1.4, 1.97, 2.21, 1.76, 1.97,
+        1.97, 2.21, 1.97, 1.57, 2.21, 1.76, 1.57, 1.25, 1.76, 1.97,
+        1.76, 1.25, 1.57, 1.4, 1.25, 1.25, 1.57, 1.12, 1.12, 1.4
+    ];
     const HARD = {};
     STAGES.forEach(function (s) {
         const remix = DISTRICTS[s.district - 1].hard, tw = {};
         Object.keys(s.tw).forEach(function (k) { tw[k] = s.tw[k]; });
         Object.keys(remix.tw).forEach(function (k) { if (!tw[k]) tw[k] = remix.tw[k]; });
-        HARD[s.id] = Object.assign({}, s, { hard: true, tw: tw, fx: remix.fx, k: s.k * HARD_K, el: s.boss ? null : D.ELEMENT_IDS[(s.index * 2 + s.district) % 3], goals: s.goals.map(function (g) { return g.t === 'cart' || g.t === 'escort' ? G(g.t, Math.max(30, g.n - 15)) : g.t === 'time' ? G('time', g.n + 25) : g.t === 'lost' || g.t === 'deploy' ? G(g.t, g.n + 4) : g; }) });
+        HARD[s.id] = Object.assign({}, s, { hard: true, tw: tw, fx: remix.fx, k: Math.round(s.k * HARD_K[s.index] * 100) / 100, el: s.boss ? null : D.ELEMENT_IDS[(s.index * 2 + s.district) % 3], goals: s.goals.map(function (g) { return g.t === 'cart' || g.t === 'escort' ? G(g.t, Math.max(30, g.n - 15)) : g.t === 'time' ? G('time', g.n + 25) : g.t === 'lost' || g.t === 'deploy' ? G(g.t, g.n + 4) : g; }) });
     });
     function getStage(id, hard) { const t = hard ? HARD : BY_ID; return typeof id === 'string' && Object.prototype.hasOwnProperty.call(t, id) ? t[id] : null; }
 
@@ -157,13 +164,13 @@
         };
     }
     const TOWER_MAX = 50, DAILY_ROUNDS = 5;
-    const TOWER = { k0: 1.0, grow: 1.085, bossK: 0.5 };
+    const TOWER = { k0: 1.0, grow: 1.11, bossK: 0.5 };
     function towerFloor(seed, n, hash) {
         const r = rng(hash(seed + '|floor|' + n)), boss = n % 5 === 0 ? D.BOSS_IDS[(hash(seed + '|boss') + n / 5) % D.BOSS_IDS.length] : null;
         let k = TOWER.k0; for (let i = 1; i < n; i++) k *= TOWER.grow;
         return randomStage(r, { id: 'floor-' + n, title: 'ชั้น ' + n, boss: boss, k: k, base: 560, budget: 2.6 + Math.min(5, n * 0.22), waves: 4, bossK: TOWER.bossK });
     }
-    const DAILY = { k0: 1.1, grow: 1.28, bossK: 0.5 };
+    const DAILY = { k0: 1, grow: 1.2, bossK: 0.42 };
     function dailySetup(seed, h) {
         const r = rng(h ^ 0x2545F491), deck = [], pool = D.UNIT_IDS.slice();
         const need = [['turtle', 'monitor', 'pangolin', 'goat', 'betta'], ['dog', 'squirrel', 'cat', 'goat', 'bat'], ['macaque', 'gecko', 'hornbill', 'cobra'], ['otter', 'rooster', 'civet', 'frog'], ['crow', 'bat', 'mongoose', 'cat', 'pigeon']];

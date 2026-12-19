@@ -48,6 +48,14 @@ function loadout(st, over) {
     return { mode: cfg.mode, stageId: st.id, deck, units, parts, dish: o.dish || rec.dish || bestDish(st, e.dishes), ability: o.ability || rec.ability || 'airhorn', dishLv: hard ? 5 : e.dishLv, off: o.off };
 }
 
+/** สำรับหอคอย (ของผู้เล่นปลายเกม) / รายวัน (แจกให้ทุกคนเหมือนกัน) */
+const TOWER_DECKS = [['goat', 'otter', 'macaque', 'cat', 'turtle', 'cobra'], ['dog', 'gecko', 'bat', 'crow', 'buffalo', 'mongoose'], ['monitor', 'frog', 'hornbill', 'rooster', 'squirrel', 'betta'], ['elephant', 'pigeon', 'civet', 'mynah', 'pangolin', 'goat']];
+function ranked(mode, seed, i) {
+    if (mode === 'daily') { const d = S.dailySetup(seed, C.hashString(seed)); return Object.assign({ mode, seed }, d); }
+    const deck = TOWER_DECKS[(i || 0) % TOWER_DECKS.length], units = {}; deck.forEach((id, k) => { units[id] = { lv: 5, evo: 2, branch: (k + (i || 0)) % 2 ? 'A' : 'B' }; });
+    return { mode, seed, deck, units, dish: D.DISH_IDS[(i || 0) % 6], ability: D.ABILITY_IDS[(i || 0) % 6], dishLv: 3, parts: {} };
+}
+
 // ---------- โปรไฟล์ ----------
 const PROFILES = {
     expert: seed => A.createBot({ seed }),
@@ -104,7 +112,7 @@ function trial(cfg, profile, seeds, tag) {
 const stagesOf = d => S.STAGES.filter(s => s.district === Number(d));
 const pct = (a, n) => String(Math.round(100 * a / n)).padStart(3);
 
-module.exports = { clumsyKit, PROFILES, MINDLESS, loadout, guessDeck, play, trial, margin, DECKS, stagesOf };
+module.exports = { ranked, TOWER_DECKS, clumsyKit, PROFILES, MINDLESS, loadout, guessDeck, play, trial, margin, DECKS, stagesOf };
 
 const BAL = {};
 
@@ -197,6 +205,32 @@ if (require.main === module) {
             console.log(st.id, pct(rows.reduce((s, x) => s + x[1], 0), n * e.units.length) + '%', rows.map(x => `${x[0]} ${x[1]}/${n}${x[2] ? '*' : ''}`).join(' '));
         });
         console.log('all', pct(won, runs) + '%', Object.entries(sum).sort((x, y) => y[1] - x[1]).slice(0, 5).join(' '));
+    };
+    /** หอคอย / รายวัน: tower|daily <โปรไฟล์,...> <seeds> : จำนวนชั้นที่ผ่านและคะแนน */
+    const ladder = mode => {
+        const n = Number(a2) || 12;
+        (a1 || 'expert,clumsy,plain,affordUp,idle').split(',').forEach(p => {
+            const f = [], sc = [], sec = []; for (let i = 0; i < n; i++) { const r = play(ranked(mode, mode + '-' + i, i), p, mode + '-' + i); f.push(r.game.floorsWon); sc.push(r.result.score); sec.push(r.result.ticks / C.HZ); }
+            const q = (l, x) => l.slice().sort((x1, y1) => x1 - y1)[Math.floor((l.length - 1) * x)];
+            console.log(p.padEnd(10), 'floors', [0, 0.25, 0.5, 0.75, 1].map(x => q(f, x)).join('/'), 'score', [0, 0.5, 1].map(x => q(sc, x)).join('/'), 'min', Math.round(q(sec, 0.5) / 6) / 10, 'max', Math.round(q(sec, 1) / 6) / 10);
+        });
+    };
+    cmds.tower = () => ladder('tower');
+    cmds.daily = () => ladder('daily');
+    cmds.hard = () => { // hard <ย่าน> <seeds> [ตัวคูณ K]
+        const n = Number(a2) || 6;
+        stagesOf(a1).forEach(s => { const st = S.getStage(s.id, true); st.k *= Number(a3) || 1; const cfg = loadout(st), r = ['expert', 'clumsy', 'plain', 'affordUp'].map(p => trial(cfg, p, n)); console.log(st.id, st.k.toFixed(2), Object.keys(st.tw).join(), r.map(x => pct(x.wins, n)).join(''), '3star', r[0].three, JSON.stringify(r[0].goals)); });
+    };
+    /** หาตัวคูณโหมดยาก: ผู้เล่นเก่งชนะครบ คนทั่วไปลดลงตามย่าน แล้วเขียน HARD_K กลับ : tunehard <ย่าน> [seeds] */
+    cmds.tunehard = () => {
+        const n = Number(a2) || 6, want = [0.75, 0.65, 0.55, 0.45, 0.35][Number(a1) - 1], text = fs.readFileSync(STAGE_FILE, 'utf8'), block = /const HARD_K = \[[\s\S]*?\n    \];/, all = text.match(block)[0].match(/\d+(\.\d+)?/g).map(Number);
+        stagesOf(a1).forEach(s => {
+            const st = S.getStage(s.id, true), cfg = loadout(st), goal = st.boss ? want - 0.2 : want; let pick = 0, line = '';
+            for (let f = 1; f < 6; f *= 1.12) { st.k = s.k * f; const x = trial(cfg, 'expert', 5), c = x.wins < 5 ? { wins: 0 } : trial(cfg, 'clumsy', n); line += ` ${f.toFixed(2)}:${x.wins}/${c.wins}`; if (x.wins === 5 && c.wins / n >= goal - 0.06) pick = f; else if (x.wins < 4 || c.wins / n < goal - 0.3) break; }
+            all[s.index] = Math.round((pick || 0.9) * 100) / 100; console.log(s.id, pick ? '' : 'NO K', all[s.index], line);
+        });
+        const rows = []; for (let i = 0; i < 50; i += 10) rows.push('        ' + all.slice(i, i + 10).join(', '));
+        fs.writeFileSync(STAGE_FILE, text.replace(block, 'const HARD_K = [\n' + rows.join(',\n') + '\n    ];'));
     };
     cmds.learn = () => { // ไต่หาน้ำหนักของบอท: learn <รอบ> <seeds>
         const list = (process.argv[5] || '1-3,1-6,1-10,2-1,2-3,2-5,2-9,2-10,3-1,3-4,3-7,3-10,4-1,4-5,4-7,4-10,5-1,5-3,5-5,5-10').split(','), n = Number(a2) || 3;
