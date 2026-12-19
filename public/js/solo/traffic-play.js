@@ -198,7 +198,7 @@
             $('tfTools').innerHTML = g.tools.map(t => `<button type="button" class="tf-tool" data-tool="${t.id}" aria-label="${D.TOOLS[t.id].title}: ${D.TOOLS[t.id].desc}"><span class="tf-tool-in">${A.icon(A.TOOL_ICON[t.id], 46)}</span><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" pathLength="100"/></svg><em></em><small>${D.TOOLS[t.id].title}</small></button>`).join('');
             $('tfTools').querySelectorAll('.tf-tool').forEach((el, i) => toolBtns.push({ el, ring: el.querySelector('circle'), em: el.querySelector('em'), t: g.tools[i], f: -1, s: '' }));
             $('tfSpeed').hidden = meta.ranked; $('tfSpeed').textContent = '×1'; $('tfSpeed').setAttribute('aria-pressed', 'false');
-            $('tfDebugTag').hidden = true;
+            $('tfDebugTag').hidden = true; $('tfTime').classList.remove('is-hold');
             $('tfAxis').hidden = true;
         }
         function fmt(sec) { return Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0'); }
@@ -217,7 +217,7 @@
                 const f = keep && !low ? (bad ? 0 : 1) : Math.min(1, v / n), key = 'bar' + i, fx = f.toFixed(2);
                 if (shown[key] !== fx) { shown[key] = fx; $('tfGoalBar' + i).style.transform = `scaleX(${fx})`; }
                 const cls = 'tf-goal' + (i ? '' : ' is-main') + (done ? ' is-done' : '') + (bad ? ' is-bad' : '') + (keep && !bad ? ' is-keep' : ''), el = $('tfGoal' + i).parentNode;
-                if (el.className !== cls) { if (done && !/is-done/.test(el.className)) Snd.play('star', i); el.className = cls; }
+                if (el.className !== cls) { if (done && !/is-done/.test(el.className)) { Snd.play('star', i); if (!i && !g.over && g.level.time * C.HZ - g.tick > 60) { $('tfTime').classList.add('is-hold'); banner('ครบเป้าแล้ว! ประคองจนหมดเวลา'); } } el.className = cls; }
             }); else {
                 put('tfStageNo', 'เมือง ' + (g.stage + 1) + '/6');
                 const f = (g.tick % (45 * C.HZ)) / (45 * C.HZ); $('tfNextPerk').style.transform = `scaleX(${f.toFixed(3)})`;

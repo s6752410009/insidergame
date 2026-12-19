@@ -28,7 +28,7 @@ async function openPage(opts = {}) {
     await ctx.addInitScript(() => { try { sessionStorage.setItem('insiderPromoSeen', '1'); } catch (e) { /* ignore */ } });
     const page = await ctx.newPage();
     page.on('pageerror', e => errors.push('pageerror ' + e.message));
-    page.on('console', m => { const at = (m.location() || {}).url || ''; if (m.type() === 'error' && (!at || at.startsWith(BASE)) && !/ 503 /.test(m.text())) errors.push('console ' + m.text() + ' ' + at); });
+    page.on('console', m => { const at = (m.location() || {}).url || ''; if (m.type() === 'error' && (!at || at.startsWith(BASE)) && !/ (503|429) /.test(m.text())) errors.push('console ' + m.text() + ' ' + at); });
     await page.goto(`${BASE}/?playerId=${opts.id || randomUUID()}`, { waitUntil: 'domcontentloaded' });
     await page.goto(BASE + '/solo/traffic', { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('html.tf-ready', { timeout: 20000 });
@@ -201,8 +201,14 @@ const startDebug = (page, cfg) => page.evaluate(c => { window.TrafficUI.close(tr
         assert.equal(await page.evaluate(() => window.TrafficUI.play.meta.ranked), true);
         await playUntil(page, x => x.tick > 150);
         await page.locator('#tfPause').tap(); assert.match(await page.locator('#tfSheet').innerText(), /จบรอบทันที/);
+        await page.route('**/api/solo/traffic/result', route => route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ success: false, error: 'busy', retry: true }) }));
         await page.locator('[data-act="end"]').tap(); await page.locator('[data-act="end-yes"]').tap();
-        await page.waitForFunction(() => (document.getElementById('tfSave') || {}).textContent === 'บันทึกแล้ว', null, { timeout: 20000 });
+        await page.waitForSelector('#tfSave.is-wait'); const score = await page.evaluate(() => window.TrafficUI.play.game.score);
+        await page.locator('[data-act="again"]').tap(); await delay(600);
+        assert.equal(await page.evaluate(() => window.TrafficUI.play.state), 'over', 'practice must wait until the ranked result is delivered');
+        await page.unroute('**/api/solo/traffic/result');
+        await page.waitForFunction(() => (document.getElementById('tfSave') || {}).textContent === 'บันทึกแล้ว', null, { timeout: 40000 });
+        assert.equal((await serverState(page)).daily.result.score, score);
         await page.locator('[data-act="hub"]').tap(); await page.waitForSelector('[data-act="daily-practice"]');
         assert.equal(await page.locator('[data-act="daily"]').count(), 0); step('daily warning and ranked run');
         await page.context().close();

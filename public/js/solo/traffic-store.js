@@ -118,6 +118,6 @@
     window.TrafficStore = {
         data, refresh, submit, flush, status, id, shop, startDaily, board, debug, prefs, seen, learn, saveRun, loadRun,
         savePrefs: () => save(KEY.prefs, prefs), hasSavedRun: () => Boolean(load(KEY.run, null)),
-        get daily() { return daily; }, pending: () => queue().length, onChange: fn => listeners.push(fn)
+        get daily() { return daily; }, pending: () => queue().length, rankedPending: () => queue().some(x => x.ranked), onChange: fn => listeners.push(fn)
     };
 })();

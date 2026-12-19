@@ -272,6 +272,7 @@ html.tf-playing .container-fluid { padding-bottom: 0 !important; min-height: 0 !
 .tf-scorebox span { min-width: 30px; color: var(--blue); font-weight: 700; }
 .tf-scorebox span.is-hot { color: var(--red); font-size: 1.15rem; }
 .tf-clock { min-width: 52px; padding: 3px 9px; border-radius: 14px; background: var(--tonal); font: 700 1.08rem var(--num); text-align: center; font-variant-numeric: tabular-nums; }
+.tf-clock.is-hold { background: #ffc928; color: #172033; }
 .tf-clock.is-low { background: var(--red); color: #fff; animation: tf-beat 1s infinite; }
 .tf-hud .tf-m { width: 44px; border-radius: 14px; }
 .tf-goals { display: flex; gap: 6px; padding: 0 8px 7px; background: #fff; box-shadow: 0 1px 4px rgba(23, 32, 51, .16); z-index: 2; }
