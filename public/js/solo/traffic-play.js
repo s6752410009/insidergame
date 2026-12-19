@@ -86,8 +86,14 @@
             const key = SPOT[type];
             if (!key || Store.seen['card:' + key] || state !== 'run') return;
             Store.learn('card:' + key);
-            paintCard(cardEl, key); cardEl.classList.add('is-toast'); cardEl.hidden = false;
+            paintCard(cardEl, key); cardEl.classList.add('is-toast'); cardEl.classList.toggle('is-low', quietBottom()); cardEl.hidden = false;
             clearTimeout(cardTimer); cardTimer = setTimeout(() => { cardEl.hidden = true; }, 2600);
+        }
+        /** การ์ดเล็กไปอยู่ขอบที่ห่างแยกที่ใช้งานมากกว่า จะได้ไม่บังจุดที่ต้องแตะ */
+        function quietBottom() {
+            let top = 1e9, low = 1e9;
+            g.nodes.forEach(n => { if (n.passive || !n.open) return; scene.toCss(n.x, n.y, pos); top = Math.min(top, pos.y); low = Math.min(low, root.clientHeight - pos.y); });
+            return low > top;
         }
         function stopAll() {
             cancelAnimationFrame(raf); raf = 0; [cardTimer, offerTimer, overTimer, countTimer].forEach(clearTimeout);

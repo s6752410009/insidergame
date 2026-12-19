@@ -7,7 +7,7 @@
     const A = window.TrafficArt, M = window.TrafficMap;
     const U = A.U_PER_M, TILE = 8 * U;
     const LOT = 42, UB = 6.2; // ที่ดินต่อตึก / ขนาดตึก
-    const EDGE = 60; // วาดเลยขอบแผนที่ออกไป
+    const EDGE = 150; // วาดเลยขอบแผนที่ออกไป
 
     /** สกิน = สีพื้นเมือง + ชนิดต้นไม้ (แต่งหน้าตาอย่างเดียว) */
     const SKIN = {

@@ -210,7 +210,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return `<article class="tf-skin${on ? ' is-on' : ''}"><canvas width="320" height="220" data-skin="${id}" aria-hidden="true"></canvas><h3>${s.title}</h3>${on ? '<span class="tf-need">ใช้อยู่</span>' : have ? `<button type="button" class="tf-btn tf-btn--tonal" data-skinset="${id}">ใช้</button>` : `<button type="button" class="tf-btn tf-btn--primary tf-buy" data-buy="skin" data-id="${id}" data-price="${s.price}" ${d.coins < s.price ? 'aria-disabled="true"' : ''}>${coin}${s.price}</button>`}</article>`;
         }).join('')}</div>`;
         const list = Array.from($('tfTab-shop').querySelectorAll('canvas'));
-        (function next() { const c = list.shift(); if (!c || !c.isConnected) return; City.thumb(c, L.getLevel('2-7'), c.dataset.skin, 0, 1.5); requestAnimationFrame(next); })(); // ทีละภาพ ไม่ให้หน้าค้าง
+        (function next() { const c = list.shift(); if (!c || !c.isConnected) return; City.thumb(c, L.getLevel('1-5'), c.dataset.skin, 0, 1.5); requestAnimationFrame(next); })(); // ทีละภาพ ไม่ให้หน้าค้าง
     }
     async function buy(b) {
         const d = Store.data(), price = Number(b.dataset.price);

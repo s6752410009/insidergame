@@ -308,6 +308,7 @@ html.tf-playing .container-fluid { padding-bottom: 0 !important; min-height: 0 !
 .tf-card-in b { font: 700 1.45rem/1.2 var(--num); }
 .tf-card-in span { font-weight: 600; color: #3b4863; }
 .tf-card.is-toast { inset: 10px 10px auto; background: none; pointer-events: none; display: block; }
+.tf-card.is-toast.is-low { inset: auto 10px 10px; }
 .tf-card.is-toast .tf-card-in { flex-direction: row; flex-wrap: wrap; justify-content: center; width: fit-content; max-width: 100%; margin: 0 auto; padding: 7px 16px; gap: 2px 10px; border-radius: 20px; }
 .tf-card.is-toast .tf-card-art { min-height: 0; zoom: .5; }
 .tf-card.is-toast b { font-size: 1.05rem; } .tf-card.is-toast .tf-card-in > span { font-size: .9rem; }

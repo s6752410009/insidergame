@@ -49,7 +49,7 @@
             const v = wantedView(), vw = v[2] - v[0], vh = v[3] - v[1];
             css = Math.min(rot ? w / vh : w / vw, rot ? h / vw : h / vh, Math.max(1.8, Math.min(w, h) / 230));
             S = css * dpr;
-            const uw = (rot ? h : w) / css, uh = (rot ? w : h) / css, lim = City.EDGE - 2;
+            const uw = (rot ? h : w) / css, uh = (rot ? w : h) / css, lim = 58;
             let cx = (v[0] + v[2]) / 2, cy = (v[1] + v[3]) / 2;
             cx = uw > 360 + lim * 2 ? 180 : Math.max(-lim + uw / 2, Math.min(360 + lim - uw / 2, cx));
             cy = uh > 520 + lim * 2 ? 260 : Math.max(-lim + uh / 2, Math.min(520 + lim - uh / 2, cy));
@@ -204,7 +204,8 @@
         }
         const badged = n => n.type === 'p' || n.type === 'l' || n.type === 'b' || n.type === 'g';
         function nodeBadge(n, out) { // จุดป้ายของทางม้าลาย/รถไฟ/สะพาน/ประตู
-            if (n.arms[0] || n.arms[2]) { out.x = n.x + 33; out.y = n.y; } else { out.x = n.x; out.y = n.y - 33; }
+            const d = n.type === 'p' || n.type === 'g' ? 47 : 33; // ทางม้าลายและประตูวงเวียนมีโคมไฟข้างถนน ป้ายต้องอยู่นอกโคม
+            if (n.arms[0] || n.arms[2]) { out.x = n.x + d; out.y = n.y; } else { out.x = n.x; out.y = n.y - d; }
             return out;
         }
 
@@ -353,11 +354,15 @@
                 C.pose(g, v, alpha, P);
                 const px = X(P.x, P.y), py = Y(P.x, P.y);
                 v._x = px; v._y = py; v._dx = P.dx; v._dy = P.dy; v._in = inView(px, py, 30 * S);
+                v._fade = Math.max(0, Math.min(1, 1.15 - Math.max(-P.x, P.x - 360, -P.y, P.y - 520) / 24)); // เข้า-ออกขอบเมืองแบบค่อยๆ ชัด ไม่โผล่กะทันหัน
+                if (v._fade < 0.05) v._in = false;
+                ctx.globalAlpha = v._fade;
                 if (v._in && !v.wreck) put(sheet.cars[v.type].shadow, px + 1.6 * S, py + 2.4 * S, P.dx, P.dy);
             }
             for (let i = 0; i < n; i++) {
                 const v = vs[i];
                 if (!v._in) continue;
+                ctx.globalAlpha = v._fade;
                 if (v.wreck) { const tilt = ((v.id * 37) % 60 - 30) / 60, c = Math.cos(tilt), s = Math.sin(tilt); put(sheet.cars[v.type].wreck, v._x, v._y, v._dx * c - v._dy * s, v._dx * s + v._dy * c); continue; }
                 put(variant(v), v._x, v._y, v._dx, v._dy);
                 const L = v.T.len / 2 * S, W = v.T.wid / 2 * S;
@@ -365,7 +370,7 @@
                 if (v.indicator && blink && !v.side) { ctx.fillStyle = '#ffb300'; const sx = v.indicator > 0 ? W * 0.75 : -W * 1.2; ctx.fillRect(sx, -L * 0.95, 2.2 * S, 2.6 * S); ctx.fillRect(sx, L * 0.72, 2.2 * S, 2.6 * S); }
                 if (v.siren) { ctx.fillStyle = blink ? '#ff2b3d' : '#2f6bff'; ctx.fillRect(-W * 0.6, -1.5 * S, W * 0.6, 2.6 * S); ctx.fillStyle = blink ? '#2f6bff' : '#ff2b3d'; ctx.fillRect(0, -1.5 * S, W * 0.6, 2.6 * S); }
             }
-            flat();
+            ctx.globalAlpha = 1; flat();
         }
 
         // ---------- แสงและอากาศ ----------
