@@ -365,7 +365,7 @@
         if (v.mark > 0) d *= 1.25;
         if (v.panic > 0) d *= 2;
         if (v.stagger > 0) d *= 1.6;
-        if (v.side) { if (v.chill > 0) d *= g.m.vsChill; if (v.wet > 0 && g.syn.canal >= 2 && src && src.side === 0) d *= 1.4; }
+        if (v.side) { if (g.fx.dark && !v.boss && !v.fort) d *= v.lit > 0 ? 1 : 0.6; if (v.chill > 0) d *= g.m.vsChill; if (v.wet > 0 && g.syn.canal >= 2 && src && src.side === 0) d *= 1.4; }
         else {
             const o = g.order;
             if (t.guard && o !== 2) d *= t.guard.always;
@@ -491,7 +491,7 @@
     function atkMult(g, u) {
         let m = u.atkBT > 0 ? 1 + u.atkB : 1;
         if (u.gloat) m *= 1 + u.gloat * 0.1;
-        if (u.side) return m * (g.shrine && g.shrine.owner === -1 ? 1.2 : 1);
+        if (u.side) return m * (g.shrine && g.shrine.owner === -1 ? 1.3 : 1);
         m *= g.m.atk;
         if (g.order === 1) m *= D.ORDER.charge.atk * g.m.charge;
         m *= u.lane ? g.m.roofAtk : g.m.streetAtk;
@@ -500,12 +500,13 @@
         if (g.m.lonely && g.fieldN <= 4) m *= 1 + g.m.lonely;
         if (g.m.crowd) m *= 1 + g.m.crowd * g.fieldN;
         if (u.tr.murder) { const p = u.tr.murder; m *= 1 + p.solo + p.per * min(p.max, g.fliers - 1); }
-        if (g.shrine && g.shrine.owner === 1) m *= 1.2;
+        if (g.shrine && g.shrine.owner === 1) m *= 1.35;
         return m;
     }
     function hasteOf(g, u) {
         let h = u.hasteT > 0 ? 1 + u.hasteB : 1;
         if (u.chill > 0) h *= 0.65;
+        if (u.side && g.tw.dawnrush) h *= 1 + min(0.6, g.stageTick / 2500);
         if (u.side === 0) { h *= g.m.haste; if (u.el === 'sour') h *= g.m.sourHaste; }
         if (u.tr.frenzy) h *= 1 + u.tr.frenzy.step * min(u.tr.frenzy.max, u.stack);
         return h;
@@ -852,7 +853,8 @@
             if (g.order === 1) s *= D.ORDER.charge.speed; else if (g.order === 3) s *= D.ORDER.retreat.speed;
             if ((g.fx.rain || g.frogRain > 0 && u.T.clan === 'canal') && !u.air && u.lane === 0) s *= u.T.clan === 'canal' ? 1.15 : g.m.envproof || !g.fx.rain ? 1 : 0.72;
         }
-        if (u.air && g.fx.wind) s *= 1 + g.fx.wind * u.dir * 0.25;
+        if (u.side && g.tw.dawnrush) s *= 1 + min(0.6, g.stageTick / 2500);
+        if (u.air && g.fx.wind) s *= 1 + g.fx.wind * u.dir * 0.35;
         for (let i = 0; i < g.zones.length; i++) { const z = g.zones[i]; if ((z.kind === 'ooze' || z.kind === 'mud') && z.side !== u.side && z.lane === u.lane && !u.air && abs(z.x - u.x) < z.r) { s *= 0.55; break; } }
         return s;
     }
@@ -1106,7 +1108,7 @@
         }
         if (g.fx.flood > 0) {
             g.fx.flood--;
-            for (let i = 0; i < g.units.length; i++) { const u = g.units[i]; if (u.dead || u.ride || u.lane || u.air || u.fort || u.escort || u.boss || u.climb || u.T.clan === 'canal' || u.T.family === 'drain' || u.side === 0 && proof) continue; if (u.kbRes < 1) { u.x -= u.dir * 2.6; clampX(g, u); } if (T % 10 === 0) { u.wet = max(u.wet, 30); hurt(g, u, u.maxHp * 0.02, null, 'env'); } }
+            for (let i = 0; i < g.units.length; i++) { const u = g.units[i]; if (u.dead || u.ride || u.lane || u.air || u.fort || u.escort || u.boss || u.climb || u.T.clan === 'canal' || u.T.family === 'drain' || u.side === 0 && proof) continue; if (u.kbRes < 1) { u.x -= u.dir * 3.4; clampX(g, u); } if (T % 10 === 0) { u.wet = max(u.wet, 30); hurt(g, u, u.maxHp * 0.03, null, 'env'); } }
             if (!g.fx.flood) emit(g, { t: 'flood', on: false });
         }
         if (tw.train) {
@@ -1118,9 +1120,10 @@
                 for (let i = 0; i < g.units.length; i++) { const u = g.units[i]; if (u.dead || u.ride || u.lane || u.air && u.ground <= 0 || u.fort || u.climb || u.under || u.x < g.train.x0 || u.x > g.train.x1 || u.trainT === c * floor(T / c)) continue; if (u.side === 0 && proof) continue; u.trainT = c * floor(T / c); hurt(g, u, u.boss ? u.maxHp * 0.06 : u.maxHp * 0.75, null, 'train'); if (!u.dead) knock(g, u, 120, null); }
             }
         }
-        if (tw.wires && T % (tw.wires.every * HZ) >= tw.wires.every * HZ - 30) { const w = tw.wires, p = w.every * HZ - T % (w.every * HZ); g.wire = { x0: w.x0, x1: w.x1, warn: p }; if (p === 30) emit(g, { t: 'warn', kind: 'wires', ticks: 30 }); if (p === 1) { emit(g, { t: 'zap', x0: w.x0, x1: w.x1 }); for (let i = 0; i < g.units.length; i++) { const u = g.units[i]; if (!u.dead && !u.ride && u.lane === 1 && u.x >= w.x0 && u.x <= w.x1 && !(u.side === 0 && proof)) { hurt(g, u, u.maxHp * (u.boss ? 0.02 : u.wet > 0 ? 0.28 : 0.16), null, 'env'); if (!u.dead) apply(g, u, 'stun', 30, 0, { atk: 20 * g.pow, tr: {}, side: 0, id: 0 }); } } } } else g.wire = null;
+        if (tw.outpost && T % (5 * HZ) === 0) for (let i = 0; i < g.B.length; i++) { const f = g.B[i]; if (f.fort && !f.dead) { emit(g, { t: 'fortShield', id: f.id, x: f.x, lane: f.lane, r: 260 }); near(g, 1, -1, f.x, 260, function (w) { if (!w.fort && !w.boss) w.shield = max(w.shield, w.maxHp * 0.35); }); } }
+        if (tw.wires && T % (tw.wires.every * HZ) >= tw.wires.every * HZ - 30) { const w = tw.wires, p = w.every * HZ - T % (w.every * HZ); g.wire = { x0: w.x0, x1: w.x1, warn: p }; if (p === 30) emit(g, { t: 'warn', kind: 'wires', ticks: 30 }); if (p === 1) { emit(g, { t: 'zap', x0: w.x0, x1: w.x1 }); for (let i = 0; i < g.units.length; i++) { const u = g.units[i]; if (!u.dead && !u.ride && u.lane === 1 && u.x >= w.x0 && u.x <= w.x1 && !(u.side === 0 && proof)) { hurt(g, u, u.maxHp * (u.boss ? 0.02 : u.wet > 0 ? 0.4 : 0.24), null, 'env'); if (!u.dead) apply(g, u, 'stun', 30, 0, { atk: 20 * g.pow, tr: {}, side: 0, id: 0 }); } } } } else g.wire = null;
         if (tw.heat && T % 20 === 0) for (let i = 0; i < g.units.length; i++) { const u = g.units[i]; if (!u.dead && !u.ride && u.lane === 1 && u.side === 0 && !u.still && u.wet <= 0 && !proof) hurt(g, u, u.maxHp * 0.022, null, 'env'); }
-        if (tw.wind) { const c = 11 * HZ, n = floor(T / c); if (T % c === 1) { const r = { a: hashString(g.seed + 'w' + g.floor + n) }; g.fx.wind = (rnd(r) < 0.5 ? -1 : 1) * (0.5 + 0.25 * floor(rnd(r) * 3)) * (tw.wind.k || 1); emit(g, { t: 'wind', v: g.fx.wind }); } }
+        if (tw.wind) { const c = 11 * HZ, n = floor(T / c); if (T % c === 1) { const r = { a: hashString(g.seed + 'w' + g.floor + n) }; g.fx.wind = (rnd(r) < 0.7 ? -1 : 1) * (0.5 + 0.25 * floor(rnd(r) * 3)) * (tw.wind.k || 1); for (let i = 0; i < g.units.length; i++) { const u = g.units[i]; if (!u.dead && !u.ride && !u.fort && !u.still && !u.boss && !u.escort && !u.climb && (u.lane || u.air) && u.kbRes < 0.8 && !(u.side === 0 && proof)) u.kbLeft += g.fx.wind * 160; } emit(g, { t: 'wind', v: g.fx.wind }); } }
         for (let i = 0; i < g.stalls.length; i++) { const s = g.stalls[i]; s.px = s.x; s.x += s.dir * 1.6; if (s.x > s.x1) s.dir = -1; if (s.x < s.x0) s.dir = 1; }
         if (g.shrine) {
             const s = g.shrine; let a = 0, b = 0;
@@ -1128,14 +1131,14 @@
             if (a && !b) s.v = min(40, s.v + 1); else if (b && !a) s.v = max(-40, s.v - 1);
             const o = s.v >= 40 ? 1 : s.v <= -40 ? -1 : s.owner * s.v > 0 ? s.owner : 0;
             if (o !== s.owner) { s.owner = o; emit(g, { t: 'shrine', owner: o }); }
-            if (s.owner === -1 && T % 20 === 0) near(g, 1, -1, FIELD / 2, FIELD, function (u) { if (!u.fort) heal(g, u, u.maxHp * 0.015, null); });
+            if (s.owner === -1 && T % 20 === 0) near(g, 1, -1, FIELD / 2, FIELD, function (u) { if (!u.fort) heal(g, u, u.maxHp * 0.025, null); });
         }
         if (tw.escalator) {
-            const c = tw.escalator.every * HZ, p = T % c; g.esc = { x: tw.escalator.x, r: 55, warn: p >= c - 30 ? c - p : 0 };
-            if (p === 0 && T) { emit(g, { t: 'escalator', x: tw.escalator.x }); for (let i = 0; i < g.units.length; i++) { const u = g.units[i]; if (!u.dead && !u.ride && !u.fort && !u.still && !u.boss && !u.escort && !u.climb && abs(u.x - tw.escalator.x) < 55 && !(u.side === 0 && u.T.lanes === 's')) { u.toLane = 1 - u.lane; u.climb = CLIMB; g.stats.climbs++; } } }
+            const c = tw.escalator.every * HZ, p = T % c; g.esc = { x: tw.escalator.x, r: 75, warn: p >= c - 30 ? c - p : 0 };
+            if (p === 0 && T) { emit(g, { t: 'escalator', x: tw.escalator.x }); for (let i = 0; i < g.units.length; i++) { const u = g.units[i]; if (!u.dead && !u.ride && !u.fort && !u.still && !u.boss && !u.escort && !u.climb && abs(u.x - tw.escalator.x) < 75 && !(u.side === 0 && u.T.lanes === 's')) { u.toLane = 1 - u.lane; u.climb = CLIMB; g.stats.climbs++; } } }
         }
         if (tw.sale && T % (9 * HZ) === 0) { const n = g.deck.length, r = { a: hashString(g.seed + 's' + g.floor + T) }, a = floor(rnd(r) * n); let b = floor(rnd(r) * (n - 1)); if (b >= a) b++; g.sale = { cheap: a, dear: b }; emit(g, { t: 'sale', cheap: a, dear: b }); }
-        if (tw.dawnrush && T % 20 === 0 && g.base > 0) g.base = min(g.baseMax, g.base + g.baseMax * 0.004);
+        if (tw.dawnrush && T % 20 === 0 && g.base > 0) g.base = min(g.baseMax, g.base + g.baseMax * 0.006);
     }
     function lightAt(g, x, lane) { if (x < g.cartX + 180) return true; for (let i = 0; i < g.zones.length; i++) { const z = g.zones[i]; if (z.kind === 'flare' && z.lane === lane && abs(z.x - x) < z.r) return true; } return false; }
 
@@ -1178,7 +1181,7 @@
         g.fieldN = n; g.fliers = fl; if (n > g.stats.maxField) g.stats.maxField = n;
         if (g.frogRain > 0) g.frogRain--;
         g.cap = capOf(g);
-        g.income = g.tw.noincome ? 0 : (w.income[g.wallet] * (1 + g.parts.sign * D.PARTS.sign.step) * (g.stage.incomeK || 1) + inc) * m.income + (g.shrine && g.shrine.owner === 1 ? 6 : 0);
+        g.income = g.tw.noincome ? 0 : (w.income[g.wallet] * (1 + g.parts.sign * D.PARTS.sign.step) * (g.stage.incomeK || 1) + inc) * m.income + (g.shrine && g.shrine.owner === 1 ? 9 : 0);
         if (g.money < g.cap) g.money = min(g.cap, g.money + g.income / HZ);
         if (g.shots < g.shotMax) { const rl = D.SHOT.reload * m.reload * (1 - g.parts.barrel * D.PARTS.barrel.step); if (++g.shotT >= rl) { g.shotT = 0; g.shots++; emit(g, { t: 'ready', what: 'shot' }); } }
         if (g.abilityT > 0 && --g.abilityT === 0) emit(g, { t: 'ready', what: 'ability' });
