@@ -8,7 +8,8 @@
 const path = require('path');
 const fs = require('fs');
 
-const TMP_ROOT = path.join(__dirname, '..', '..', '..', 'tmpdata-wavelength');
+// ข้อมูลชั่วคราวไว้ใน temp ของระบบ (เดิมเขียนออกนอก repo ไปที่ ../../tmpdata-wavelength)
+const TMP_ROOT = path.join(require('os').tmpdir(), 'tmpdata-wavelength');
 const TMP = path.join(TMP_ROOT, `browser-${process.pid}-${Date.now()}`);
 fs.mkdirSync(TMP, { recursive: true });
 process.env.GAME_DATA_DIR = TMP;
@@ -97,8 +98,17 @@ async function layoutProblems(page) {
     });
 }
 
+async function getFreePort() {
+    return new Promise((res, rej) => {
+        const s = require('net').createServer();
+        s.once('error', rej);
+        s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); });
+    });
+}
+
 (async () => {
-    const port = Number(process.env.SMOKE_PORT) || 8832;
+    // พอร์ตตายตัว (8832) ชนโปรแกรมอื่นแล้วค้าง: เซิร์ฟเวอร์ฟัง :: ได้ แต่ client ที่ 127.0.0.1 ไปโดนโปรแกรมนั้น
+    const port = Number(process.env.SMOKE_PORT) || await getFreePort();
     const server = await bootServer(port);
     const base = `http://127.0.0.1:${port}`;
     const browser = await chromium.launch(launchOptions());
@@ -162,6 +172,10 @@ async function layoutProblems(page) {
             await delay(1500);
             const txt = await v.page.textContent('body');
             assert(/คลื่นความคิด/.test(txt) && /ใบ้คนละ 1 ครั้ง/.test(txt), 'ห้องรอแสดงโหมด + ตัวเลือกจำนวนรอบ');
+            // ตัวเลือกจำนวนรอบอยู่ใน "⚙️ ตั้งค่าเกม" ที่พับไว้ (3834cf4) — เปิดเหมือนผู้ใช้กด
+            assert(await v.page.$eval('#lobbySettings', d => !d.open), 'ตั้งค่าเกมพับไว้ก่อน');
+            await v.page.click('#lobbySettings > summary');
+            await waitFor(() => v.page.isVisible('.wl-laps-btn[data-laps="2"]'), 4000, 'laps visible after opening settings');
             await v.page.click('.wl-laps-btn[data-laps="2"]');
             await waitFor(() => v.page.$('.wl-laps-btn[data-laps="2"][aria-pressed="true"]'), 4000, 'laps toggle');
             await v.page.click('.wl-laps-btn[data-laps="1"]');

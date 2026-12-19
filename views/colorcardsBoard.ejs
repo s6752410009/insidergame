@@ -1231,7 +1231,11 @@ $(function() {
       if (h.kind === 'round') { groups.push({ head: h, rows: cur }); cur = []; }
       else cur.push(h);
     });
-    if (cur.length) groups.push({ head: null, rows: cur });
+    // เซิร์ฟเวอร์เก็บแค่ 40 แถวล่าสุด — รอบยาวแถวหัวรอบหลุดไป ยังต้องบอกว่าแถวที่เหลือเป็นของรอบไหน
+    if (cur.length) {
+      const older = groups.length ? Number(groups[groups.length - 1].head.round) - 1 : Number(S.round);
+      groups.push({ head: older > 0 ? { round: older } : null, rows: cur });
+    }
     const out = groups.map(g => {
       const rows = g.rows.map(histRow).filter(Boolean).join('');
       const n = g.head ? (g.head.round || (/รอบที่ (\d+)/.exec(g.head.text || '') || [])[1] || '') : '';

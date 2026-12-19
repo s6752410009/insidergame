@@ -5,12 +5,13 @@
  *   B) 12 คน เต็มเกม 1 รอบโต๊ะ   C) 3 คน 2 รอบโต๊ะ
  *   ทุก payload ที่คนไม่มีสิทธิ์ได้รับ ถูกสแกนหาเป้าลับ/เข็มคนอื่น/การ์ดตัวเลือก
  * ไฟล์นี้เล่นโหมดแข่งเดี่ยว — แข่งทีม/ร่วมมือ อยู่ที่ smoke-wavelength-teams-play.js
- * รัน: npm run smoke:wavelength:play   (SMOKE_PORT=8831 ค่าเริ่มต้น)
+ * รัน: npm run smoke:wavelength:play   (หาพอร์ตว่างเอง · SMOKE_PORT กำหนดเองได้)
  */
 const path = require('path');
 const fs = require('fs');
 
-const TMP_ROOT = path.join(__dirname, '..', '..', '..', 'tmpdata-wavelength');
+// ข้อมูลชั่วคราวไว้ใน temp ของระบบ (เดิมเขียนออกนอก repo ไปที่ ../../tmpdata-wavelength)
+const TMP_ROOT = path.join(require('os').tmpdir(), 'tmpdata-wavelength');
 const TMP = path.join(TMP_ROOT, `play-${process.pid}-${Date.now()}`);
 fs.mkdirSync(TMP, { recursive: true });
 process.env.GAME_DATA_DIR = TMP;
@@ -217,8 +218,17 @@ function readStats() {
     return Array.isArray(raw) ? raw : Object.values(raw);
 }
 
+async function getFreePort() {
+    return new Promise((res, rej) => {
+        const s = require('net').createServer();
+        s.once('error', rej);
+        s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); });
+    });
+}
+
 (async () => {
-    const port = Number(process.env.SMOKE_PORT) || 8831;
+    // พอร์ตตายตัว (8831) ชนโปรแกรมอื่นแล้วค้าง: เซิร์ฟเวอร์ฟัง :: ได้ แต่ client ที่ 127.0.0.1 ไปโดนโปรแกรมนั้น
+    const port = Number(process.env.SMOKE_PORT) || await getFreePort();
     const server = await bootServer(port);
     const base = `http://127.0.0.1:${port}`;
     let rngSeed = 99;

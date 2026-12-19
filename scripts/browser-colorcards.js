@@ -4,13 +4,13 @@
  * ออกจากห้อง: ปุ่ม "🚪 ออก" เห็นทุกช่วง (เล่นอยู่/จบรอบ/จบเกม) · ยืนยันแล้วไป /rooms · รอ 15 วิ ไม่โดนดึงกลับ · เกมเล่นต่อ
  * ลงหลายใบ: เลือกเลขเดียวกัน 3 สี → ป้าย "เพิ่มได้" · เลขลำดับ 1 2 3 · แตะซ้ำเอาออก · ปุ่ม "ลง 3 ใบ" · ใบสุดท้ายอยู่บนกอง · คนอื่นเห็น
  *
- * รัน: npm run smoke:colorcards:browser   (SMOKE_PORT=8842, SHOTS_DIR=<โฟลเดอร์ภาพ>)
+ * รัน: npm run smoke:colorcards:browser   (หาพอร์ตว่างเอง · SMOKE_PORT, SHOTS_DIR=<โฟลเดอร์ภาพ>)
  */
 const path = require('path');
 const fs = require('fs');
 
 if (!process.env.GAME_DATA_DIR) {
-    const dir = path.join(__dirname, '..', '..', '..', 'tmpdata-colorcards', `browser-${process.pid}-${Date.now()}`);
+    const dir = path.join(require('os').tmpdir(), 'tmpdata-colorcards', `browser-${process.pid}-${Date.now()}`); // เดิมเขียนออกนอก repo
     fs.mkdirSync(dir, { recursive: true });
     process.env.GAME_DATA_DIR = dir;
     process.env.WALLETS_FILE = path.join(dir, 'wallets.json');
@@ -22,8 +22,15 @@ const { randomUUID } = require('crypto');
 const { io } = require('socket.io-client');
 const { chromium } = require(path.join(__dirname, '..', 'node_modules', 'playwright'));
 
-const PORT = Number(process.env.SMOKE_PORT) || 8842;
-const SHOTS = process.env.SHOTS_DIR || path.join(__dirname, '..', '..', '..', 'newgames', 'colorcards');
+let PORT = Number(process.env.SMOKE_PORT) || 0; // 0 = หาพอร์ตว่างตอนเริ่ม (เดิม 8842 ชนโปรแกรมอื่นได้)
+function getFreePort() {
+    return new Promise((res, rej) => {
+        const s = require('net').createServer();
+        s.once('error', rej);
+        s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); });
+    });
+}
+const SHOTS = process.env.SHOTS_DIR || path.join(require('os').tmpdir(), 'colorcards-shots'); // เดิมเขียนลง ../../newgames นอก repo
 fs.mkdirSync(SHOTS, { recursive: true });
 const delay = ms => new Promise(r => setTimeout(r, ms));
 let checks = 0;
@@ -271,6 +278,7 @@ async function act(p, mode, opts = {}) {
 }
 
 (async () => {
+    if (!PORT) PORT = await getFreePort();
     const server = await bootServer(PORT);
     const base = `http://127.0.0.1:${PORT}`;
     const browser = await chromium.launch();
@@ -302,8 +310,6 @@ async function act(p, mode, opts = {}) {
         await delay(300);
 
         // หน้าห้องรอ (ห้องแยก — ออกจากหน้าห้องรอ = ออกจากห้อง): ตั้งค่า/ปุ่มบอทต้องโชว์ ไม่ error
-        // CC_SKIP_LOBBY=1 ข้ามส่วนห้องรอ (ไฟล์ห้องรอรวมทุกเกม) — ทดสอบเฉพาะกระดาน
-        if (!process.env.CC_SKIP_LOBBY) {
         const lobbyHost = randomUUID();
         const ls = await conn(base);
         ls.emit('initPlayer', lobbyHost);
@@ -311,8 +317,6 @@ async function act(p, mode, opts = {}) {
         await delay(200);
         const lobbyRoom = await ack(ls, 'createRoom', { playerId: lobbyHost, name: 'ไพ่ทิ้งสี', gameMode: 'colorcards', maxPlayers: 6 });
         assert(lobbyRoom?.success, 'สร้างห้องทดสอบห้องรอไม่ได้');
-        // CC_SKIP_LOBBY=1: ข้ามส่วนห้องรอ (ส่วนนี้พังอยู่ก่อนแล้วบน main: ตัวเลือกเวลา/เล่นถึงในห้องรอถูกซ่อน) เพื่อให้เทสต์กระดานรันต่อได้
-        if (process.env.CC_SKIP_LOBBY !== '1') {
         const lobbyCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
         await lobbyCtx.addInitScript(() => { try { sessionStorage.setItem('insiderPromoSeen', '1'); } catch (e) { /* ignore */ } });
         const lobby = await lobbyCtx.newPage();
@@ -321,7 +325,11 @@ async function act(p, mode, opts = {}) {
         lobby.on('console', m => { if (m.type() === 'error' && !IGNORE.test(m.text())) lobbyErrors.push(m.text()); });
         await lobby.goto(`${base}/?playerId=${lobbyHost}`, { waitUntil: 'domcontentloaded' });
         await lobby.goto(`${base}/room/${lobbyRoom.roomId}?playerId=${lobbyHost}`, { waitUntil: 'networkidle' });
-        await lobby.waitForSelector('#ccLobbyTarget', { timeout: 10000 });
+        // ตั้งค่าเกมพับอยู่ใน "⚙️ ตั้งค่าเกม" (3834cf4) — เปิดเหมือนผู้ใช้กด
+        await lobby.waitForSelector('#ccLobbyTarget', { state: 'attached', timeout: 10000 });
+        assert(await lobby.$eval('#lobbySettings', d => !d.open), 'ตั้งค่าเกมพับไว้ก่อน');
+        await lobby.click('#lobbySettings > summary');
+        await lobby.waitForSelector('#ccLobbyTarget', { timeout: 5000 });
         assert(await lobby.locator('#btnColorCardsAddBots').isVisible(), 'หัวห้องเห็นปุ่มเพิ่มบอท');
         assert(await lobby.locator('#btnColorCardsHowTo').isVisible(), 'มีปุ่มวิธีเล่น');
         await lobby.locator('#btnColorCardsAddBots').click();
@@ -344,6 +352,10 @@ async function act(p, mode, opts = {}) {
         await lobby.waitForSelector('#modeQuickPickGrid');
         await lobby.evaluate(() => { const d = document.querySelector('.mode-all-details'); if (d) d.open = true; });
         await lobby.click('.mode-quick-card[data-mode-id="colorcards"]');
+        // ตัวเลือกเสริมในฟอร์มสร้างห้องพับอยู่ใน "⚙️ ตั้งค่าห้อง" (3834cf4)
+        await lobby.waitForSelector('#roomCustomSettings > summary', { state: 'visible' });
+        assert(await lobby.$eval('#roomCustomSettings', d => !d.open), 'ตั้งค่าห้องพับไว้ก่อน');
+        await lobby.click('#roomCustomSettings > summary');
         await lobby.waitForSelector('#colorcardsTableGroup', { state: 'visible' });
         assert(await lobby.locator('#colorcardsMulti').isVisible() && await lobby.locator('#colorcardsMulti').isChecked(), 'ฟอร์มสร้างห้องมีช่องลงหลายใบ ติ๊กไว้เป็นค่าเริ่ม');
         await lobby.evaluate(() => document.getElementById('colorcardsTableGroup').scrollIntoView({ block: 'center' }));
@@ -354,8 +366,6 @@ async function act(p, mode, opts = {}) {
         assert(!lobbyErrors.length, 'หน้ารายชื่อห้องมี error: ' + lobbyErrors.join(' | '));
         await lobbyCtx.close();
         console.log('1. ห้องรอ: ตั้งค่า/สวิตช์ลงหลายใบ/เพิ่มบอท/วิธีเล่น · ฟอร์มสร้างห้องมีช่องลงหลายใบ · หน้ารายชื่อห้องไม่มี error ✓');
-        }
-        }
 
         const st = await ack(sockets[0], 'startGameFromLobby', { roomId });
         assert(st?.success, 'เริ่มเกมไม่ได้ ' + JSON.stringify(st));
@@ -657,7 +667,7 @@ async function act(p, mode, opts = {}) {
 
         // จอใหญ่ 1280×900 (เกมใหม่)
         await players[0].page.locator('#ccBackBtn').click();
-        await players[0].page.waitForURL(/\/room\//, { timeout: 15000 });
+        await players[0].page.waitForURL(/\/room\//, { timeout: 15000, waitUntil: 'domcontentloaded' }); // load รอฟอนต์/สคริปต์ภายนอกได้นาน — ที่ตรวจคือกลับห้องรอแล้ว
         assert((await ack(sockets[0], 'startGameFromLobby', { roomId }))?.success, 'เริ่มเกมรอบสองไม่ได้');
         await delay(3600);
         const desk = await openPlayer(browser, base, ids[1], { width: 1280, height: 900 }, 'desk', roomId);
