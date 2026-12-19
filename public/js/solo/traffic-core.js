@@ -162,7 +162,7 @@
     }
     function endlessRate(g) {
         const t = g.tick / HZ;
-        return 0.62 + t / 330 + (t > 360 ? (t - 360) / 240 : 0);
+        return (0.66 + t / 420 + (t > 420 ? (t - 420) / 260 : 0)) / (1 + 0.11 * g.stage);
     }
 
     // ---------- เหตุการณ์ ----------
@@ -367,7 +367,7 @@
         return r;
     }
     function stepSpawn(g) {
-        const mult = waveMult(g) * g.m.rate;
+        const mult = waveMult(g) * g.m.rate * (g.level.load || 1);
         for (let i = 0; i < g.portals.length; i++) {
             const p = g.portals[i];
             if (p.stage > g.stage || !p.routes.length) continue;
@@ -393,7 +393,7 @@
         const route = q.route.segs, seg = g.segs[route[0]];
         const v = {
             id: g.nextId++, type: q.type, T: T, route: route, ri: 0, s: 2, v: 0, nv: 0, ds: 0, lat: 0, plat: 0, latTo: 0,
-            portal: portal, dest: q.route.dest, wait: 0, pat: Math.round(T.pat * g.m.patience * HZ), worst: 0, still: 0, stopped: false, passes: 0, angry: false,
+            portal: portal, dest: q.route.dest, wait: 0, pat: Math.round(Math.max(8, T.pat * g.m.patience) * HZ), worst: 0, still: 0, stopped: false, passes: 0, angry: false,
             hold: 0, dwell: 0, side: false, kerbRi: -1, kerbS: 0, braking: false, indicator: 0, yielding: false, boxWait: false,
             wreck: 0, broken: false, smoking: false, breaking: false, towing: 0, siren: Boolean(T.siren), due: 0, dueMax: 0, late: false,
             convoy: q.convoy || null, ci: q.ci || 0, chase: q.chase || null, honk: 0, bold: false, ranAmber: false, born: g.tick, gone: false, odo: 0, waited: 0
@@ -961,12 +961,13 @@
                     emit(g, { t: 'train', node: ni, ok: closed && !on.length });
                     if (!closed) { n.sig = GREEN; n.phase = n.target = 1; n.since = 0; }
                     if (!closed || on.length) {
+                        const first = !t.failed; // รถไฟขบวนเดียวเสียหัวใจได้ดวงเดียว
                         t.failed = true;
                         g.stats.failed++;
                         n.trainHit = true;
                         if (on.length) crash(g, n, on[0].v, on[1] ? on[1].v : null);
                         else n.trainHit = false;
-                        loseHeart(g, 'train', { node: ni });
+                        if (first) loseHeart(g, 'train', { node: ni });
                     } else emit(g, { t: 'trainSafe', node: ni, points: addScore(g, 30) });
                 } else if (!inside && t.hit[ni] === 1) { t.hit[ni] = 2; n.trainIn = false; }
             });
@@ -1128,7 +1129,8 @@
     function checkEnd(g) {
         if (g.mode === 'campaign') {
             const goal = g.level.goal;
-            if (goal.type === 'survive' ? g.tick >= g.timeLimit : goalMet(g, goal)) { finish(g, 'win', 'goal'); return; }
+            const full = goal.type === 'survive' || g.level.full; // full = เล่นจนหมดเวลาแล้วค่อยนับ
+            if (full ? g.tick >= g.timeLimit && (goal.type === 'survive' || goalMet(g, goal)) : goalMet(g, goal)) { finish(g, 'win', 'goal'); return; }
             if (g.tick >= g.timeLimit) finish(g, 'lose', 'time');
             return;
         }

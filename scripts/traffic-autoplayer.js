@@ -2,7 +2,7 @@
 /**
  * ผู้เล่นอัตโนมัติของ "สี่แยกวุ่นวาย" — เล่นผ่าน API สาธารณะเท่านั้น (TrafficCore.act) ด้วยข้อจำกัดแบบคน
  *   expert : ตอบสนอง 250 ms, ไม่เกิน ~4 ครั้ง/วินาที
- *   clumsy : ตอบสนอง 700 ms, ~1 ครั้ง/วินาที, พลาด/ลืมเหตุการณ์พิเศษบ่อย
+ *   clumsy : ตอบสนอง 730 ms, ไม่ถึง 1 ครั้ง/วินาที, กะความหนาแน่นผิด, พลาด/ลืมเหตุการณ์พิเศษบ่อย
  *   idle   : ไม่ทำอะไรเลย
  *
  *   node scripts/traffic-autoplayer.js --levels 1 --seeds 4            ทั้งย่าน 1
@@ -13,8 +13,8 @@ const C = require('../public/js/solo/traffic-core');
 const L = require('../public/js/solo/traffic-levels');
 
 const PROFILES = {
-    expert: { react: 8, every: 8, miss: 0, forget: 0, bias: 1.2, min: 45, careful: true },
-    clumsy: { react: 21, every: 30, miss: 0.22, forget: 0.45, bias: 1.5, min: 75, careful: false }
+    expert: { react: 8, every: 8, miss: 0, forget: 0, bias: 1.2, min: 45, careful: true, noise: 0 },
+    clumsy: { react: 22, every: 36, miss: 0.25, forget: 0.45, bias: 1.5, min: 75, careful: false, noise: 0.7 }
 };
 
 class Bot {
@@ -44,10 +44,12 @@ class Bot {
         return best;
     }
     /** เหตุการณ์พิเศษที่ผู้เล่นมือใหม่มองไม่เห็น */
-    notices(key) {
-        if (!this.seen.has(key)) { this.seen.add(key); if (C.rnd(this.r) < this.p.forget) this.blind.add(key); }
+    notices(key, weight) {
+        if (!this.seen.has(key)) { this.seen.add(key); if (C.rnd(this.r) < this.p.forget * (weight || 1)) this.blind.add(key); }
         return !this.blind.has(key);
     }
+    /** แรงกดดันที่ "รู้สึก" — มือใหม่กะผิดได้มาก */
+    feel(n, phase) { const p = C.pressure(this.g, n, phase); return this.p.noise ? p * (1 + (C.rnd(this.r) * 2 - 1) * this.p.noise) : p; }
     pending(n) { return this.queue.some(q => q.n === n.i); }
     decide() {
         const g = this.g;
@@ -63,7 +65,7 @@ class Bot {
             if (n.type === 'l') {
                 const soon = C.trainSoon(g, n, this.p.careful ? 115 : 90) || n.trainIn;
                 const want = soon ? 1 : 0;
-                if (idle && want !== n.phase && (!soon || this.notices('train' + g.stats.trains + n.i))) offer(soon ? 110 : 40, 'tap', n.i, n.i);
+                if (idle && want !== n.phase && (!soon || this.notices('train' + (g.trains[0] ? g.trains[0].id : g.tick >> 8) + n.i, 0.3))) offer(soon ? 110 : 40, 'tap', n.i, n.i);
                 continue;
             }
             if (n.type === 'b') {
@@ -144,9 +146,9 @@ class Bot {
         if (force >= 0) { offer(urgent, 'tap', n.i, n.i); return; }
         if (n.scramble && n.crowd > 0 && (n.crowdWait > 420 || n.crowd > 11) && n.since > 45) { offer(35 + n.crowdWait / 30, 'hold', n.i, n.i); return; }
         if (n.since < P.min) return;
-        const cur = C.pressure(g, n, n.phase);
+        const cur = this.feel(n, n.phase);
         let top = 0, want = -1;
-        for (let p = 0; p < phases; p++) if (p !== n.phase) { const q = C.pressure(g, n, p); if (q > top) { top = q; want = p; } }
+        for (let p = 0; p < phases; p++) if (p !== n.phase) { const q = this.feel(n, p); if (q > top) { top = q; want = p; } }
         if (want < 0 || top < cur * P.bias + 0.5) return;
         if (P.careful && this.longComing(n) && cur > 0 && top < cur * 3 + 6) return;
         if (n.type === 'o' && n.box.length && P.careful) { offer(5 + top, 'hold', n.i, n.i); return; }
