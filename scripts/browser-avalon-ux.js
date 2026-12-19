@@ -404,6 +404,10 @@ async function waitFor(pred, message, ms = 8000) {
             await page.goto(`${base}/room/${lt.roomId}?playerId=${lHost.id}`, { waitUntil: 'domcontentloaded' });
             return { ctx, page };
         })();
+        // ตัวเลือกอยู่ใน "⚙️ ตั้งค่าเกม" ที่พับไว้ (3834cf4) — เปิดเหมือนผู้ใช้กด
+        await lobby.page.waitForSelector('[data-avalon-lady]', { state: 'attached' });
+        assert(await lobby.page.$eval('#lobbySettings', d => !d.open), 'ตั้งค่าเกมพับไว้ก่อน');
+        await lobby.page.click('#lobbySettings > summary');
         await lobby.page.waitForSelector('[data-avalon-lady]');
         assert(await lobby.page.$eval('[data-avalon-lady]', b => b.getAttribute('aria-pressed')) === 'false', 'ค่าเริ่มต้น: นางแห่งทะเลสาบปิด');
         await lobby.page.click('[data-avalon-lady]');

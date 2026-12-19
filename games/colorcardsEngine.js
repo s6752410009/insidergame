@@ -103,6 +103,12 @@ function describeCard(cardId) {
     };
 }
 
+/** ไพ่ในประวัติ: หน้าไพ่อย่างเดียว ไม่มี id — ใบเดิมอาจถูกสับกลับเข้ากอง/มือคนอื่นแล้ว */
+function historyCard(cardId) {
+    const card = getCard(cardId);
+    return card ? { color: card.color, kind: card.kind, value: card.value } : null;
+}
+
 function shuffle(items, rng = Math.random) {
     const out = items.slice();
     for (let i = out.length - 1; i > 0; i -= 1) {
@@ -399,7 +405,7 @@ function startRound(room, rng = Math.random, presetDeck = null) {
     const card = getCard(first);
     state.currentColor = card.color;
 
-    pushHistory(room, '🎴', `รอบที่ ${state.round} — แจกคนละ ${HAND_SIZE} ใบ ใบแรก ${cardLabel(card)}`, 'round', { round: state.round, top: describeCard(first) });
+    pushHistory(room, '🎴', `รอบที่ ${state.round} — แจกคนละ ${HAND_SIZE} ใบ ใบแรก ${cardLabel(card)}`, 'round', { round: state.round, top: historyCard(first) });
     pushFx(room, { kind: 'deal', round: state.round, top: describeCard(first), dealerId: seats[dealer].playerId });
 
     const firstIdx = nextActiveIndex(room, dealer, 1);
@@ -608,11 +614,11 @@ function playCard(room, playerId, payload = {}, context = null, rng = Math.rando
         let effect = '';
         if (card.kind === 'skip' || (card.kind === 'rev' && activeCount === 2)) effect = ` · ข้าม ${count} คน`;
         else if (card.kind === 'rev') effect = count % 2 ? ' · กลับทิศ' : ' · กลับคู่ = ทิศเดิม';
-        pushHistory(room, '🃏', `${seat.name} ลง ${valueLabel(card)} ${THAI_COUNT[count] || count}ใบ! · บนสุด${COLOR_NAME[chosen]}${effect}`, 'play', { by: playerId, cards: ids.map(describeCard), color: chosen });
+        pushHistory(room, '🃏', `${seat.name} ลง ${valueLabel(card)} ${THAI_COUNT[count] || count}ใบ! · บนสุด${COLOR_NAME[chosen]}${effect}`, 'play', { by: playerId, cards: ids.map(historyCard), color: chosen });
         pushFx(room, { kind: 'play', playerId, card: describeCard(cardId), cards: ids.map(describeCard), count, color: chosen, left: remaining });
     } else {
         const colorNote = WILD_KINDS.has(card.kind) ? ` → ${COLOR_NAME[chosen]}` : '';
-        pushHistory(room, '🃏', `${seat.name} ลง ${cardLabel(card)}${colorNote}`, 'play', { by: playerId, cards: [describeCard(cardId)], color: chosen });
+        pushHistory(room, '🃏', `${seat.name} ลง ${cardLabel(card)}${colorNote}`, 'play', { by: playerId, cards: [historyCard(cardId)], color: chosen });
         pushFx(room, { kind: 'play', playerId, card: describeCard(cardId), color: chosen, left: remaining });
     }
 

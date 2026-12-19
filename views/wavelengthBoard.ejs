@@ -649,6 +649,7 @@ $(function() {
   let bandsShown = false;
   let bandsRound = 0;
   let pinsShownRound = 0;
+  let pinsLaidOutSize = '';
   let clueShownKey = '';
   let optionsKey = '';
   let draftClue = '';
@@ -918,11 +919,11 @@ $(function() {
     bandsEl.style.display = 'none';
   }
 
-  function renderPins(animate) {
+  function renderPins(animate, relayout) {
     const wrap = document.getElementById('wlPins');
     const lr = S.lastRound;
     if (!(S.phase === 'reveal' || S.phase === 'finished') || !lr || lr.skipped) { wrap.innerHTML = ''; pinsShownRound = 0; return; }
-    if (pinsShownRound === lr.round && !animate) return;
+    if (pinsShownRound === lr.round && !animate && !relayout) return;
     pinsShownRound = lr.round;
     const rows = (lr.results || []).filter(r => r.pin != null).slice().sort((a, b) => a.pin - b.pin);
     // วางป้ายชื่อตามแนวเข็ม ชนกันก็ขยับเข้าด้านใน · ไม่มีที่ว่างแล้ว = รวมเป็น "+N" ที่ป้ายใกล้สุด
@@ -939,6 +940,7 @@ $(function() {
     // วัดขนาดป้ายจริงก่อน (ซ่อนไว้)
     wrap.innerHTML = order.map((r, i) => labelHtml(r, null, i, null)).join('');
     const W = wrap.clientWidth || 1, H = wrap.clientHeight || 1;
+    pinsLaidOutSize = W + 'x' + H;
     const sizes = Array.from(wrap.children).map(el => ({ w: el.offsetWidth, h: el.offsetHeight }));
     // pad = ที่เผื่อป้าย "+N" ต่อท้าย — ลองแบบไม่เผื่อก่อน ถ้าต้องรวมป้าย ค่อยจัดใหม่แบบเผื่อ
     function layout(pad) {
@@ -981,6 +983,12 @@ $(function() {
     g.style.transition = animate && !reduceMotion ? 'opacity 0.4s ease-out 0.9s' : 'none';
     requestAnimationFrame(function() { g.style.opacity = '1'; });
   }
+  // มือถือ: ช่วงเฉลย fitDial ย่อหน้าปัดหลังวางป้ายแล้ว (ตารางผลรอบดันพื้นที่) — ตำแหน่งย่อตาม % แต่ป้ายไม่ย่อ
+  // เลยซ้อนกัน · ขนาดเปลี่ยนเมื่อไรจัดป้ายใหม่ตามขนาดจริง (ไม่เล่นแอนิเมชันซ้ำ)
+  if (window.ResizeObserver) new ResizeObserver(function() {
+    const wrap = document.getElementById('wlPins');
+    if (pinsShownRound && wrap.clientWidth && (wrap.clientWidth + 'x' + wrap.clientHeight) !== pinsLaidOutSize) renderPins(false, true);
+  }).observe(document.getElementById('wlPins'));
   function clearPinLines() {
     const g = document.getElementById('wlPinLines');
     if (g) g.innerHTML = '';

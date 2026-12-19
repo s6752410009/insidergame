@@ -3,7 +3,7 @@
  *   ห้องรอ: ปุ่ม "🤖 เพิ่มบอท" (เห็นเฉพาะหัวห้อง) · กดแล้วรายชื่อมีบอท + อวาตาร์
  *   กระดาน: ชื่อ/อวาตาร์บอทขึ้น · บอทเล่นเอง (ประวัติเดิน) · จบเกมได้ · ไม่มี JS error / รูปแตก
  *
- * รัน: node scripts/browser-bots-mobile.js coup|werewolf   (SHOTS_DIR=… เก็บภาพหน้าจอ)
+ * รัน: node scripts/browser-bots-mobile.js coup|werewolf   (หรือ BOTS_MOBILE_MODE=werewolf · SHOTS_DIR=… เก็บภาพหน้าจอ)
  */
 require('./isolateTestData');
 const fs = require('fs');
@@ -14,7 +14,7 @@ const { randomUUID } = require('crypto');
 const { chromium } = require('playwright');
 const { io } = require('socket.io-client');
 
-const MODE = process.argv[2] || 'coup';
+const MODE = process.argv[2] || process.env.BOTS_MOBILE_MODE || 'coup'; // env ไว้ให้ test-release.js เลือกโหมด
 if (!['coup', 'werewolf'].includes(MODE)) throw new Error('ใช้: browser-bots-mobile.js coup|werewolf');
 const SHOTS = process.env.SHOTS_DIR || fs.mkdtempSync(path.join(os.tmpdir(), `bots-${MODE}-`));
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -37,6 +37,8 @@ function bootServer(port) {
         env: {
             ...process.env,
             PORT: String(port),
+            // หน้าเว็บส่ง ?playerId= เหมือน smoke ตัวอื่น — ไม่ตั้งไว้ createRoom จะตอบ "Not authenticated"
+            ALLOW_LEGACY_SOCKET_IDENTITY: '1',
             // เร่งให้จบไวแต่ยังเห็นทีละจังหวะ
             COUP_BOT_MS: '350',
             COUP_ACTION_MS: '2500',

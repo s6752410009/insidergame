@@ -234,6 +234,10 @@ const settingsOf = p => {
         await page.waitForSelector('.mode-quick-card[data-mode-id="coup"]', { timeout: 8000 });
         await page.click('.mode-quick-card[data-mode-id="coup"]');
         await delay(700);
+        // ตั้งแต่ 3834cf4 ตัวเลือกเสริมพับอยู่ใน "⚙️ ตั้งค่าห้อง" (ปิดไว้ก่อน) — ผู้ใช้ต้องกดเปิดเอง
+        assert(await page.$eval('#roomCustomSettings', el => !el.open), 'ตั้งค่าห้องต้องพับไว้ก่อน');
+        await page.click('#roomCustomSettings > summary');
+        await delay(300);
         assert(await page.isVisible('#coupActionSeconds'), 'ฟอร์มสร้างห้อง Coup ต้องมีตัวเลือกเวลาเลือกแอ็กชัน');
         assert(!(await page.isVisible('#createRoundTimeGroup')), 'สไลเดอร์เวลา (นาที) ที่ไม่มีผลกับ Coup ต้องซ่อน');
         const opts = await page.$$eval('#coupActionSeconds option', els => els.map(e => e.value + (e.selected ? '*' : '')));
@@ -244,6 +248,10 @@ const settingsOf = p => {
         await page.click('.swal2-confirm');
         await page.waitForURL(/\/room\//, { timeout: 10000 });
         await delay(1500);
+        // ห้องรอพับ "⚙️ ตั้งค่าเกม" ไว้ (3834cf4) — เปิดเหมือนผู้ใช้กด
+        assert(await page.$eval('#lobbySettings', el => !el.open), 'ตั้งค่าเกมในห้องรอต้องพับไว้ก่อน');
+        await page.click('#lobbySettings > summary');
+        await delay(300);
         assert(await page.isVisible('#cpLobbyActionSeconds'), 'ห้องรอต้องมีตัวเลือกเวลา');
         assert(await page.$eval('#cpLobbyActionSeconds', el => el.value) === '90', 'ห้องที่สร้างด้วย 90 วิ ต้องแสดง 90');
         assert(!(await page.$eval('#cpLobbyActionSeconds', el => el.disabled)), 'หัวห้องต้องแก้ได้');
@@ -269,6 +277,9 @@ const settingsOf = p => {
         await gpage.goto(`${base}/?playerId=${guest.id}`, { waitUntil: 'domcontentloaded' });
         await gpage.goto(`${base}/room/${lobbyRoomId}?playerId=${guest.id}`, { waitUntil: 'networkidle' });
         await delay(1200);
+        await gpage.click('#lobbySettings > summary');
+        await delay(300);
+        assert(await gpage.isVisible('#cpLobbyActionSeconds'), 'คนอื่นต้องเห็นตัวเลือกเวลาเมื่อเปิดตั้งค่าเกม');
         assert(await gpage.$eval('#cpLobbyActionSeconds', el => el.disabled && el.value === '30'), 'คนอื่นเห็นค่า 30 แต่แก้ไม่ได้');
         await gpage.$eval('#cpLobbyActionSeconds', el => el.scrollIntoView({ block: 'center' }));
         await gpage.screenshot({ path: path.join(SHOTS, 'coup-lobby-guest.png') });
