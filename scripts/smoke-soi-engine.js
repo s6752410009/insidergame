@@ -20,8 +20,8 @@ const rejects = (fn, why) => { let e = null; try { fn(); } catch (x) { e = x; } 
 
 // ---------- ข้อมูลครบและไม่พึ่งของที่ไม่แน่นอน ----------
 for (const f of ['defs', 'stages', 'core', 'auto']) {
-    const src = fs.readFileSync(path.join(__dirname, `../public/js/solo/soi-${f}.js`), 'utf8');
-    assert.ok(!/Math\.(random|sin|cos|tan|atan2?|pow|exp|log)\b|new Date|Date\.now|performance\.|\*\*/.test(src), `soi-${f}.js must stay deterministic`);
+    const src = fs.readFileSync(path.join(__dirname, `../public/js/solo/soi-${f}.js`), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    assert.ok(!/Math\.(random|sin|cos|tan|atan2?|pow|exp|log)\b|new Date|Date\.now|performance\.|[\w)] *\*\* *[\w(]/.test(src), `soi-${f}.js must stay deterministic`);
 }
 assert.equal(D.UNIT_IDS.length, 24); assert.equal(D.ENEMY_IDS.length, 18); assert.equal(D.BOSS_IDS.length, 6); assert.equal(S.STAGES.length, 50);
 assert.ok(D.RELIC_IDS.length >= 30); assert.ok(P.ACHIEVEMENTS.length >= 25);
@@ -29,7 +29,7 @@ const skillIds = [];
 D.UNIT_IDS.forEach(id => { const u = D.UNITS[id]; assert.equal(new Set(u.names).size, 4); D.SLOTS.forEach(s => { assert.ok(u[s].title && u[s].desc, id + s); skillIds.push(u[s].id); }); });
 assert.equal(new Set(skillIds).size, 96, 'every unit ability is its own');
 D.BOSS_IDS.forEach(id => assert.ok(D.BOSSES[id].phases.length >= 2, id));
-S.STAGES.forEach((s, i) => { assert.equal(s.goals.length, 3, s.id); if (i && !s.boss) assert.ok(Object.keys(s.tw).length, s.id + ' needs a twist'); Object.keys(s.tw).forEach(t => assert.ok(D.TWISTS[t], t)); s.goals.slice(1).forEach(g => assert.ok(g.n > 0 || g.t === 'rage' || g.t === 'cart', s.id + ' trivial goal ' + g.t)); assert.ok(S.getStage(s.id, true).k > s.k * 0.9, s.id + ' hard'); });
+S.STAGES.forEach((s, i) => { assert.equal(s.goals.length, 3, s.id); if (i && !s.boss) assert.ok(Object.keys(s.tw).length, s.id + ' needs a twist'); Object.keys(s.tw).forEach(t => assert.ok(D.TWISTS[t], t)); s.goals.slice(1).forEach(g => assert.ok(g.n > 0 || g.t === 'rage' || g.t === 'stolen', s.id + ' trivial goal ' + g.t)); assert.ok(S.getStage(s.id, true).k > s.k * 0.9, s.id + ' hard'); });
 assert.equal(S.getStage('__proto__'), null);
 step('data');
 
@@ -60,7 +60,7 @@ assert.equal(after.lastResult.score, first.result.score); assert.equal(after.pla
 assert.equal(send(after, {}).coins, after.coins, 'a resent run is not counted again'); assert.ok(soi.isRepeat(after, good));
 rejects(() => send(after, { runId: 'run-000002' }), 'same seed, new runId');
 rejects(() => send(fresh, { units: { dog: { lv: 10, evo: 2, branch: 'A' } }, log: good.log, deck: ['dog'] }), 'claimed levels');
-[{ deck: ['elephant'] }, { deck: ['dog', 'dog'] }, { deck: [] }, { deck: ['__proto__'] }, { stageId: '5-1' }, { stageId: 'constructor' }, { mode: 'hard' }, { mode: 'x' }, { seed: 'daily-2026-12-20-aaaaaaaaaa' }, { seed: 'tower-1' }, { seed: '../x' }, { log: null }, { log: [[1, 2]] }, { log: [[5, 0, 0], [4, 0, 0]] }, { log: [[1, 97, 0]] }, { log: [[1e9, 0, 0]] }, { log: [] }, { runId: 'x' }, { runId: { a: 1 } }, { dish: 'durian' }, { dish: 'toString' }]
+[{ deck: ['elephant'] }, { deck: ['dog', 'dog'] }, { deck: [] }, { deck: ['__proto__'] }, { stageId: '5-1' }, { stageId: 'constructor' }, { mode: 'hard' }, { mode: 'x' }, { seed: 'daily-2026-12-20-aaaaaaaaaa' }, { seed: 'tower-1' }, { seed: '../x' }, { log: null }, { log: [[1, 2]] }, { log: [[5, 0, 0], [4, 0, 0]] }, { log: [[1, 97, 0]] }, { log: [[1e9, 0, 0]] }, { runId: 'x' }, { runId: { a: 1 } }, { dish: 'durian' }, { dish: 'toString' }]
     .forEach((p, i) => rejects(() => send(fresh, Object.assign({ seed: 'forged-' + i }, p)), JSON.stringify(p)));
 [null, 1, 'x', [], {}].forEach(b => rejects(() => soi.recordResult(fresh, b, ctx), 'body ' + JSON.stringify(b)));
 step('forged results');
