@@ -454,7 +454,7 @@
             if (v.boss) { g.bossesLeft--; g.stats.bosses[v.type] = 1; g.teles = g.teles.filter(function (x) { return x.src !== v.id; }); }
         } else if (!v.still && !v.escort) {
             g.stats.lost++;
-            for (let i = 0; i < g.B.length; i++) if (g.B[i].boss && !g.B[i].dead && !g.off.gloat) { g.B[i].gloat = min(10, g.B[i].gloat + 1); emit(g, { t: 'gloat', id: g.B[i].id, n: g.B[i].gloat }); }
+            for (let i = 0; i < g.B.length; i++) if (g.B[i].boss && !g.B[i].dead && !g.off.gloat) { g.B[i].gloat = min(12, g.B[i].gloat + 1); emit(g, { t: 'gloat', id: g.B[i].id, n: g.B[i].gloat }); }
             const cost = v.T.cost || 60;
             if (g.stage.rage !== false) { g.rage += cost * 0.13 * g.m.rage; }
             if (g.m.refund && v.card) bounty(g, cost * g.m.refund, v);
@@ -489,7 +489,7 @@
     // ---------- ตีเป้า ----------
     function atkMult(g, u) {
         let m = u.atkBT > 0 ? 1 + u.atkB : 1;
-        if (u.gloat) m *= 1 + u.gloat * 0.07;
+        if (u.gloat) m *= 1 + u.gloat * 0.1;
         if (u.side) return m * (g.shrine && g.shrine.owner === -1 ? 1.2 : 1);
         m *= g.m.atk;
         if (g.order === 1) m *= D.ORDER.charge.atk * g.m.charge;
@@ -732,7 +732,7 @@
             emit(g, { t: 'phase', id: b.id, n: b.phase + 1, title: ph[b.phase].title, x: b.x, lane: b.lane });
             near(g, 0, -1, b.x, 180, function (w) { knock(g, w, 90, b); });
         }
-        if (b.vent > 0) { b.vent--; if (b.chill > 0) { b.vent = 0; addPoise(g, b, 40); emit(g, { t: 'ventStop', id: b.id }); } else if (b.vent % 8 === 0) near(g, 0, -1, b.x, 190, function (w) { hurt(g, w, b.atk * 0.28, b, 'slam', b.el); apply(g, w, 'burn', 30, b.atk * 0.2, b); }); }
+        if (b.vent > 0) { b.vent--; if (b.chill > 0) { b.vent = 0; addPoise(g, b, 40); emit(g, { t: 'ventStop', id: b.id }); } else if (b.vent % 8 === 0) near(g, 0, -1, b.x, 190, function (w) { hurt(g, w, b.atk * 0.5, b, 'slam', b.el); apply(g, w, 'burn', 30, b.atk * 0.2, b); }); }
         if (b.returning) { b.x = min(b.homeX, b.x + 26); if (b.x >= b.homeX) b.returning = false; return; }
         if (b.dash > 0 || b.cast > 0 || b.under) return;
         if (--b.moveT > 0) return;
@@ -764,7 +764,7 @@
         for (let i = 0; i < g.A.length; i++) {
             const w = g.A[i];
             if (w.dead || w.ride || w.climb > 0 || tl.lane !== REAR && w.lane !== tl.lane || w.x < tl.x0 || w.x > tl.x1) continue;
-            hurt(g, w, b.atk * m.mult * (1 + b.gloat * 0.07), b, 'slam', b.el);
+            hurt(g, w, b.atk * m.mult * (1 + b.gloat * 0.1), b, 'slam', b.el);
             if (!w.dead && fn) fn(w);
         }
         emit(g, { t: 'slam', kind: m.id, lane: tl.lane, x0: tl.x0, x1: tl.x1 });
@@ -819,7 +819,7 @@
             }
         }
         else if (m.id === 'overload') { emit(g, { t: 'overload', id: b.id }); hitCart(g, g.cartMax * m.cart); near(g, 0, -1, b.x, 400, function (w) { apply(g, w, 'stun', 30, 0, b); }); }
-        else if (m.id === 'express') { b.lane = b.toLane = tl.lane; b.homeX = b.x; b.mass = 0; startDash(b, b.x - g.cartX - 30, 1, m.mult * (1 + b.gloat * 0.07), 110); b.dashV = 24; b.express = m; emit(g, { t: 'express', id: b.id, lane: b.lane }); }
+        else if (m.id === 'express') { b.lane = b.toLane = tl.lane; b.homeX = b.x; b.mass = 0; startDash(b, b.x - g.cartX - 30, 1, m.mult * (1 + b.gloat * 0.1), 110); b.dashV = 24; b.express = m; emit(g, { t: 'express', id: b.id, lane: b.lane }); }
         else if (m.id === 'steamvent') { b.vent = m.dur; emit(g, { t: 'vent', id: b.id, r: m.span }); }
         else if (m.id === 'escalate') for (let i = 0; i < g.A.length; i++) { const w = g.A[i]; if (w.dead || w.ride || w.x < tl.x0 || w.x > tl.x1) continue; if (w.T.lanes !== 's' && !w.still && w.anchor <= 0) { w.toLane = 1 - w.lane; w.climb = CLIMB; } apply(g, w, 'stun', m.stun, 0, b); }
         else if (m.id === 'surge') { let c = null; g.deck.forEach(function (x) { if (!c || x.used > c.used) c = x; }); if (c) { g.surge = { card: c.i, until: g.stageTick + m.dur, mult: m.mult }; emit(g, { t: 'surge', card: c.i }); } }
@@ -1103,7 +1103,7 @@
             }
         }
         if (tw.wires && T % (tw.wires.every * HZ) >= tw.wires.every * HZ - 30) { const w = tw.wires, p = w.every * HZ - T % (w.every * HZ); g.wire = { x0: w.x0, x1: w.x1, warn: p }; if (p === 30) emit(g, { t: 'warn', kind: 'wires', ticks: 30 }); if (p === 1) { emit(g, { t: 'zap', x0: w.x0, x1: w.x1 }); for (let i = 0; i < g.units.length; i++) { const u = g.units[i]; if (!u.dead && !u.ride && u.lane === 1 && u.x >= w.x0 && u.x <= w.x1 && !(u.side === 0 && proof)) { hurt(g, u, u.maxHp * (u.boss ? 0.02 : u.wet > 0 ? 0.28 : 0.16), null, 'env'); if (!u.dead) apply(g, u, 'stun', 30, 0, { atk: 20 * g.pow, tr: {}, side: 0, id: 0 }); } } } } else g.wire = null;
-        if (tw.heat && T % 20 === 0) for (let i = 0; i < g.units.length; i++) { const u = g.units[i]; if (!u.dead && !u.ride && u.lane === 1 && !u.fort && !u.boss && u.wet <= 0 && !(u.side === 0 && proof)) hurt(g, u, u.maxHp * 0.022, null, 'env'); }
+        if (tw.heat && T % 20 === 0) for (let i = 0; i < g.units.length; i++) { const u = g.units[i]; if (!u.dead && !u.ride && u.lane === 1 && u.side === 0 && !u.still && u.wet <= 0 && !proof) hurt(g, u, u.maxHp * 0.022, null, 'env'); }
         if (tw.wind) { const c = 11 * HZ, n = floor(T / c); if (T % c === 1) { const r = { a: hashString(g.seed + 'w' + g.floor + n) }; g.fx.wind = (rnd(r) < 0.5 ? -1 : 1) * (0.5 + 0.25 * floor(rnd(r) * 3)) * (tw.wind.k || 1); emit(g, { t: 'wind', v: g.fx.wind }); } }
         for (let i = 0; i < g.stalls.length; i++) { const s = g.stalls[i]; s.px = s.x; s.x += s.dir * 1.6; if (s.x > s.x1) s.dir = -1; if (s.x < s.x0) s.dir = 1; }
         if (g.shrine) {

@@ -168,6 +168,16 @@ if (require.main === module) {
             DECKS[st.id] = best; console.log(st.id, top.toFixed(2), best.deck.join(','), best.dish, best.ability, JSON.stringify(best.branches)); saveDecks();
         });
     };
+    /** ตั้งเกณฑ์เป้าหมายจากผลของผู้เล่นเก่งจริง: goals <ย่าน> [ด่าน] */
+    cmds.goals = () => {
+        const up = { cart: 1, combo: 1, kinds: 1, shells: 1, escort: 1, train: 1, stagger: 1 }, only = a2 ? a2.split(',') : null; let text = fs.readFileSync(STAGE_FILE, 'utf8');
+        stagesOf(a1).filter(s => !only || only.includes(s.id)).forEach(st => {
+            const cfg = loadout(st), runs = []; for (let i = 0; i < 20; i++) { const r = play(cfg, 'expert', 'g' + i); if (r.result.win) runs.push(r.result.goals); }
+            const set = st.goals.slice(1).map((g, k) => { const v = runs.map(r => r[k + 1].value).sort((a, b) => up[g.t] ? b - a : a - b); let n = v[Math.floor(v.length * 0.55)]; if (g.t === 'cart' || g.t === 'escort') n = Math.max(30, Math.min(90, Math.floor(n / 5) * 5)); if (g.t === 'time') n = Math.ceil(n / 5) * 5; if (g.t === 'spend') n = Math.ceil(n / 50) * 50; if (g.t === 'stolen') n = Math.ceil(n / 10) * 10; return `G('${g.t}', ${n})`; });
+            text = text.replace(new RegExp(`(\\{ id: '${st.id}',.*goals: \\[)[^\\]]*(\\])`), `$1${set.join(', ')}$2`); console.log(st.id, set.join(' '), 'was', st.goals.slice(1).map(g => g.t + g.n).join(' '));
+        });
+        fs.writeFileSync(STAGE_FILE, text);
+    };
     cmds.learn = () => { // ไต่หาน้ำหนักของบอท: learn <รอบ> <seeds>
         const list = (process.argv[5] || '1-3,1-6,1-10,2-1,2-3,2-5,2-9,2-10,3-1,3-4,3-7,3-10,4-1,4-5,4-7,4-10,5-1,5-3,5-5,5-10').split(','), n = Number(a2) || 3;
         const set = list.map(id => { const st = S.getStage(id), e = P.expected(st.index); st.k = C.statMult(e.lv, e.evo) * (st.boss ? 1.35 : 1.65); return loadout(st); });
@@ -190,7 +200,7 @@ if (require.main === module) {
                 st.k = Math.round(p * f * 100) / 100;
                 const x = trial(cfg, 'expert', 6), c = x.wins < 6 ? { wins: 0 } : trial(cfg, 'clumsy', n);
                 if (f > 0.85) line += ` ${st.k}:${x.wins}/${c.wins}`;
-                if (x.wins >= 6 && c.wins / n >= target(st)) pick = st.k; else if (x.wins < 4 || c.wins / n < target(st) - 0.3) break;
+                if (x.wins >= 6 && c.wins / n >= target(st) - 0.06) pick = st.k; else if (x.wins < 4 || c.wins / n < target(st) - 0.3) break;
             }
             st.k = pick || Math.round(p * 0.62 * 100) / 100;
             console.log(st.id, pick ? 'K=' + pick : 'NO K', (st.k / p).toFixed(2), line);
