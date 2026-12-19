@@ -54,7 +54,7 @@
     /** เหตุการณ์ — ทุกอย่างขึ้นไอคอนเตือนล่วงหน้าอย่างน้อย lead วินาที (ขั้นต่ำ 3) */
     const EVENTS = {
         rain: { id: 'rain', title: 'ฝนตก', icon: 'rain', lead: 4, dur: 22, desc: 'เบรกยาวขึ้นเกือบสองเท่า' },
-        night: { id: 'night', title: 'กลางคืน', icon: 'night', lead: 4, dur: 30, desc: 'ถนนโล่ง รถวิ่งเร็วขึ้น เบรกไม่ค่อยทัน' },
+        night: { id: 'night', title: 'กลางคืน', icon: 'night', lead: 4, dur: 30, desc: 'คนขับง่วง ออกตัวช้า วิ่งเร็ว อย่าสลับไฟบ่อย' },
         fog: { id: 'fog', title: 'หมอกลง', icon: 'fog', lead: 4, dur: 20, desc: 'คนขับมองไม่เห็นรถขวาง' },
         powercut: { id: 'powercut', title: 'ไฟดับ', icon: 'power', lead: 3, dur: 25, desc: 'แตะรัวๆ 5 ครั้งเพื่อเปิดไฟ' },
         flood: { id: 'flood', title: 'น้ำท่วมเลน', icon: 'flood', lead: 4, dur: 20, desc: 'เลนนี้วิ่งช้ามาก' },

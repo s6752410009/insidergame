@@ -155,7 +155,8 @@
         const wet = g.fx.rain && m.weather, foggy = g.fx.fog && m.weather;
         m.brakeNow = m.brake * (wet ? 0.55 : 1) * (g.fx.night ? 0.85 : 1);
         m.accNow = wet ? 0.8 : 1;
-        m.speedNow = m.speed * (foggy ? 0.85 : 1) * (g.fx.night ? 1.2 : 1);
+        m.speedNow = m.speed * (foggy ? 0.85 : 1) * (g.fx.night ? 1.1 : 1);
+        m.sleepy = g.fx.night ? 0.4 : 0; // กลางคืนคนขับง่วง ออกตัวช้า → สลับไฟบ่อยยิ่งเสีย
         m.blind = Boolean(foggy);
         g.m = m;
         g.mixIds = Object.keys(mix).filter(function (k) { return D.VEHICLES[k] && mix[k] > 0; });
@@ -164,7 +165,7 @@
         g.mixTotal = sum;
         g.tools.forEach(function (t) { t.cdMax = Math.round(D.TOOLS[t.id].cd[t.level] * HZ * m.cooldown); });
         g.segs.forEach(function (s) {
-            s.speed = s.flooded && m.weather ? 0.3 : 1;
+            s.speed = s.flooded && m.weather ? 0.2 : 1;
             if (g.fx.school && s.kind === 'lane' && s.node >= 0 && g.nodes[s.node].peds) s.speed *= 0.7;
         });
     }
@@ -402,7 +403,7 @@
         for (let i = 0; i < g.portals.length; i++) {
             const p = g.portals[i];
             if (p.stage > g.stage || !p.routes.length) continue;
-            const rate = p.rate * mult * p.tide * (p.surge ? 3.2 : 1) * (p.market ? 1.8 : 1);
+            const rate = p.rate * mult * p.tide * (p.surge ? 3.2 : 1) * (p.market ? 2.6 : 1);
             if (rate > 0 && g.tick >= p.nextAt) {
                 let type = p.surge && rnd(g.rs) < 0.35 ? 'songthaew' : pickType(g);
                 if (p.market && rnd(g.rs) < 0.7) type = rnd(g.rs) < 0.65 ? 'tuktuk' : 'songthaew'; // มาจากถนนที่ไอคอนชี้เท่านั้น
@@ -622,7 +623,7 @@
         }
         if (v.breaking && seg.kind === 'lane' && dist > 12) { cap = 0; if (v.v < 1) { v.broken = true; v.breaking = false; v.smoking = false; emit(g, { t: 'broken', id: v.id }); } }
         if (v.v < 0.5) {
-            if (cap < 3) { v.nv = 0; v.hold = T.hesitate ? Math.round((0.5 + rnd(g.rb) * T.hesitate) * HZ) : Math.round(T.delay * HZ); v.braking = true; return; }
+            if (cap < 3) { v.nv = 0; v.hold = T.hesitate ? Math.round((0.5 + rnd(g.rb) * T.hesitate) * HZ)  : Math.round((T.delay + (T.special ? 0 : m.sleepy)) * HZ); v.braking = true; return; }
             if (v.hold > 0) { v.hold--; v.nv = 0; return; }
         }
         let nv = v.v + T.acc * m.accNow * DT;

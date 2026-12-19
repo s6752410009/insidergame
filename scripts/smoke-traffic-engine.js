@@ -268,7 +268,7 @@ test('every event is telegraphed at least 3 s ahead', () => {
 test('rain lengthens braking; fog blinds and slows; night and weather end', () => {
     const g = lab(); const dry = g.m.brakeNow; ev(g, 'rain'); ev(g, 'fog'); ev(g, 'night'); run(g, 130);
     const fog = lab(); ev(fog, 'fog'); run(fog, 130); assert.ok(fog.m.speedNow < 1);
-    assert.ok(g.m.brakeNow < dry * 0.6); assert.ok(g.m.blind && g.m.speedNow > 1 && g.fx.night); run(g, 1100); assert.equal(g.m.brakeNow, dry); assert.ok(!g.m.blind && !g.fx.night);
+    assert.ok(g.m.brakeNow < dry * 0.6); assert.ok(g.m.blind && g.m.sleepy > 0 && g.fx.night); run(g, 1100); assert.equal(g.m.brakeNow, dry); assert.ok(!g.m.blind && !g.fx.night);
 });
 test('power cut darkens a junction; five quick taps restart it', () => {
     const g = lab(), n = node(g, 'A'); ev(g, 'powercut', { on: 'A' }); run(g, 95); assert.ok(n.dark); assert.equal(C.armLight(g, n, 0), 'dark');
