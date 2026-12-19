@@ -99,6 +99,8 @@ const pct = (a, n) => String(Math.round(100 * a / n)).padStart(3);
 
 module.exports = { PROFILES, MINDLESS, loadout, guessDeck, play, trial, margin, DECKS, stagesOf };
 
+const BAL = {};
+
 // ---------- คำสั่ง ----------
 if (require.main === module) {
     const [cmd, a1, a2, a3] = process.argv.slice(2), t0 = Date.now();
@@ -120,6 +122,45 @@ if (require.main === module) {
         console.log('stage K'.padEnd(13) + ps.map(p => p.padStart(14)).join(''));
         a1.split(',').forEach(x => { const [id, k] = x.split(':'), st = S.getStage(id); if (k) st.k = Number(k); const cfg = loadout(st); console.log((id + ' ' + st.k).padEnd(13) + ps.map(p => { const t = trial(cfg, p, Number(a3) || 10); return `${t.wins}/${t.n} ${t.margin.toFixed(2)}`.padStart(14); }).join('')); });
     };
+    cmds.balance = () => { // balance <จำนวนรอบ> <ตัวคูณ K> : สำรับสุ่ม วัดค่าของแต่ละตัว/สาย
+        const N = Number(a1) || 2000, f = Number(a2) || 1.5, list = S.STAGES.filter(s => s.district > 1 && !s.kit && !s.tw.noincome), acc = {}, add = (k, m) => { const a = acc[k] || (acc[k] = [0, 0]); a[0]++; a[1] += m; };
+        const r = { a: C.hashString('bal' + (a3 || '')) }, rnd = () => { r.a = Math.imul(r.a ^ (r.a >>> 15), 2246822519) + 0x9E3779B9 >>> 0; return r.a / 4294967296; };
+        let wins = 0; const by = {};
+        for (let i = 0; i < N; i++) {
+            const st = list[i % list.length], pool = D.UNIT_IDS.slice(), deck = [], units = {};
+            st.k = C.statMult(7, 2) * f * (st.boss ? 0.8 : 1) * (BAL[st.id] || 1);
+            while (deck.length < 6) { const id = pool.splice(Math.floor(rnd() * pool.length), 1)[0]; deck.push(id); units[id] = { lv: 7, evo: 2, branch: rnd() < 0.5 ? 'A' : 'B' }; }
+            const dish = D.DISH_IDS[Math.floor(rnd() * 6)], ab = D.ABILITY_IDS[Math.floor(rnd() * 6)];
+            const x = play({ mode: 'campaign', stageId: st.id, deck, units, dish, ability: ab, dishLv: 3 }, 'expert', 'b' + i), m = margin(x.game) + (x.result.win ? 1 : 0);
+            if (x.result.win) wins++; const b = by[st.id] || (by[st.id] = [0, 0, []]); b[0]++; if (x.result.win) b[1]++;
+            b[2].push([deck.slice(), units, dish, ab, m]);
+        }
+        Object.values(by).forEach(b => { const avg = b[2].reduce((s, x) => s + x[4], 0) / b[2].length; b[2].forEach(([deck, u, dish, ab, m]) => { const d = m - avg; deck.forEach(id => { add(id, d); add(id + ':' + u[id].branch, d); }); add('dish ' + dish, d); add('ab ' + ab, d); Object.entries(deck.reduce((o, id) => { const c = D.UNITS[id].clan; o[c] = (o[c] || 0) + 1; return o; }, {})).forEach(([c, n]) => { if (n >= 2) add('clan ' + c + (n >= 4 ? 4 : 2), d); }); }); });
+        const v = k => acc[k] ? acc[k][1] / acc[k][0] : 0, fmt = x => (x >= 0 ? '+' : '') + x.toFixed(2);
+        console.log('wins', pct(wins, N) + '%', 'se ~', (1.3 / Math.sqrt(N / 4)).toFixed(2));
+        console.log(D.UNIT_IDS.slice().sort((a, b) => v(b) - v(a)).map(id => `${id} ${fmt(v(id))} (A ${fmt(v(id + ':A'))} B ${fmt(v(id + ':B'))})`).join('\n'));
+        console.log(Object.keys(acc).filter(k => k.includes(' ')).sort().map(k => `${k} ${fmt(v(k))} n${acc[k][0]}`).join('  '));
+        console.log(Object.entries(by).map(([id, b]) => `${id}:${pct(b[1], b[0]).trim()}`).join(' '));
+    };
+    /** ไต่หาสำรับของด่านด้วยของที่มีได้ตอนนั้น: decks <ย่าน> <จำนวนครั้งลอง> [ด่าน,...] */
+    cmds.decks = () => {
+        const tries = Number(a2) || 40, only = a3 ? a3.split(',') : null;
+        stagesOf(a1).filter(s => !s.kit && (!only || only.includes(s.id))).forEach(st => {
+            const e = P.expected(st.index), r = { a: C.hashString('deck' + st.id) }, rnd = () => { r.a = Math.imul(r.a ^ (r.a >>> 15), 2246822519) + 0x9E3779B9 >>> 0; return r.a / 4294967296; }, any = l => l[Math.floor(rnd() * l.length)];
+            const sc = c => { const t = trial(loadout(st, c), 'expert', 5, 'd'); return t.margin + t.wins / t.n; }, k = st.k;
+            const start = DECKS[st.id] || { deck: guessDeck(st, e.units), dish: bestDish(st, e.dishes), ability: 'airhorn', branches: {} };
+            st.k = k * 1.15; // หาที่ความยากสูงกว่าจริงเล็กน้อย ให้เห็นความต่าง
+            let best = start, top = sc(best);
+            for (let i = 0; i < tries; i++) {
+                const c = { deck: best.deck.slice(), dish: best.dish, ability: best.ability, branches: Object.assign({}, best.branches) }, roll = rnd();
+                if (roll < 0.62) { const free = e.units.filter(u => !c.deck.includes(u)); for (let n = rnd() < 0.3 ? 2 : 1; n > 0 && free.length; n--) { const u = free.splice(Math.floor(rnd() * free.length), 1)[0]; if (c.deck.length < 6 && rnd() < 0.9) c.deck.push(u); else c.deck[Math.floor(rnd() * c.deck.length)] = u; } }
+                else if (roll < 0.78) c.dish = any(e.dishes); else if (roll < 0.9 || e.evo < 2) c.ability = any(e.abilities); else c.branches[any(c.deck)] = rnd() < 0.5 ? 'A' : 'B';
+                const s = sc(c); if (s > top + 0.02) { top = s; best = c; }
+            }
+            st.k = k; best.branches = Object.fromEntries(Object.entries(best.branches || {}).filter(([u]) => best.deck.includes(u)));
+            DECKS[st.id] = best; console.log(st.id, top.toFixed(2), best.deck.join(','), best.dish, best.ability, JSON.stringify(best.branches)); saveDecks();
+        });
+    };
     cmds.learn = () => { // ไต่หาน้ำหนักของบอท: learn <รอบ> <seeds>
         const list = (process.argv[5] || '1-3,1-6,1-10,2-1,2-3,2-5,2-9,2-10,3-1,3-4,3-7,3-10,4-1,4-5,4-7,4-10,5-1,5-3,5-5,5-10').split(','), n = Number(a2) || 3;
         const set = list.map(id => { const st = S.getStage(id), e = P.expected(st.index); st.k = C.statMult(e.lv, e.evo) * (st.boss ? 1.35 : 1.65); return loadout(st); });
@@ -128,7 +169,7 @@ if (require.main === module) {
         const until = Date.now() + 1000 * Number(a1 || 120), keys = Object.keys(best); let i = 0, stale = 0;
         while (Date.now() < until && stale < keys.length * 1.5) {
             const k = keys[(i++ * 7) % keys.length]; let hit = false;
-            for (const f of [0.6, 1.6]) { const w = Object.assign({}, best, { [k]: best[k] ? Math.round(best[k] * f * 1000) / 1000 : 0.2 }); if (k === 'rnd' && w[k] > 0.5 || k === 'aa' && w[k] > 1) continue; const s = score(w); if (s > top + 0.01) { top = s; best = w; hit = true; console.log(k, w[k], top.toFixed(3)); break; } }
+            for (const f of [0.6, 1.6]) { const w = Object.assign({}, best, { [k]: best[k] ? Math.round(best[k] * f * 1000) / 1000 : 0.2 }); if (k === 'rnd' && w[k] > 0.5 || (k === 'aa' || k === 'smart') && w[k] > 1) continue; const s = score(w); if (s > top + 0.01) { top = s; best = w; hit = true; console.log(k, w[k], top.toFixed(3)); break; } }
             stale = hit ? 0 : stale + 1;
         }
         console.log(JSON.stringify(best));

@@ -14,7 +14,7 @@
     const EXPERT = { every: 6, jitter: 3, delay: 5, slip: 0, aim: 0, notice: 1, lanes: true, orders: true, cannon: true, ability: true, upgrade: true, counter: true };
 
     // น้ำหนักการตัดสินใจ · หาจาก scripts/soi-autoplayer.js learn
-    const W = { fore: 0.18, el: 0.96, aa: 0.48, lack: 0.9, bare: 0.6, splash: 0.08, costExp: 0.25, dangerExp: 0.25, waitMax: 9, waitCost: 0.05, rnd: 0.2, upNeed: 112, saveNeed: 12, dangerR: 1.1, dangerX: 252, charge: 1.5, retreat: 0.55, hold: 0.85, hurt: 0.5, shot0: 0.9, shot1: 1.4, shot2: 3.2, needK: 1.15 };
+    const W = { fore: 0.18, el: 0.576, aa: 0.48, lack: 0.9, bare: 0.6, splash: 0.08, costExp: 0.25, dangerExp: 0.15, waitMax: 9, waitCost: 0.05, rnd: 0.2, upNeed: 180, saveNeed: 7, dangerR: 1.1, dangerX: 151, charge: 1.5, retreat: 0.55, hold: 0.51, hurt: 0.5, shot0: 0.9, shot1: 1.4, shot2: 5, needK: 1.15, ordGap: 30, smart: 0 };
     /** ยกกำลังเศษส่วนด้วย sqrt เท่านั้น (ผลเท่ากันทุก browser) */
     function root(x, e) { const a = Math.sqrt(x), b = Math.sqrt(a), c = Math.sqrt(b); let n = Math.round(e * 8), v = 1; while (n >= 4) { v *= a; n -= 4; } if (n >= 2) { v *= b; n -= 2; } return n ? v * c : v; }
     const FRONT = { tank: 1, melee: 0.75, siege: 0.9, summoner: 0.6, assassin: 0.35, support: 0.15, ranged: 0, splash: 0, healer: 0 };
@@ -28,7 +28,7 @@
         const r = { a: C.hashString('bot' + (o.seed || '')) };
         const rand = function () { r.a = (r.a + 0x6D2B79F5) >>> 0; let t = r.a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
         const queue = [], seen = {}, w = Object.assign({}, W, o.w || {});
-        let next = 10, saving = false;
+        let next = 10, saving = false, lastOrder = -99, dodging = false;
 
         function field(g) { // ภาพรวมสนามต่อเลน (2 = ข้างหลังตอนโดนล้อม)
             const L = [0, 1, 2].map(function () { return { us: 0, foe: 0, front: g.cartX, foeFront: C.FIELD, n: 0, m: 0, air: 0, armour: 0, tank: 0, back: 0, el: { spicy: 0, sweet: 0, sour: 0 }, shot: 0, under: 0, heal: 0 }; });
@@ -66,7 +66,7 @@
             return best;
         }
         function wantOrder(g, L) {
-            const d = dodge(g); if (d >= 0) return d;
+            const d = dodge(g); dodging = d >= 0; if (dodging) return d;
             let us = 0, foe = 0, hurt = 0, n = 0, near = 0;
             g.A.forEach(function (u) { if (u.still || u.rear || u.ride || u.escort) return; us += bodyPower(u); n++; if (u.hp < u.maxHp * 0.35) hurt++; });
             const front = max(L[0].front, L[1].front);
@@ -122,6 +122,7 @@
             let p = cardPower(T, c.mult);
             if (id === 'mimic') { const b = g.lastDeployed; p = b ? cardPower(b.T, b.mult) * (c.tr.echo ? 1.2 : 0.8) : 40; if (lane === 1 && b && b.T.lanes === 's') return -1; }
             if (!o.counter || o.smart === false) return p * (0.6 + rand() * 0.8);
+            const p0 = p;
             let e = 0, t = 0; D.ELEMENT_IDS.forEach(function (k) { t += l.el[k]; e += l.el[k] * C.elemMult(T.el, k); });
             if (t) p *= 1 + (e / t - 1) * w.el;
             const airShare = l.foe ? min(1, l.air / l.foe) : 0;
@@ -139,6 +140,7 @@
             if (g.fx.flood > 20 && lane === 0 && T.clan !== 'canal' && !T.air) p *= 0.4;
             if (id === 'stampede' && l.m < 2) p *= 0.7;
             if (T.role === 'siege') p *= g.baseOpen && l.foe < l.us ? 1.35 : 0.9;
+            if (w.smart !== 1) p = p0 + (p - p0) * w.smart;
             const sale = C.cost(g, i) / T.cost;
             return p / sale * (1 - w.rnd + rand() * 2 * w.rnd);
         }
@@ -195,7 +197,7 @@
         }
         function think(g) {
             const L = field(g);
-            if (o.orders && g.orderT === 0) { const want = wantOrder(g, L); if (want !== g.order) { say(g, 'order', want); return; } }
+            if (o.orders && g.orderT === 0) { const want = wantOrder(g, L); if (want !== g.order && (dodging || g.tick - lastOrder >= w.ordGap)) { lastOrder = g.tick; say(g, 'order', want); return; } }
             if (o.ability && g.abilityT === 0 && useAbility(g, L)) return;
             if (o.cannon && g.shots > 0 && g.shells.length < 2 && shot(g)) return;
             spendPlan(g, L);

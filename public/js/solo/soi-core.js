@@ -53,7 +53,7 @@
         if (g.stage && g.stage.fx) put(g.stage.fx);
         if (g.syn.market >= 2) m.income *= 1.15;
         if (g.syn.market >= 4) m.cost *= 0.85;
-        if (g.syn.temple >= 2) m.startShield += 0.15;
+        if (g.syn.temple >= 2) m.startShield += 0.2;
         if (g.syn.night >= 2) m.lifesteal += 0.1;
         g.m = m;
         g.shotMax = m.shots || D.SHOT.max;
@@ -365,6 +365,7 @@
         if (v.side) { if (v.chill > 0) d *= g.m.vsChill; if (v.wet > 0 && g.syn.canal >= 2 && src && src.side === 0) d *= 1.25; }
         else {
             const o = g.order;
+            if (t.guard && o !== 2) d *= t.guard.always;
             if (kind !== 'dot') {
                 if (o === 1) d *= D.ORDER.charge.taken;
                 else if (o === 2) { d *= D.ORDER.hold.taken * g.m.holdCut; if (t.guard) d *= t.guard.cut; }
@@ -1047,7 +1048,7 @@
             if (v.boss) addPoise(g, v, 7 * pow);
             if (d.kb) knock(g, v, d.kb * pow, src);
             if (cannon && g.syn.canal >= 4 && d.status !== 'burn') apply(g, v, 'wet', 60, 0, src);
-            apply(g, v, d.status, Math.round(d.dur * lv * (pow < 1 ? 0.6 : 1)), d.status === 'burn' ? dmg * 0.32 : 0, src);
+            apply(g, v, d.status, Math.round(d.dur * lv * (pow < 1 ? 0.6 : 1)), d.status === 'burn' ? dmg * 0.27 : 0, src);
         });
         if (cannon) { g.stats.shellHits += n; if (g.tw.dark) addZone(g, 'flare', 0, lane, x, 150, 110, 0); }
     }
