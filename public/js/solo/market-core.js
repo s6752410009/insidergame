@@ -25,6 +25,7 @@
     const ONLINE_MS = 90 * 1000;        // ได้ยินจาก client ล่าสุดไม่เกินนี้ = อยู่หน้าจอ
     const AWAY_MIN = 5 * MIN;           // หายไปเกินนี้ถึงมีหน้าจอ "ยินดีต้อนรับกลับ" แบบมีตัวเลือก
     const TAP_SEC = 4, HYPE_FULL = 50, GOLD_SEC = 60, COMBO_GAP = 12 * 1000;
+    const LONG_MS = 3 * DAY; // นานกว่านี้ข้ามช่วงกลาง
     const START_CASH = 15, RESPEC_WAIT = 6 * HOUR, MAX_NEWS = 40, MAX_BUFFS = 24;
     const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
     const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -55,7 +56,7 @@
         const o = opts || {};
         const S = {
             v: VERSION, seed: o.seed === undefined ? null : String(o.seed), look: o.look === undefined ? 1 : o.look, t: now, born: now, skew: 0,
-            loc: 'fair', locAt: now, moves: 0, rep: 1, cash: N.of(START_CASH), life: N.of(0), total: N.of(0), grid: 0, stalls: {}, staff: {},
+            loc: 'fair', locAt: now, moves: 0, rep: 1, cash: N.of(START_CASH), life: N.of(0), total: N.of(0), grid: 0, ref: 0, stalls: {}, staff: {},
             fame: { lv: 1, xp: 0 }, skills: {}, skillAt: 0, cards: {}, deck: [], tix: 0,
             seen: now, till: N.of(0), tillMs: 0, away: null, buffs: [], ev: null, evNext: now + 2 * MIN, evN: 0, evBank: 0, evSeen: {},
             energy: { v: 30, at: now }, combo: { n: 0, at: 0 }, hype: 0,
@@ -235,10 +236,12 @@
         return { total, people, stalls, pairs: lay.pairs, bad: lay.bad };
     }
     /** เงินเท่ารายได้ปกติ n นาที (ช่วงแรกของทำเลใหม่ย่อลงตามเวลาที่เล่น ไม่ให้เหตุการณ์แรกข้ามทั้งเกม) */
-    function minutesWorth(S, n, t) {
+    function minutesWorth(S, n, t, floor) {
         const ramp = clamp((t - S.locAt) / (2 * HOUR), .12, 1);
-        return N.of(Math.max(n > 0 ? 5 : 0, n * 60 * ramp * rates(S, t, 'base').total));
+        return N.of(Math.max(5, n * 60 * ramp * Math.max(floor || 0, rates(S, t, 'base').total)));
     }
+    /** ราคาที่ต้องจ่าย: อิงรายได้สูงสุดช่วงหลัง (S.ref) เก็บแผงเข้าคลังก่อนจ่ายก็ไม่ถูกลง */
+    const priceOf = (S, n, t) => minutesWorth(S, n, t, S.ref);
 
     // ---------- ราคา ----------
     const cheap = S => 1 - Math.min(.3, S.deck.reduce((x, id) => x + (D.CARDS[id].eff.cheap || 0) * (1 + .35 * ((S.cards[id] || 1) - 1)), 0));
@@ -449,7 +452,7 @@
                 got.push({ buff: [f.buff[0], boost, f.buff[2] * E.SCALE] });
             }
             if (f.tix) { S.tix += f.tix; got.push({ tix: f.tix }); }
-            if (f.fame) { addFame(S, Math.round(f.fame * (1 + G.event))); got.push({ fame: f.fame }); }
+            if (f.fame) { const x = Math.round(f.fame * (1 + G.event)); addFame(S, x); got.push({ fame: x }); }
             if (f.mood) Object.keys(S.staff).forEach(id => { S.staff[id].mood = clamp(S.staff[id].mood + f.mood, 10, 100); });
             if (f.mood) got.push({ mood: f.mood });
             if (f.xp) { Object.keys(S.staff).forEach(id => gainXp(S, id, f.xp)); got.push({ xp: f.xp }); }
@@ -503,14 +506,24 @@
         if (S.ev && S.ev.until <= t) { S.ev = null; if (S.seed !== null) scheduleEvent(S, t); else S.evNext = Infinity; }
         S.buffs = S.buffs.filter(b => b.until > t);
         settle(S, t);
+        S.ref = Math.max((S.ref || 0) * .97, rates(S, t, 'base').total);
     }
 
     // ---------- เดินเวลา ----------
     const online = (S, t) => t < S.seen + ONLINE_MS;
-    /** เดินเวลาถึง now · คืน S · หายไปนานเกิน 30 วันข้ามช่วงกลาง (กล่องเงินเต็มไปนานแล้ว) */
+    /** หายไปหลายวัน: กล่องเงินเต็มไปนานแล้ว ข้ามช่วงกลาง แต่ประสบการณ์พนักงานยังได้ครบ (จำกัดงานต่อคำขอ) */
+    function leap(S, to) {
+        const ms = to - S.t, G = bag(S);
+        Object.keys(S.staff).forEach(id => { if (S.staff[id].at) gainXp(S, id, ms / HOUR * (1 + G.xp)); });
+        if (S.away) S.away.ms += ms;
+        bump(S, 'offMs', ms);
+        S.t = to;
+        rollDay(S, to);
+    }
+    /** เดินเวลาถึง now · คืน S */
     function advance(S, now) {
         if (!(now > S.t)) return S;
-        if (now - S.t > 30 * DAY) { advance(S, S.t + 15 * DAY); S.t = now - DAY; rollDay(S, S.t); }
+        if (now - S.t > LONG_MS) { advance(S, S.t + DAY); leap(S, Math.floor((now - DAY) / BLOCK) * BLOCK); }
         let G = null, on = null, key = '', rate = null;
         while (S.t < now) {
             const t = S.t;
@@ -701,7 +714,7 @@
             if (!choiceNeed(S, ch.need)) return no('need');
             const t = S.t;
             if (ch.cost) {
-                const c = minutesWorth(S, ch.cost * E.SCALE, t);
+                const c = priceOf(S, ch.cost * E.SCALE, t);
                 if (!N.gte(S.cash, c)) return no('cash');
                 S.cash = N.sub(S.cash, c);
             }
@@ -780,7 +793,7 @@
         donate(S) {
             if (!has(S, 'project')) return no('locked');
             if (S.proj.gave === S.day) return no('done');
-            const c = minutesWorth(S, 15, S.t);
+            const c = priceOf(S, 15, S.t);
             if (!N.gte(S.cash, c)) return no('cash');
             S.cash = N.sub(S.cash, c);
             S.proj.gave = S.day;
@@ -812,7 +825,7 @@
             }
             S.moves++;
             S.loc = x.loc; S.locAt = S.t;
-            S.cash = N.of(START_CASH); S.life = N.of(0); S.grid = 0; S.stalls = {};
+            S.cash = N.of(START_CASH); S.life = N.of(0); S.grid = 0; S.ref = 0; S.stalls = {};
             S.till = N.of(0); S.tillMs = 0; S.away = null; S.buffs = []; S.ev = null; S.hype = 0;
             Object.keys(S.staff).forEach(id => { S.staff[id].at = null; });
             if (S.seed !== null) S.evNext = S.t + 3 * MIN;
@@ -952,6 +965,6 @@
         create, load, view, advance, touch, apply, hash, dateOf, weekOf, dayIndex, phaseAt, festivalAt, scene, crowd, online,
         bag, rates, layoutOf, tillCap, offEff, minutesWorth, costOf, maxBuy, gridCost, stallOpen, freeCell, grid, placedIds, tierOf, milestoneMul, nextMilestone, bestValue,
         staffLv, skillPoints, spent, has, measure, needMet, hire, meet, addFame, addProject, earn, levelUp, settle, spawn, scheduleEvent, dealOrders, orderProgress, projectOf,
-        choiceOpen, choiceNeed, returnChoices, returnPreview, energyNow, energyMax, moveNeed, moveGain, locsOpen, cardOffer, previewLayout, nextStep
+        choiceOpen, choiceNeed, priceOf, returnChoices, returnPreview, energyNow, energyMax, moveNeed, moveGain, locsOpen, cardOffer, previewLayout, nextStep
     };
 });

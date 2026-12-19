@@ -166,12 +166,13 @@ function registerRoutes(router, helpers) {
     router.get('/state', async (req, res) => {
         const playerId = getPlayerId(req), now = Date.now();
         try {
+            if (playerId && !rateLimit(`${GAME_ID}:state:${playerId}`, 60, 60 * 1000)) return res.status(429).json({ success: false, code: 'rate', error: 'กดถี่เกินไป รอสักครู่', retry: true });
             if (soloStats.isReady && !soloStats.isReady()) throw retry();
             const raw = playerId ? soloStats.getData(playerId, GAME_ID) : null, S = raw ? open(raw, now) : null;
             if (S) C.advance(S, clock(S, now));
-            res.json(Object.assign({ success: true, exists: Boolean(S), isAdmin: admin(playerId), now }, S ? reply(S, now) : {}));
+            return res.json(Object.assign({ success: true, exists: Boolean(S), isAdmin: admin(playerId), now }, S ? reply(S, now) : {}));
         } catch (error) {
-            res.status(503).json({ success: false, code: 'busy', error: error instanceof ApiError ? error.message : 'ระบบไม่ว่างชั่วคราว ลองใหม่อีกครั้ง', retry: true });
+            return res.status(503).json({ success: false, code: 'busy', error: error instanceof ApiError ? error.message : 'ระบบไม่ว่างชั่วคราว ลองใหม่อีกครั้ง', retry: true });
         }
     });
     // เส้นทางกลางของเกมเดี่ยวใช้กับเกมนี้ไม่ได้ (เซฟดิบมีของที่ server ต้องเก็บไว้เอง)

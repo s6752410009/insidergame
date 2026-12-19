@@ -82,7 +82,7 @@ test('12 h away costs well under 20 ms, a year away stays bounded', () => {
     for (let i = 0; i < 40; i++) { const x = JSON.parse(raw), t = process.hrtime.bigint(); C.advance(x, T0 + 12 * HOUR); runs.push(Number(process.hrtime.bigint() - t) / 1e6); }
     runs.sort((a, b) => a - b); console.log(`   median ${runs[20].toFixed(2)} ms, worst ${runs[39].toFixed(2)} ms, save ${raw.length} bytes`);
     assert.ok(runs[20] < 20); assert.ok(raw.length < 12000);
-    const y = JSON.parse(raw), t = Date.now(); C.advance(y, T0 + 400 * DAY); assert.ok(Date.now() - t < 500); assert.equal(y.t, T0 + 400 * DAY); assert.ok(N.valid(y.till));
+    const y = JSON.parse(raw), t = Date.now(); C.advance(y, T0 + 400 * DAY); const took = Date.now() - t; console.log(`   400 days away: ${took} ms`); assert.ok(took < 60); assert.equal(y.t, T0 + 400 * DAY); assert.ok(N.valid(y.till));
 });
 
 test('time only moves forward and the same inputs give the same market', () => {
@@ -144,6 +144,7 @@ test('events: every choice does something and none is always the wrong one', () 
     });
     console.log('   choices that never win in any sampled market: ' + (never.join(', ') || 'none')); assert.ok(never.length <= 3, never.join());
     const S = market(); S.ev = { id: 'rain', at: T0, until: T0 + HOUR, n: 1 }; const cash = S.cash.slice(); C.advance(S, T0 + 2 * HOUR); assert.ok(N.gte(S.cash, cash)); // ไม่ตอบก็ไม่เสียอะไร
+    const trick = market(); C.advance(trick, T0 + 20 * MIN); const fair = C.priceOf(trick, 8, trick.t); C.placedIds(trick).forEach(id => C.apply(trick, { a: 'place', s: id, cell: -1 })); assert.ok(N.ratio(C.priceOf(trick, 8, trick.t), fair) > .9, 'stashing stalls does not make choices cheaper');
     const client = market(); client.seed = null; client.evNext = null; C.advance(client, T0 + 5 * HOUR); assert.equal(client.ev, null, 'a client without the seed never invents events');
 });
 
