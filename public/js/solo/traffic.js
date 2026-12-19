@@ -82,16 +82,17 @@ document.addEventListener('DOMContentLoaded', function () {
     // ---------- แผนที่ย่าน ----------
     const unlocked = id => P.isUnlocked(Store.data(), id) || Boolean(window.TrafficUI && Store.data().debugUnlock && document.querySelector('.tf-m'));
     function currentLevel() { const d = Store.data(); return L.LEVELS.find(l => P.isUnlocked(d, l.id) && !(d.levels[l.id] && d.levels[l.id].wins)) || null; }
-    const spot = (i, w) => { const pad = 46, step = (w - pad * 2) / 3, row = i > 3, c = row ? 7 - i : i; return [pad + c * step, row ? 206 : 88]; };
+    const spot = (i, w) => { const pad = 46, step = (w - pad * 2) / 3, row = i > 3, c = row ? 7 - i : i; return [pad + c * step, (row ? 206 : 88) + HEAD]; };
+    const HEAD = 74, PLACE = { 1: ['#c92a20', '#7f9fe6'], 2: ['#4a1fb0', '#33247f'], 3: ['#0b62d0', '#86b6f7'], 4: ['#c9207c', '#e79acb'], 5: ['#2338a8', '#6484ea'] }; // [สีป้ายย่าน, สีพื้น]
     function renderMap() {
         const d = Store.data(), el = $('tfTab-map'), w = Math.min(el.clientWidth || 360, 640), cur = currentLevel();
         el.innerHTML = L.DISTRICTS.map(x => {
             const levels = L.LEVELS.filter(l => l.district === x.id), stars = levels.reduce((s, l) => s + ((d.levels[l.id] || {}).stars || 0), 0), open = d.totalStars >= x.need || unlocked(levels[0].id);
-            return `<article class="tf-district${open ? '' : ' is-locked'}" data-district="${x.id}"><div class="tf-district-head"><h2>${x.title}</h2><span class="tf-chip"><i class="tf-star">★</i>${stars}/24</span></div>
-                <div class="tf-road"><canvas aria-hidden="true"></canvas>${levels.map((l, i) => {
+            return `<article class="tf-district${open ? '' : ' is-locked'}" data-district="${x.id}" style="--place:${PLACE[x.id][0]}"><div class="tf-road"><canvas aria-hidden="true"></canvas>
+                <div class="tf-district-head"><h2>${x.title}</h2>${open ? `<span class="tf-chip"><i class="tf-star">★</i>${stars}/24</span>` : `<span class="tf-chip" aria-label="ปลดล็อกเมื่อมี ${x.need} ดาว"><i class="tf-lock"></i><i class="tf-star">★</i>${d.totalStars}/${x.need}</span>`}</div>${levels.map((l, i) => {
                 const p = spot(i, w), s = d.levels[l.id] || {}, ok = unlocked(l.id), now = cur && cur.id === l.id;
-                return `<button type="button" class="tf-lv${l.boss ? ' is-boss' : ''}${ok ? '' : ' is-locked'}${s.wins ? ' is-done' : ''}${now ? ' is-now' : ''}" style="left:${(p[0] / w * 100).toFixed(2)}%;top:${p[1]}px" data-level="${l.id}" aria-label="ด่าน ${l.id} ${l.name}${ok ? `, ${s.stars || 0} ดาว` : ', ยังล็อก'}"><b>${ok ? i + 1 : '<i class="tf-lock"></i>'}</b>${ok ? starRow(s.stars || 0) : ''}</button>`;
-            }).join('')}${open ? '' : `<div class="tf-gate">${A.icon('ui_lock', 46)}<b><i class="tf-star">★</i>${d.totalStars}/${x.need}</b></div>`}</div></article>`;
+                return `<button type="button" class="tf-lv${l.boss ? ' is-boss' : ''}${ok ? '' : ' is-locked'}${s.wins ? ' is-done' : ''}${now ? ' is-now' : ''}" style="left:${(p[0] / w * 100).toFixed(2)}%;top:${p[1]}px" data-level="${l.id}" aria-label="ด่าน ${l.id} ${l.name}${ok ? `, ${s.stars || 0} ดาว` : ', ยังล็อก'}"><b>${i + 1}</b>${ok ? starRow(s.stars || 0) : '<span class="tf-lvlock"><i class="tf-lock"></i></span>'}</button>`;
+            }).join('')}</div></article>`;
         }).join('') + `<a class="tf-btn tf-btn--text" href="/how-to-play#traffic">ดูวิธีเล่นทั้งหมด</a>
             ${cur ? `<div class="tf-cta"><button type="button" class="tf-btn tf-btn--primary tf-btn--xl" data-level="${cur.id}"><span>${d.levelsWon ? 'เล่นต่อ' : 'เริ่มเล่น'}</span><small>${cur.id} ${esc(cur.name)}</small></button></div>` : ''}`;
         const draw = x => { const c = x.querySelector('canvas'); if (!c.dataset.done) { c.dataset.done = '1'; paintDistrict(c, Number(x.dataset.district), w); } };
@@ -100,17 +101,23 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     function scrollToCurrent() { const c = currentLevel(); if (!c || c.district === 1) return; const el = document.querySelector(`[data-district="${c.district}"]`); if (el) window.scrollTo(0, el.offsetTop - 70); }
     function paintDistrict(canvas, id, w) {
-        const H = 270, k = Math.min(window.devicePixelRatio || 1, 2), x = canvas.getContext('2d') || null;
+        const H = 270 + HEAD, k = Math.min(window.devicePixelRatio || 1, 2), x = canvas.getContext('2d');
         canvas.width = w * k; canvas.height = H * k; x.setTransform(k, 0, 0, k, 0, 0); x.imageSmoothingQuality = 'high';
-        const m = 7, t = 8 * m;
+        const m = 7.6, t = 8 * m, mid = 147 + HEAD;
         for (let i = 0; i < w; i += t - 0.3) for (let j = 0; j < H; j += t - 0.3) A.draw(x, 'ground_pavement', i + t / 2, j + t / 2, m);
-        const set = { 1: ['d1_shophouse_a', 'd1_flat', 'd1_house', 'd1_shophouse_b'], 2: ['d2_glass', 'd2_club', 'd2_tower_a', 'd1_shophouse_b'], 3: ['d3_house', 'd3_warehouse_a', 'd3_market', 'd3_warehouse_b'], 4: ['d4_shophouse', 'd4_temple', 'd4_hotel', 'd3_market'], 5: ['d5_tower_a', 'd5_tower_c', 'd5_tower_b', 'd2_glass'] }[id];
+        x.globalCompositeOperation = 'multiply'; x.fillStyle = PLACE[id][1]; x.fillRect(0, 0, w, H); x.globalCompositeOperation = 'source-over';
+        const set = { 1: ['d1_shophouse_a', 'd1_flat', 'd1_house', 'd1_shophouse_b'], 2: ['d2_glass', 'd2_club', 'd2_tower_a', 'd2_club'], 3: ['d3_house', 'd3_warehouse_a', 'd3_market', 'd3_warehouse_b'], 4: ['d4_shophouse', 'd3_market', 'd4_hotel', 'd4_shophouse'], 5: ['d5_tower_a', 'd5_tower_c', 'd5_tower_b', 'd2_glass'] }[id];
         const tree = { 1: 'tree_a', 2: 'tree_purple', 3: 'palm', 4: 'tree_pink', 5: 'tree_yellow' }[id];
         let q = 0;
-        for (let cx = 24; cx < w + 20; cx += 52) { A.draw(x, set[q++ % 4], cx, 24, m); A.draw(x, (q % 3) ? set[q % 4] : tree, cx + 4, 147, (q % 3) ? m : 10); if (id !== 3) A.draw(x, q % 4 === 2 ? tree : set[(q + 1) % 4], cx, 262, m); }
-        if (id === 1) A.draw(x, 'station', w * 0.58, 147, m); if (id === 2) A.draw(x, 'stadium', w * 0.5, 147, 4.4); if (id === 5) A.draw(x, 'mall', w * 0.42, 147, m); if (id === 4) A.draw(x, 'd4_temple', w * 0.5, 147, 9);
-        x.fillStyle = 'rgba(205,215,234,0.36)'; x.fillRect(0, 0, w, H);
-        if (id === 3) { for (let i = 0; i < w; i += t - 0.3) A.draw(x, 'river_straight', i + t / 2, 252, m); A.draw(x, 'boat_barge', w * 0.3, 254, m, Math.PI / 2); A.draw(x, 'boat_longtail', w * 0.74, 252, m, Math.PI / 2); }
+        for (let cx = 26; cx < w + 24; cx += 57) { A.draw(x, set[q++ % 4], cx, HEAD + 22, m); A.draw(x, (q % 3) ? set[q % 4] : tree, cx + 4, mid, (q % 3) ? m : 12); if (id !== 3) A.draw(x, q % 4 === 2 ? tree : set[(q + 1) % 4], cx, HEAD + 266, q % 4 === 2 ? 12 : m); }
+        if (id === 3) { for (let i = 0; i < w; i += t - 0.3) A.draw(x, 'river_straight', i + t / 2, HEAD + 254, m); A.draw(x, 'boat_barge', w * 0.3, HEAD + 254, m, Math.PI / 2); A.draw(x, 'boat_longtail', w * 0.74, HEAD + 254, m, Math.PI / 2); }
+        if (id === 1) A.draw(x, 'station', w * 0.58, mid, m); if (id === 2) A.draw(x, 'stadium', w * 0.5, mid, 4.8); if (id === 5) A.draw(x, 'mall', w * 0.42, mid, m); if (id === 4) A.draw(x, 'd4_temple', w * 0.5, mid, 10);
+        // แถบหัวย่าน: ของเด่นของย่านเรียงขวา ไล่สีย่านมาทางซ้ายให้อ่านชื่อได้
+        const show = { 1: ['d1_shophouse_a', 'd1_house', 'd1_shophouse_b'], 2: ['d2_club', 'stadium', 'd2_glass'], 3: ['d3_market', 'd3_house', 'd3_warehouse_a'], 4: ['tree_pink', 'd4_temple', 'd4_shophouse'], 5: ['d5_tower_a', 'd5_tower_b', 'd5_tower_c'] }[id];
+        x.fillStyle = PLACE[id][0]; x.fillRect(0, 0, w, HEAD);
+        x.save(); x.beginPath(); x.rect(0, 0, w, HEAD); x.clip();
+        show.forEach((n, i) => A.draw(x, n, w - 34 - (2 - i) * 74, HEAD / 2 + 4, n === 'stadium' ? 5.4 : n === 'tree_pink' ? 17 : 10.4));
+        const fade = x.createLinearGradient(w * 0.3, 0, w, 0); fade.addColorStop(0, PLACE[id][0]); fade.addColorStop(0.25, PLACE[id][0] + 'd0'); fade.addColorStop(1, PLACE[id][0] + '10'); x.fillStyle = fade; x.fillRect(0, 0, w, HEAD); x.restore();
         const a = spot(0, w), b = spot(3, w), c = spot(4, w), e = spot(7, w), r = 59;
         const path = () => { x.beginPath(); x.moveTo(-20, a[1]); x.lineTo(b[0] - 14, b[1]); x.arc(b[0] - 14, b[1] + r, r, -Math.PI / 2, Math.PI / 2); x.lineTo(id < 5 ? e[0] : e[0], e[1]); x.lineTo(-20, e[1]); };
         x.lineJoin = 'round';
@@ -118,7 +125,7 @@ document.addEventListener('DOMContentLoaded', function () {
         x.lineWidth = 1.6; x.strokeStyle = '#ffc928'; x.setLineDash([9, 8]); path(); x.stroke(); x.setLineDash([]);
         const cars = { 1: ['car_red', 'tuktuk_blue'], 2: ['bus_blue', 'taxi_pink'], 3: ['truck_orange', 'songthaew_red'], 4: ['parade_lead', 'icecream'], 5: ['ambulance', 'police'] }[id], step = b[0] - spot(2, w)[0];
         A.draw(x, cars[0], a[0] + step * 1.5, a[1] - 9, 7, Math.PI / 2); A.draw(x, cars[1], a[0] + step * 1.5, e[1] + 9, 7, -Math.PI / 2);
-        if (id === 2) { x.fillStyle = 'rgba(13,16,62,0.55)'; x.fillRect(0, 0, w, H); x.globalCompositeOperation = 'lighter'; for (let i = 0; i < 8; i++) { const s = spot(i, w); A.draw(x, 'fx_glow_white', s[0], s[1], 34); } x.globalCompositeOperation = 'source-over'; }
+        if (id === 2) { x.fillStyle = 'rgba(13,12,66,0.42)'; x.fillRect(0, HEAD, w, H - HEAD); x.globalCompositeOperation = 'lighter'; for (let i = 0; i < 8; i++) { const s = spot(i, w); A.draw(x, 'fx_glow_white', s[0], s[1], 34); } x.globalCompositeOperation = 'source-over'; }
     }
 
     // ---------- ใบด่าน ----------

@@ -17,6 +17,7 @@
         blossom: { tint: 'rgba(255,150,200,0.22)', kerb: '#ffffff', kerbDark: '#9a6f97', road: null, line: '#ffd84a', trees: ['tree_pink', 'tree_pink', 'tree_purple', 'tree_yellow'] },
         future: { tint: 'rgba(86,120,255,0.36)', kerb: '#b9d2ff', kerbDark: '#2947a8', road: 'rgba(10,24,80,0.45)', line: '#7fe3ff', trees: ['tree_purple', 'tree_b'] }
     };
+    const GROUND = { 1: 'rgba(64,112,226,0.20)', 2: 'rgba(92,60,214,0.26)', 3: 'rgba(40,132,240,0.20)', 4: 'rgba(224,70,160,0.15)', 5: 'rgba(44,72,210,0.26)' }; // สีพื้นประจำย่าน
     const BUILD = {
         1: ['d1_shophouse_a', 'd1_flat', 'd1_shophouse_b', 'd1_house', 'd1_flat', 'd1_shophouse_a'],
         2: ['d2_glass', 'd2_club', 'd2_tower_a', 'd1_shophouse_b', 'd2_glass'],
@@ -152,6 +153,7 @@
         const district = level.district || (1 + (seed % 5));
         // พื้น
         for (let x = x0; x < x1; x += TILE - 0.2) for (let y = y0; y < y1; y += TILE - 0.2) tile(ctx, 'ground_pavement', x + TILE / 2, y + TILE / 2, TILE);
+        ctx.fillStyle = GROUND[district]; rect(ctx, x0, y0, x1 - x0, y1 - y0);
         if (skin.tint) { ctx.fillStyle = skin.tint; rect(ctx, x0, y0, x1 - x0, y1 - y0); }
 
         // ช่องว่างสำหรับตึก (นับถนนที่ยังไม่เปิดด้วย ตึกจะได้ไม่หายตอนเมืองโต)
@@ -197,7 +199,7 @@
         }
         if (skin.snow) { ctx.fillStyle = 'rgba(255,255,255,0.75)'; for (let i = 0; i < 260; i++) { const x = x0 + r() * (x1 - x0), y = y0 + r() * (y1 - y0); if (isFree(x - 2, y - 2, x + 2, y + 2)) { ctx.beginPath(); ctx.arc(x, y, 1 + r() * 3, 0, 7); ctx.fill(); } } }
         // ม่านสีเย็นบางๆ: เมืองเป็นฉากหลัง รถกับไฟต้องเด่นกว่า
-        ctx.fillStyle = skin.night ? 'rgba(40,24,120,0.34)' : 'rgba(205,215,234,0.36)'; rect(ctx, x0, y0, x1 - x0, y1 - y0);
+        if (skin.night) { ctx.fillStyle = 'rgba(40,24,120,0.22)'; rect(ctx, x0, y0, x1 - x0, y1 - y0); }
 
         // ถนนในอนาคต = ลานก่อสร้าง
         if (stage < map.maxStage) {
