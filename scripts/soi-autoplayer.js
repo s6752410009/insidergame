@@ -178,6 +178,26 @@ if (require.main === module) {
         });
         fs.writeFileSync(STAGE_FILE, text);
     };
+    /** ด่านที่สำรับปกติเก็บ 3 ดาวยาก: หาสำรับที่เก็บดาวได้ → three ในไฟล์สำรับ : stars <ย่าน> [ลองกี่ครั้ง] */
+    cmds.stars = () => stagesOf(a1).forEach(st => {
+        const e = P.expected(st.index), base = trial(loadout(st), 'expert', 12), r = { a: C.hashString('star' + st.id) }, rnd = () => { r.a = Math.imul(r.a ^ (r.a >>> 15), 2246822519) + 0x9E3779B9 >>> 0; return r.a / 4294967296; }, any = l => l[Math.floor(rnd() * l.length)];
+        const rec = DECKS[st.id] || {}; delete rec.three;
+        if (base.three >= 3 || st.kit) { console.log(st.id, '3star', base.three + '/12', JSON.stringify(base.goals), base.three ? '' : '<<<'); saveDecks(); return; }
+        const sc = c => { const t = trial(loadout(st, c), 'expert', 6, 'z'); return t.three * 2 + t.stars / 6 + t.wins / 6; };
+        let best = { deck: rec.deck, dish: rec.dish, ability: rec.ability, branches: rec.branches }, top = sc(best);
+        for (let i = 0; i < 24 && top < 4; i++) { const pool = e.units.slice(), c = { deck: [], dish: any(e.dishes), ability: any(e.abilities), branches: rec.branches }; while (c.deck.length < 6) c.deck.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]); const s = sc(c); if (s > top) { top = s; best = c; } }
+        for (let i = 0; i < (Number(a2) || 60) && top < 10; i++) { const c = { deck: best.deck.slice(), dish: best.dish, ability: best.ability, branches: best.branches }, roll = rnd(); if (roll < 0.55) { const f = e.units.filter(u => !c.deck.includes(u)); if (f.length) c.deck[Math.floor(rnd() * c.deck.length)] = any(f); } else if (roll < 0.85) c.dish = any(e.dishes); else c.ability = any(e.abilities); const s = sc(c); if (s >= top) { top = s; best = c; } }
+        DECKS[st.id] = Object.assign(rec, { three: best }); saveDecks(); const t = trial(loadout(st, best), 'expert', 12); console.log(st.id, '3star', base.three, '->', t.three + '/12', JSON.stringify(t.goals), best.deck.join(), best.dish, best.ability, t.three ? '' : '<<<');
+    });
+    /** ตัวเดียวล้วนทุกตัว: single <ย่าน> [seeds] — สแปมตัวเดียวสลับเลน อัปกระเป๋าก่อน */
+    cmds.single = () => {
+        const n = Number(a2) || 6, sum = {}; let runs = 0, won = 0;
+        stagesOf(a1).filter(s => !s.kit).forEach(st => {
+            const e = P.expected(st.index), rows = e.units.map(u => { const t = trial(loadout(st, { deck: [u] }), 'single', n); runs += n; won += t.wins; sum[u] = (sum[u] || 0) + t.wins; return [u, t.wins, t.three]; }).filter(x => x[1]).sort((x, y) => y[1] - x[1]);
+            console.log(st.id, pct(rows.reduce((s, x) => s + x[1], 0), n * e.units.length) + '%', rows.map(x => `${x[0]} ${x[1]}/${n}${x[2] ? '*' : ''}`).join(' '));
+        });
+        console.log('all', pct(won, runs) + '%', Object.entries(sum).sort((x, y) => y[1] - x[1]).slice(0, 5).join(' '));
+    };
     cmds.learn = () => { // ไต่หาน้ำหนักของบอท: learn <รอบ> <seeds>
         const list = (process.argv[5] || '1-3,1-6,1-10,2-1,2-3,2-5,2-9,2-10,3-1,3-4,3-7,3-10,4-1,4-5,4-7,4-10,5-1,5-3,5-5,5-10').split(','), n = Number(a2) || 3;
         const set = list.map(id => { const st = S.getStage(id), e = P.expected(st.index); st.k = C.statMult(e.lv, e.evo) * (st.boss ? 1.35 : 1.65); return loadout(st); });
