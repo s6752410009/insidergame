@@ -51,8 +51,8 @@ function loadout(st, over) {
 // ---------- โปรไฟล์ ----------
 const PROFILES = {
     expert: seed => A.createBot({ seed }),
-    /** คนทั่วไป: ช้า เลือกผิดบ้าง เล็งเพี้ยน ไม่ทันท่าบอสครึ่งหนึ่ง */
-    clumsy: seed => A.createBot({ seed, every: 18, jitter: 16, delay: 10, slip: 0.22, aim: 5, notice: 0.45, counter: false }),
+    /** คนทั่วไป: ช้า เลือกผิดบ้าง เล็งเพี้ยน ไม่ทันท่าบอสเกินครึ่ง และจัดสำรับไม่ตรงทาง (ดู clumsyDeck) */
+    clumsy: seed => A.createBot({ seed, every: 24, jitter: 26, delay: 12, slip: 0.35, aim: 9, notice: 0.4, counter: false, w: { upNeed: 40, saveNeed: -20 } }),
     idle: () => ({ tick() { } }),
     /** ไม่ใช้เลน คำสั่ง ปืนใหญ่ แต่ส่งตัวเก่งเท่าผู้เล่นเก่ง */
     plain: seed => A.createBot({ seed, lanes: false, orders: false, cannon: false }),
@@ -88,16 +88,23 @@ function play(cfg, profile, seed) {
 const trialBot = (cfg, make, n, tag) => { let wins = 0, m = 0; for (let i = 0; i < n; i++) { const r = play(cfg, make('b' + i), (tag || 's') + i); if (r.result.win) wins++; m += margin(r.game); } return { wins, n, margin: m / n }; };
 /** margin: ชนะ = 1 + เลือดรถเข็น + ความไว, แพ้ = ความคืบหน้า (ละเอียดกว่าอัตราชนะ ใช้เทียบผล) */
 function margin(g) { return g.over === 'win' ? 1 + Math.max(0, g.cart) / g.cartMax + Math.max(0, 1 - g.tick / (g.stage.time * C.HZ)) : C.progress(g) * 0.9; }
+/** สำรับของคนทั่วไป: ตัวที่ชอบ 4 ตัว + อีก 2 ตัวหยิบมั่ว จานก็หยิบมั่ว */
+function clumsyKit(cfg, i) {
+    const st = S.getStage(cfg.stageId, cfg.mode === 'hard'); if (!st || st.kit) return cfg;
+    const pool = (st.hard ? D.UNIT_IDS : P.unitsBefore(st.index)).filter(u => !cfg.deck.includes(u)), h = C.hashString('ck' + st.id + i), deck = cfg.deck.slice(), any = deck[0], units = Object.assign({}, cfg.units), dishes = P.expected(st.hard ? 50 : st.index).dishes;
+    for (let n = 0; n < 2 && pool.length; n++) { const u = pool.splice((h >>> (n * 5)) % pool.length, 1)[0]; if (deck.length < 6) deck.push(u); else deck[(h >>> (n * 3 + 2)) % 6] = u; units[u] = Object.assign({}, cfg.units[any]); }
+    return Object.assign({}, cfg, { deck: deck.filter((u, k) => deck.indexOf(u) === k), units, dish: dishes[(h >>> 9) % dishes.length] });
+}
 function trial(cfg, profile, seeds, tag) {
     const o = { wins: 0, n: seeds, stars: 0, three: 0, goals: [0, 0, 0], margin: 0, sec: 0, cart: 0 };
-    for (let i = 0; i < seeds; i++) { const r = play(cfg, profile, (tag || 's') + i), x = r.result; if (x.win) { o.wins++; o.sec += x.ticks / C.HZ; o.cart += x.cartPct; } o.stars += x.stars; if (x.stars === 3) o.three++; x.goals.forEach((g, k) => { if (g.met) o.goals[k]++; }); o.margin += margin(r.game); }
+    for (let i = 0; i < seeds; i++) { const r = play(profile === 'clumsy' ? clumsyKit(cfg, i) : cfg, profile, (tag || 's') + i), x = r.result; if (x.win) { o.wins++; o.sec += x.ticks / C.HZ; o.cart += x.cartPct; } o.stars += x.stars; if (x.stars === 3) o.three++; x.goals.forEach((g, k) => { if (g.met) o.goals[k]++; }); o.margin += margin(r.game); }
     o.margin /= seeds; o.sec = o.wins ? Math.round(o.sec / o.wins) : 0; o.cart = o.wins ? Math.round(o.cart / o.wins) : 0;
     return o;
 }
 const stagesOf = d => S.STAGES.filter(s => s.district === Number(d));
 const pct = (a, n) => String(Math.round(100 * a / n)).padStart(3);
 
-module.exports = { PROFILES, MINDLESS, loadout, guessDeck, play, trial, margin, DECKS, stagesOf };
+module.exports = { clumsyKit, PROFILES, MINDLESS, loadout, guessDeck, play, trial, margin, DECKS, stagesOf };
 
 const BAL = {};
 
@@ -179,13 +186,13 @@ if (require.main === module) {
         stagesOf(a1).filter(s => !only || only.includes(s.id)).forEach(st => {
             const e = P.expected(st.index), p = st.kit ? C.statMult(st.kit.lv, st.kit.evo) : C.statMult(e.lv, e.evo), cfg = loadout(st);
             let pick = null, line = '';
-            for (let f = st.index < 3 ? 0.8 : 0.9; f < 6; f *= 1.1) {
+            for (let f = 0.62; f < [1, 1.15, 1.25][st.index] || st.index > 2 && f < 6; f *= 1.1) {
                 st.k = Math.round(p * f * 100) / 100;
                 const x = trial(cfg, 'expert', 6), c = x.wins < 6 ? { wins: 0 } : trial(cfg, 'clumsy', n);
-                line += ` ${st.k}:${x.wins}/${c.wins}`;
-                if (x.wins >= 6 && c.wins / n >= target(st)) pick = st.k; else if (x.wins < 4 || c.wins / n < target(st) - 0.25) break;
+                if (f > 0.85) line += ` ${st.k}:${x.wins}/${c.wins}`;
+                if (x.wins >= 6 && c.wins / n >= target(st)) pick = st.k; else if (x.wins < 4 || c.wins / n < target(st) - 0.3) break;
             }
-            st.k = pick || Math.round(p * 0.9 * 100) / 100;
+            st.k = pick || Math.round(p * 0.62 * 100) / 100;
             console.log(st.id, pick ? 'K=' + pick : 'NO K', (st.k / p).toFixed(2), line);
         });
         saveK();
