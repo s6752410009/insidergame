@@ -20,6 +20,8 @@ const DEBUG_ACTIONS = ['reveal', 'unlock', 'lock', 'hearts', 'event', 'spawn', '
 
 function fail(message) { throw new Error(message); }
 
+/** ยังไม่ได้ตรวจ ไม่ใช่ผลผิด: client เก็บรอบไว้แล้วส่งใหม่ได้ */
+function busy(message, status) { throw Object.assign(new Error(message), { status, retry: true }); }
 /** seed ของวัน: เดาล่วงหน้าไม่ได้ (ไม่งั้นซ้อมของพรุ่งนี้ได้ก่อน) */
 function dailySeed(date) {
     return `daily-${date}-${crypto.createHmac('sha256', DAILY_SECRET).update(`traffic|${date}`).digest('hex').slice(0, 10)}`;
@@ -69,10 +71,10 @@ function settle(replay) {
 let active = 0;
 const waiting = [];
 const busyPlayers = new Set();
-function acquire() {
-    if (active < MAX_ACTIVE) { active++; return Promise.resolve(); }
-    if (waiting.length >= MAX_WAITING) return Promise.reject(new Error('ระบบกำลังตรวจผลหลายคน ลองใหม่อีกครั้ง'));
-    return new Promise(resolve => waiting.push(resolve));
+async function acquire() {
+    if (active < MAX_ACTIVE) { active++; return; }
+    if (waiting.length >= MAX_WAITING) busy('ระบบกำลังตรวจผลหลายคน ลองใหม่อีกครั้ง', 503);
+    await new Promise(resolve => waiting.push(resolve));
 }
 function release() {
     const next = waiting.shift();
@@ -96,7 +98,7 @@ function replayChunked(run) {
 async function verifyResult(prevData, payload, ctx) {
     const info = inspect(prevData, payload, ctx.now);
     if (info.duplicate) return null;
-    if (busyPlayers.has(ctx.playerId)) fail('กำลังตรวจผลรอบก่อนอยู่ รอสักครู่');
+    if (busyPlayers.has(ctx.playerId)) busy('กำลังตรวจผลรอบก่อนอยู่ รอสักครู่', 429);
     busyPlayers.add(ctx.playerId);
     try {
         await acquire();
@@ -163,7 +165,7 @@ function registerRoutes(router, helpers) {
     function identify(req, res, bucket, max) {
         const playerId = getPlayerId(req);
         if (!playerId) { res.status(403).json({ success: false, error: 'เปิดหน้าใหม่แล้วลองอีกครั้ง' }); return null; }
-        if (!rateLimit(`${GAME_ID}:${bucket}:${playerId}`, max, 60 * 1000)) { res.status(429).json({ success: false, error: 'กดถี่เกินไป รอสักครู่' }); return null; }
+        if (!rateLimit(`${GAME_ID}:${bucket}:${playerId}`, max, 60 * 1000)) { res.status(429).json({ success: false, error: 'กดถี่เกินไป รอสักครู่', retry: true }); return null; }
         return playerId;
     }
     const post = (path, bucket, max, handler) => router.post(path, async (req, res) => {

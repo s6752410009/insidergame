@@ -55,7 +55,7 @@ const win = levelId => { for (let i = 1; ; i++) { const r = A.playRun({ mode: 'c
         const e = A.playRun({ mode: 'endless', seed: 'api-e', tools: ['officer', 'calm', 'tow'] }, 'expert');
         const same = { ...body(e.game, 'api-run-0003') };
         const both = await Promise.all([a.call('POST', api + '/result', same), a.call('POST', api + '/result', same)]);
-        assert.ok(both.some(x => x.status === 200)); r = await a.call('GET', api + '/stats'); assert.equal(r.json.data.plays, 2, 'concurrent duplicates count once');
+        assert.ok(both.some(x => x.status === 200)); both.forEach(x => assert.ok(x.status === 200 || (x.status === 429 && x.json.retry === true))); r = await a.call('GET', api + '/stats'); assert.equal(r.json.data.plays, 2, 'concurrent duplicates count once');
         r = await a.call('GET', api + '/leaderboard'); assert.equal(r.json.entries[0].score, e.result.score);
 
         r = await a.call('POST', api + '/buy', { kind: 'tool', id: 'wave', level: 1 }); assert.equal(r.status, 400);

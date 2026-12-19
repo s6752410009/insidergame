@@ -6326,7 +6326,7 @@ soloApi.post('/result', async function(req, res) {
     const playerId = getTrustedPlayerId(req);
     if (!playerId) return res.status(403).json({ success: false, error: 'เปิดหน้าใหม่แล้วลองอีกครั้ง' });
     if (!soloRateLimit(`result:${playerId}`, 30, 60 * 1000)) {
-        return res.status(429).json({ success: false, error: 'ส่งผลถี่เกินไป รอสักครู่' });
+        return res.status(429).json({ success: false, error: 'ส่งผลถี่เกินไป รอสักครู่', retry: true });
     }
     try {
         await ensurePersistedPlayer(playerId);
@@ -6349,7 +6349,8 @@ soloApi.post('/result', async function(req, res) {
             summary: typeof game.summary === 'function' ? game.summary(next) : null
         });
     } catch (error) {
-        return res.status(400).json({ success: false, error: error.message || 'บันทึกผลไม่สำเร็จ' });
+        // retry: ยังไม่ได้ตรวจผล (ระบบไม่ว่าง) ส่งรอบเดิมใหม่ได้ · ไม่มี = ผลนี้ถูกปฏิเสธ
+        return res.status(error.retry ? error.status || 503 : 400).json({ success: false, error: error.message || 'บันทึกผลไม่สำเร็จ', ...(error.retry ? { retry: true } : {}) });
     }
 });
 soloApi.get('/stats', function(req, res) {

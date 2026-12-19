@@ -465,7 +465,7 @@ test('replay is chunked: the event loop keeps running', async () => {
     const timer = setInterval(() => { const t = performance.now(); worst = Math.max(worst, t - last); last = t; beats++; }, 1);
     const [a, b] = await Promise.allSettled([G.verifyResult(null, body, ctx), G.verifyResult(null, { ...body, runId: 'run-second1' }, ctx)]); clearInterval(timer);
     console.log(`    longest pause ${worst.toFixed(0)} ms over ${beats} beats`);
-    assert.equal(a.status, 'fulfilled'); assert.equal(b.status, 'rejected', 'one replay per player at a time'); assert.ok(worst < 120);
+    assert.equal(a.status, 'fulfilled'); assert.equal(b.status, 'rejected', 'one replay per player at a time'); assert.equal(b.reason.retry, true); assert.equal(b.reason.status, 429); assert.ok(worst < 120);
     const data = G.recordResult(null, body, { ...ctx, verified: a.value }); assert.equal(data.endless.best, C.result(LONG.game).score); assert.equal(G.leaderboardEntry(data).score, data.endless.best);
     assert.equal(await G.verifyResult(data, body, ctx), null, 'duplicate skips the replay');
 });
