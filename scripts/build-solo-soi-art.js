@@ -81,6 +81,17 @@ async function sheet() {
     await shot(`<style>*{margin:0}body{width:1180px;padding:20px;font:13px sans-serif;color:#fff;${NIGHT}}.l{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px;margin:10px 0 24px}</style>${small(48, 'every unit fitted to 48 px')}${small(0, 'real size in the game')}`, 1180, path.join(out, `${SET}-48px.png`));
 }
 
+/** every phase of every boss at one scale, with our dog for size */
+async function phases() {
+    const dir = arg('--still'), out = arg('--out'), { b, p } = await page(), box = JSON.parse(fs.readFileSync(path.join(dir, 'boxes.json')));
+    const cut = async (f, ppu) => { const r = await p.evaluate(async x => { const i = await load(x), q = trim(i), c = document.createElement('canvas'); c.width = q.w; c.height = q.h; c.getContext('2d').drawImage(i, -q.x, -q.y); return { url: c.toDataURL(), w: q.w, h: q.h }; }, uri(f)); return `<img src="${r.url}" style="width:${r.w * 37 / ppu}px">`; };
+    const dog = await cut(path.join(arg('--units'), 'dog-base-still-0.png'), 130); let html = '';
+    for (const id of ids) { const D = Defs.BOSSES[id]; html += `<section class="n${D.phases.length}"><h2>${D.title}</h2><div>`; for (let i = 0; i < D.phases.length; i++) html += `<figure>${await cut(path.join(dir, `${id}-p${i + 1}-still-0.png`), box.ppu)}<figcaption>${i + 1}. ${D.phases[i].title}</figcaption></figure>`; html += '</div></section>'; }
+    await b.close();
+    await shot(`${FONT}<style>*{box-sizing:border-box;margin:0}body{width:1700px;padding:34px 40px 40px;color:#fff;font-family:'Chakra Petch',sans-serif;${NIGHT}}h1{font-size:46px;line-height:1.3;display:flex;align-items:flex-end;gap:16px}h1 small{font-size:22px;font-weight:600;margin-left:auto}
+      main{display:flex;flex-wrap:wrap;gap:16px;margin-top:16px}section{border-radius:20px;background:linear-gradient(#34459f,#232f78);padding:18px 20px 14px;flex:2 1 600px}section.n3{flex:3 1 880px}h2{font-size:28px}section div{display:flex;justify-content:space-around;align-items:flex-end;min-height:270px}figure{text-align:center}figcaption{font-weight:700;font-size:20px;margin-top:8px}</style><h1>บอส 6 ตัว<small>หมาซอยเทียบขนาด</small>${dog}</h1><main>${html}</main>`, 1700, path.join(out, 'bosses-6.png'));
+}
+
 async function strip() {
     const dir = arg('--raw'), u = arg('--unit', 'dog'), look = arg('--look', 'base'), out = arg('--out'), f = frames(dir, u, look), name = { idle: 'ยืน', walk: 'เดิน', attack: 'โจมตี', skill: G.defs[u].skills && G.defs[u].skills[0] ? G.defs[u].skills[0].title : G.defs[u].base ? G.defs[u].base.title : 'สกิล', hit: 'โดนตี', death: 'ล้ม' };
     const box = JSON.parse(fs.readFileSync(path.join(dir, 'boxes.json'))), B = box.boxes[u].map((v, i) => v + box.room[i]), K = 72 / box.ppu;
@@ -118,4 +129,4 @@ async function all() {
     }
     await b.close(); const dst = path.join(out, `${SET}-${ids.length}-anim${look === 'base' ? '' : '-' + look}.webp`); execFileSync('nice', ['img2webp', '-loop', '0', '-lossy', '-q', '72', '-m', '3', ...files.flatMap(x => ['-d', '50', x]), '-o', dst]); fs.rmSync(tmp, { recursive: true }); console.log(dst, (fs.statSync(dst).size / 1024 / 1024).toFixed(1) + ' MB');
 }
-({ pack, sheet, strip, all }[argv[0]] || (() => { throw new Error('pack | sheet | strip | all'); }))().catch(e => { console.error(e); process.exit(1); });
+({ pack, sheet, phases, strip, all }[argv[0]] || (() => { throw new Error('pack | sheet | phases | strip | all'); }))().catch(e => { console.error(e); process.exit(1); });

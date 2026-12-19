@@ -338,3 +338,111 @@ FOES = {
 UNITS.update(FOES)
 STILL = {'runner': D(feet=[(.34, .04), (-.3, .3)] * 2, arm=-44, arm2=40, sway=6), 'weaver': D(feet=[(.04, 0), (-.06, 0), (.05, 0), (-.04, 0)])}
 LEFT = set(FOES)
+
+# ================================================================ animation
+SOUL = '#b48cff'
+def wisp(h=1.0, k=1, col=SOUL):
+    """a spirit's end: shock, squash, then it shrinks into smoke and drifts away"""
+    return [D(x=-.15, z=.14 * k, lean=12, head=12, jaw=1, blink=1, sz=1.12, sx=.92, sway=-20, fx2=.2),
+            D(x=-.22, ko=1, jaw=.8, sz=.78, sx=1.16, sway=20, fx2=.5, draw=[puffs([(-.7 * k, -.3, .14, .18 * k), (.7 * k, -.4, .14, .2 * k)], col, .5)]),
+            D(x=-.2, z=.4 * h, ko=1, jaw=.8, sz=.66, sx=.6, sway=-18, fx2=.8, draw=[puffs([(-.55 * k, -.4, .24 * h, .26 * k), (.5 * k, -.5, .3 * h, .28 * k), (0, -.6, .16 * h, .24 * k), (-.1, -.2, .62 * h, .16 * k)], col, .5), star((.7 * k, -.5, 1.2 * h), .14, '#ffffff', 4, .3)]),
+            D(x=-.16, z=1.05 * h, ko=1, sz=.3, sx=.27, sway=20, draw=[puffs([(-.2, -.4, .8 * h, .18 * k), (.22, -.4, .58 * h, .13 * k), (-.1, -.4, .36 * h, .09 * k)], col, .6), star((.55 * k, -.5, 1.45 * h), .13, '#ffffff', 4, .3), star((-.6 * k, -.5, 1.1 * h), .1, AQUA, 4, .3)])]
+
+def floaty(a=1, bob=.07, fwd=-8, h=1.0, k=1, arms=None, extra=None):
+    """hovers: the hem ripples, the body sways"""
+    x = extra or (lambda t: {}); arms = arms or (lambda t, q: {})
+    return dict(
+        idle=loop(lambda t: {**D(z=.05 + cyc(t, .05 * a), sz=1 + cyc(t, .022), sx=1 - cyc(t, .016), head=cyc(t, 4, -.12), sway=cyc(t, 12, .3), fx2=t), **arms(t, .5), **x(t)}, 4),
+        walk=loop(lambda t: {**D(z=.07 + cyc(t, bob), pit=fwd + cyc(t, 3, .2), head=-fwd * .5 + cyc(t, 4, .4), lean=cyc(t, 4, .25), sway=14 + cyc(t, 14, .4), sz=1 + cyc(t, .05, .1), sx=1 - cyc(t, .035, .1), fx2=t), **arms(t, 1), **x(t)}, 6),
+        hit=[D(x=-.24, lean=15, head=14, blink=1, jaw=.7, sz=.86, sx=1.1, sway=-24, fx2=.3), D(x=-.1, lean=-5, blink=1, jaw=.3, sz=1.07, sx=.95, sway=18, fx2=.6)],
+        death=wisp(h, k))
+
+def lunge(hit, reach=.4, r=.34, *ex, **all_):
+    """wind-up, coil, strike, impact, recover; ex = extra numbers per frame"""
+    b = [D(x=-.1, pit=4, anger=.7, sz=.95, sx=1.04, sway=-6), D(x=-.24, pit=9, head=8, anger=1, sz=.89, sx=1.08, sway=-12), D(x=reach * .6, z=.1, pit=-9, jaw=1, anger=1, sz=1.07, sx=.97, sway=22),
+         D(x=reach, pit=-13, head=-6, jaw=.2, anger=1, sz=.91, sx=1.07, sway=28, draw=[burst(hit, r)] if hit else []), D(x=reach * .3, sz=1.04, sx=.98, sway=4)]
+    for i, e in enumerate(ex): b[i].update(e)
+    return [{**all_, **q} for q in b]
+def ember(c, r, col='#ff8a1f'): return lambda: (star(c, r, col, 8, .6, 10)(), star((c[0] + .08, c[1] - .12, c[2]), r * .6, '#fff07a', 8, .6, 30, 1.1)())
+def trail(a, b, n, r, col): return bits([(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, a[2] + (b[2] - a[2]) * i / n + .06 * (i % 2), r * (.4 + .6 * i / n)) for i in range(n)], col, .9)
+
+wave = lambda t, k: D(arm=cyc(t, 14 * k), arm2=cyc(t, 14 * k, .5))
+add('shade', floaty(1.2, .09, h=.8, k=.8, arms=wave), lunge((1.25, -.5, .95), .42, .28, D(arm=-10), D(arm=-16), D(arm=14), D(arm=14)), [   # huddle: shivers close together
+    D(sz=.86, sx=1.1, arm=12, blink=.3), D(sz=.82, sx=1.12, x=-.05, arm=14, blink=1, draw=[shock(.75, AQUA, w=.05)]), D(sz=.84, sx=1.1, x=.05, arm=14, blink=1, fx2=.4, draw=[shock(.95, AQUA, w=.05), star((.8, -.5, 1.3), .12, '#ffffff', 4, .3)]), D(sz=.82, sx=1.12, x=-.05, arm=14, blink=1, fx2=.8, draw=[shock(1.1, AQUA, w=.035)])])
+run_arms = lambda t, k: D(arm=cyc(t, 62 * k), arm2=cyc(t, -62 * k))
+add('runner', {**biped(1.2, .5, .42, .12, back=.5, shift=.7, top=1.7, waddle=2, arms=run_arms), 'death': wisp(1, .95, '#e58bff')}, lunge((1.45, -.5, 1.2), .5, .3, D(feet=[(.1, 0), (-.1, 0)] * 2, arm=-40, arm2=40), D(feet=[(-.1, .3), (-.1, 0)] * 2, arm=-60, arm2=50), D(feet=[(.6, .55), (-.2, 0)] * 2, arm=50, arm2=-50), D(feet=[(.55, .4), (-.24, 0)] * 2, arm=50, arm2=-60)), [   # clears the first one in the way
+    D(bob=-.22, pit=-6, arm=50, arm2=50, sz=.88, sx=1.07, feet=[(.12, 0), (-.12, 0)] * 2, sway=-8, draw=[puffs([(-.5, -.4, .1, .14)])]), D(z=.55, pit=14, arm=-70, arm2=-60, sz=1.1, sx=.95, feet=[(.5, .3), (-.5, .1)] * 2, sway=24, draw=[speed([(-.5, -.4, .3, .5), (-.3, -.5, .0, .4)])]),
+    D(z=.9, pit=0, arm=-80, arm2=-80, jaw=.8, feet=[(.6, .5), (-.6, .55)] * 2, sway=10, draw=[slash((0, 0, .1), 1.3, 130, 50, '#ffb3f4', .08)]), D(z=.1, bob=-.2, pit=-10, arm=30, arm2=30, sz=.9, sx=1.06, feet=[(.3, 0), (-.1, 0)] * 2, sway=-16, draw=[puffs([(.4, -.5, .1, .16), (-.4, -.4, .1, .14)])])])
+add('brute', {**biped(.9, .28, .16, .06, back=.95, shift=1.2, top=2.6, waddle=5, arms=lambda t, k: D(arm=cyc(t, 16 * k), arm2=cyc(t, -16 * k))), 'death': wisp(1.7, 1.6)}, [   # overhead slam
+    D(pit=5, arm=40, arm2=40, anger=1, sz=.98), D(x=-.14, pit=12, arm=120, arm2=110, head=10, jaw=.8, anger=1, sz=1.05, feet=[(.1, .1), (0, 0)] * 2), D(x=.14, pit=-10, arm=70, arm2=60, jaw=1, anger=1, sz=1.02, sway=20), D(x=.24, bob=-.12, pit=-22, arm=22, arm2=16, head=-6, jaw=.2, anger=1, sz=.92, sx=1.05, sway=30, draw=[burst((2.0, -.7, .6), .5), shock(.9, '#ffffff', (1.4, -.4)), puffs([(1.9, -1.0, .2, .26), (.9, -1.1, .14, .2)])]), D(x=.08, pit=-4, arm=10, arm2=8)], [   # backhand that sends them flying
+    D(pit=3, arm=-30, anger=1, turn=-20), D(x=-.1, pit=6, arm=-64, anger=1, jaw=.4, turn=8, sz=.95), D(x=.2, pit=-8, arm=74, anger=1, jaw=1, turn=-62, sway=24, draw=[slash((1.2, -.8, 1.5), 1.35, -70, 60, '#d9c8ff', .22)]), D(x=.26, pit=-6, arm=98, anger=1, jaw=.7, turn=-74, sway=30, draw=[burst((2.0, -1.0, 2.0), .5), speed([(2.9, -1.0, 2.2, .7), (2.8, -1.0, 1.8, .6)])])])
+add('splitter', floaty(1, .08, arms=wave), lunge((1.4, -.6, 1.0), .42, .32, D(arm=-14), D(arm=-20), D(arm=18), D(arm=18)), [
+    D(sx=.92, sz=1.04, fx=0, blink=.2), D(sx=1.06, sz=.94, fx=.2, jaw=.9, blink=1), D(fx=.6, jaw=1, sz=1.04, draw=[star((0, -.8, 1.0), .4, '#ffffff', 8, .5), star((0, -.9, 1.0), .24, LAMP, 8, .5)]), D(fx=1, jaw=.7, sz=.97, draw=[star((0, -.8, 1.5), .16, '#ffffff', 4, .3), star((0, -.8, .6), .13, '#ffffff', 4, .3)])])
+lidb = lambda t, k: D(prop=.05 + .12 * k * max(0, math.sin(6.283 * 2 * t)))
+add('pot', {**biped(1, .2, .16, .07, back=.8, shift=.9, top=1.7, waddle=7, arms=lidb),
+    'death': [D(x=-.16, z=.2, lean=16, prop=.9, blink=1, sz=1.05, feet=[(.16, .12), (.1, .05)] * 2), D(x=.2, z=.5, lean=58, prop=1.7, ko=1, feet=[(.22, .1), (-.06, .1)] * 2), D(x=.7, z=.72, lean=92, prop=2.2, ko=1, sz=.95, draw=[puffs([(-1.1, -.4, .12, .2), (.9, -.5, .12, .2)]), dizzy(-.7, 1.7, 0)]), D(x=.7, z=.74, lean=88, prop=2.1, ko=1, draw=[puffs([(-.9, -.4, 1.5, .2), (-.6, -.4, 1.9, .13)], SOUL, .5), dizzy(-.7, 1.7, 1)])]},
+    lunge((1.5, -.5, .95), .42, .34, D(prop=.2), D(prop=.75), D(prop=.6, feet=[(.3, 0), (-.2, .06)] * 2), D(prop=-.06, feet=[(.2, 0), (-.2, 0)] * 2), D(prop=.1)), [   # ducks under the lid
+    D(prop=.6, z=.04, sz=1.04), D(prop=-.1, sz=.86, sx=1.06, blink=1, draw=[star((.9, -.8, 1.5), .16, '#ffffff', 4, .3)]), D(prop=-.12, sz=.84, sx=1.07, blink=.5, draw=[shock(1.1, AQUA), star((1.0, -.8, 1.5), .22, '#ffffff', 4, .3)]), D(prop=-.12, sz=.86, sx=1.06, blink=.4, draw=[shock(1.3, AQUA, w=.04)])])
+add('umbrella', floaty(1, .08, extra=lambda t: D(prop=cyc(t, 5, .2), fx=cyc(t, .5))), lunge((1.9, -.5, 1.4), .45, .34, D(prop=12), D(prop=20), D(prop=-22), D(prop=-30), D(prop=-6)), [   # opens wide: shots bounce off
+    D(fx=-3, prop=10, sz=.95), D(fx=2, prop=-12, sz=1.05, jaw=1, draw=[slash((.9, -.6, 1.5), 1.2, 75, -75, AQUA, .1)]), D(fx=3, prop=-16, draw=[slash((.95, -.6, 1.5), 1.35, 78, -78, AQUA, .1), star((2.1, -.6, 2.1), .2, '#ffffff', 4, .3), star((2.2, -.6, 1.1), .16, LAMP, 4, .3)]), D(fx=2.6, prop=-14, draw=[slash((.95, -.6, 1.5), 1.45, 78, -78, AQUA, .06), star((2.35, -.6, 1.6), .18, '#ffffff', 4, .3)])])
+tick = lambda t, k: D(fx=.5 + cyc(2 * t, .5), arm=cyc(t, 22 * k), sway=cyc(t, 10))
+boomd = [D(sx=1.16, sz=1.1, fx=2, ko=1, jaw=1, draw=[star((.0, .3, 1.1), 1.35, '#ffe14a', 8, .7)]),
+         D(sx=.01, sz=.01, fx=0, draw=[burst((0, -.2, 1.1), 1.5, 8), shock(1.5, '#ff8a1f', w=.1), bits([(math.cos(a) * 1.5, -.5, 1.1 + math.sin(a) * 1.3, .1 + .05 * (i % 2)) for i, a in enumerate((.3, 1.1, 2.0, 2.8, 3.9, 5.6))], '#ff2f9a', .6)]),
+         D(sx=.01, sz=.01, draw=[puffs([(-.7, -.3, .8, .44), (.7, -.4, .9, .48), (0, -.5, 1.5, .5), (.1, -.6, .5, .5)], '#ff9ac8', .6), star((0, -.9, 1.1), .6, '#ffe14a', 8, .5, 20), shock(1.9, '#ff8a1f', w=.05)]),
+         D(sx=.01, sz=.01, draw=[puffs([(-.9, -.3, 1.3, .28), (.8, -.4, 1.5, .3), (0, -.5, 2.0, .32), (.2, -.6, .9, .22)], '#c9a0ff', .4)])]
+add('bomber', {**biped(1.2, .24, .2, .12, back=.6, shift=.8, top=1.5, waddle=7, arms=tick), 'death': boomd}, lunge((1.2, -.5, 1.0), .45, .32, D(fx=.4), D(fx=1), D(fx=1.4, feet=[(.3, .1), (-.2, 0)] * 2), D(fx=1), D()), [   # about to go off
+    D(sx=1.05, sz=1.03, fx=1, anger=1, jaw=.4), D(sx=1.12, sz=1.1, x=.05, fx=1.6, anger=1, jaw=.8, draw=[star((0, .4, 1.05), 1.1, '#ff8a1f', 8, .75)]), D(sx=1.08, sz=1.05, x=-.05, fx=1.2, anger=1, jaw=.6), D(sx=1.18, sz=1.14, x=.04, fx=2.2, anger=1, jaw=1, draw=[star((0, .4, 1.1), 1.3, '#ffe14a', 8, .75, 20)])])
+roll_ = lambda t: D(spin=t, bob=.04 * abs(math.sin(6.283 * 2 * t)), pit=cyc(2 * t, 2), head=cyc(t, 8, .3), hx=cyc(t, .05), sway=10 + cyc(t, 16))
+add('trolley', {**floaty(), 'idle': loop(lambda t: D(hz=cyc(t, .04), head=cyc(t, 5, .2), sway=cyc(t, 12), jaw=.5 + cyc(t, .2)), 4), 'walk': loop(roll_, 6), 'hit': [D(x=-.24, pit=9, head=16, blink=1, jaw=.9, sway=-20, spin=-.1), D(x=-.1, pit=-4, head=-6, blink=1, sway=16)],
+      'death': [D(x=-.14, z=.16, pit=20, head=16, jaw=1, blink=1, sway=-20), D(x=-.1, z=.5, lean=50, ko=1, jaw=1, spin=.3), D(x=.3, z=.95, lean=96, ko=1, jaw=.6, spin=.6, draw=[puffs([(-1.2, -.4, .14, .2), (1.0, -.5, .14, .22)]), dizzy(-1.2, 1.7, 0)]), D(x=.3, z=.92, lean=92, ko=1, jaw=.4, spin=.7, draw=[puffs([(-1.3, -.4, 1.5, .2), (-1.1, -.4, 1.95, .13)], SOUL, .5)])]},
+    lunge((1.75, -.5, .9), .45, .38, D(spin=-.05, head=8), D(spin=-.14, head=14), D(spin=.2), D(spin=.3, pit=-5), D(spin=.2), jaw=.6), [   # backs up, then rams the whole line
+    D(x=-.25, pit=5, spin=-.2, anger=1, jaw=.2, head=10), D(x=-.42, pit=8, spin=-.35, anger=1, jaw=.2, head=14, draw=[puffs([(-1.0, -.6, .12, .18), (-1.3, -.4, .16, .14)])]),
+    D(x=.3, pit=-3, spin=.3, anger=1, jaw=1, head=-6, hx=.1, sway=40, draw=[speed([(-1.2, -.6, .5, 1.0), (-1.2, -.6, 1.1, .8), (-1.1, -.6, 1.7, .6)]), puffs([(-1.2, -.7, .14, .24)])]), D(x=.36, pit=3, spin=.7, anger=1, jaw=1, head=-4, hx=.1, sway=30, draw=[speed([(-1.3, -.6, .7, .9), (-1.2, -.6, 1.4, .9), (-1.1, -.6, .3, .6)]), puffs([(-1.4, -.6, .2, .2), (-1.0, -.8, .12, .18)])])])
+def hole(k=1, eyes_=False):
+    def d():
+        m = Skin(k=.02, vox=.03, rough=.35, metal=.2, emit=.1); m.ring((0, 0, .05), .72 * k, .1, '#7f9dff'); m.disc((0, 0, .03), .7 * k, .04, INK)
+        for a in range(8): q = a * .785; orb((math.cos(q) * .72 * k, math.sin(q) * .72 * k, .14), (.06, .06, .05), MAG)
+        if eyes_: geyes(Pose(), (.1, .22, .34), .22, LAMP, yaw=12, mood=12, half=.5)
+    return d
+fing = lambda t, st, lf: trot(t, st, lf, (0, .3, .6, .85))
+add('mole', {**quad(1, sprawl=.4, top=(.6, 1.9)), 'walk': loop(lambda t: D(feet=fing(t, .3, .26), bob=.03 + cyc(2 * t, .04), pit=cyc(t, 4), head=cyc(t, 4), tail=cyc(t, 14), arm=cyc(t, 16)), 6), 'idle': loop(lambda t: D(feet=[(0, max(0, .12 * math.sin(6.283 * (t - i * .12)))) for i in range(4)], bob=cyc(t, .025), tail=cyc(t, 8), arm=cyc(t, 8)), 4)}, [
+    D(x=-.1, pit=10, feet=[(0, .3), (0, .35), (0, .3), (0, .2)], anger=1), D(x=-.2, pit=26, bob=.05, anger=1, feet=[(.1, .95), (.1, 1.05), (.1, 1.0), (.05, .8)], sz=1.04), D(x=.2, pit=4, anger=1, feet=[(.5, .5), (.55, .55), (.55, .5), (.5, .4)], sway=16), D(x=.36, bob=-.16, pit=-12, anger=1, sz=.92, sx=1.05, feet=[(.3, 0), (.36, 0), (.36, 0), (.3, 0)], draw=[burst((1.75, -.5, .5), .42), shock(.6, '#ffffff', (1.3, -.2))]), D(x=.1, pit=2, feet=[(.05, .05), (0, 0), (0, .1), (0, 0)])], [   # down the drain; the last frame is also how it looks under the street
+    D(pit=-8, bob=-.1, feet=[(0, 0)] * 4, anger=1, draw=[hole(.8)]), D(z=.1, pit=-30, sz=.8, sx=.8, bob=-.1, feet=[(-.2, 0)] * 4, draw=[hole(1), puffs([(-.8, -.4, .2, .18), (.8, -.5, .2, .18)])]), D(pit=-40, sz=.5, sx=.5, draw=[hole(1), puffs([(-.7, -.4, .3, .22), (.75, -.5, .3, .22), (0, -.6, .45, .2)])]), D(sx=.01, sz=.01, draw=[hole(1, True)])])
+add('slime', {**floaty(h=.8, k=1.2), 'idle': loop(lambda t: D(sz=1 + cyc(t, .06), sx=1 - cyc(t, .04), hz=cyc(t, .03, -.15), head=cyc(t, 4), fx2=t), 4), 'walk': loop(lambda t: D(sz=1 + cyc(t, .13), sx=1 - cyc(t, .09), hx=.1 + cyc(t, .12, .1), hz=cyc(t, .06, -.1), head=cyc(t, 6, .2), prop=cyc(t, .06, .5), fx2=t, jaw=.5 + cyc(t, .2)), 6), 'death': [
+        D(z=.1, sz=1.15, sx=.9, blink=1, jaw=1), D(sz=.62, sx=1.16, ko=1, jaw=.6, fx2=.3), D(sz=.34, sx=1.28, ko=1, fx2=.5, draw=[bits([(-1.2, -.6, .7, .1), (1.1, -.7, .9, .12), (.3, -.8, 1.1, .09)], '#5fe4ff', .6)]), D(sz=.2, sx=1.32, ko=1, fx2=.7, draw=[puffs([(-.2, -.4, .8, .18), (.1, -.4, 1.2, .12)], SOUL, .5)])]},
+    lunge((1.55, -.6, .9), .4, .34, D(hx=-.1, sz=.92), D(hx=-.22, sz=.8, sx=1.12), D(hx=.3, sz=1.12, sx=.94), D(hx=.36, sz=.86, sx=1.1)), [   # spreads a trail
+    D(sz=.9, sx=1.05, jaw=.2), D(sz=1.12, sx=.93, hz=.08, jaw=1, blink=1), D(sz=.72, sx=1.16, prop=.12, jaw=.8, fx2=.4, draw=[spurt((-.9, -.3, .5), (-1.5, -.3, .25), .16, '#20d8ff', [(-1.3, -.5, .7, .1), (1.2, -.6, .7, .1), (.5, -.9, .8, .08)])]), D(sz=.8, sx=1.12, prop=.1, jaw=.5, fx2=.7, draw=[lambda: Skin(k=.1, vox=.03, rough=.08, emit=.4).ell((-1.45, -.3, .04), (.4, .34, .06), '#20d8ff'), plus((-.5, -.8, 1.3), .14, '#7dff9a'), plus((.5, -.8, 1.5), .11, '#7dff9a')])])
+sneak = lambda t, k: D(arm=cyc(t, 12 * k), arm2=cyc(t, 8 * k), tail=cyc(2 * t, 8 * k))
+add('thief', biped(1.2, .42, .34, .1, back=.5, shift=.8, top=1.7, waddle=3, arms=sneak), lunge((1.55, -.5, 1.2), .45, .28, D(arm=-20), D(arm=-40), D(arm=24, feet=[(.4, 0), (-.3, .05)] * 2), D(arm=16, feet=[(.34, 0), (-.34, 0)] * 2)), [   # grab the cash
+    D(bob=-.1, arm=-24, pit=4, blink=.4, sz=.94), D(x=.3, arm=18, pit=-10, jaw=.8, feet=[(.4, 0), (-.3, .06)] * 2, sway=18, draw=[coin((1.6, -.5, 1.3), 20), coin((1.9, -.5, 1.0), 60, .85)]), D(x=.1, arm=70, pit=6, jaw=.6, tail=14, draw=[coin((.6, -.5, 2.2), 20), coin((.1, -.4, 2.45), -30, .9), star((1.0, -.6, 2.4), .14, '#ffffff', 4, .3)]), D(x=-.02, arm=110, pit=6, blink=1, tail=-10, draw=[coin((-.4, -.3, 2.2), 50), star((-.9, -.6, 1.9), .18, '#ffffff', 4, .3), star((.4, -.6, 2.4), .12, '#ffffff', 4, .3)])])
+flick = lambda t, k: D(arm=cyc(t, 18 * k))
+add('lantern', floaty(1.4, .1, h=1.2, arms=flick), [
+    D(pit=6, jaw=.1, sz=.96, sx=1.03, fx2=.2), D(x=-.12, pit=12, jaw=0, sz=.9, sx=1.08, blink=.4, fx2=.6), D(x=.06, pit=-8, jaw=1.2, sz=1.06, fx2=.1, draw=[ember((1.2, -.4, 1.25), .22)]), D(x=.1, pit=-10, jaw=1, sz=1.02, fx2=.4, draw=[trail((1.1, -.4, 1.25), (1.7, -.4, 1.15), 3, .09, '#ffb02e'), ember((1.95, -.4, 1.1), .28)]), D(pit=-2, jaw=.4)], [
+    D(pit=8, jaw=0, sz=.92, sx=1.06, blink=1, fx2=.2), D(z=.12, pit=12, jaw=.3, sz=1.08, sx=1.02, arm=50, draw=[star((0, .5, 1.6), 1.25, '#ff8a1f', 8, .7)]), D(pit=-10, jaw=1.3, arm=-20, draw=[ember((1.25, -.4, 1.3), .34), ember((1.1, -.4, 1.85), .18)]), D(pit=-12, jaw=1.2, arm=-20, draw=[trail((1.1, -.4, 1.3), (1.7, -.4, 1.1), 3, .1, '#ffb02e'), ember((2.0, -.4, 1.0), .4), ember((1.75, -.4, 1.75), .2), ember((1.6, -.4, .6), .16)])])
+add('moth', {**flyer(34, .09, -6, 0, (.5, 1.5)), 'death': wisp(1.0, .7)}, [
+    D(wing=26, pit=6, jaw=.1, anger=1, x=-.1), D(wing=36, pit=14, jaw=1, anger=1, x=-.2), D(wing=-20, pit=-6, jaw=1.2, anger=1, x=.24, sway=16), D(wing=-30, pit=-10, jaw=0, anger=1, x=.36, draw=[burst((1.2, -.5, 1.0), .28)]), D(wing=10, x=.08)], [   # nibbles a shield
+    D(wing=20, jaw=1.2, hx=-.05), D(wing=-18, jaw=0, hx=.08, x=.12, blink=1, draw=[bits([(1.1, -.5, 1.2, .07), (1.25, -.5, .9, .06)], AQUA, .9)]), D(wing=24, jaw=1.2, hx=0, x=.08, draw=[bits([(1.2, -.5, 1.35, .06), (1.4, -.5, .8, .05), (1.0, -.5, .7, .06)], AQUA, .9)]), D(wing=-20, jaw=0, hx=.08, x=.12, blink=1, draw=[plus((.2, -.5, 1.9), .16, '#7dff9a'), bits([(1.2, -.5, 1.1, .07)], AQUA, .9)])])
+claw = lambda t, k: D(arm=cyc(t, 16 * k))
+add('kite', floaty(1.4, .12, -4, h=1.4, arms=claw), lunge((1.4, -.5, 1.1), .42, .32, D(arm=20), D(arm=44), D(arm=10), D(arm=-30)), [   # grabs and lifts
+    D(z=.2, pit=10, arm=30), D(x=.2, z=-.2, pit=-16, arm=20, jaw=1, anger=1, sway=20, draw=[speed([(-.5, -.4, 2.6, .6), (-.2, -.4, 2.9, .5)])]), D(x=.24, z=-.1, pit=-8, arm=-24, anger=1, draw=[star((1.0, -.6, .55), .2, '#ffffff', 4, .3)]), D(x=.1, z=.35, pit=12, arm=-30, sway=-16, draw=[slash((.7, -.5, .9), .7, -130, -40, '#bff2ff', .1), slash((.7, -.5, .6), .6, -130, -40, '#bff2ff', .08)])])
+sew = lambda t, k: D(arm=cyc(t, 10 * k), arm2=cyc(t, 12 * k, .3))
+add('medic', floaty(1, .07, -5, arms=sew), lunge((1.75, -.5, 1.0), .34, .28, D(arm=14), D(arm=24), D(arm=2, draw=[speed([(1.4, -.5, .95, .5)])]), D(arm=-2)), [   # stitches a friend together
+    D(arm=20, sz=.95, blink=.3), D(arm=70, sz=1.05, blink=1, draw=[plus((1.0, -.5, 2.2), .16, '#7dff9a')]), D(arm=30, jaw=.5, blink=1, draw=[slash((.9, -.6, 1.3), .9, 80, -60, AQUA, .06), plus((1.3, -.5, 2.0), .2, '#7dff9a'), plus((-.6, -.5, 2.0), .14, '#7dff9a')]), D(arm=64, blink=1, draw=[slash((.9, -.6, 1.3), .9, 80, -110, AQUA, .06), plus((1.45, -.5, 2.2), .16, '#7dff9a'), plus((-.75, -.5, 1.7), .18, '#7dff9a'), plus((.2, -.5, 2.45), .13, '#7dff9a')])])
+beat = lambda t, k: D(arm=-6 + cyc(t, 26 * k), arm2=-14 + cyc(t, -26 * k), prop=cyc(2 * t, .5 * k))
+ring_ = lambda f: waves((.9, -.5, .95), 30, f, 3, cols=(AQUA, MAG, LAMP))
+add('drummer', floaty(1, .07, -3, arms=beat), [
+    D(arm=40, arm2=30, anger=.6), D(x=-.08, arm=74, arm2=44, jaw=.3, pit=6, anger=1, sz=1.04), D(x=.08, arm=-12, arm2=-30, jaw=1, pit=-4, anger=1, prop=-1, sz=.96, draw=[ring_(.5)]), D(x=.1, arm=-6, arm2=-30, jaw=.9, pit=-4, anger=1, prop=.6, draw=[ring_(1)]), D(arm=14, arm2=0)], [   # drum roll
+    D(arm=-14, arm2=50, jaw=.8, prop=-1, sz=.95, sx=1.03, draw=[ring_(.4), shock(.8, MAG)]), D(arm=70, arm2=-32, jaw=1, prop=1, z=.1, sz=1.05, draw=[ring_(.7), shock(1.15, MAG)]), D(arm=-14, arm2=50, jaw=.8, prop=-1, sz=.95, sx=1.03, draw=[ring_(.95), shock(1.5, MAG, w=.05)]), D(arm=70, arm2=-32, jaw=1, prop=1, z=.1, sz=1.05, draw=[ring_(1.1), shock(1.8, MAG, w=.04), star((-.7, -.5, 2.0), .16, LAMP, 4, .35)])])
+reach_ = lambda t, k: D(arm=cyc(t, 16 * k), arm2=cyc(t, 16 * k, .4), fx2=t)
+add('mirror', biped(1, .24, .2, .08, back=.4, shift=1.1, top=2.3, waddle=6, arms=reach_), lunge((1.5, -.5, 1.2), .42, .32, D(arm=-20, arm2=-20), D(arm=-40, arm2=-36), D(arm=20, arm2=24, feet=[(.3, .1), (-.2, 0)] * 2), D(arm=10, arm2=10)), [   # copies your priciest friend
+    D(fx2=.2, sz=.96, blink=.5), D(turn=-70, fx2=.5, sx=.9, draw=[star((.4, -.9, 1.4), .4, AQUA, 4, .3)]), D(turn=-38, fx2=.8, jaw=1, sz=1.05, draw=[star((.4, -1.0, 1.4), .95, '#ffffff', 8, .45), star((.4, -1.1, 1.4), .6, AQUA, 8, .45, 20)]), D(fx2=1.1, jaw=.9, draw=[shock(1.1, AQUA), star((1.2, -.8, 2.3), .2, '#ffffff', 4, .3), star((-.7, -.8, 1.9), .16, '#ffffff', 4, .3), star((1.1, -.8, .6), .14, '#ffffff', 4, .3)])])
+def net(c, r):
+    def d():
+        with Face(c):
+            s = Skin(k=.01, vox=.028, emit=1)
+            for a in range(8): q = a * .785; s.tube([(0, 0, 0), (math.cos(q) * r, math.sin(q) * r, 0)], .026, '#d6fbff')
+            for w in (.45, .8): s.tube([(math.cos(a * .785) * r * w, math.sin(a * .785) * r * w, 0) for a in range(9)], .022, '#8ff0ff', n=1)
+    return d
+add('weaver', {**quad(1, .24, .26, .05, .45, (.5, 1.6), tail=.8), 'death': wisp(1.0, 1.1)}, [
+    D(x=-.06, head=8, jaw=0, tail=8, anger=1), D(x=-.16, pit=10, head=10, bob=.06, tail=18, jaw=0, anger=1, sz=1.03), D(x=.08, pit=-6, head=-2, jaw=1, tail=-10, anger=1, draw=[net((1.25, -.5, 1.15), .22)]), D(x=.1, pit=-8, jaw=.8, tail=-14, anger=1, draw=[net((1.85, -.5, 1.1), .34), speed([(1.45, -.5, 1.1, .5)], '#8ff0ff')]), D(jaw=.2)], [   # big web
+    D(pit=-6, bob=-.12, tail=12, sz=.94, sx=1.03, anger=1), D(pit=18, bob=.14, tail=24, head=6, anger=1, feet=[(.1, .4), (.1, .3), (0, 0), (0, 0)], draw=[net((.9, -.6, 1.9), .3)]), D(pit=-6, head=-4, jaw=1, anger=1, draw=[net((1.5, -.6, 1.3), .55)]), D(pit=-8, head=-6, jaw=.9, anger=1, draw=[net((2.0, -.6, 1.1), .85)])])

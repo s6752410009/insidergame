@@ -232,7 +232,7 @@ class Pose:
         s.hold = 1; s.spin = s.fx2 = s.ko = 0                                   # thing in the hand, wheels, second effect, knocked out
         s.draw = []; s.t = 0; s.__dict__.update(kw)
 
-for part in ('units', 'enemies'): exec(compile(open(os.path.join(HERE, f'build-solo-soi-art.{part}.py')).read(), part, 'exec'))
+for part in ('units', 'enemies', 'bosses'): exec(compile(open(os.path.join(HERE, f'build-solo-soi-art.{part}.py')).read(), part, 'exec'))
 
 if __name__ == '__main__':
     S = setup(); todo = arg('--units', ','.join(UNITS)).split(','); t0 = time.time(); times = {}
