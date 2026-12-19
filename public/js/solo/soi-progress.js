@@ -298,7 +298,7 @@
         if (count(next.units) > before && next.deck.length < D.DECK_SIZE) out.unlocked.forEach(function (id) { if (next.deck.length < D.DECK_SIZE && next.deck.indexOf(id) < 0) next.deck.push(id); });
         ACHIEVEMENTS.forEach(function (a) { if (next.achievements[a.id] || !a.check(next, r)) return; next.achievements[a.id] = nowIso; out.achievements.push(a.id); first += COINS.achievement; });
         out.coins = first + repeat; next.coins += out.coins; next.coinsEarned += out.coins;
-        next.recent.push({ runId: run.runId, seed: r.seed, mode: r.mode }); next.recent = next.recent.slice(-RECENT_KEEP);
+        next.recent.push({ runId: run.runId, seed: r.seed, mode: r.mode, score: r.score }); next.recent = next.recent.slice(-RECENT_KEEP);
         next.lastResult = out;
         return next;
     }

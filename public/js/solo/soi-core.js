@@ -217,12 +217,13 @@
         if (m.startShield) u.shield = hp * m.startShield;
         if (g.syn.night >= 4 && T.clan === 'night') u.hide = 60;
         if (c.T.base.id === 'coconut' && !c.tr.coconut) u.splash = 0;
-        if (c.tr.roll) startDash(u, 180, 4, c.tr.roll.mult * 0.5, 60);
+        if (c.tr.trumpet) trumpet(g, u);
         if (c.tr.stampede) startDash(u, c.tr.stampede.dist, c.tr.stampede.speed, c.tr.stampede.mult, c.tr.stampede.kb);
         if (c.tr.crow) u.t1 = 60;
         if (c.tr.raincall) u.t1 = 20;
         return u;
     }
+    function trumpet(g, u) { setAnim(u, 'skill', 16); emit(g, { t: 'trumpet', id: u.id, x: u.x, lane: u.lane }); near(g, 1 - u.side, u.lane, u.x, u.tr.trumpet.range, function (w) { apply(g, w, 'fear', u.tr.trumpet.fear, 0, u); }); }
     function startDash(u, dist, speed, mult, kb) { u.dash = dist; u.dashV = u.speed * speed; u.dashMult = mult * (u.tr.horns ? u.tr.horns.mult : 1); u.dashKb = kb; u.dashHit = {}; setAnim(u, 'dash', 10); }
     function setAnim(u, a, n) { u.anim = a; u.animT = 0; u.animN = n; }
 
@@ -362,7 +363,7 @@
             if (a > 0) d = max(d * 0.15, d - a);
             if (t.huddle) { let n = 0; near(g, v.side, v.lane, v.x, t.huddle.range, function (w) { if (w !== v && w.type === v.type) n++; }); d *= 1 - t.huddle.per * min(n, t.huddle.max); }
         }
-        if (sauced) d *= 1.2;
+        if (sauced) d *= 1.35;
         if (v.mark > 0) d *= 1.25;
         if (v.panic > 0) d *= 2;
         if (v.stagger > 0) d *= 1.6;
@@ -395,13 +396,13 @@
                 if (src.tr.drain) ls += src.tr.drain.pct;
                 if (ls) {
                     const want = d * ls, got = heal(g, src, want, src);
-                    if (src.tr.gorge && want > got) { let w = null; near(g, 0, -1, src.x, 260, function (z) { if (z !== src && !z.still && (!w || z.hp / z.maxHp < w.hp / w.maxHp)) w = z; }); if (w) w.shield = min(w.maxHp * src.tr.gorge.cap, w.shield + (want - got) * 1.5); }
+                    if (src.tr.gorge && want > got) { let w = null; near(g, 0, -1, src.x, 260, function (z) { if (z !== src && !z.still && (!w || z.hp / z.maxHp < w.hp / w.maxHp)) w = z; }); if (w) w.shield = min(w.maxHp * src.tr.gorge.cap, w.shield + (want - got) * src.tr.gorge.rate); }
                 }
             }
             if (kind === 'melee') {
                 if (t.reflect) hurt(g, src, dmg * t.reflect.pct + 4 * (v.atk / 17), v, 'reflect');
                 if (t.spiky) hurt(g, src, max(dmg * t.spiky.pct, t.spiky.min * v.atk / 11), v, 'reflect');
-                if (t.swampy) { apply(g, src, 'chill', t.swampy.chill, 0, v); if (src.chill > 0 && src.wet <= 0) src.wet = t.swampy.wet; }
+                if (t.swampy) { apply(g, src, 'chill', t.swampy.chill, 0, v); if (src.chill > 0 && src.wet <= 0) src.wet = t.swampy.wet; hurt(g, src, v.atk * t.swampy.dmg, v, 'reflect'); }
             }
         }
         if (t.thorns && direct) { if (++v.c2 >= t.thorns.hits) { v.c2 = 0; emit(g, { t: 'thorns', id: v.id, x: v.x, lane: v.lane, r: t.thorns.radius }); blast(g, v.side, -1, v.x, t.thorns.radius, v.atk * t.thorns.mult, v, 'splash', v.el); } }
@@ -410,7 +411,7 @@
             const s = spawn(g, { T: D.MINIONS.tail, type: 'tail', side: v.side, lane: v.lane, x: v.x + 12 * v.dir, hp: v.maxHp * t.tail.hp, atk: 0, tr: {} });
             s.tauntT = 140; v.x = max(g.cartX + 20, v.x - t.tail.back * v.dir); v.hide = 10; emit(g, { t: 'tail', id: v.id, x: v.x, lane: v.lane });
         }
-        if (t.trumpet && !v.flag1 && v.hp < v.maxHp * 0.5) { v.flag1 = true; setAnim(v, 'skill', 16); emit(g, { t: 'trumpet', id: v.id, x: v.x, lane: v.lane }); near(g, 1 - v.side, v.lane, v.x, t.trumpet.range, function (w) { apply(g, w, 'fear', t.trumpet.fear, 0, v); }); }
+        if (t.trumpet && !v.flag1 && v.hp < v.maxHp * 0.5) { v.flag1 = true; trumpet(g, v); }
         if (t.curl && !v.flag1 && v.hp > 0 && v.hp < v.maxHp * t.curl.at) { v.flag1 = true; v.curlT = t.curl.dur; v.tauntT = t.curl.dur; setAnim(v, 'curl', t.curl.dur); emit(g, { t: 'curl', id: v.id, x: v.x, lane: v.lane }); }
         if (v.hp <= 0) kill(g, v, src, kind);
         return d;
@@ -531,7 +532,7 @@
             if (t.duel && u.duel === v.id) m *= 1 + t.duel.step * min(t.duel.max, u.c1);
             if (t.dig && (v.type === 'mole' || v.type === 'mirror' || v.T.family === 'drain')) m *= t.dig.mult;
             if (u.c2 > 0 && t.spur) { u.c2--; m *= t.spur.mult; knock(g, v, t.spur.kb, u); }
-            if (t.ram && (v.fort || v.shield > 0 || v.armour > 8)) m *= t.ram.mult;
+            if (t.ram && (v.fort || v.shield > 0 || v.armour > 8 || v.boss || v.T.hp >= 220)) m *= t.ram.mult;
             if (t.devour && !v.boss && !v.fort && v.hp < v.maxHp * t.devour.pct) { m *= 6; heal(g, u, u.maxHp * t.devour.heal, u); if (u.c2 < 6) { u.c2++; u.atk *= 1 + t.devour.grow; } emit(g, { t: 'devour', id: u.id, x: v.x, lane: v.lane }); }
         }
         const dmg = u.atk * m;
@@ -544,7 +545,7 @@
         if (t.droppings) apply(g, v, 'sauce', t.droppings.sauce, 0, u);
         if (t.venom && !v.fort) {
             v.poisonN = min(t.venom.max, v.poisonN + 1); v.poisonD = max(v.poisonD, t.venom.dps * u.atk / 13); v.poison = t.venom.dur;
-            if (t.neuro && v.poisonN === t.neuro.at) { v.poisonN++; apply(g, v, 'stun', t.neuro.stun, 0, u); }
+            if (t.neuro && v.poisonN > 0 && v.poisonN % t.neuro.at === 0) { apply(g, v, 'stun', t.neuro.stun, 0, u); }
             if (t.acid) { v.armour *= t.acid.strip; v.shield *= t.acid.strip; apply(g, v, 'sauce', t.acid.sauce, 0, u); }
         }
         if (t.sticky && u.n % t.sticky.every === 0) { apply(g, v, 'root', t.sticky.root, 0, u); if (t.glue) near(g, v.side, v.lane, v.x, t.glue.radius, function (w) { if (w !== v) apply(g, w, 'root', t.sticky.root, 0, u); }); }
@@ -696,7 +697,7 @@
             let w = null, low = 0.93; near(g, 0, -1, u.x, u.range, function (z) { const p = z.hp / z.maxHp; if (z !== u && !z.still && !z.escort && p < low) { low = p; w = z; } });
             if (w) { u.t2 = u.cd; u.atkT = max(u.atkT, 10); setAnim(u, 'attack', 10); shoot(g, u, w, { heal: u.atk * t.fish.mult }); }
         }
-        if (t.curl && u.flag1 && !u.flag2 && u.curlT <= 0) { u.flag2 = true; if (t.roll) startDash(u, t.roll.dist, 5, t.roll.mult, 60); }
+        if (t.curl && u.flag1 && !u.flag2 && u.curlT <= 0) { u.flag2 = true; if (t.roll) { startDash(u, t.roll.dist, 5, t.roll.mult, 60); heal(g, u, u.maxHp * t.roll.heal, u); if (!u.c2) { u.c2 = 1; u.flag1 = u.flag2 = false; } } }
     }
     function enemyTraits(g, u, t) {
         if (t.ooze && !u.boss) { if (u.t1 <= 0) { u.t1 = t.ooze.every; addZone(g, 'ooze', 1, u.lane, u.x, 34, t.ooze.dur, t.ooze.heal); } }
@@ -944,7 +945,7 @@
             u.dashHit[w.id] = 1;
             const mass = w.hp * (w.kbRes >= 0.5 ? 1.6 : 0.5) * (g.order === 2 && w.side === 0 ? 1.4 : 1);
             hurt(g, w, u.atk * u.dashMult * (u.side ? 1 : atkMult(g, u)), u, u.boss ? 'slam' : 'splash', u.el);
-            if (!w.dead) { knock(g, w, u.dashKb, u); if (u.tr.horns) apply(g, w, 'fear', u.tr.horns.fear, 0, u); if (u.tr.plow) apply(g, w, 'chill', u.tr.plow.chill, 0, u); }
+            if (!w.dead) { knock(g, w, u.dashKb, u); if (u.tr.horns) apply(g, w, 'fear', u.tr.horns.fear, 0, u); if (u.tr.plow) apply(g, w, 'root', u.tr.plow.root, 0, u); }
             if (w.fort || w.boss && !u.boss) { u.dash = 0; break; }
             if (u.boss && u.express) { u.mass += mass; if (u.mass > u.express.stop * g.pow) { u.dash = 0; addPoise(g, u, 80); emit(g, { t: 'trainStop', id: u.id, x: u.x, lane: u.lane }); } }
             else if (w.kbRes >= 0.8 && !w.boss) { u.dash = 0; break; }

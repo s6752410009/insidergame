@@ -6330,6 +6330,12 @@ soloApi.post('/result', async function(req, res) {
     }
     try {
         await ensurePersistedPlayer(playerId);
+    } catch (error) {
+        // ฐานข้อมูลสะดุด ไม่ใช่ผลผิด: ให้ client เก็บรอบไว้ส่งใหม่ และไม่โชว์ข้อความของฐานข้อมูล
+        console.error('[solo] player store unavailable:', error.message);
+        return res.status(503).json({ success: false, error: 'ระบบไม่ว่างชั่วคราว ลองใหม่อีกครั้ง', retry: true });
+    }
+    try {
         const game = req.soloGame;
         const now = new Date();
         // งานตรวจที่กินเวลา (เช่น เล่นซ้ำทั้งรอบ) ทำแบบ async ก่อน แล้วค่อยอ่าน-แก้-เขียนสถิติโดยไม่มี await คั่น
@@ -6351,7 +6357,8 @@ soloApi.post('/result', async function(req, res) {
         });
     } catch (error) {
         // retry: ยังไม่ได้ตรวจผล (ระบบไม่ว่าง) ส่งรอบเดิมใหม่ได้ · ไม่มี = ผลนี้ถูกปฏิเสธ
-        return res.status(error.retry ? error.status || 503 : 400).json({ success: false, error: error.message || 'บันทึกผลไม่สำเร็จ', ...(error.retry ? { retry: true } : {}) });
+        // ข้อความที่เกมเขียนเองเป็นภาษาไทยเสมอ อย่างอื่นคือ error ภายใน
+        return res.status(error.retry ? error.status || 503 : 400).json({ success: false, error: /[ก-๙]/.test(error.message || '') ? error.message : 'บันทึกผลไม่สำเร็จ', ...(error.retry ? { retry: true } : {}) });
     }
 });
 soloApi.get('/stats', function(req, res) {

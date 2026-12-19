@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+/**
+ * ศึกปากซอย — เครื่องเกมล้วน (ไม่เปิดเซิร์ฟเวอร์): ข้อมูลครบ, กำหนดแน่นอน, replay ตรง, ของปลอมโดนปฏิเสธ, กติการายวัน, ความยากมีจริง
+ *   SOI_FULL=1  เพิ่มการวัดยาว (ราว 15 นาที): ทุกโปรไฟล์ทุกด่าน + ปิดของทีละอย่างแล้วต้องเห็นผล
+ */
+const assert = require('assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const D = require('../public/js/solo/soi-defs');
+const S = require('../public/js/solo/soi-stages');
+const C = require('../public/js/solo/soi-core');
+const P = require('../public/js/solo/soi-progress');
+const A = require('./soi-autoplayer');
+const soi = require('../games/solo/soi');
+
+const FULL = process.env.SOI_FULL === '1', t0 = Date.now();
+const step = name => console.log(`  ${name} (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
+const rejects = (fn, why) => { let e = null; try { fn(); } catch (x) { e = x; } assert.ok(e, why); assert.ok(!e.retry, why + ' must be final'); assert.match(e.message, /[ก-๙]/, why); };
+
+// ---------- ข้อมูลครบและไม่พึ่งของที่ไม่แน่นอน ----------
+for (const f of ['defs', 'stages', 'core', 'auto']) {
+    const src = fs.readFileSync(path.join(__dirname, `../public/js/solo/soi-${f}.js`), 'utf8');
+    assert.ok(!/Math\.(random|sin|cos|tan|atan2?|pow|exp|log)\b|new Date|Date\.now|performance\.|\*\*/.test(src), `soi-${f}.js must stay deterministic`);
+}
+assert.equal(D.UNIT_IDS.length, 24); assert.equal(D.ENEMY_IDS.length, 18); assert.equal(D.BOSS_IDS.length, 6); assert.equal(S.STAGES.length, 50);
+assert.ok(D.RELIC_IDS.length >= 30); assert.ok(P.ACHIEVEMENTS.length >= 25);
+const skillIds = [];
+D.UNIT_IDS.forEach(id => { const u = D.UNITS[id]; assert.equal(new Set(u.names).size, 4); D.SLOTS.forEach(s => { assert.ok(u[s].title && u[s].desc, id + s); skillIds.push(u[s].id); }); });
+assert.equal(new Set(skillIds).size, 96, 'every unit ability is its own');
+D.BOSS_IDS.forEach(id => assert.ok(D.BOSSES[id].phases.length >= 2, id));
+S.STAGES.forEach((s, i) => { assert.equal(s.goals.length, 3, s.id); if (i && !s.boss) assert.ok(Object.keys(s.tw).length, s.id + ' needs a twist'); Object.keys(s.tw).forEach(t => assert.ok(D.TWISTS[t], t)); s.goals.slice(1).forEach(g => assert.ok(g.n > 0 || g.t === 'rage' || g.t === 'cart', s.id + ' trivial goal ' + g.t)); assert.ok(S.getStage(s.id, true).k > s.k * 0.9, s.id + ' hard'); });
+assert.equal(S.getStage('__proto__'), null);
+step('data');
+
+// ---------- กำหนดแน่นอน + replay ----------
+const daily = seed => Object.assign({ mode: 'daily', seed }, S.dailySetup(seed, C.hashString(seed)));
+const samples = [A.loadout(S.getStage('2-6')), A.loadout(S.getStage('5-10')), A.loadout(S.getStage('4-4', true)), A.ranked('tower', 'tower-smoke', 1), daily('daily-smoke')];
+samples.forEach((cfg, n) => {
+    const seed = cfg.seed || 'det' + n, a = A.play(cfg, 'expert', seed), b = A.play(cfg, 'expert', seed);
+    assert.equal(C.snapshot(a.game), C.snapshot(b.game), 'same seed, same battle');
+    const run = JSON.parse(JSON.stringify(C.exportRun(a.game, 'smoke-run'))); assert.equal(C.checkRun(run), null); assert.ok(JSON.stringify(run).length < 95000, 'fits the JSON body limit');
+    for (const size of [1e6, 37]) { const r = C.createReplay(run); while (!r.run(size)); assert.equal(r.error, null); assert.equal(C.snapshot(r.game), C.snapshot(a.game), 'replay equals the battle'); assert.deepEqual(C.result(r.game), a.result); }
+    const moved = JSON.parse(JSON.stringify(run)), i = moved.log.findIndex(x => x[1] === 0); moved.log[i][2] = moved.log[i][2] ? 0 : 1; moved.log[i][0] = Math.max(0, moved.log[i][0] - 1);
+    const r = C.createReplay(moved); while (!r.run(5000)); assert.ok(r.error || C.snapshot(r.game) !== C.snapshot(a.game), 'an edited log never gives the same result');
+});
+{ // คิดราคาเล่นซ้ำ: รอบยาวสุดต้องไม่แพงเกิน
+    const g = C.createGame(A.ranked('tower', 'tower-cost', 0)), t = process.hrtime.bigint(); let n = 0; while (!g.over && n < 20000) { if (g.offer) C.act(g, 'relic', 0); C.step(g); n++; }
+    assert.ok(Number(process.hrtime.bigint() - t) / n < 400000, 'a tick stays cheap');
+}
+step('determinism and replay');
+
+// ---------- ของปลอม ----------
+const day = new Date('2026-12-20T05:00:00Z'), ctx = { now: day };
+const fresh = P.normalize(null), campaign = (data, stageId, seed, bot) => A.play(P.buildRun(data, { mode: 'campaign', stageId, seed, deck: data.deck, dish: 'chilli', ability: 'airhorn' }).run, bot || 'expert', seed);
+let first = null; for (let i = 0; !first; i++) { const r = campaign(fresh, '1-1', 'w' + i); if (r.result.win) first = r; }
+const good = C.exportRun(first.game, 'run-000001'), send = (data, patch, c) => soi.recordResult(data, Object.assign({}, good, patch), c || ctx);
+const after = send(fresh, { score: 1e9, stars: 3 });
+assert.equal(after.lastResult.score, first.result.score); assert.equal(after.plays, 1);
+assert.equal(send(after, {}).coins, after.coins, 'a resent run is not counted again'); assert.ok(soi.isRepeat(after, good));
+rejects(() => send(after, { runId: 'run-000002' }), 'same seed, new runId');
+rejects(() => send(fresh, { units: { dog: { lv: 10, evo: 2, branch: 'A' } }, log: good.log, deck: ['dog'] }), 'claimed levels');
+[{ deck: ['elephant'] }, { deck: ['dog', 'dog'] }, { deck: [] }, { deck: ['__proto__'] }, { stageId: '5-1' }, { stageId: 'constructor' }, { mode: 'hard' }, { mode: 'x' }, { seed: 'daily-2026-12-20-aaaaaaaaaa' }, { seed: 'tower-1' }, { seed: '../x' }, { log: null }, { log: [[1, 2]] }, { log: [[5, 0, 0], [4, 0, 0]] }, { log: [[1, 97, 0]] }, { log: [[1e9, 0, 0]] }, { log: [] }, { runId: 'x' }, { runId: { a: 1 } }, { dish: 'durian' }, { dish: 'toString' }]
+    .forEach((p, i) => rejects(() => send(fresh, Object.assign({ seed: 'forged-' + i }, p)), JSON.stringify(p)));
+[null, 1, 'x', [], {}].forEach(b => rejects(() => soi.recordResult(fresh, b, ctx), 'body ' + JSON.stringify(b)));
+step('forged results');
+
+// ---------- ส่งพร้อมกัน / คิวตรวจ ----------
+const concurrency = (async () => {
+    const payload = Object.assign({}, good), v = await Promise.allSettled([soi.verifyResult(fresh, payload, { now: day, playerId: 'p1' }), soi.verifyResult(fresh, payload, { now: day, playerId: 'p1' })]);
+    assert.equal(v.filter(x => x.status === 'fulfilled').length, 1); const no = v.find(x => x.status === 'rejected').reason; assert.equal(no.status, 429); assert.equal(no.retry, true);
+    const crowd = await Promise.allSettled(Array.from({ length: 40 }, (_, i) => soi.verifyResult(fresh, payload, { now: day, playerId: 'q' + i }))); const refused = crowd.filter(x => x.status === 'rejected');
+    assert.ok(refused.length && refused.every(x => x.reason.status === 503 && x.reason.retry)); assert.ok(crowd.some(x => x.status === 'fulfilled'));
+    let late = 0, last = Date.now(); const beat = setInterval(() => { late = Math.max(late, Date.now() - last - 5); last = Date.now(); }, 5);
+    const big = daily(soi._internal.dailySeed('2026-12-20')), run = C.exportRun(A.play(big, 'expert', big.seed).game, 'run-big001'); last = Date.now(); late = 0;
+    const open = P.normalize(Object.assign({}, fresh, { daily: { open: { date: '2026-12-20', runId: 'run-big001', at: day.getTime() } } }));
+    await soi.verifyResult(open, run, { now: new Date(day.getTime() + 3600000), playerId: 'big' }); clearInterval(beat); assert.ok(late < 80, 'checking a long run leaves the server responsive, worst gap ' + late + ' ms');
+
+    // ---------- รายวัน ----------
+    const seed = soi._internal.dailySeed('2026-12-20'), idle = C.exportRun(A.play(daily(seed), 'idle', seed).game, 'run-daily1'), at = ms => ({ now: new Date(day.getTime() + ms) });
+    const withOpen = (date, when) => P.normalize(Object.assign({}, fresh, { daily: { open: { date, runId: 'run-daily1', at: when } } }));
+    rejects(() => soi.recordResult(fresh, idle, at(0)), 'a run needs a start'); rejects(() => soi.recordResult(withOpen('2026-12-20', day.getTime()), idle, at(1000)), 'too fast');
+    rejects(() => soi.recordResult(withOpen('2026-12-20', day.getTime()), Object.assign({}, idle, { runId: 'run-daily9' }), at(600000)), 'practice waits for the ranked run');
+    const done = soi.recordResult(withOpen('2026-12-20', day.getTime()), idle, at(600000)); assert.equal(done.lastResult.ranked, true); assert.equal(done.daily.streak, 1);
+    assert.equal(soi.recordResult(withOpen('2026-12-20', day.getTime()), idle, at(75 * 60000)).daily.last.late, true);
+    // เริ่ม 23:55 จบ 00:05 เวลาไทย: ยังนับเป็นของวันที่เริ่ม · วันก่อนหน้านั้นหมดเวลา
+    const eve = Date.parse('2026-12-20T16:55:00Z'); assert.equal(P.bangkokDate(new Date(eve)), '2026-12-20'); assert.equal(P.bangkokDate(new Date(eve + 600000)), '2026-12-21');
+    const over = soi.recordResult(withOpen('2026-12-20', eve), idle, { now: new Date(eve + 600000) }); assert.equal(over.lastResult.ranked, true); assert.equal(over.daily.lastDate, '2026-12-20');
+    rejects(() => soi.recordResult(withOpen('2026-12-20', eve), idle, { now: new Date(eve + 30 * 3600000) }), 'the day is over');
+    assert.notEqual(soi._internal.dailySeed('2026-12-21'), seed);
+    step('verification queue and daily rules');
+
+    // ---------- ร้าน ----------
+    const rich = P.normalize(Object.assign({}, fresh, { coins: 1e6 })), u = rich.deck[0], b1 = P.buy(rich, 'level', u, 2); assert.ok(b1.ok); assert.ok(!P.buy(b1.data, 'level', u, 2).ok, 'a repeated purchase is stale');
+    assert.ok(!P.buy(fresh, 'level', u, 2).ok); assert.ok(!P.buy(rich, 'evolve', u, 1).ok); assert.ok(!P.buy(rich, 'unit', 'constructor').ok);
+
+    // ---------- ความยากมีจริง ----------
+    const N = FULL ? 10 : 5, M = FULL ? 10 : 3, show = [], byDistrict = {}, lanes = {};
+    for (const st of S.STAGES) {
+        const cfg = A.loadout(st), x = A.trial(cfg, 'expert', N), need = N === 5 ? 4 : 8;
+        assert.ok(x.wins >= need, `${st.id}: expert wins ${x.wins}/${N}`);
+        let three = x.three, i = 0; const rec = (A.DECKS[st.id] || {}).three; while (!three && i < 24) { three += A.play(A.loadout(st, rec), 'expert', 'three' + i++).result.stars === 3 ? 1 : 0; }
+        assert.ok(three, st.id + ': three stars are reachable');
+        assert.ok(!A.play(cfg, 'idle', 's0').result.win, st.id + ': doing nothing loses');
+        const c = A.trial(cfg, 'clumsy', N), d = byDistrict[st.district] || (byDistrict[st.district] = { c: 0, n: 0, bc: 0, bn: 0 }); d.c += c.wins; d.n += N; if (st.boss) { d.bc += c.wins; d.bn += N; }
+        if (st.district > 1) A.MINDLESS.forEach(p => {
+            const m = A.trial(cfg, p, M), cap = st.boss ? (M === 3 ? 1 : 1) : M * 0.35; lanes[p] = (lanes[p] || 0) + m.wins;
+            assert.ok(m.wins <= Math.max(1, cap), `${st.id}: ${p} wins ${m.wins}/${M}`); assert.equal(m.three, 0, `${st.id}: ${p} must not earn three stars`);
+        });
+    }
+    Object.keys(byDistrict).forEach(k => show.push(`${k}:${Math.round(100 * byDistrict[k].c / byDistrict[k].n)}%`));
+    const rate = Object.values(byDistrict).map(d => d.c / d.n); assert.ok(rate[0] > rate[2] && rate[2] > rate[4] - 0.05 && rate[4] < 0.75 && rate[4] > 0.2, 'difficulty rises: ' + show);
+    Object.keys(lanes).forEach(p => assert.ok(lanes[p] / (40 * M) <= 0.1, `${p} overall ${lanes[p]}/${40 * M}`));
+    step('difficulty, clumsy player by district ' + show.join(' '));
+
+    const sweep = (kind, n, filter) => { const out = execFileSync(process.execPath, [path.join(__dirname, 'soi-autoplayer.js'), 'ablate', kind, String(n || 0), filter || ''], { encoding: 'utf8' }); return /(\d+) tested, (\d+) without effect: ?(.*)/.exec(out); };
+    if (FULL) ['combos', 'clans', 'rules', 'relics', 'skills', 'twists', 'bosses', 'dishes', 'abilities', 'modifiers'].forEach(k => { const m = sweep(k); console.log(`  ${k}: ${m[1]} tested, without effect: ${m[3] || 'none'}`); assert.equal(m[2], '0', k + ': ' + m[3]); });
+    else { assert.equal(sweep('combos', 40, 'freeze')[2], '0', 'freeze combo matters'); assert.equal(sweep('placebo', 40, 'placebo 3')[2], '1', 'the test rejects a placebo'); }
+    step('ablation');
+    console.log('soi engine: ok');
+})();
+concurrency.catch(e => { console.error(e); process.exit(1); });

@@ -14,8 +14,8 @@ const P = require('../../public/js/solo/soi-progress');
 const GAME_ID = 'soi';
 const SLICE_MS = 8;             // เล่นซ้ำต่อช่วงไม่เกินเท่านี้ แล้วคืนคิวให้งานอื่น
 const MAX_ACTIVE = 2, MAX_WAITING = 24;
-const START_RETRY_MS = 10 * 1000;       // /daily/start ซ้ำด้วย runId เดิมในช่วงนี้ = เน็ตหลุด ไม่ใช่โหลดหน้าใหม่
-const PAUSE_BUDGET_MS = 10 * 60 * 1000; // รอบรายวัน: เวลาพัก + เวลาส่งผลซ้ำ รวมกันได้ไม่เกินนี้
+const START_RETRY_MS = 60 * 1000;       // /daily/start ซ้ำด้วย runId เดิมในช่วงนี้ = เน็ตหลุด ไม่ใช่โหลดหน้าใหม่
+const PAUSE_BUDGET_MS = 60 * 60 * 1000; // รอบรายวัน: เวลาพัก + เวลาส่งผลซ้ำ รวมกันได้ไม่เกินนี้
 const TOWER_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_SPEED = 2;                    // หน้าเว็บเร่งได้ x2
 const DAILY_SECRET = process.env.SOI_DAILY_SECRET || process.env.SESSION_SECRET || 'soi-daily';
@@ -132,7 +132,7 @@ function recordResult(prevData, payload, ctx) {
         const passed = now.getTime() - info.data.daily.open.at;
         if (tooFast(passed)) fail('เวลาเร็วเกินกว่าที่คนเล่นได้');
         ranked = passed <= played + PAUSE_BUDGET_MS;
-        if (!ranked) abandonDaily(info.data, info.date);
+        if (!ranked) abandonDaily(info.data, info.date).daily.last.late = true; // ส่งช้า ไม่ใช่ออกกลางคัน
     }
     if (info.run.mode === 'tower') {
         if (tooFast(now.getTime() - info.data.tower.open.at)) fail('เวลาเร็วเกินกว่าที่คนเล่นได้');
@@ -188,7 +188,7 @@ function registerRoutes(router, helpers) {
         try {
             await ensurePersistedPlayer(playerId);
         } catch (error) {
-            return res.status(403).json({ success: false, error: 'เปิดหน้าใหม่แล้วลองอีกครั้ง' });
+            return res.status(503).json({ success: false, error: 'ระบบไม่ว่างชั่วคราว ลองใหม่อีกครั้ง', retry: true });
         }
         // หลังจากนี้ไม่มี await: อ่าน-แก้-เขียนในจังหวะเดียว
         return handler(req.body && typeof req.body === 'object' ? req.body : {}, playerId, res);
@@ -199,7 +199,7 @@ function registerRoutes(router, helpers) {
         const open = data && data.daily.open && data.daily.open.date === date ? data.daily.open : null;
         const last = data && data.daily.last && data.daily.last.date === date ? data.daily.last : null;
         // seed ออกให้ตอน /daily/start เท่านั้น (ไม่งั้นซ้อมก่อนเริ่มรอบจัดอันดับได้) · สำรับกับกติกาดูก่อนได้
-        return { date, seed: last ? seed : null, deck: setup.deck, units: setup.units, dish: setup.dish, dishLv: setup.dishLv, ability: setup.ability, modifiers: setup.modifiers, rounds: S.DAILY_ROUNDS, started: Boolean(open), closed: Boolean(last), rankedRunId: open ? open.runId : null, result: last, streak: data ? P.liveStreak(data, date) : 0 };
+        return { date, seed: last ? seed : null, deck: setup.deck, units: setup.units, dish: setup.dish, dishLv: setup.dishLv, ability: setup.ability, modifiers: setup.modifiers, rounds: S.DAILY_ROUNDS, started: Boolean(open), closed: Boolean(last), rankedRunId: open ? open.runId : null, openAgeMs: open ? now.getTime() - open.at : 0, startRetryMs: START_RETRY_MS, result: last, streak: data ? P.liveStreak(data, date) : 0 };
     }
 
     router.get('/state', (req, res) => {
