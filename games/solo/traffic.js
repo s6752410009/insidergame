@@ -14,7 +14,8 @@ const P = require('../../public/js/solo/traffic-progress');
 const GAME_ID = 'traffic';
 const SLICE_MS = 8;             // เล่นซ้ำต่อช่วงไม่เกินเท่านี้ แล้วคืนคิวให้งานอื่น
 const MAX_ACTIVE = 2, MAX_WAITING = 24;
-const RANKED_TTL_MS = 6 * 60 * 60 * 1000;
+const START_RETRY_MS = 10 * 1000;       // /daily/start ซ้ำด้วย runId เดิมในช่วงนี้ = เน็ตหลุด ไม่ใช่โหลดหน้าใหม่
+const PAUSE_BUDGET_MS = 10 * 60 * 1000; // รอบจัดอันดับ: เวลาพัก + เวลาส่งผลซ้ำ รวมกันได้ไม่เกินนี้
 const DAILY_SECRET = process.env.TRAFFIC_DAILY_SECRET || process.env.SESSION_SECRET || 'traffic-daily';
 const DEBUG_ACTIONS = ['reveal', 'unlock', 'lock', 'hearts', 'event', 'spawn', 'skip', 'win'];
 
@@ -25,6 +26,14 @@ function busy(message, status) { throw Object.assign(new Error(message), { statu
 /** seed ของวัน: เดาล่วงหน้าไม่ได้ (ไม่งั้นซ้อมของพรุ่งนี้ได้ก่อน) */
 function dailySeed(date) {
     return `daily-${date}-${crypto.createHmac('sha256', DAILY_SECRET).update(`traffic|${date}`).digest('hex').slice(0, 10)}`;
+}
+
+/** รอบจัดอันดับของวันนั้นจบแล้ว (มีผล หรือถูกทิ้งไป) — หลังจากนี้เป็นการซ้อม */
+function dailyClosed(data, date) { return Boolean(data.daily.last && data.daily.last.date === date); }
+/** ทิ้งรอบ/โหลดหน้าใหม่: ปิดด้วยคะแนนที่ server มี = 0 */
+function abandonDaily(data, date) {
+    data.daily.last = { date, score: 0, ticks: 0, stage: 0, cleared: 0, abandoned: true };
+    return data;
 }
 
 /** ตรวจทุกอย่างที่ไม่ต้องเล่นซ้ำ → { duplicate } หรือ { run, date } */
@@ -43,6 +52,12 @@ function inspect(prevData, payload, now) {
         date = P.dateFromDailySeed(run.seed);
         const today = P.bangkokDate(now);
         if (!date || (date !== today && date !== P.shiftDate(today, -1)) || run.seed !== dailySeed(date)) fail('ด่านประจำวันนี้หมดเวลาแล้ว');
+        const open = data.daily.open;
+        const ours = open && open.date === date;
+        if (!dailyClosed(data, date)) {
+            if (!ours) fail('ยังไม่ได้เริ่มด่านประจำวัน');
+            if (open.runId !== body.runId) fail('เล่นรอบจัดอันดับให้จบก่อน แล้วค่อยซ้อม');
+        }
     } else if (run.seed.startsWith('daily-')) fail('ข้อมูลการเล่นไม่ถูกต้อง');
     else if (data.recent.some(r => r.seed === run.seed && r.mode === run.mode)) fail('รอบนี้ส่งผลไปแล้ว');
 
@@ -119,12 +134,13 @@ function recordResult(prevData, payload, ctx) {
     }
     let ranked = false;
     if (info.run.mode === 'daily') {
-        const open = info.data.daily.open, last = info.data.daily.last;
-        if (open && open.runId === info.runId && open.date === info.date && !(last && last.date === info.date)) {
+        const open = info.data.daily.open;
+        if (!dailyClosed(info.data, info.date)) { // inspect รับรองแล้วว่า open เป็นของรอบนี้
             const passed = now.getTime() - open.at;
             // รอบจัดอันดับต้องใช้เวลาจริงเท่ากับที่เล่น (จำลองล่วงหน้าแล้วส่งทันทีไม่ได้)
             if (passed < result.ticks / C.HZ * 1000 * 0.95 - 3000) fail('เวลาเร็วเกินกว่าที่คนเล่นได้');
-            ranked = passed < RANKED_TTL_MS;
+            ranked = passed <= result.ticks / C.HZ * 1000 + PAUSE_BUDGET_MS;
+            if (!ranked) abandonDaily(info.data, info.date);
         }
     }
     return P.mergeRun(info.data, { runId: info.runId, result, ranked, date: info.date }, now.toISOString());
@@ -146,7 +162,7 @@ function leaderboardEntry(data) {
 function dailyEntry(date) {
     return data => {
         const last = data && data.daily && data.daily.last;
-        if (!last || last.date !== date) return null;
+        if (!last || last.date !== date || last.abandoned) return null;
         return { score: last.score, label: `${last.score.toLocaleString('en-US')} คะแนน · ${Math.floor(last.ticks / C.HZ / 60)}:${String(Math.floor(last.ticks / C.HZ) % 60).padStart(2, '0')}` };
     };
 }
@@ -185,7 +201,8 @@ function registerRoutes(router, helpers) {
         const date = P.bangkokDate(now), seed = dailySeed(date);
         const open = data && data.daily.open && data.daily.open.date === date ? data.daily.open : null;
         const last = data && data.daily.last && data.daily.last.date === date ? data.daily.last : null;
-        return { date, seed, city: L.endlessLevel(seed, C.hashString(seed)).kind, modifiers: C.dailyModifiers(seed), started: Boolean(open), rankedRunId: open ? open.runId : null, result: last, streak: data ? P.liveStreak(data, date) : 0 };
+        // seed ออกให้ตอน /daily/start เท่านั้น (ไม่งั้นซ้อมก่อนเริ่มรอบจัดอันดับได้)
+        return { date, seed: last ? seed : null, city: L.endlessLevel(seed, C.hashString(seed)).kind, modifiers: C.dailyModifiers(seed), started: Boolean(open), closed: Boolean(last), rankedRunId: open ? open.runId : null, result: last, streak: data ? P.liveStreak(data, date) : 0 };
     }
 
     router.get('/state', (req, res) => {
@@ -197,13 +214,17 @@ function registerRoutes(router, helpers) {
     post('/daily/start', 'daily', 20, (body, playerId, res) => {
         const now = new Date(), data = read(playerId), date = P.bangkokDate(now);
         if (typeof body.runId !== 'string' || !/^[a-z0-9-]{6,40}$/.test(body.runId)) return res.status(400).json({ success: false, error: 'ข้อมูลรอบนี้ไม่ครบ' });
-        let ranked = false;
-        if (!data.daily.open || data.daily.open.date !== date) {
-            data.daily.open = { date, runId: body.runId, at: now.getTime() };
+        const open = data.daily.open && data.daily.open.date === date ? data.daily.open : null;
+        let ranked = false, abandoned = false;
+        if (!dailyClosed(data, date)) {
+            if (!open) {
+                data.daily.open = { date, runId: body.runId, at: now.getTime() };
+                ranked = true;
+            } else if (open.runId === body.runId && now.getTime() - open.at < START_RETRY_MS) ranked = true;
+            else { abandonDaily(data, date); abandoned = true; } // เริ่มใหม่ทั้งที่รอบแรกยังไม่จบ = ทิ้งรอบแรก
             soloStats.setData(playerId, GAME_ID, data);
-            ranked = true;
-        } else ranked = data.daily.open.runId === body.runId && !(data.daily.last && data.daily.last.date === date);
-        return res.json({ success: true, ranked, daily: dailyInfo(data, now) });
+        }
+        return res.json({ success: true, ranked, abandoned, seed: dailySeed(date), pauseBudgetSec: PAUSE_BUDGET_MS / 1000, daily: { ...dailyInfo(data, now), seed: dailySeed(date) } });
     });
     router.get('/daily/leaderboard', (req, res) => {
         const date = P.bangkokDate(new Date());

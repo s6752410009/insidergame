@@ -43,7 +43,7 @@ const win = levelId => { for (let i = 1; ; i++) { const r = A.playRun({ mode: 'c
         assert.equal((await anon.call('POST', api + '/buy', { kind: 'tool', id: 'officer', level: 1 })).status, 403);
         await a.login(randomUUID()); await boss.login(admin);
         let r = await a.call('GET', api + '/state');
-        assert.equal(r.status, 200); assert.equal(r.json.isAdmin, false); assert.equal(r.json.data.coins, 0); assert.equal(r.json.daily.modifiers.length, 2); assert.equal((await boss.call('GET', api + '/state')).json.isAdmin, true);
+        assert.equal(r.status, 200); assert.equal(r.json.isAdmin, false); assert.equal(r.json.data.coins, 0); assert.equal(r.json.daily.modifiers.length, 2); assert.equal(r.json.daily.seed, null, 'seed is not public before the ranked run starts'); assert.equal((await boss.call('GET', api + '/state')).json.isAdmin, true);
 
         const w = win('1-1');
         r = await a.call('POST', api + '/result', { ...body(w.game, 'api-run-0001'), score: 9e9 });
@@ -62,10 +62,14 @@ const win = levelId => { for (let i = 1; ; i++) { const r = A.playRun({ mode: 'c
         r = await a.call('POST', api + '/buy', { kind: 'skin', id: 'future' }); assert.equal(r.status, 400);
         assert.equal((await a.call('POST', api + '/buy', 'kind=tool', 'application/x-www-form-urlencoded')).status, 415);
 
-        r = await a.call('POST', api + '/daily/start', { runId: 'api-daily-1' }); assert.equal(r.json.ranked, true); const seed = r.json.daily.seed;
-        assert.equal((await a.call('POST', api + '/daily/start', { runId: 'api-daily-2' })).json.ranked, false);
+        r = await a.call('POST', api + '/daily/start', { runId: 'api-daily-1' }); assert.equal(r.json.ranked, true); const seed = r.json.seed; assert.ok(seed);
+        assert.equal((await a.call('POST', api + '/daily/start', { runId: 'api-daily-1' })).json.ranked, true, 'lost reply can be retried');
+        assert.equal((await a.call('GET', api + '/state')).json.daily.seed, null);
         const d = A.playRun({ mode: 'daily', seed, tools: [] }, 'idle').game;
         r = await a.call('POST', api + '/result', body(d, 'api-daily-1')); assert.equal(r.status, 400); assert.match(r.json.error, /เร็วเกิน/);
+        r = await a.call('POST', api + '/result', body(d, 'api-daily-2')); assert.equal(r.status, 400, 'no practice while the ranked run is open'); assert.ok(!r.json.retry);
+        r = await a.call('POST', api + '/daily/start', { runId: 'api-daily-2' }); assert.equal(r.json.ranked, false); assert.equal(r.json.abandoned, true); assert.equal(r.json.daily.result.score, 0);
+        assert.equal((await a.call('POST', api + '/daily/start', { runId: 'api-daily-1' })).json.ranked, false);
         r = await a.call('POST', api + '/result', body(d, 'api-daily-2')); assert.equal(r.status, 200); assert.equal(r.json.data.lastResult.ranked, false);
         r = await a.call('GET', api + '/daily/leaderboard'); assert.deepEqual(r.json.entries, []);
 

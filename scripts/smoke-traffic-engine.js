@@ -458,6 +458,10 @@ test('daily: first started run is ranked, real time required, practice never ran
     assert.equal(G._internal.dailyEntry('2026-12-19')(d).score, d.daily.last.score); assert.equal(G._internal.dailyEntry('2026-12-20')(d), null);
     const p = G.recordResult(d, post({ game: g }, 'run-practice'), ctx); assert.equal(p.lastResult.ranked, false); assert.equal(p.lastResult.coins - p.lastResult.achievements.length * 20, 0);
     assert.throws(() => G.recordResult({ daily: { open: { date: '2026-12-19', runId: 'run-ranked', at: now.getTime() - 5000 } } }, post({ game: g }, 'run-ranked'), ctx), /เร็วเกิน/);
+    assert.throws(() => G.recordResult(null, post({ game: g }, 'run-nostart'), ctx), /ยังไม่ได้เริ่ม/);
+    assert.throws(() => G.recordResult(open, post({ game: g }, 'run-other1'), ctx), /จัดอันดับให้จบ/);
+    const slow = JSON.parse(key(open)); slow.daily.open.at -= 11 * 60000; const late = G.recordResult(slow, post({ game: g }, 'run-ranked'), ctx);
+    assert.equal(late.lastResult.ranked, false); assert.ok(late.daily.last.abandoned); assert.equal(G._internal.dailyEntry('2026-12-19')(late), null);
     assert.throws(() => G.recordResult(null, post({ game: g }, 'run-oldday'), { playerId: 'p', now: new Date('2026-12-25T05:00:00Z') }), /หมดเวลา/);
 });
 test('replay is chunked: the event loop keeps running', async () => {
