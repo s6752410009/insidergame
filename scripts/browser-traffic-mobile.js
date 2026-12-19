@@ -117,6 +117,29 @@ async function checkHub(page, label) {
     }
     await page.locator('#tfNav-map').tap();
 }
+/** แถบความเร็ว: เห็นครบ 4 ปุ่มติดกับเมือง ตัวเลขอ่านออกทุกสถานะ ปุ่มที่ใช้อยู่เป็นสีแดงปุ่มเดียว */
+async function checkSpeeds(page, label) {
+    for (const n of [1, 2, 4, 8]) {
+        await page.locator(`[data-speed="${n}"]`).click(); await delay(40);
+        const r = await page.evaluate(n => {
+            const rgb = c => c.match(/[\d.]+/g).map(Number), lum = c => { const [a, b, d] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * a + 0.7152 * b + 0.0722 * d; };
+            const bad = [], stage = document.getElementById('tfStage').getBoundingClientRect(), box = document.getElementById('tfSpeeds').getBoundingClientRect();
+            if (innerWidth > 900 && stage.height < innerHeight * 0.9) bad.push('speed bar eats the map');
+            if (window.TrafficUI.play.speed !== n) bad.push('speed is ' + window.TrafficUI.play.speed);
+            if (Math.max(stage.left - box.right, box.left - stage.right, stage.top - box.bottom, box.top - stage.bottom) > 8) bad.push('far from the map');
+            document.querySelectorAll('[data-speed]').forEach(b => {
+                const st = getComputedStyle(b), x = b.getBoundingClientRect(), bg = rgb(st.backgroundColor), fg = rgb(st.color), on = Number(b.dataset.speed) === n, a = lum(fg), c = lum(bg), ratio = (Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05);
+                if (bg[3] === 0 || ratio < 4.5) bad.push(`${b.textContent} contrast ${ratio.toFixed(1)}`);
+                if (x.width < 44 || x.height < 44) bad.push(`${b.textContent} is ${x.width}x${x.height}`);
+                const red = bg[0] > 180 && bg[1] < 90 && bg[2] < 90;
+                if (red !== on || (b.getAttribute('aria-pressed') === 'true') !== on) bad.push(`${b.textContent} ${on ? 'is not' : 'is'} marked as current`);
+                const top = document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2); if (top !== b) bad.push(b.textContent + ' is covered');
+            });
+            return bad;
+        }, n);
+        assert.deepEqual(r, [], `speed ×${n} ${label}`);
+    }
+}
 const startDebug = (page, cfg) => page.evaluate(c => { window.TrafficUI.close(true); window.TrafficUI.play.start(c); }, cfg);
 
 (async () => {
@@ -145,7 +168,7 @@ const startDebug = (page, cfg) => page.evaluate(c => { window.TrafficUI.close(tr
         await waitState(page, 'card'); await waitState(page, 'run');
         await page.waitForFunction(() => !document.getElementById('tfHand').hidden, null, { timeout: 60000 });
         await shot(page, 'hand');
-        await page.locator('#tfSpeed').tap();
+        await page.locator('[data-speed="2"]').tap();
         assert.equal((await playUntil(page, s => s.over)).over, 'win');
         await page.waitForSelector('.is-result .tf-bigstars .on');
         await page.waitForFunction(() => /ส่งใหม่ให้อัตโนมัติ/.test(document.getElementById('tfSave').textContent), null, { timeout: 8000 });
@@ -154,8 +177,28 @@ const startDebug = (page, cfg) => page.evaluate(c => { window.TrafficUI.close(tr
         assert.equal(s.data.levels['1-1'].wins, 1); assert.equal(s.data.plays, 1, 'a retried result counts once');
         await shot(page, 'result-win'); step('1-1 won by taps, 503 retried once');
 
-        // ด่านต่อไปในแตะเดียว → พัก เวลาหยุด → เล่นต่อมีนับถอยหลัง → สลับแท็บพักเอง → รีเฟรชแล้วเล่นต่อได้
-        await page.locator('[data-act="next"]').tap();
+        await page.locator('[data-act="next"]').tap(); assert.equal(await page.evaluate(() => window.TrafficUI.play.game.levelId), '1-2');
+
+        // ×8: เดินทุก tick, แตะลงตรง tick ที่เห็น, เล่นซ้ำได้ผลเดิม
+        const fast = await page.evaluate(() => new Promise(done => {
+            const P = window.TrafficUI.play, C = window.TrafficCore; window.TrafficUI.close(true);
+            P.start({ mode: 'endless', seed: 'fast8', tools: [], skin: 'city' }); document.querySelector('[data-speed="8"]').click();
+            const g = P.game; let steps = 0, n = 0, begun = 0;
+            const stage = document.getElementById('tfStage'), q = { x: 0, y: 0 };
+            (function watch() {
+                if (P.state === 'card') stage.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 9, clientX: 5, clientY: 200 }));
+                if (P.state === 'run' && !begun) begun = performance.now();
+                if (P.state === 'run' && ++n % 12 === 0) { const t = g.nodes.find(x => x.open && !x.passive && x.type === 'x'), b = stage.getBoundingClientRect(); P.scene.toCss(t.x, t.y, q); const o = { bubbles: true, pointerId: 7, clientX: q.x + b.left, clientY: q.y + b.top }, at = g.tick; stage.dispatchEvent(new PointerEvent('pointerdown', o)); window.dispatchEvent(new PointerEvent('pointerup', o)); const last = C.exportRun(g, 'x-test-1').log.slice(-1)[0]; if (last && last[0] > at) steps++; }
+                if (g.over || g.offer || g.tick > 1200) { const wall = (performance.now() - begun) / 1000; if (!g.over) { if (g.offer) C.act(g, 'perk', 0); C.act(g, 'end'); }
+                    const r = C.createReplay(C.exportRun(g, 'x-test-1')); while (!r.run(5000)); const a = C.result(g), b = C.result(r.game); P.start({ mode: 'campaign', levelId: '1-2', seed: 'after', tools: [], skin: 'city' });
+                    done({ error: r.error || null, same: JSON.stringify(a) === JSON.stringify(b), taps: C.exportRun(g, 'x-test-1').log.length, rate: g.tick / wall / 30, steps }); return; }
+                requestAnimationFrame(watch);
+            })();
+        }));
+        assert.equal(fast.error, null); assert.equal(fast.same, true, 'the replay of a ×8 run gives the same result'); assert.ok(fast.taps > 5); assert.equal(fast.steps, 0);
+        step(`×8 run replays exactly (${fast.rate.toFixed(1)}× measured here)`);
+
+        // พัก เวลาหยุด → เล่นต่อมีนับถอยหลัง → สลับแท็บพักเอง → รีเฟรชแล้วเล่นต่อได้
         await playUntil(page, x => x.state === 'run' && x.tick > 40);
         await page.locator('#tfPause').tap();
         let a = await status(page); await delay(500); let b = await status(page);
@@ -169,7 +212,7 @@ const startDebug = (page, cfg) => page.evaluate(c => { window.TrafficUI.close(tr
         b = await status(page); assert.equal(b.state, 'paused'); assert.equal(b.tick, a.tick, 'reload resumes the same tick'); step('pause, resume, hidden tab, reload');
 
         // แพ้: ไม่แตะอะไรเลย
-        await page.locator('[data-act="resume"]').tap(); await waitState(page, 'run'); await page.locator('#tfSpeed').tap();
+        await page.locator('[data-act="resume"]').tap(); await waitState(page, 'run'); await page.locator('[data-speed="2"]').tap();
         await page.waitForSelector('.is-result', { timeout: 150000 });
         assert.equal((await status(page)).over, 'lose');
         await shot(page, 'result-lose');
@@ -179,7 +222,7 @@ const startDebug = (page, cfg) => page.evaluate(c => { window.TrafficUI.close(tr
         // ไม่รู้จบ: เลือกเพิร์กจากการ์ด
         await page.locator('#tfPause').tap(); await page.locator('[data-act="quit"]').tap();
         await page.locator('#tfNav-endless').tap(); await page.locator('[data-act="endless"]').tap();
-        await waitState(page, 'run'); await page.locator('#tfSpeed').tap();
+        await waitState(page, 'run'); await page.locator('[data-speed="2"]').tap();
         await playUntil(page, x => x.state === 'offer' || x.over);
         await page.waitForSelector('.tf-perk'); assert.equal(await page.locator('.tf-perk').count(), 3);
         await delay(600); await shot(page, 'perks');
@@ -219,7 +262,11 @@ const startDebug = (page, cfg) => page.evaluate(c => { window.TrafficUI.close(tr
         await boss.waitForFunction(() => window.TrafficStore.data().debugUnlock); await boss.locator('[data-m="close"]').tap();
         await startDebug(boss, { mode: 'campaign', levelId: '5-8', seed: 'fit', tools: ['officer', 'freeze', 'wave'], toolLevels: {}, skin: 'classic' });
         await boss.waitForFunction(() => window.TrafficUI.play.state !== 'idle'); await waitState(boss, 'run', 20000);
-        for (const [w, h] of [[360, 640], [360, 740], [390, 844], [740, 360], [1280, 800]]) { await boss.setViewportSize({ width: w, height: h }); await delay(350); await checkFit(boss, `${w}x${h}`); }
+        for (const [w, h] of [[360, 640], [360, 740], [390, 844], [740, 360], [1280, 800]]) { await boss.setViewportSize({ width: w, height: h }); await delay(350); await checkFit(boss, `${w}x${h}`); await checkSpeeds(boss, `${w}x${h} with tools`); }
+        await startDebug(boss, { mode: 'campaign', levelId: '5-8', seed: 'fit2', tools: [], toolLevels: {}, skin: 'classic' }); await delay(300);
+        assert.equal((await boss.evaluate(() => window.TrafficUI.play.speed)), 8, 'speed is remembered between levels');
+        for (const [w, h] of [[360, 640], [740, 360], [1280, 800], [1920, 1000], [2560, 1080]]) { await boss.setViewportSize({ width: w, height: h }); await delay(350); await checkFit(boss, `${w}x${h} no tools`); await checkSpeeds(boss, `${w}x${h} no tools`); }
+        for (const n of [2, 4, 1]) { await boss.keyboard.press(String(n)); assert.equal(await boss.evaluate(() => window.TrafficUI.play.speed), n, 'key ' + n); }
         await boss.setViewportSize({ width: 360, height: 640 }); await delay(250); step('fit at five sizes');
         await boss.locator('#tfMBtn').tap(); await boss.locator('[data-m="event"]').tap();
         await boss.waitForSelector('#tfDebugTag:not([hidden])', { state: 'attached' }); await shot(boss, 'admin');

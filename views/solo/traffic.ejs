@@ -37,6 +37,7 @@
             <% if (isSiteAdmin) { %><button type="button" class="tf-iconbtn tf-m" id="tfMBtn" aria-label="เครื่องมือแอดมิน">/m</button><% } %>
         </div>
         <div class="tf-goals" id="tfGoals"></div>
+        <div class="tf-speeds" id="tfSpeeds" role="group" aria-label="ความเร็วเกม"><span aria-hidden="true">ความเร็ว</span><% [1, 2, 4, 8].forEach(function (n) { %><button type="button" data-speed="<%= n %>" aria-pressed="false" aria-label="เร็ว <%= n %> เท่า" title="ปุ่ม <%= n %> บนคีย์บอร์ด">×<%= n %></button><% }) %></div>
         <div class="tf-stage" id="tfStage">
             <div class="tf-wrap" data-layer="wrap">
                 <canvas data-layer="bg" aria-hidden="true"></canvas>
@@ -55,7 +56,6 @@
         </div>
         <div class="tf-dock">
             <div class="tf-tools" id="tfTools"></div>
-            <button type="button" class="tf-speed" id="tfSpeed" aria-pressed="false" aria-label="ความเร็วเกม">×1</button>
         </div>
     </section>
 

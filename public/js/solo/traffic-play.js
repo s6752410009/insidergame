@@ -6,7 +6,8 @@
     'use strict';
     const C = window.TrafficCore, D = window.TrafficDefs, L = window.TrafficLevels, A = window.TrafficArt, Store = window.TrafficStore, Snd = window.TrafficSound, Scene = window.TrafficScene;
     const $ = id => document.getElementById(id);
-    const HOLD_MS = 380;
+    const HOLD_MS = 380, STEP_MS = 9; // เวลาเดินเกมต่อเฟรมสูงสุด (เหลือไว้วาด)
+    const TOOL_KEYS = ['KeyQ', 'KeyW', 'KeyE'], SPEED_KEYS = { 1: 1, 2: 2, 4: 4, 8: 8 };
 
     const GOAL = {
         clear: ['perk_safe_junction', 'ปล่อยรถ'], survive: ['ui_clock', 'รอดจนหมดเวลา'], ambulances: ['event_ambulance', 'ส่งรถพยาบาล'], parades: ['event_parade', 'ส่งขบวนแห่'],
@@ -36,7 +37,7 @@
 
     function create(ui) {
         const root = $('tfStage'), scene = Scene.create(root), hand = $('tfHand'), cardEl = $('tfCard'), countEl = $('tfCount');
-        let g = null, meta = null, raf = 0, last = 0, acc = 0, drawn = 0, speed = 1, slow = 0, slowK = 1, state = 'idle';
+        let g = null, meta = null, raf = 0, last = 0, acc = 0, drawn = 0, speed = 1, wanted = 1, ease = 0, slow = 0, slowK = 1, state = 'idle';
         let targeting = null, cards = [], cardTimer = 0, savedAt = 0, hudAt = 0, hint = null, hinted = {}, switches = 0, offerTimer = 0, overTimer = 0, countTimer = 0, tainted = false;
         let cost = 8, slowFrames = 0;
         const shown = {}; // ค่าล่าสุดบน HUD (แตะ DOM เฉพาะตอนเปลี่ยน)
@@ -48,7 +49,7 @@
             stopAll();
             g = cfg.resume ? cfg.resume.g : C.createGame(cfg);
             meta = cfg.resume ? cfg.resume.meta : { runId: cfg.runId || Store.id(cfg.mode), ranked: Boolean(cfg.ranked), date: cfg.date || null, skin: cfg.skin, cfg: { mode: cfg.mode, levelId: cfg.levelId } };
-            speed = 1; slow = 0; targeting = null; hint = null; hinted = {}; switches = 0; acc = 0; tainted = false; savedAt = 0;
+            speed = meta.ranked ? 1 : wanted; slow = 0; ease = 0; targeting = null; hint = null; hinted = {}; switches = 0; acc = 0; tainted = false; savedAt = 0;
             Object.keys(shown).forEach(k => delete shown[k]);
             $('tfPlay').hidden = false; $('tfHub').hidden = true;
             document.documentElement.classList.add('tf-playing');
@@ -112,13 +113,14 @@
             last = now;
             const dt = Math.min(0.1, gap / 1000), t0 = performance.now();
             let k = speed;
+            if (ease > 0) { ease -= dt; k = 1; }
             if (slow > 0) { slow -= dt; k = slowK; }
             if (targeting) k = 0.2;
             if (hint && hint.slow) k = 0.35;
             if (state === 'run') {
                 acc += dt * C.HZ * k;
-                let guard = 8;
-                while (acc >= 1 && guard--) { if (!C.step(g)) { acc = 0; break; } acc -= 1; events(); if (state !== 'run') break; }
+                // ×8 = หลาย tick ต่อเฟรม เดินครบทุก tick เสมอ · เครื่องไม่ทันให้เกมช้าลง ไม่ข้าม
+                while (acc >= 1 && performance.now() - t0 < STEP_MS) { if (!C.step(g)) { acc = 0; break; } acc -= 1; events(); if (state !== 'run') break; }
                 if (acc > 1) acc = 1;
             }
             scene.frame(state === 'run' || state === 'card' ? Math.min(1, acc) : 1, dt);
@@ -166,6 +168,7 @@
             Snd.play('heart'); Snd.haptic([40, 50, 40]);
             bump('tfHearts'); $('tfPlay').classList.remove('is-hurt'); void $('tfPlay').offsetWidth; $('tfPlay').classList.add('is-hurt');
             const why = LOSE[e.why]; if (why) banner(A.icon(why[0], 26) + why[1], true);
+            if (speed > 1) ease = 1.2; // เร่งอยู่แล้วเสียหัวใจ: กลับมา ×1 ครู่เดียวให้ทันแก้ แล้ววิ่งต่อเอง
             updateHud(true);
         }
         function flash() { const f = $('tfFlash'); f.classList.remove('is-on'); void f.offsetWidth; f.classList.add('is-on'); }
@@ -195,9 +198,9 @@
                 || `<div class="tf-run"><span id="tfStageNo"></span><i class="tf-next"><u id="tfNextPerk"></u></i><span class="tf-perks" id="tfPerks"></span></div>`;
             $('tfGoals').setAttribute('aria-label', goals.map(x => GOAL[x.type][1] + (x.n ? ' ' + x.n : '')).join(', ') || 'ความคืบหน้าของเมือง');
             toolBtns.length = 0;
-            $('tfTools').innerHTML = g.tools.map(t => `<button type="button" class="tf-tool" data-tool="${t.id}" aria-label="${D.TOOLS[t.id].title}: ${D.TOOLS[t.id].desc}"><span class="tf-tool-in">${A.icon(A.TOOL_ICON[t.id], 46)}</span><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" pathLength="100"/></svg><em></em><small>${D.TOOLS[t.id].title}</small></button>`).join('');
+            $('tfTools').innerHTML = g.tools.map((t, i) => `<button type="button" class="tf-tool" data-tool="${t.id}" title="ปุ่ม ${'QWE'[i]} บนคีย์บอร์ด" aria-label="${D.TOOLS[t.id].title}: ${D.TOOLS[t.id].desc}"><span class="tf-tool-in">${A.icon(A.TOOL_ICON[t.id], 46)}</span><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" pathLength="100"/></svg><em></em><small>${D.TOOLS[t.id].title}</small></button>`).join('');
             $('tfTools').querySelectorAll('.tf-tool').forEach((el, i) => toolBtns.push({ el, ring: el.querySelector('circle'), em: el.querySelector('em'), t: g.tools[i], f: -1, s: '' }));
-            $('tfSpeed').hidden = meta.ranked; $('tfSpeed').textContent = '×1'; $('tfSpeed').setAttribute('aria-pressed', 'false');
+            $('tfSpeeds').hidden = meta.ranked; paintSpeed();
             $('tfDebugTag').hidden = true; $('tfTime').classList.remove('is-hold');
             $('tfAxis').hidden = true;
         }
@@ -331,7 +334,9 @@
             if (kind === 'node') setTarget('officer'); else if (kind === 'axis') setTarget('wave'); else { setTarget(null); useTool(t.id, 0); }
         });
         $('tfAxis').addEventListener('click', e => { const b = e.target.closest('[data-axis]'); if (b && targeting === 'wave') { const a = Number(b.dataset.axis); useTool('wave', scene.cam.rot ? 1 - a : a); } });
-        $('tfSpeed').addEventListener('click', () => { if (!g || meta.ranked) return; speed = speed === 1 ? 2 : 1; $('tfSpeed').textContent = '×' + speed; $('tfSpeed').setAttribute('aria-pressed', String(speed === 2)); Snd.play('ui'); });
+        function paintSpeed() { $('tfSpeeds').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === speed))); }
+        function setSpeed(n) { if (!g || g.over || meta.ranked || speed === n) return; speed = wanted = n; ease = 0; paintSpeed(); Snd.play('ui'); }
+        $('tfSpeeds').addEventListener('click', e => { const b = e.target.closest('[data-speed]'); if (b) setSpeed(Number(b.dataset.speed)); });
 
         // ---------- พัก / เล่นต่อ ----------
         function pause(quiet) {
@@ -374,7 +379,8 @@
         document.addEventListener('keydown', e => {
             if (!g || $('tfPlay').hidden || e.ctrlKey || e.metaKey || e.altKey || /input|select|textarea/i.test(e.target.tagName)) return;
             if (state === 'run' && (e.key === 'Escape' || e.key === 'p')) { e.preventDefault(); if (targeting) setTarget(null); else pause(); }
-            else if (state === 'run' && /^[1-3]$/.test(e.key) && toolBtns[e.key - 1]) toolBtns[e.key - 1].el.click();
+            else if (SPEED_KEYS[(/^(?:Digit|Numpad)(\d)$/.exec(e.code) || [])[1]] && !e.repeat) setSpeed(Number(e.code.slice(-1)));
+            else if (state === 'run' && !e.repeat && TOOL_KEYS.indexOf(e.code) >= 0 && toolBtns[TOOL_KEYS.indexOf(e.code)]) toolBtns[TOOL_KEYS.indexOf(e.code)].el.click();
         });
 
         const api = {
