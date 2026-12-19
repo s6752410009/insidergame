@@ -326,7 +326,7 @@
     function trace(prev, end) { const out = []; for (let i = end; i >= 0; i = prev[i]) out.push(i); return out.reverse(); }
 
     /** คำนวณเส้นทางของทุกทางเข้าใหม่ (เรียกตอนเริ่มและตอนเมืองขยาย) */
-    function computeRoutes(map, stage, turnWeight) {
+    function computeRoutes(map, stage, turnWeight, bias) { // bias = { 'A.S': 3 } ปลายทางยอดนิยม
         const segs = map.segs;
         map.portals.forEach(function (p) {
             p.routes = []; p.total = 0; p.busRoute = null;
@@ -337,9 +337,10 @@
                     const s = segs[id];
                     if (s.kind === 'conn') { if (s.turn) turns++; if (!s.ringExit) nodes++; }
                 });
-                let w = share;
+                const dest = segs[path[path.length - 1]].portalOut;
+                let w = share * ((bias && bias[map.portals[dest].id]) || 1);
                 for (let i = 0; i < turns; i++) w *= turnWeight;
-                p.routes.push({ segs: path, turns: turns, nodes: nodes, dest: segs[path[path.length - 1]].portalOut, w: w });
+                p.routes.push({ segs: path, turns: turns, nodes: nodes, dest: dest, w: w });
                 p.total += w;
             }
             const first = shortest(map, p.in, stage, null);

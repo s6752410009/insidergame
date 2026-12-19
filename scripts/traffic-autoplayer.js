@@ -90,13 +90,12 @@ class Bot {
         const g = this.g;
         const ringLink = n.arms.map(a => a && a.road.a.type === 'r' ? a.road.a : (a && a.road.b && a.road.b.type === 'r' ? a.road.b : null)).find(Boolean);
         if (n.sig !== C.GREEN || n.since < 25) return;
-        const mates = g.nodes.filter(o => o.type === 'g');
-        const queue = C.pressure(g, n, 0);
-        // เปิดทางที่คิวหนักสุดครึ่งหนึ่ง สลับกันไป · วงเวียนแน่นให้ปิดทางที่เบา
-        const full = ringLink ? ringLink.ringCount >= 5 : false;
-        const rank = mates.map(o => ({ i: o.i, p: C.pressure(g, o, 0) })).sort((a, b) => b.p - a.p).findIndex(x => x.i === n.i);
-        if (n.phase === 1 && (!full || rank === 0 || queue > 6)) offer(12 + queue * 2, 'tap', n.i, n.i);
-        else if (n.phase === 0 && full && rank >= 2 && n.since > 60) offer(10, 'tap', n.i, n.i);
+        // วงเวียนแน่น = ปิดทางที่ยังรอไหว เหลือเปิดเฉพาะทางที่ใกล้หมดความอดทน
+        const ring = ringLink ? ringLink.ringCount : 0;
+        let worst = 0, near = 0;
+        g.vehicles.forEach(v => { const to = this.distTo(v, n); if (to && to.d < 130) { near++; worst = Math.max(worst, v.wait / v.pat); } });
+        if (n.phase === 1 && near && (ring <= 2 || worst > 0.45)) offer(14 + worst * 60, 'tap', n.i, n.i);
+        else if (n.phase === 0 && ring >= 4 && worst < 0.2 && n.since > 45 && !this.noGates) offer(16, 'tap', n.i, n.i);
     }
     /** ระยะถึงเส้นหยุดของแยก n (Infinity = ไม่ได้มุ่งมา) */
     distTo(v, n) {

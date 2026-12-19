@@ -54,7 +54,7 @@
         const level = mode === 'campaign' ? L.getLevel(cfg.levelId) : L.endlessLevel(seed, hashString(seed));
         if (!level) throw new Error('unknown level');
         const map = M.compile(level.map);
-        const h = hashString(mode + '|' + (cfg.levelId || '') + '|' + seed);
+        const h = hashString(mode + '|' + level.id + '|' + seed);
         const g = {
             v: 1, mode: mode, levelId: level.id, level: level, seed: seed, tick: 0, over: null, overReason: null,
             map: map, nodes: map.nodes, segs: map.segs, portals: map.portals,
@@ -86,7 +86,7 @@
             p.pending = []; p.surge = 0; p.market = 0;
             p.nextAt = Math.round((0.15 + 0.5 * rnd(g.rs)) * 1800 / Math.max(1, p.rate));
         });
-        M.computeRoutes(map, 0, level.turn === undefined ? 0.4 : level.turn);
+        M.computeRoutes(map, 0, level.turn === undefined ? 0.4 : level.turn, level.bias);
         recalcMods(g);
         refreshNodes(g);
         (level.events || []).forEach(function (e) { schedule(g, e.t, Math.round(e.at * HZ), e); });
@@ -514,8 +514,9 @@
             const gp = o.s - o.T.len - v.s - 3;
             const small = o.T.two || o.T.weave;
             if (filt && !small) { if (gp < 14) v.latTo = 1; continue; }
-            if (!T.two && o.T.two && gp < -1) continue;
-            gap = gp; lv = o.v; found = true;
+            if (!T.two && o.T.two) { if (gp >= -1 && gp < gap) { gap = gp; lv = o.v; } continue; } // สองล้ออาจมุดอยู่ข้างรถใหญ่: ต้องดูคันถัดไปด้วย
+            if (gp < gap) { gap = gp; lv = o.v; }
+            found = true;
             break;
         }
         if (filt && v.latTo === 0 && idx + 1 < list.length) { // ยังเลยรถที่แซงไม่พ้น
