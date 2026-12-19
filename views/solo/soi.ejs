@@ -1,0 +1,72 @@
+<%- contentFor('content') %>
+<% const soV = encodeURIComponent(typeof buildId !== 'undefined' ? buildId : ''); %>
+<link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/soi.css?v=<%= soV %>">
+<script>document.documentElement.classList.add('so-active');</script>
+
+<main class="so" id="so">
+    <section class="so-hub" id="soHub" aria-labelledby="soTitle">
+        <div class="so-top">
+            <a class="so-iconbtn" href="/solo" aria-label="กลับหน้าเกมเดี่ยว"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M20 11H7.800l5.600-5.600L12 4l-8 8 8 8 1.400-1.400L7.800 13H20z"/></svg></a>
+            <h1 class="so-title" id="soTitle">ศึกปากซอย</h1>
+            <span class="so-wallet" id="soStars" aria-label="ดาวสะสม"></span>
+            <span class="so-wallet" id="soCoins" aria-label="เหรียญ"></span>
+            <button type="button" class="so-iconbtn so-soundbtn" id="soSound" data-control-icon="sound" aria-label="เสียง"></button>
+        </div>
+        <p class="so-offline" id="soPending" hidden role="status"></p>
+        <div class="so-panels" id="soPanels"></div>
+        <noscript><p class="so-offline">เกมนี้ต้องเปิด JavaScript ก่อนเล่น</p></noscript>
+        <div class="so-nav" id="soNav" role="tablist" aria-label="เมนูเกม"></div>
+    </section>
+
+    <section class="so-play" id="soPlay" hidden aria-label="กำลังเล่น">
+        <div class="so-frame">
+            <div class="so-stage" id="soStage">
+                <div class="so-wrap" data-layer="wrap">
+                    <canvas data-layer="bg" aria-hidden="true"></canvas>
+                    <canvas data-layer="fx" role="img" aria-label="สนามรบ ลากเพื่อเล็งปืน"></canvas>
+                    <canvas data-layer="front" aria-hidden="true"></canvas>
+                </div>
+                <div class="so-hurt" id="soHurt" aria-hidden="true"></div>
+                <div class="so-hud">
+                    <button type="button" class="so-hudbtn" id="soPause" aria-label="พักเกม"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
+                    <div class="so-bar so-bar--cart" id="soCart"><span class="so-baricon" aria-hidden="true"></span><span class="so-track"><i id="soCartFill"></i></span><b id="soCartN"></b></div>
+                    <div class="so-clock" role="timer" aria-label="เวลา"><b id="soTime"></b></div>
+                    <div class="so-bar so-bar--foe" id="soFoe"><span class="so-foewrap"><em id="soFoeName"></em><span class="so-track"><i id="soFoeFill"></i></span><span class="so-poise" hidden><i id="soPoise"></i></span><span class="so-rage"><i id="soRage"></i></span></span><span class="so-baricon" id="soFoeIcon" aria-hidden="true"></span></div>
+                    <div class="so-speeds" id="soSpeeds" role="group" aria-label="ความเร็วเกม"><% [1, 2, 4, 8].forEach(function (n) { %><button type="button" data-speed="<%= n %>" aria-pressed="false" aria-label="เร็ว <%= n %> เท่า">×<%= n %></button><% }) %></div>
+                    <% if (isSiteAdmin) { %><button type="button" class="so-hudbtn so-m" id="soMBtn" aria-label="เครื่องมือแอดมิน">/m</button><% } %>
+                </div>
+                <div class="so-info"><div class="so-goals" id="soGoals"></div><div class="so-status" id="soStatus"></div></div>
+                <div class="so-next" id="soNext" aria-label="ผีที่กำลังมา"></div>
+                <div class="so-lanes" id="soLanes" role="group" aria-label="เลือกเลน" hidden></div>
+                <div class="so-banner" id="soBanner" role="status"></div>
+                <div class="so-debugtag" id="soDebugTag" hidden>โหมดทดสอบ · ไม่บันทึกผล</div>
+            </div>
+            <div class="so-tray" id="soTray">
+                <button type="button" class="so-up" id="soUp" aria-label="เพิ่มรายได้"><span class="so-moneyline"><b id="soMoney">0</b><small id="soCap"></small></span><span class="so-price" id="soPrice"></span></button>
+                <div class="so-cards" id="soCards"></div>
+                <div class="so-cmds" id="soCmds" role="group" aria-label="คำสั่ง"></div>
+                <button type="button" class="so-gun" id="soGun" aria-label="ยิงปืน ลากเพื่อเล็ง"></button>
+            </div>
+        </div>
+        <img class="so-ghost" id="soGhost" alt="" hidden>
+        <div class="so-hand" id="soHand" hidden aria-hidden="true"><i></i><svg viewBox="0 0 48 56"><path d="M18 28V9a5 5 0 0 1 10 0v13l11 2.400a6 6 0 0 1 4.700 6.700L41.600 45.500A9 9 0 0 1 32.700 53H24a9 9 0 0 1-7-3.300L5.500 35.600a4.300 4.300 0 0 1 6.200-5.900L18 35z" fill="#fff" stroke="#1b1a55" stroke-width="2" stroke-linejoin="round"/></svg></div>
+        <div class="so-load" id="soLoad" hidden><img id="soLoadArt" alt=""><b id="soLoadName"></b><span><i id="soLoadBar"></i></span></div>
+    </section>
+
+    <div class="so-scrim" id="soScrim" hidden><div class="so-sheet so-scroll" id="soSheet" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+    <div class="so-snack" id="soSnack" role="status"></div>
+</main>
+
+<script>
+    window.SOI_BOOT = <%- JSON.stringify({
+        data: soloData || null,
+        playerId: (player && player.playerId) || null,
+        build: typeof buildId !== 'undefined' ? String(buildId) : ''
+    }).replace(/</g, '\\u003c') %>;
+</script>
+<% ['defs', 'stages', 'core', 'progress', 'art', 'scene', 'sound', 'store', 'play'].forEach(function(name) { %><script src="/js/solo/soi-<%= name %>.js?v=<%= soV %>"></script>
+<% }); %><script src="/js/solo/soi.js?v=<%= soV %>"></script>
+<% if (isSiteAdmin) { %><script src="/js/solo/soi-admin.js?v=<%= soV %>"></script><% } %>
+
+<%- contentFor('footer') %>

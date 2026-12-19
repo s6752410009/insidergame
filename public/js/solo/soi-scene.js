@@ -24,7 +24,7 @@
         const bg = root.querySelector('[data-layer="bg"]'), fx = root.querySelector('[data-layer="fx"]'), front = root.querySelector('[data-layer="front"]'), wrap = root.querySelector('[data-layer="wrap"]');
         const c = fx.getContext('2d'), b = bg.getContext('2d'), fr = front.getContext('2d');
         const shadow = blob('#0a0a30', 32, 0.2);
-        let W = 0, H = 0, dpr = 1, q = 1, k = 1, top = 0, g = null, now = 0, real = 0, shakeT = 0, shakeP = 0, flashT = 0, aimShot = null, hidden = false, size = SIZE;
+        let laneMark = -1, laneHot = false, W = 0, H = 0, dpr = 1, q = 1, k = 1, top = 0, g = null, now = 0, real = 0, shakeT = 0, shakeP = 0, flashT = 0, aimShot = null, hidden = false, size = SIZE;
         let views = new Map(), parts = [], nums = [], corpses = [], rings = [], fireT = -9, cartHit = -9, gateHit = -9, gateRoar = -9, trainT = -9, zapT = -9, windV = 0, trainX = 0, teleLast = {};
         const p = {}, list = [];
 
@@ -275,6 +275,15 @@
             c.drawImage(mask, 0, 0, W, H);
         }
 
+        // ---------- เลนที่เลือก ----------
+        function laneDraw() {
+            if (laneMark < 0 || g.over) return;
+            const rear = laneMark === 2, y = ly(rear ? 0 : laneMark) + 3 * k, n = laneHot ? 9 : 3, from = px(g.cartX) + (rear ? -1 : 1) * 72 * k;
+            c.lineCap = c.lineJoin = 'round'; c.strokeStyle = '#fff'; c.lineWidth = 3.6 * k;
+            for (let i = 0; i < n; i++) { const t = ((now * 1.6 - i / 3) % 1 + 1) % 1, x = from + (rear ? -1 : 1) * i * 17 * k, d = (rear ? -1 : 1) * 5 * k; c.globalAlpha = (laneHot ? 0.5 : 0.28) + 0.5 * (1 - t); c.beginPath(); c.moveTo(x - d, y - 5 * k); c.lineTo(x + d, y); c.lineTo(x - d, y + 5 * k); c.stroke(); }
+            c.globalAlpha = 1;
+        }
+
         // ---------- เล็ง ----------
         function aimDraw() {
             if (!aimShot) return;
@@ -370,7 +379,7 @@
             if (!g || !W) return;
             now += dt; real += rdt;
             c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); c.imageSmoothingQuality = 'medium';
-            ground(); stalls(alpha);
+            ground(); laneDraw(); stalls(alpha);
             list.length = 0; for (let i = 0; i < g.units.length; i++) if (!g.units[i].dead) list.push(g.units[i]);
             list.sort((a, z) => (z.lane - a.lane) || ((a.boss ? -9 : view(a).dy) - (z.boss ? -9 : view(z).dy)) || a.id - z.id);
             let i = 0; for (; i < list.length && list[i].lane === 1; i++) drawUnit(list[i], alpha);
@@ -383,7 +392,7 @@
         }
         /** จุดบนฉาก (css px) → ตำแหน่งโลก + เลนที่ใกล้สุด */
         function toWorld(x, y) { const wx = (x / k - X0) / KX, mid = (ly(0) + ly(1)) / 2 - 12 * k; return { x: wx, lane: g && g.lanes > 1 && y < mid ? 1 : 0 }; }
-        return { resize, setGame, preload, frame, onEvent, toWorld, setAim: o => { aimShot = o; if (o) lastAngle = o.angle; }, setQuality: n => { q = n; resize(); }, px, ly, shake, views: () => views, get k() { return k; }, get count() { return { parts: parts.length, nums: nums.length, views: views.size }; } };
+        return { resize, setGame, preload, frame, onEvent, toWorld, setAim: o => { aimShot = o; if (o) lastAngle = o.angle; }, setLane: (n, hot) => { laneMark = n; laneHot = Boolean(hot); }, setQuality: n => { q = n; resize(); }, px, ly, shake, views: () => views, get k() { return k; }, get count() { return { parts: parts.length, nums: nums.length, views: views.size }; } };
     }
     window.SoiScene = { create };
 })();
