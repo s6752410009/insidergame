@@ -13,7 +13,7 @@
     const GLOBAL = { rain: 1, night: 1, fog: 1, school: 1 };
     const reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
     const P = { x: 0, y: 0, dx: 0, dy: 0, lat: 0 }, Q = { x: 0, y: 0 }, pt = { x: 0, y: 0 };
-    const TAU = Math.PI * 2, MASK = 6; // ความมืดวาดบน canvas เล็กกว่าจอ 6 เท่า
+    const TAU = Math.PI * 2, MASK = 4; // ความมืดวาดบน canvas เล็กกว่าจอ 4 เท่า
 
     function create(root) {
         const bg = root.querySelector('[data-layer="bg"]'), fx = root.querySelector('[data-layer="fx"]'), wrap = root.querySelector('[data-layer="wrap"]');
@@ -521,7 +521,7 @@
                     pin(icon, bx, by, frac, hot ? COL.red : COL.amber, secs, hot);
                     if (n.peds && n.crowd > 3) count(n.crowd, bx + r, by - r * 0.9);
                 } else if (n.scramble && n.sig !== C.HELD && (n.crowd > 2 || n.crowdWait > C.CROWD_PATIENCE / 4)) {
-                    const f = n.crowdWait / C.CROWD_PATIENCE, bx = X(n.x + 38, n.y - 38), by = Y(n.x + 38, n.y - 38), hot = f > 0.65;
+                    const f = n.crowdWait / C.CROWD_PATIENCE, bx = X(n.x + 56, n.y - 52), by = Y(n.x + 56, n.y - 52), hot = f > 0.65;
                     pin('event_pedestrians', bx, by, f, hot ? COL.red : COL.amber, 0, hot); count(n.crowd, bx + r, by - r * 0.9);
                 }
             }

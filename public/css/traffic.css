@@ -24,10 +24,10 @@ html.tf-playing .container-fluid { padding-bottom: 0 !important; min-height: 0 !
 }
 .tf *, .tf *::before, .tf *::after { box-sizing: border-box; }
 .tf [hidden] { display: none !important; }
-.tf h1, .tf h2, .tf h3, .tf p, .tf ul, .tf ol { margin: 0; padding: 0; color: inherit; }
-.tf h2, .tf h3 { font-family: var(--num); font-weight: 700; line-height: 1.25; }
+:where(.tf) :is(h1, h2, h3, p, ul, ol) { margin: 0; padding: 0; color: inherit; }
+:where(.tf) :is(h2, h3) { font-family: var(--num); font-weight: 700; line-height: 1.25; }
 .tf ul, .tf ol { list-style: none; }
-.tf button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+:where(.tf) button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 .tf button:focus-visible, .tf a:focus-visible, .tf select:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .tf-ico { display: inline-block; flex: none; background-repeat: no-repeat; vertical-align: middle; }
 .tf-star { color: var(--gold); font-style: normal; font-size: 1.15em; line-height: 1; }
@@ -39,6 +39,7 @@ html.tf-playing .container-fluid { padding-bottom: 0 !important; min-height: 0 !
 /* ---------- ปุ่ม ---------- */
 .tf-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 20px; border: 0; border-radius: 24px; background: var(--tonal); color: var(--ink); font-weight: 700; line-height: 1.2; text-decoration: none; transition: transform .1s, box-shadow .2s, background-color .2s; }
 .tf-btn:active { transform: scale(.97); }
+.tf .tf-btn { font-weight: 700; }
 .tf .tf-btn--primary { background: var(--red); color: #fff; box-shadow: var(--e1); }
 .tf .tf-btn--primary:hover { background: #cb271f; box-shadow: var(--e2); color: #fff; }
 .tf .tf-btn--tonal { background: var(--tonal); color: #203257; }
@@ -133,7 +134,7 @@ html.tf-playing .container-fluid { padding-bottom: 0 !important; min-height: 0 !
 .tf-load { width: 100%; padding: 12px 12px 10px; border-radius: 20px; background: #fff; box-shadow: var(--e1); }
 .tf-load-head { display: flex; justify-content: space-between; padding: 0 4px 8px; font-family: var(--num); }
 .tf-load-head span { color: var(--muted); font-weight: 700; }
-.tf-load-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.tf-load-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .tf .tf-loadbtn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; min-height: 70px; padding: 7px 0 5px; border: 0; border-radius: 14px; background: #f0f3f9; }
 .tf-loadbtn small { max-width: 100%; font-size: .74rem; font-weight: 600; line-height: 1.15; text-align: center; }
 .tf .tf-loadbtn.is-on { background: #dbe6ff; box-shadow: inset 0 0 0 2.5px var(--blue); }
@@ -317,8 +318,11 @@ html.tf-playing .container-fluid { padding-bottom: 0 !important; min-height: 0 !
 .tf-debugtag { position: absolute; left: 8px; bottom: 8px; padding: 4px 12px; border-radius: 12px; background: #2a3555; color: #fff; font-size: .82rem; font-weight: 600; pointer-events: none; }
 .tf-dock { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 78px; padding: 5px 12px 5px 14px; background: #fff; box-shadow: 0 -1px 4px rgba(23, 32, 51, .14); z-index: 2; }
 .tf-tools { display: flex; gap: 10px; }
+.tf-dock:has(.tf-tools:empty) { position: absolute; right: calc(10px + var(--sr)); bottom: calc(10px + var(--sb)); min-height: 0; padding: 0; background: none; box-shadow: none; }
+.tf-dock:has(.tf-tools:empty) .tf-speed { background: #fff; box-shadow: var(--e2); }
 .tf .tf-tool { position: relative; width: 74px; height: 70px; padding: 0; border: 0; background: none; text-align: center; }
-.tf-tool-in { position: absolute; left: 11px; top: 0; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; background: #dfe8ff; }
+.tf-tool-in { position: absolute; left: 11px; top: 0; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; background: #dfe8ff; overflow: hidden; }
+.tf-tool-in .tf-ico { transform: scale(1.22); }
 .tf-tool svg { position: absolute; left: 10px; top: -1px; width: 54px; height: 54px; transform: rotate(-90deg); pointer-events: none; }
 .tf-tool circle { fill: none; stroke: var(--blue); stroke-width: 3.4; stroke-dasharray: 100; }
 .tf-tool em { position: absolute; left: 0; right: 0; top: 14px; font: 700 1.3rem/1 var(--num); color: var(--ink); text-shadow: 0 0 4px #fff, 0 0 4px #fff, 0 0 8px #fff; }

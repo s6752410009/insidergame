@@ -128,6 +128,7 @@
     "smoke:logout:browser": "node scripts/smoke-logout-browser.js",
     "smoke:solo:traffic": "node scripts/smoke-traffic-engine.js",
     "smoke:solo:traffic:api": "node scripts/smoke-traffic-api.js",
+    "smoke:solo:traffic:browser": "node scripts/browser-traffic-mobile.js",
     "smoke:solo:memory": "node scripts/smoke-solo-memory.js",
     "smoke:solo:memory:api": "node scripts/smoke-solo-memory-api.js",
     "smoke:solo:memory:browser": "node scripts/browser-solo-memory.js",
