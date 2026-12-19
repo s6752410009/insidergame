@@ -299,6 +299,7 @@
     }
     function powerOn(g, n) {
         n.dark = false; n.sig = ALLRED; n.t = 10; n.restart = 0;
+        if (n.target < 0) n.target = n.resume; // ไฟดับตอนกดค้างไว้: กลับมาทิศที่รออยู่
         emit(g, { t: 'powerOn', node: n.i });
     }
     function queueSpecial(g, portal, type, e) {

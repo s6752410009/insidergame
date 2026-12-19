@@ -273,6 +273,18 @@ test('power cut darkens a junction; five quick taps restart it', () => {
     const g = lab(), n = node(g, 'A'); ev(g, 'powercut', { on: 'A' }); run(g, 95); assert.ok(n.dark); assert.equal(C.armLight(g, n, 0), 'dark');
     for (let i = 0; i < 4; i++) C.act(g, 'tap', 0); assert.ok(n.dark); C.act(g, 'tap', 0); assert.ok(!n.dark); run(g, 12); assert.equal(n.sig, C.GREEN);
 });
+test('power cut on a held junction restores the waiting direction', () => {
+    for (const restart of [true, false]) {
+        const g = lab(), n = node(g, 'A'); C.act(g, 'hold', 0); ev(g, 'powercut', { on: 'A', dur: 6 }); run(g, 100); assert.ok(n.dark);
+        if (restart) for (let i = 0; i < 5; i++) C.act(g, 'tap', 0);
+        run(g, 220); assert.equal(n.sig, C.GREEN); assert.equal(n.phase, 1); assert.equal(C.armLight(g, n, 1), 'green');
+    }
+});
+test('insurance keeps the combo; towing a wreck is not a tap', () => {
+    const g = lab(CROSS, { hearts: 3 }); g.combo = 9; g.insurance = 1; const [a, b] = [spawn(g, 'car', 'A.N', 'A.S'), spawn(g, 'car', 'A.E', 'A.W')];
+    g.nodes[0].crash = null; a.wreck = b.wreck = 0; const c = { id: 900, node: 0, x: 0, y: 0, ids: [a.id], tow: 0 }; a.wreck = 900; g.crashes.push(c); g.nodes[0].crash = c;
+    C.act(g, 'tap', 0); assert.equal(g.stats.taps, 0); assert.ok(c.tow > 0); assert.equal(g.combo, 9);
+});
 test('flood slows a lane, roadworks release cars in batches', () => {
     const time = type => { const g = lab(); if (type) ev(g, type, { on: 'A.N', dur: 60 }); run(g, 130); const v = spawn(g, 'car', 'A.N', 'A.S'), t = g.tick; until(g, 1500, () => v.gone); return g.tick - t; };
     const base = time(null); assert.ok(time('flood') > base * 1.7);
