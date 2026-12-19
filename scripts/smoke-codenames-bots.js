@@ -75,6 +75,14 @@ runSmoke('CODENAMES_BOTS', { CODENAMES_FINISHED_RETURN_MS: '60000' }, async ({ c
         }
         await delay(60);
     }
+    // คนจริงเลือกใบแรกโดยไม่รู้กุญแจ: 1 ใน 25 เจอใบต้องห้าม เกมจบก่อนถึงตาน้ำเงิน — เล่นใหม่ทั้งเกม ไม่ใช่บั๊ก
+    const tries = Number(process.env.CODENAMES_BOTS_TRY) || 1;
+    if (!restarted && human.state.phase === 'finished' && tries < 4) {
+        console.log('เกมจบก่อนถึงตาน้ำเงิน เล่นใหม่ รอบที่ ' + (tries + 1));
+        const again = require('child_process').spawnSync(process.execPath, [__filename], { stdio: 'inherit', env: { ...process.env, CODENAMES_BOTS_TRY: String(tries + 1) } });
+        check.assert(again.status === 0, 'รอบเล่นใหม่ต้องผ่าน');
+        return;
+    }
     check.assert(restarted, 'ได้ทดสอบรีสตาร์ตกลางเกม');
     check.assert(waitedChecks >= 1, 'ได้ทดสอบว่าบอทรอคนจริง');
     const end = human.state;
