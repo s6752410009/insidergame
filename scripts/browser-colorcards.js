@@ -2,7 +2,8 @@
  * ไพ่ทิ้งสีในเบราว์เซอร์จริง: 3 คน (390×844) เล่นผ่าน UI จนจบเกม + ภาพ 1280×900
  * ตรวจ: ไม่มี page error / console error · ไม่มี scroll แนวนอน · ไม่มีข้อความล้นจอ · แตะ/ปัดขึ้นลงไพ่ได้
  * ออกจากห้อง: ปุ่ม "🚪 ออก" เห็นทุกช่วง (เล่นอยู่/จบรอบ/จบเกม) · ยืนยันแล้วไป /rooms · รอ 15 วิ ไม่โดนดึงกลับ · เกมเล่นต่อ
- * ลงหลายใบ: เลือกเลขเดียวกัน 3 สี → ป้าย "เพิ่มได้" · เลขลำดับ 1 2 3 · แตะซ้ำเอาออก · ปุ่ม "ลง 3 ใบ" · ใบสุดท้ายอยู่บนกอง · คนอื่นเห็น
+ * ลงหลายใบ: แตะใบเดียวหยิบทั้งชุด · แตะใบในชุด = ขึ้นบนสุด · ปุ่ม "ลง N ใบ" · ใบบนสุดอยู่บนกอง · คนอื่นเห็น
+ * การแตะ/คู่/ปุ่มเหลือใบเดียวแบบคุมไพ่เอง: browser-colorcards-ux.js (รันเฉพาะส่วนนั้น CC_ONLY=ux)
  *
  * รัน: npm run smoke:colorcards:browser   (หาพอร์ตว่างเอง · SMOKE_PORT, SHOTS_DIR=<โฟลเดอร์ภาพ>)
  */
@@ -185,17 +186,6 @@ async function findTriple(page) {
         return null;
     });
 }
-async function badgeOf(page, id) {
-    return page.evaluate(cardId => {
-        const el = document.querySelector('#ccHand .cc-card[data-id="' + cardId + '"]');
-        const b = el && el.querySelector('.cc-badge');
-        return b ? b.textContent : '';
-    }, id);
-}
-async function classOf(page, id) {
-    return page.evaluate(cardId => (document.querySelector('#ccHand .cc-card[data-id="' + cardId + '"]') || {}).className || '', id);
-}
-
 /** ปุ่มออกมองเห็นจริง (ไม่โดนแชท/ชีตบัง) · สูง ≥ 44px · มีคำว่า ออก */
 async function exitVisible(page, selector) {
     return page.evaluate(sel => {
@@ -235,7 +225,7 @@ async function act(p, mode, opts = {}) {
     }
     const playable = page.locator('#ccHand .cc-card.is-playable');
     if (opts.badTap && mode !== 'hoard' && await playable.count()) {
-        const bad = page.locator('#ccHand .cc-card:not(.is-playable)').first();
+        const bad = page.locator('#ccHand .cc-card:not(.is-playable):not(.is-mate)').first();
         if (await bad.count()) {
             await bad.scrollIntoViewIfNeeded();
             await bad.click({ position: { x: 10, y: 40 }, timeout: 5000 });
@@ -258,12 +248,18 @@ async function act(p, mode, opts = {}) {
             await page.mouse.move(x, y - 30, { steps: 3 });
             await page.mouse.move(x, y - 70, { steps: 3 });
             await page.mouse.up();
+            // ใบที่มีคู่: ปัดครั้งแรกยกชุดขึ้น กดปุ่มลงต่อ
+            await delay(150);
+            if (await page.locator('#ccPlayOneBtn').isVisible().catch(() => false)) await page.locator('#ccPlayBtn').click({ timeout: 5000 });
         } else {
             // ไพ่ซ้อนกัน แตะที่แถบซ้ายที่มองเห็น (เหมือนนิ้วจริง)
             await card.click({ position: { x: 12, y: 40 }, timeout: 5000 });
             await delay(60);
-            const selected = page.locator('#ccHand .cc-card.is-selected');
-            if (await selected.count()) await selected.click({ position: { x: 12, y: 40 }, timeout: 5000 });
+            // แตะ = หยิบ (ทั้งชุดถ้ามีคู่) · ปุ่ม = ลง
+            if (await page.locator('#ccPlayBtn').isVisible().catch(() => false)) {
+                if (await page.locator('#ccPlayOneBtn').isVisible().catch(() => false)) opts.onSet && opts.onSet();
+                await page.locator('#ccPlayBtn').click({ timeout: 5000 });
+            }
         }
         await delay(80);
         if (opts.onPicker && await page.locator('#ccPicker.is-on').isVisible().catch(() => false)) await opts.onPicker(page);
@@ -286,8 +282,8 @@ async function act(p, mode, opts = {}) {
     const players = [];
     try {
         const uxSocket = await conn(base);
-        sockets.push(uxSocket);
         await require('./browser-colorcards-ux').run({ browser, base, socket: uxSocket, ack, SHOTS, assert, layoutProblems, ignore: IGNORE });
+        uxSocket.close();
         if (process.env.CC_ONLY === 'ux') { console.log(`\n✅ browser-colorcards (ux): ${checks} checks passed`); return; }
 
         // ห้อง 3 คน (ผู้เล่นตั้งชื่อยาวเพื่อเช็กการตัดชื่อ)
@@ -451,37 +447,7 @@ async function act(p, mode, opts = {}) {
         const bigTurn = await (async () => { for (const p of players) if (await isMyTurn(p.page)) return p; return players[0]; })();
         await bigTurn.page.screenshot({ path: path.join(SHOTS, 'bighand-myturn-390.png') });
         for (const p of players) await oneScreen(p.page, `${p.label} มือใหญ่`, ['#ccHand', '#ccPile', '#ccDeck']);
-        // ไพ่ที่ลงได้ถูกเลื่อนออกนอกจอ → ป้าย "ลงได้" ที่ขอบ แตะแล้วเลื่อนไปหา
-        if (await isMyTurn(bigTurn.page) && !(await bigTurn.page.locator('#ccPassBtn').isVisible())) {
-            // เลื่อนมือไปสุดขวา → ถ้าใบที่ลงได้ใบแรกหลุดจอซ้าย ต้องมีป้าย "‹ ลงได้" (หรือกลับกัน)
-            const pill = await bigTurn.page.evaluate(async () => {
-                const hand = document.getElementById('ccHand');
-                const cards = [...hand.querySelectorAll('.cc-card.is-playable')];
-                if (!cards.length) return { side: 'none' };
-                const vis = el => { const box = hand.getBoundingClientRect(); const r = el.getBoundingClientRect(); return Math.min(r.right, box.right - 16) - Math.max(r.left, box.left + 16) >= 24; };
-                for (const [edge, side, el] of [[hand.scrollWidth, 'L', cards[0]], [0, 'R', cards[cards.length - 1]]]) {
-                    hand.scrollTo({ left: edge, behavior: 'instant' });
-                    hand.dispatchEvent(new Event('scroll'));
-                    await new Promise(r => setTimeout(r, 150));
-                    if (!vis(el)) return { side, id: el.dataset.id };
-                }
-                return { side: 'visible' };
-            });
-            if (pill.side === 'L' || pill.side === 'R') {
-                const btn = bigTurn.page.locator('#ccMore' + pill.side);
-                assert(await btn.isVisible(), 'ไพ่ที่ลงได้อยู่นอกจอ → ป้ายลงได้ที่ขอบ ' + pill.side);
-                await bigTurn.page.screenshot({ path: path.join(SHOTS, 'bighand-offscreen-390.png') });
-                await btn.click();
-                await delay(800);
-                const seen = await bigTurn.page.evaluate(() => {
-                    const hand = document.getElementById('ccHand');
-                    const box = hand.getBoundingClientRect();
-                    return [...hand.querySelectorAll('.cc-card.is-playable')].some(el => { const r = el.getBoundingClientRect(); return r.left >= box.left - 2 && r.right <= box.right + 2; });
-                });
-                assert(seen, 'แตะป้ายลงได้ → เลื่อนไพ่ที่ลงได้เข้าจอ');
-                console.log('   · ป้าย "ลงได้" ' + pill.side + ' โชว์และเลื่อนถูก');
-            } else console.log('   · ไพ่ที่ลงได้อยู่ในจอเสมอ (' + pill.side + ') ข้ามเช็กป้าย');
-        }
+        for (const p of players) assert(!(await p.page.evaluate(() => document.getElementById('ccHand').classList.contains('is-scroll'))) || await handCount(p.page) > 20, 'มือไม่เกิน 20 ใบ เห็นครบไม่ต้องเลื่อน');
         // เลือกไพ่ (ยกขึ้น) แล้วถ่าย
         const sel = bigTurn.page.locator('#ccHand .cc-card.is-playable').first();
         if (await sel.count()) {
@@ -490,9 +456,9 @@ async function act(p, mode, opts = {}) {
             await delay(300);
             await bigTurn.page.screenshot({ path: path.join(SHOTS, 'bighand-selected-390.png') });
         }
-        console.log(`3. มือใหญ่ ${big.join('/')} ใบ เลื่อนได้ ไม่ล้นจอ ✓`);
+        console.log(`3. มือใหญ่ ${big.join('/')} ใบ เห็นครบ ไม่ล้นจอ ✓`);
 
-        // 3b. ลงหลายใบ: เลข 3 สีเดียวกัน → เพิ่มได้ · ลำดับ 1 2 3 · แตะซ้ำเอาออก · ปุ่ม · ใบสุดท้ายบนกอง · คนอื่นเห็น
+        // 3b. ลงหลายใบ: แตะใบเดียวหยิบทั้งชุด · แตะใบในชุด = ขึ้นบนสุด · ปุ่ม · ใบบนสุดบนกอง · คนอื่นเห็น
         let triple = null;
         let mp = null;
         for (let g2 = 0; g2 < 240 && !triple; g2 += 1) {
@@ -511,45 +477,37 @@ async function act(p, mode, opts = {}) {
         assert(triple, 'หาเลขเดียวกัน 3 สีในมือไม่เจอ');
         const mpage = mp.page;
         const { lead, a: c2, b: c3 } = triple;
-        if (!/is-selected/.test(await classOf(mpage, lead.id))) await tapCard(mpage, lead.id);
-        assert(/is-selected/.test(await classOf(mpage, lead.id)), 'แตะใบแรก → ยกขึ้น (เลือก)');
-        assert(/is-addable/.test(await classOf(mpage, c2.id)) && /is-addable/.test(await classOf(mpage, c3.id)), 'เลขเดียวกันสีอื่นเรือง "เพิ่มได้"');
-        assert(await badgeOf(mpage, c2.id) === 'เพิ่มได้', 'ป้าย "เพิ่มได้" บนใบที่เพิ่มได้');
-        assert((await mpage.locator('#ccPlayBtn').textContent()).trim() === 'ลงใบนี้', 'เลือกใบเดียว ปุ่ม "ลงใบนี้"');
-        await mpage.screenshot({ path: path.join(SHOTS, 'multi-addable-390.png') });
-        await tapCard(mpage, c2.id);
-        await tapCard(mpage, c3.id);
-        assert([await badgeOf(mpage, lead.id), await badgeOf(mpage, c2.id), await badgeOf(mpage, c3.id)].join() === '1,2,3', 'เลขลำดับ 1 2 3 ตามที่แตะ');
-        assert((await mpage.locator('#ccPlayBtn').textContent()).trim() === 'ลง 3 ใบ', 'ปุ่ม "ลง 3 ใบ"');
-        assert(/ลง 3 ใบ · บนสุด/.test(await mpage.locator('#ccHint').textContent()), 'คำใบ้บอกจำนวน + สีบนสุด');
-        await mpage.screenshot({ path: path.join(SHOTS, 'multi-selected-390.png') });
-        await oneScreen(mpage, 'เลือกลงหลายใบ', ['#ccPlayBtn', '#ccHand', '#ccPile']);
+        const orderOf = () => mpage.evaluate(() => [...document.querySelectorAll('#ccHand .cc-card.is-selected')]
+            .map(el => ({ id: el.dataset.id, b: (el.querySelector('.cc-badge') || {}).textContent })).sort((a, b) => (a.b === 'บนสุด') - (b.b === 'บนสุด') || a.b - b.b).map(x => x.id));
+        await mpage.evaluate(() => document.getElementById('ccTable').click()); // ล้างที่เลือกค้าง
+        await tapCard(mpage, lead.id);
+        let order = await orderOf();
+        const setN = order.length;
+        assert(setN >= 3 && order[0] === lead.id && order.includes(c2.id) && order.includes(c3.id), 'แตะใบเดียว → หยิบทั้งชุด ใบที่แตะลงก่อน');
+        assert(new RegExp('ลง ' + setN + ' ใบ').test(await mpage.locator('#ccPlayBtn').textContent()), 'ปุ่มบอกจำนวนใบ');
+        await oneScreen(mpage, 'เลือกลงหลายใบ', ['#ccPlayBtn', '#ccPlayOneBtn', '#ccHand', '#ccPile']);
         const mProbs = await layoutProblems(mpage);
         assert(!mProbs.length, 'เลือกหลายใบ layout: ' + mProbs.join(' | '));
-        // แตะใบที่ 2 ซ้ำ = เอาออก · แตะอีกที = ต่อท้าย (ลำดับใหม่ ใบแรก → ใบที่ 3 → ใบที่ 2)
-        await tapCard(mpage, c2.id);
-        assert(!/is-selected/.test(await classOf(mpage, c2.id)) && /is-addable/.test(await classOf(mpage, c2.id)), 'แตะซ้ำ → เอาออกจากกลุ่ม (กลับเป็นเพิ่มได้)');
-        assert(await badgeOf(mpage, c3.id) === '2' && (await mpage.locator('#ccPlayBtn').textContent()).trim() === 'ลง 2 ใบ', 'เอาออกแล้วลำดับ/ปุ่มอัปเดต');
-        await tapCard(mpage, c2.id);
-        assert([await badgeOf(mpage, lead.id), await badgeOf(mpage, c3.id), await badgeOf(mpage, c2.id)].join() === '1,2,3', 'ใส่กลับ → ไปอยู่ท้าย');
+        if (order[setN - 1] !== c2.id) await tapCard(mpage, c2.id);
+        order = await orderOf();
+        assert(order[setN - 1] === c2.id && order.length === setN, 'แตะใบในชุด = ขึ้นบนสุด');
+        await mpage.screenshot({ path: path.join(SHOTS, 'multi-selected-390.png') });
         const watcherM = players.find(p => p !== mp);
         await mpage.locator('#ccPlayBtn').click();
         await delay(200);
         await mpage.screenshot({ path: path.join(SHOTS, 'multi-flying-390.png') });
         await mpage.waitForFunction(id => { const t = document.querySelector('#ccPile .cc-card.is-top'); return t && t.dataset.id === id; }, c2.id, { timeout: 8000 });
-        const pileIds = await mpage.evaluate(() => [...document.querySelectorAll('#ccPile .cc-card')].map(el => el.dataset.id).slice(-3));
-        assert(pileIds.join() === [lead.id, c3.id, c2.id].join(), 'กองทิ้งเรียงตามลำดับที่เลือก ใบสุดท้ายบนสุด');
-        assert(await handCount(mpage) === triple.count - 3, 'มือลด 3 ใบ');
+        const pileIds = await mpage.evaluate(n => [...document.querySelectorAll('#ccPile .cc-card')].map(el => el.dataset.id).slice(-n), Math.min(setN, 5));
+        assert(pileIds.join() === order.slice(-5).join(), 'กองทิ้งเรียงตามลำดับที่เห็น ใบสุดท้ายบนสุด');
+        assert(await handCount(mpage) === triple.count - setN, 'มือลดตามจำนวนที่ลง');
         const topName = await mpage.locator('#ccPile .cc-card.is-top').getAttribute('aria-label');
         assert(topName === c2.name, `ใบบนสุด = ${c2.name} (ได้ ${topName})`);
-        await watcherM.page.waitForFunction(v => /ลง \d สามใบ!/.test(document.getElementById('ccNowLast').textContent) && document.getElementById('ccNowLast').textContent.includes('ลง ' + v + ' สามใบ!'), triple.val, { timeout: 8000 });
+        await watcherM.page.waitForFunction(v => new RegExp('ลง ' + v + ' \\S+ใบ!').test(document.getElementById('ccNowLast').textContent), triple.val, { timeout: 8000 });
         const watchLine = await watcherM.page.locator('#ccNowLast').textContent();
-        const watchTop = await watcherM.page.locator('#ccPile .cc-card.is-top').getAttribute('aria-label');
-        assert(watchTop === c2.name, 'คนอื่นเห็นใบบนสุดเดียวกัน');
+        assert(await watcherM.page.locator('#ccPile .cc-card.is-top').getAttribute('aria-label') === c2.name, 'คนอื่นเห็นใบบนสุดเดียวกัน');
         await delay(250);
         await watcherM.page.screenshot({ path: path.join(SHOTS, 'multi-watcher-390.png') });
         await delay(900);
-        await mpage.screenshot({ path: path.join(SHOTS, 'multi-after-390.png') });
         // ประวัติ 🕘: เห็นว่าใครลงไพ่ใบไหน (ไพ่จิ๋วสี) · ลง 3 ใบ = ×3 · ไม่มีประโยค · หน้าไม่เลื่อน
         // ไพ่ที่จั่ว (ของใคร) ห้ามโผล่ในประวัติ — แถวจั่ว/หมดเวลาไม่มีไพ่จิ๋ว
         const ccHidden = { forbidSel: ['[data-kind="draw"] .hs-cc', '[data-kind="timeout"] .hs-cc', '[data-kind="pass"] .hs-cc'] };
@@ -565,7 +523,7 @@ async function act(p, mode, opts = {}) {
             await require('./history-sheet-check')(hp, { button: '#ccHistBtn', label: 'colorcards/360', minRows: 3, ...ccHidden, shot: hp === players[0].page ? path.join(HSHOTS, 'colorcards-history-host-360.png') : null, assert });
             await hp.setViewportSize({ width: 390, height: 844 });
         }
-        console.log(`3b. ลงหลายใบผ่าน UI: ${lead.name} → ${c3.name} → ${c2.name} · เพิ่มได้/ลำดับ/เอาออก/ปุ่ม "ลง 3 ใบ" · คนอื่นเห็น "${watchLine.trim()}" ✓`);
+        console.log(`3b. ลงหลายใบผ่าน UI: ${lead.name} … ${c2.name} ×${setN} · แตะเดียวหยิบชุด/เลือกสีบนสุด/ปุ่ม · คนอื่นเห็น "${watchLine.trim()}" ✓`);
 
         // เล่นจริงจนจบ: ปัดขึ้น 1 ครั้ง · ถ่ายตัวเลือกสี · ลืมบอกเหลือใบเดียวครั้งแรก (ให้คนอื่นจับ)
         let swiped = false;
@@ -679,7 +637,7 @@ async function act(p, mode, opts = {}) {
         players.push(desk);
         await delay(8500);
         await desk.page.screenshot({ path: path.join(SHOTS, 'desktop-1280.png') });
-        // จอใหญ่: ถ้าถึงตาและมีไพ่ค่าเดียวกัน เลือกให้เห็นป้าย "เพิ่มได้" (ไม่ลง)
+        // จอใหญ่: ถ้าถึงตาและมีไพ่ค่าเดียวกัน แตะให้เห็นชุดยกขึ้น (ไม่ลง)
         const deskLead = await desk.page.evaluate(() => {
             const cards = [...document.querySelectorAll('#ccHand.is-myturn .cc-card[data-id]')];
             const key = el => (el.dataset.name || '').split(' ').slice(1).join(' ') || el.dataset.name;
@@ -688,7 +646,7 @@ async function act(p, mode, opts = {}) {
         });
         if (deskLead) {
             await tapCard(desk.page, deskLead);
-            assert(await desk.page.locator('#ccHand .cc-card.is-addable').count() >= 1, 'จอใหญ่: เลือกใบแรกแล้วมีใบเพิ่มได้');
+            assert(await desk.page.locator('#ccHand .cc-card.is-selected').count() >= 2, 'จอใหญ่: แตะใบเดียวหยิบทั้งชุด');
             await desk.page.screenshot({ path: path.join(SHOTS, 'desktop-multi-1280.png') });
         }
         const deskProbs = await layoutProblems(desk.page);
@@ -705,15 +663,7 @@ async function act(p, mode, opts = {}) {
             return [...document.querySelectorAll('.cc-tools .cc-pill')].some(el => { const r = el.getBoundingClientRect(); return r.right > chat.left && r.left < chat.right && r.bottom > chat.top && r.top < chat.bottom; });
         });
         assert(!overlap, 'แนวนอน: ปุ่มแชทไม่ทับปุ่มเครื่องมือ (จบเกม)');
-        const landFit = await land.page.evaluate(() => {
-            const dock = document.getElementById('ccDock').getBoundingClientRect();
-            const table = document.getElementById('ccTable').getBoundingClientRect();
-            window.scrollTo({ top: window.scrollY + table.bottom - dock.top, behavior: 'instant' }); // เลื่อนให้ขอบล่างโต๊ะชนขอบบนแถบมือ
-            const pile = document.getElementById('ccPile').getBoundingClientRect();
-            return { dockTop: Math.round(dock.top), pileTop: Math.round(pile.top), pileBottom: Math.round(pile.bottom) };
-        });
-        await delay(300);
-        assert(landFit.pileTop >= 0 && landFit.pileBottom <= landFit.dockTop + 2, 'แนวนอน: เห็นกองทิ้งพร้อมไพ่ในมือ ' + JSON.stringify(landFit));
+        await oneScreen(land.page, 'แนวนอน', ['#ccHand', '#ccPile', '#ccDeck', '#ccExitBtn']);
         console.log('5b. แนวนอน 844×390: ไม่ล้นจอ · แชทไม่ทับปุ่ม · เห็นโต๊ะพร้อมมือ ✓');
 
         // 5c. ออกจากห้องกลางเกม (โต๊ะมีบอท): ปุ่มเห็นตลอด → ยืนยัน → /rooms · 15 วิไม่โดนดึงกลับ · เกมเล่นต่อ
