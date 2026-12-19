@@ -95,9 +95,9 @@
   }
   .cc-now.is-mine { background: var(--cc-surface-2); border-color: var(--cc-gold); box-shadow: 0 0 0 1px var(--cc-gold), 0 6px 22px oklch(0.86 0.12 85 / 0.18); }
   .cc-now-phase { font-family: var(--cc-display); font-size: 0.74rem; font-weight: 600; letter-spacing: 0.1em; color: var(--cc-gold); }
-  .cc-now-copy { grid-column: 1; font-size: 1rem; font-weight: 700; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
-  .cc-now-copy .cc-swatch { width: 22px; height: 22px; vertical-align: -5px; margin: 0 1px; }
-  .cc-now-key { display: inline-grid; place-items: center; min-width: 22px; height: 24px; padding: 0 5px; border-radius: 6px; background: var(--cc-ink); color: var(--cc-navy); font-family: var(--cc-display); font-size: 0.92rem; line-height: 1; vertical-align: -5px; }
+  .cc-now-copy { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 5px; font-size: 1rem; font-weight: 700; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
+  .cc-now-copy .cc-swatch { width: 22px; height: 22px; }
+  .cc-now-key { display: inline-grid; place-items: center; min-width: 22px; height: 24px; padding: 0 5px; border-radius: 6px; background: var(--cc-ink); color: var(--cc-navy); font-family: var(--cc-display); font-size: 0.92rem; line-height: 1; }
   .cc-now-timer { grid-column: 2; grid-row: 1 / span 2; text-align: right; }
   .cc-now-sec { font-family: var(--cc-display); font-size: 1.55rem; font-weight: 700; color: var(--cc-gold); font-variant-numeric: tabular-nums; line-height: 1; }
   .cc-now-last { grid-column: 1 / span 2; min-width: 0; margin-top: 2px; font-size: 0.8rem; color: var(--cc-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -164,7 +164,7 @@
   .cc-glow { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 60% 55% at 50% 46%, var(--cur), transparent 70%); opacity: 0.26; transition: opacity 0.4s var(--cc-ease); }
   .cc-glow.is-flash { animation: ccGlow 0.7s var(--cc-ease); }
   @keyframes ccGlow { 0% { opacity: 0; } 40% { opacity: 0.55; } 100% { opacity: 0.26; } }
-  .cc-ring { position: absolute; left: 50%; top: 50%; width: 230px; height: 230px; margin: -115px 0 0 -115px; pointer-events: none; opacity: 0.55; }
+  .cc-ring { position: absolute; left: 50%; top: 50%; width: var(--ring, 230px); height: var(--ring, 230px); margin: calc(var(--ring, 230px) / -2) 0 0 calc(var(--ring, 230px) / -2); pointer-events: none; opacity: 0.55; }
   .cc-ring svg { width: 100%; height: 100%; animation: ccSpin 26s linear infinite; }
   .cc-ring.is-rev svg { animation-direction: reverse; }
   .cc-ring.is-flip { animation: ccFlip 0.75s var(--cc-ease); }
@@ -295,6 +295,7 @@
   .cc-minis { display: inline-flex; flex: none; }
   .cc-mini { position: relative; display: inline-grid; place-items: center; align-content: center; gap: 2px; width: 28px; height: 40px; border-radius: 6px; background: var(--sw); color: #fff; font-family: var(--cc-display); font-size: 1rem; font-weight: 700; line-height: 1; box-shadow: inset 0 0 0 1.5px oklch(1 0 0 / 0.5), 0 2px 5px oklch(0 0 0 / 0.4); }
   .cc-mini + .cc-mini { margin-left: -9px; }
+  .cc-minis:has(.cc-mini:nth-child(3)) .cc-mini + .cc-mini { margin-left: -14px; }
   .cc-mini.is-y { color: oklch(0.24 0.04 258); }
   .cc-mini svg { width: 9px; height: 9px; fill: currentColor; }
   .cc-mini .cc-mini-g svg { display: block; width: 18px; height: 18px; fill: none; }
@@ -321,7 +322,10 @@
   .cc-bigbtn--call { background: var(--cc-red); color: #fff; box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.3), 0 0 0 4px oklch(0.66 0.21 25 / 0.4), 0 14px 34px oklch(0.5 0.2 25 / 0.5); animation: ccCallIn 0.28s var(--cc-ease) both, ccCallPulse 1.1s ease-in-out 0.28s infinite; }
   .is-urgent .cc-bigbtn--call { animation-duration: 0.28s, 0.55s; }
   @keyframes ccCallIn { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: scale(1); } }
-  @keyframes ccCallPulse { 50% { transform: scale(1.025); box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.3), 0 0 0 9px oklch(0.66 0.21 25 / 0.28), 0 14px 34px oklch(0.5 0.2 25 / 0.6); } }
+  /* เต้นที่แสงกับไอคอน กรอบปุ่มนิ่ง — เป้านิ้วไม่ขยับ */
+  @keyframes ccCallPulse { 50% { background-color: oklch(0.57 0.23 27); box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.3), 0 0 0 10px oklch(0.66 0.21 25 / 0.3), 0 14px 40px oklch(0.55 0.22 25 / 0.75); } }
+  .cc-onecard { animation: ccOne 1.1s ease-in-out infinite; }
+  @keyframes ccOne { 50% { transform: rotate(6deg) scale(1.14); } }
   .cc-bigbtn--catch { background: var(--cc-gold); color: var(--cc-gold-ink); height: 60px; box-shadow: 0 0 0 4px oklch(0.86 0.12 85 / 0.3), 0 14px 34px oklch(0 0 0 / 0.5); animation: ccCallIn 0.25s var(--cc-ease) both; }
   .cc-bigbtn--catch strong { font-size: 1.4rem; }
   .cc-bigbtn--catch > span { min-width: 0; }
@@ -362,7 +366,9 @@
   .cc-hand .cc-face { transition: filter 0.2s ease-out, box-shadow 0.2s ease-out; }
   .cc-hand.is-myturn .cc-card.is-playable .cc-face { box-shadow: inset 0 0 0 1.5px oklch(1 0 0 / 0.5), 0 0 0 2px var(--cc-gold), 0 5px 14px oklch(0.86 0.12 85 / 0.3); }
   .cc-hand.is-myturn .cc-card:not(.is-playable):not(.is-mate):not(.is-selected) .cc-face { filter: brightness(0.5) saturate(0.75); }
-  .cc-hand.is-myturn .cc-card:not(.is-playable):not(.is-mate):not(.is-selected) { --ink: oklch(0.82 0.02 255); }
+  /* เหลืองมืดจะกลายเป็นน้ำตาล — ลดน้อยกว่าสีอื่น */
+  .cc-hand.is-myturn .cc-card.cc-c-y:not(.is-playable):not(.is-mate):not(.is-selected) .cc-face { filter: brightness(0.76); }
+  .cc-hand.is-myturn .cc-card:not(.cc-c-y):not(.is-playable):not(.is-mate):not(.is-selected) { --ink: oklch(0.82 0.02 255); }
   .cc-hand .cc-card.is-selected { --ty: -9px; z-index: 2; }
   .cc-hand .cc-card.is-selected .cc-face { box-shadow: inset 0 0 0 1.5px oklch(1 0 0 / 0.6), 0 0 0 3px var(--cc-gold), 0 10px 20px oklch(0 0 0 / 0.5); }
   .cc-hand .cc-card.is-new .cc-face { animation: ccNew 0.8s ease-in-out 3; }
@@ -370,12 +376,12 @@
   /* ไพ่ค่าเดียวกัน = กรอบเดียวกัน + ×N เห็นก่อนแตะ */
   .cc-set { position: absolute; left: 0; top: 0; z-index: 0; border-radius: 13px; pointer-events: none; background: oklch(1 0 0 / 0.07); box-shadow: 0 0 0 1px oklch(1 0 0 / 0.22); transition: translate 0.26s var(--cc-ease), background-color 0.2s; }
   .cc-set-tag { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; display: grid; place-items: center; width: 34px; height: 20px; margin: -11px 0 0 -17px; border-radius: 999px; background: oklch(0.42 0.05 258); color: #fff; font-family: var(--cc-display); font-weight: 700; font-size: 0.86rem; line-height: 1; box-shadow: 0 2px 6px oklch(0 0 0 / 0.5); transition: translate 0.26s var(--cc-ease); }
-  .cc-hand.is-myturn .cc-set.is-live { background: oklch(0.86 0.12 85 / 0.3); box-shadow: 0 0 0 1.5px var(--cc-gold), 0 0 18px oklch(0.86 0.12 85 / 0.45); }
+  .cc-hand.is-myturn .cc-set.is-live { background: oklch(0.86 0.12 85 / 0.12); box-shadow: 0 0 0 1.5px var(--cc-gold), 0 0 18px oklch(0.86 0.12 85 / 0.45); }
   .cc-hand.is-myturn .cc-set-tag.is-live { background: var(--cc-gold); color: var(--cc-gold-ink); animation: ccTag 1.2s ease-in-out infinite; }
   .cc-hand.is-myturn .cc-set-tag.is-picked { display: none; }
   @keyframes ccTag { 50% { transform: scale(1.14); } }
   .cc-badge {
-    position: absolute; left: 50%; top: -10px; z-index: 3; transform: translateX(-50%); pointer-events: none;
+    position: absolute; left: 50%; top: -7px; z-index: 3; transform: translateX(-50%); pointer-events: none;
     display: inline-grid; place-items: center; white-space: nowrap; border-radius: 999px; min-width: 20px; height: 20px; padding: 0 6px;
     background: var(--cc-navy); color: var(--cc-gold); font-family: var(--cc-display); font-weight: 700; font-size: 0.78rem; line-height: 1; box-shadow: 0 0 0 1.5px var(--cc-gold), 0 3px 8px oklch(0 0 0 / 0.45);
   }
@@ -481,7 +487,6 @@
   }
   @media (min-width: 720px) and (min-height: 501px) {
     html.cc-active { --cw: 78px; --ch: 110px; --pw: 100px; --ph: 142px; }
-    .cc-ring { width: 300px; height: 300px; margin: -150px 0 0 -150px; }
     .cc-opp-name { font-size: 0.86rem; }
     .cc-center { gap: 34px; }
     .cc-actions .cc-btn--side { flex-basis: 110px; flex-direction: row; gap: 8px; }
@@ -509,7 +514,7 @@
     /* คนเยอะ (คู่แข่ง 5 คนขึ้นไป): ชื่อ + จำนวนใบ บรรทัดเดียว เหลือที่ให้ไพ่ในมือ */
     .cc-opps:has(.cc-opp:nth-child(5)) { row-gap: 9px; }
     .cc-opps:has(.cc-opp:nth-child(5)) .cc-opp { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 4px; padding: 5px 7px; border-radius: 10px; text-align: left; }
-    .cc-opps:has(.cc-opp:nth-child(5)) .cc-opp-av { display: none; }
+    .cc-opps:has(.cc-opp:nth-child(5)) :is(.cc-opp-av, .cc-minibk) { display: none; }
     .cc-opps:has(.cc-opp:nth-child(5)) .cc-opp-name, .cc-opps:has(.cc-opp:nth-child(5)) .cc-opp-count { margin: 0; }
     .cc-opps:has(.cc-opp:nth-child(5)) .cc-opp-score { grid-column: 1 / span 2; line-height: 1.1; }
   }
@@ -519,6 +524,12 @@
     .cc-tools { margin-right: 0; }
     .cc-tools > #ccExitBtn { margin-right: auto; }
     .cc-top .chat-toggle { width: 44px; padding: 0; }
+  }
+  /* จอเตี้ย (360×640): ตัดของซ้ำก่อน — ป้ายเฟสซ้ำกับข้อความ รูปคู่แข่งซ้ำกับชื่อ — เหลือที่ให้ไพ่ 3 แถว */
+  @media (max-height: 700px) and (max-width: 640px) {
+    .cc-now-phase, .cc-opp-av { display: none; }
+    .cc-now-timer { grid-row: 1; }
+    .cc-opps { margin-top: 10px; }
   }
   /* มือถือแนวนอน: โต๊ะครึ่งซ้าย · ปุ่ม + มือครึ่งขวา — เห็นครบจอเดียว */
   @media (max-height: 500px) and (orientation: landscape) {
@@ -534,6 +545,12 @@
     .cc-now-last { display: none; }
     .cc-ring { display: none; }
     .cc-slot { padding-left: 10px; padding-right: 10px; }
+    .cc-hand-wrap { padding: 0 6px; }
+    .cc-actions { padding: 0 8px; gap: 6px; }
+    .cc-actions .cc-btn--one { flex-basis: 66px; flex-direction: column; gap: 2px; font-size: 0.8rem; }
+    .cc-actions .cc-btn--one .cc-mini { width: 22px; height: 28px; font-size: 0.8rem; gap: 0; }
+    .cc-actions .cc-btn--one .cc-mini svg { width: 7px; height: 7px; }
+    .cc-actions .cc-btn--side { flex-basis: 54px; }
     .cc-sheet-card { width: min(100%, 720px); }
     .cc-picker-grid { grid-template-columns: repeat(4, 1fr); }
     .cc-picker-card { width: min(100%, 720px); }
@@ -541,7 +558,7 @@
     .cc-picker-foot > * { flex: 1; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .cc-ring svg, .cc-flow-arrows i, .cc-deck.is-can::after, .cc-bigbtn, .cc-set-tag, .cc-hand .cc-card.is-new .cc-face, .cc-state.is-change .cc-swatch { animation: none !important; }
+    .cc-ring svg, .cc-flow-arrows i, .cc-deck.is-can::after, .cc-bigbtn, .cc-onecard, .cc-set-tag, .cc-hand .cc-card.is-new .cc-face, .cc-state.is-change .cc-swatch { animation: none !important; }
     .cc-count svg circle:last-child { animation: none !important; }
     .cc-hand .cc-card.is-new .cc-face { box-shadow: 0 0 0 3px #fff !important; }
     .cc-pop, .cc-banner.is-on, .cc-yourturn.is-on { animation-timing-function: step-end !important; }
@@ -975,7 +992,7 @@ $(function() {
       const w = Math.min(maxW, Math.floor((width - gap * (cols - 1)) / cols));
       if (w < 44) continue;
       const h = Math.min(w * 1.42, Math.floor((height - GAP_Y * (rows - 1)) / rows));
-      if (h < 54) continue;
+      if (h < 52) continue;
       const fitW = Math.max(44, Math.min(w, h / 1.18));
       if (!best || fitW * h > best.w * best.h * 1.04) best = { rows, cols, gap, w: fitW, h };
     }
@@ -987,7 +1004,8 @@ $(function() {
   /** ที่ว่างให้มือ: จอทั้งหมด − ส่วนบน − แถวปุ่ม − โต๊ะขั้นต่ำ */
   function handRoom(tableMin) {
     const actions = document.getElementById('ccActions').offsetHeight + 8 + 8 + TOP_PAD + 8;
-    if (SPLIT.matches) return window.innerHeight - actions - 84;
+    // ช่องด่วนโผล่เฉพาะตอนไพ่น้อย (เหลือใบเดียว) หรือชั่วคราว (จับ) — มือใหญ่ใช้ที่นั้นได้
+    if (SPLIT.matches) return window.innerHeight - actions - (S.self.hand.length <= 8 ? 84 : 0);
     const root = document.getElementById('ccRoot');
     const table = document.getElementById('ccTable');
     const cs = getComputedStyle(root);
@@ -1317,7 +1335,7 @@ $(function() {
           parts.push('<button type="button" class="cc-btn cc-btn--side" id="ccDrawBtn" aria-label="' + (due > 0 ? 'รับ ' + due + ' ใบ' : 'จั่ว 1 ใบ') + '">' + (due > 0 ? '<b>+' + due + '</b><span>รับ</span>' : back + '<span>จั่ว</span>') + '</button>');
           if (!group.length) {
             const sets = (self.playable || []).some(id => matesOf(id).length);
-            parts.push('<span class="cc-actmsg">' + (sets ? '<span class="cc-setn">×2</span>แตะทีเดียว ลงพร้อมกัน' : 'แตะไพ่ขอบทอง') + '</span>');
+            parts.push('<span class="cc-actmsg">' + (sets ? '<span class="cc-setn">×2</span>มีคู่ ลงพร้อมกันได้' : 'แตะไพ่ขอบทอง') + '</span>');
           } else {
             const note = groupNote(group);
             parts.push('<button type="button" class="cc-btn cc-btn--primary cc-btn--play" id="ccPlayBtn">' + minisHtml(group) + '<span>' + (group.length > 1 ? 'ลง ' + group.length + ' ใบ' : 'ลงใบนี้') + (note ? '<small>' + note + '</small>' : '') + '</span></button>');
@@ -1400,6 +1418,8 @@ $(function() {
     table.style.setProperty('--pw', Math.round(ph * 0.706) + 'px');
     table.style.setProperty('--ch', Math.round(ph * 0.8) + 'px');
     table.style.setProperty('--cw', Math.round(ph * 0.565) + 'px');
+    const ring = Math.min(window.innerWidth >= 720 ? 300 : 230, table.clientHeight - 12);
+    table.style.setProperty('--ring', (ring >= 170 ? ring : 0) + 'px');
     table.style.setProperty('--pfs', (ph / 88).toFixed(3));
   }
   function relayout() { tableKey = ''; layoutHand(); syncDockHeight(); }

@@ -125,6 +125,8 @@ async function push(page) {
     await page.evaluate(st => { window.__simOn = true; window.__render(st); }, view);
 }
 async function attach(page, opts) {
+    page.__sim = new Sim({ ...opts, turn: 1, pending: 0 }); // ล้างไพ่ที่เลือกค้างจากโต๊ะก่อน
+    await push(page);
     page.__sim = new Sim(opts);
     await push(page);
     return page.__sim;

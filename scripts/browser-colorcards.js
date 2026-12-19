@@ -67,12 +67,12 @@ async function layoutProblems(page) {
         if (document.documentElement.scrollWidth > vw + 1) out.push('scroll แนวนอน ' + document.documentElement.scrollWidth + ' > ' + vw);
         const skip = el => el.closest('#ccHand, #ccFx, .cc-sidebar:not(.open), #chatBox, .swal2-container, #ppTermsBar, .cc-row-cards');
         document.querySelectorAll('#ccRoot *, #ccDock *, #ccSheet *, #ccPicker *, #ccCatch *').forEach(el => {
-            if (skip(el)) return;
+            if (skip(el) || el.ownerSVGElement) return; // ลายใน svg ถูกตัดที่ขอบ svg อยู่แล้ว
             const r = el.getBoundingClientRect();
             if (!r.width || !r.height) return;
             const style = getComputedStyle(el);
             if (style.visibility === 'hidden' || style.display === 'none' || style.position === 'fixed' && el.id === 'ccBanner') return;
-            if (r.right > vw + 1 || r.left < -1) out.push('ล้นจอ: ' + (el.id || el.className || el.tagName) + ' ' + Math.round(r.left) + '–' + Math.round(r.right));
+            if (r.right > vw + 1 || r.left < -1) out.push('ล้นจอ: ' + (el.id || (typeof el.className === 'string' && el.className) || (el.tagName + ' ใน ' + (el.parentElement.id || el.parentElement.className.baseVal || el.parentElement.className))) + ' ' + Math.round(r.left) + '–' + Math.round(r.right));
             // ข้อความล้นกล่องโดยไม่ตัด …
             if (el.children.length === 0 && el.textContent.trim() && el.scrollWidth > el.clientWidth + 1
                 && style.overflow !== 'hidden' && style.textOverflow !== 'ellipsis' && style.overflowX !== 'auto') {
@@ -285,6 +285,11 @@ async function act(p, mode, opts = {}) {
     const sockets = [];
     const players = [];
     try {
+        const uxSocket = await conn(base);
+        sockets.push(uxSocket);
+        await require('./browser-colorcards-ux').run({ browser, base, socket: uxSocket, ack, SHOTS, assert, layoutProblems, ignore: IGNORE });
+        if (process.env.CC_ONLY === 'ux') { console.log(`\n✅ browser-colorcards (ux): ${checks} checks passed`); return; }
+
         // ห้อง 3 คน (ผู้เล่นตั้งชื่อยาวเพื่อเช็กการตัดชื่อ)
         const ids = [randomUUID(), randomUUID(), randomUUID()];
         const names = ['มายด์', 'สมศักดิ์ทิ้งไพ่แดง', 'โอ๊ต'];
@@ -791,5 +796,4 @@ async function act(p, mode, opts = {}) {
         sockets.forEach(s => s.close());
         server.kill('SIGTERM');
     }
-    process.exit(0);
-})().catch(e => { console.error('❌', e.stack || e.message); process.exit(1); });
+})().then(() => process.exit(0)).catch(e => { console.error('❌', e.stack || e.message); process.exit(1); });
