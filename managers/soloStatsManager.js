@@ -14,6 +14,9 @@ const SOLO_FILE = process.env.SOLO_STATS_FILE || dataFile('soloStats.json');
 const rows = new Map(); // `${gameId}:${playerId}` -> { playerId, gameId, data, updatedAt }
 const dirty = new Set();
 let saveTimer = null;
+let saveAt = 0;
+const SAVE_MS = 300;
+const RETRY_MS = 5000;
 let useDatabase = false;
 let SoloStat = null;
 let persistBlocked = false;
@@ -81,8 +84,8 @@ async function persistDbNow() {
     try {
         await SoloStat.bulkWrite(ops, { ordered: false });
     } catch (error) {
-        keys.forEach(k => dirty.add(k));
         console.error('[solo] db save failed:', error.message);
+        keys.forEach(k => markDirty(k, RETRY_MS)); // ลองใหม่เอง ไม่รอให้มีคนเล่นอีก
     }
 }
 
@@ -96,13 +99,17 @@ function persistNow() {
     return Promise.resolve();
 }
 
-function markDirty(key) {
+/** delay: เกมที่เขียนถี่ (idle) ขอรวมการเขียนให้ห่างขึ้นได้ · เกมอื่นที่ขอเร็วกว่าจะดึงให้เขียนพร้อมกันเลย */
+function markDirty(key, delay = SAVE_MS) {
     dirty.add(key);
-    if (saveTimer) return;
+    const at = Date.now() + delay;
+    if (saveTimer && saveAt <= at) return;
+    if (saveTimer) clearTimeout(saveTimer);
+    saveAt = at;
     saveTimer = setTimeout(() => {
         saveTimer = null;
         persistNow();
-    }, 300);
+    }, delay);
 }
 
 async function initSoloStatsManager() {
@@ -139,10 +146,27 @@ function getData(playerId, gameId) {
     return row ? row.data : null;
 }
 
-function setData(playerId, gameId, data) {
+/** false = ตั้งค่า MongoDB ไว้แต่ต่อไม่ติด (ข้อมูลที่อ่านได้ไม่ใช่ของจริง ห้ามเริ่มเซฟใหม่ทับ) */
+function isReady() {
+    return useDatabase || !process.env.MONGO_URL;
+}
+
+/**
+ * อ่านแถวเดียวจากฐานข้อมูลอีกครั้ง แล้วใช้ถ้า newer(ของฐานข้อมูล, ของในหน่วยความจำ)
+ * ใช้ตอน instance เก่ากับใหม่ซ้อนกันช่วง deploy: ตัวเก่าอาจเขียนหลังตัวใหม่โหลดข้อมูลไปแล้ว
+ */
+async function refresh(playerId, gameId, newer) {
+    if (!useDatabase) return;
+    const key = keyOf(playerId, gameId);
+    if (dirty.has(key)) return;
+    const doc = await SoloStat.findOne({ playerId, gameId }).lean();
+    if (doc && newer(doc.data, getData(playerId, gameId))) rows.set(key, { playerId, gameId, data: doc.data, updatedAt: new Date(doc.updatedAt || Date.now()).toISOString() });
+}
+
+function setData(playerId, gameId, data, { delay } = {}) {
     const key = keyOf(playerId, gameId);
     rows.set(key, { playerId, gameId, data, updatedAt: new Date().toISOString() });
-    markDirty(key);
+    markDirty(key, delay);
     return data;
 }
 
@@ -162,5 +186,7 @@ module.exports = {
     getData,
     setData,
     listGame,
+    isReady,
+    refresh,
     persistNow
 };

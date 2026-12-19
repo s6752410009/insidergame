@@ -57,8 +57,8 @@
             v: VERSION, seed: o.seed === undefined ? null : String(o.seed), look: o.look === undefined ? 1 : o.look, t: now, born: now, skew: 0,
             loc: 'fair', locAt: now, moves: 0, rep: 1, cash: N.of(START_CASH), life: N.of(0), total: N.of(0), grid: 0, stalls: {}, staff: {},
             fame: { lv: 1, xp: 0 }, skills: {}, skillAt: 0, cards: {}, deck: [], tix: 0,
-            seen: now, till: N.of(0), tillMs: 0, away: null, buffs: [], ev: null, evNext: now + 2 * MIN, evN: 0, evSeen: {},
-            energy: { v: 60, at: now }, combo: { n: 0, at: 0 }, hype: 0,
+            seen: now, till: N.of(0), tillMs: 0, away: null, buffs: [], ev: null, evNext: now + 2 * MIN, evN: 0, evBank: 0, evSeen: {},
+            energy: { v: 30, at: now }, combo: { n: 0, at: 0 }, hype: 0,
             day: dateOf(now), orders: [], reroll: 1, week: weekOf(now), proj: { pts: 0, got: 0, gave: '' }, plaques: 0,
             cust: [], ach: [], fests: [], st: {}, news: [], flags: {}, race: Race.fresh(weekOf(now)), raceLast: null, debug: 0
         };
@@ -141,6 +141,9 @@
         const m = D.MILESTONES.find(x => x > lv);
         return m || (Math.floor((lv - 300) / 50) + 1) * 50 + 300;
     }
+    /** มูลค่าของแผงก่อนคิดคน/ราคา (หารค่าตั้งต้นของแผงออกแล้ว) */
+    const rawOf = (id, lv) => D.STALLS[id].inc * lv * milestoneMul(lv);
+    const bundle = lv => .006 + .013 * tierOf(lv);
     const layoutCache = new Map();
     function layoutOf(S, G) {
         const who = {}, items = [];
@@ -186,7 +189,7 @@
             if (b.k === 'all') all *= b.m; else if (b.k === 'flow') flow *= b.m; else if (b.k === 'price') price *= b.m; else if (b.k === 'cap') cap *= b.m;
             else if (b.k === 'gold') { if (mode === 'on') all *= b.m; }
             else if (b.k.slice(0, 4) === 'tag.') tag[b.k.slice(4)] = (tag[b.k.slice(4)] || 1) * b.m;
-            else cat[b.k] *= b.m;
+            else tag['@' + b.k] = (tag['@' + b.k] || 1) * b.m; // เหตุการณ์ของหมวด: คนมาจ่ายหนักขึ้น ไม่ติดเพดานความเร็ว
         });
         if (mode === 'on') flow *= 1 + G.on;
         if (mode === 'off') all *= offEff(G);
@@ -194,7 +197,7 @@
 
         const who = {}, stalls = {};
         Object.keys(S.staff).forEach(id => { const p = S.staff[id]; if (p.at) who[p.at] = { def: D.STAFF[id], pow: staffPower(S, p, G) }; });
-        let total = 0, people = 0;
+        let total = 0, people = 0, worth = 0;
         lay.items.forEach(it => {
             const st = D.STALLS[it.id], s = S.stalls[it.id], a = lay.at[it.id], v = L.variant(it.id, it.spec), w = who[it.id];
             const sp = it.spec ? st.specs[it.spec - 1].eff : null;
@@ -211,16 +214,23 @@
                 if (y.def.aura) { d *= 1 + (y.def.aura.d || 0) * y.pow; k *= 1 + (y.def.aura.k || 0) * y.pow; p *= 1 + (y.def.aura.p || 0) * y.pow; }
             });
             let td = 0;
-            v.tags.forEach(x => { td += (ph.tag[x] || 0) + (fest && fest.tag && fest.tag[x] || 0); if (tag[x]) d *= tag[x]; });
+            v.tags.forEach(x => { td += (ph.tag[x] || 0) + (fest && fest.tag && fest.tag[x] || 0); if (tag[x]) p *= tag[x]; });
+            if (tag['@' + st.cat]) p *= tag['@' + st.cat];
             d *= Math.max(.3, 1 + td);
             const lm = locMul(S.loc, env, it.cell, v, shelter);
             d *= lm.d; k *= lm.k; p *= lm.p;
             if (G.calm && d < k * 1.5) p *= 1 + G.calm;
             let sold = L.served(d, k);
             if (w && w.def.flag === 'spill') sold += .45 * clamp(w.pow, 0, 1.4) * Math.max(0, d - sold);
-            const inc = st.inc * s.lv * milestoneMul(s.lv) * sold * p * all;
-            stalls[it.id] = { inc, d, k, p, queue: k > 0 ? d / k : 0, sold };
-            total += inc; people += sold;
+            stalls[it.id] = { inc: 0, d, k, p, queue: k > 0 ? d / k : 0, sold };
+            people += sold;
+            worth += rawOf(it.id, s.lv);
+        });
+        // ซื้อพ่วง: คนที่มาเพราะแผงดังเดินแวะแผงอื่นด้วย แผงเล็กที่แต่งร้านดี (tier สูง) จึงมีความหมายตลอดเกม
+        lay.items.forEach(it => {
+            const x = stalls[it.id], lv = S.stalls[it.id].lv;
+            x.inc = (rawOf(it.id, lv) + worth * bundle(lv)) * x.sold * x.p * all;
+            total += x.inc;
         });
         return { total, people, stalls, pairs: lay.pairs, bad: lay.bad };
     }
@@ -425,17 +435,18 @@
         spawn(S, t, pickEvent(S, S.evN));
     }
     function scheduleEvent(S, t) {
-        const early = Math.min(1, .25 + stat(S, 'events') * .09);
-        S.evNext = t + Math.round((14 + 12 * hash('g|' + S.seed + '|' + S.evN)) * early * MIN);
+        const early = Math.min(1, .1 + stat(S, 'events') * .025);
+        S.evNext = t + (S.evBank > 0 ? 5000 : Math.round((24 + 16 * hash('g|' + S.seed + '|' + S.evN)) * early * MIN));
+        if (S.evBank > 0) S.evBank--;
     }
     function grant(S, fx, t) {
         const G = bag(S), got = [];
         fx.forEach(f => {
-            if (f.cash) { const c = N.mul(minutesWorth(S, f.cash, t), 1 + G.event); earn(S, c); got.push({ cash: c }); }
+            if (f.cash) { const c = N.mul(minutesWorth(S, f.cash * E.SCALE, t), 1 + G.event); earn(S, c); got.push({ cash: c }); }
             if (f.buff) {
                 const m = f.buff[1], boost = m > 1 ? 1 + (m - 1) * (1 + G.event) : m;
-                addBuff(S, f.buff[0], boost, t + f.buff[2] * MIN, 'ev');
-                got.push({ buff: [f.buff[0], boost, f.buff[2]] });
+                addBuff(S, f.buff[0], boost, t + f.buff[2] * E.SCALE * MIN, 'ev');
+                got.push({ buff: [f.buff[0], boost, f.buff[2] * E.SCALE] });
             }
             if (f.tix) { S.tix += f.tix; got.push({ tix: f.tix }); }
             if (f.fame) { addFame(S, Math.round(f.fame * (1 + G.event))); got.push({ fame: f.fame }); }
@@ -539,6 +550,7 @@
             earn(S, S.till);
             S.till = N.of(0); S.tillMs = 0; S.away = null;
         }
+        else if (S.away && now - S.seen > ONLINE_MS) S.evBank = Math.min(2, Math.max(S.evBank, Math.floor(S.away.ms / (2 * HOUR)))); // เรื่องที่เกิดตอนไม่อยู่ รอให้ตัดสินใจต่อกัน
         S.seen = now;
     }
     /** ตัวเลือกตอนกลับมา: เงินสดเสมอ + อีกสองแบบหมุนเวียน */
@@ -688,7 +700,7 @@
             if (!choiceNeed(S, ch.need)) return no('need');
             const t = S.t;
             if (ch.cost) {
-                const c = minutesWorth(S, ch.cost, t);
+                const c = minutesWorth(S, ch.cost * E.SCALE, t);
                 if (!N.gte(S.cash, c)) return no('cash');
                 S.cash = N.sub(S.cash, c);
             }
@@ -879,12 +891,14 @@
         const buy = D.STALL_IDS.filter(id => stallOpen(S, id) && (S.stalls[id] || freeCell(S) >= 0)).map(id => ({ id, v: bestValue(S, id) })).sort((p, q) => q.v - p.v)[0];
         return buy ? { a: 'buy', s: buy.id, ready: maxBuy(S, buy.id, 1) > 0 } : null;
     }
+    const served1 = st => L.served(st.d, st.k);
     /** ความคุ้มของเลเวลถัดไป (รวมแรงส่งของ milestone ที่ใกล้ถึง) */
     function bestValue(S, id, r) {
         const s = S.stalls[id], st = D.STALLS[id], lv = s ? s.lv : 0, next = nextMilestone(lv), far = next - lv;
-        const sold = r && r.stalls[id] ? r.stalls[id].inc / (st.inc * lv * milestoneMul(lv)) : S.rep * 1.2;
-        const n = far <= 12 ? far : 1;
-        const gain = st.inc * sold * ((lv + n) * milestoneMul(lv + n) - lv * milestoneMul(lv));
+        const worth = placedIds(S).reduce((x, o) => x + rawOf(o, S.stalls[o].lv), 0);
+        const tier = D.TIERS.find(x => x > lv) || Infinity, n = far <= 12 ? far : tier - lv <= 12 ? tier - lv : 1;
+        const sold = r && r.stalls[id] ? r.stalls[id].inc / (rawOf(id, lv) + worth * bundle(lv)) : S.rep * 1.2 * served1(st);
+        const gain = sold * (rawOf(id, lv + n) - rawOf(id, lv) + worth * (bundle(lv + n) - (s ? bundle(lv) : 0)));
         return Math.log10(gain) - N.log10(costOf(S, id, lv, n));
     }
 

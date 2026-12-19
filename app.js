@@ -6247,14 +6247,16 @@ function soloSummaries(playerId) {
     });
 }
 
-function soloLeaderboard(gameId, limit = 20) {
+// entryOf/order: ตารางอันดับเสริมของเกม (เช่น รายวัน) ถ้าไม่ใช่ตารางหลัก
+function soloLeaderboard(gameId, limit = 20, entryOf = null, order = null) {
     const game = soloGames.getSoloGame(gameId);
-    if (!game || typeof game.leaderboardEntry !== 'function') return [];
-    const asc = game.leaderboardOrder === 'asc';
+    const toEntry = entryOf || (game && game.leaderboardEntry);
+    if (!game || typeof toEntry !== 'function') return [];
+    const asc = (order || game.leaderboardOrder) === 'asc';
     return soloStats.listGame(gameId)
         .map(row => {
             let entry = null;
-            try { entry = game.leaderboardEntry(row.data); } catch (error) { entry = null; }
+            try { entry = toEntry(row.data); } catch (error) { entry = null; }
             if (!entry || !Number.isFinite(Number(entry.score))) return null;
             const player = playerManager.getPlayer(row.playerId);
             if (!player) return null;
@@ -6284,10 +6286,13 @@ app.get('/solo/:gameId', function(req, res, next) {
     const game = soloGames.getSoloGame(req.params.gameId);
     if (!game) return next();
     const player = getRenderablePlayer(req.playerId);
+    const soloData = req.playerId ? soloStats.getData(req.playerId, game.meta.id) : null;
     res.render(`solo/${game.meta.id}.ejs`, {
         player,
         soloGame: game.meta,
-        soloData: req.playerId ? soloStats.getData(req.playerId, game.meta.id) : null
+        // publicData: เกมที่เซฟมีของที่ผู้เล่นไม่ควรเห็น (เช่น seed) ตัดออกก่อนส่งเข้าหน้า
+        soloData: typeof game.publicData === 'function' ? game.publicData(soloData) : soloData,
+        isSiteAdmin: isSiteAdminPlayer(req.playerId)
     });
 });
 
@@ -6363,6 +6368,10 @@ soloGames.listSoloGames().forEach(meta => {
         soloStats,
         rateLimit: soloRateLimit,
         ensurePersistedPlayer,
+        isSiteAdmin: isSiteAdminPlayer,
+        leaderboard: (entryOf, { order = 'desc', limit = 20 } = {}) => soloLeaderboard(game.meta.id, limit, entryOf, order),
+        // การใช้สิทธิ์แอดมินในเกมเดี่ยว → หมวด admin (ขึ้นแท็บแอดมินเหมือนเศรษฐี/สลาฟ)
+        adminLog: (playerId, message, extra) => addServerLog(io, 'admin', null, `${resolveDisplayPlayerName(playerId, playerId)} ${game.meta.title}: ${message}`, 'warning', { gameMode: `solo_${meta.id}`, meta: { playerId, ...(extra || {}) } }),
         // จด log หลังบ้าน (เริ่ม/จบ/ผลแต่ละตา) ของเกมนี้
         log: (playerId, message, type, meta) => logSoloGame(playerId, game.meta, message, type, meta || {})
     });

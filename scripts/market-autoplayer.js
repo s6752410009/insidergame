@@ -37,7 +37,7 @@ function improveLayout(S) {
     const g = C.grid(S), cells = [];
     for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) cells.push(r * D.COLS + c);
     let best = score(S), tries = 0, changed = false;
-    for (let pass = 0; pass < 3; pass++) {
+    for (let pass = 0; pass < 2; pass++) {
         let moved = false;
         for (const id of C.placedIds(S)) for (const cell of cells) {
             const from = S.stalls[id].cell;
@@ -64,17 +64,18 @@ function smartStaff(S) {
         act(S, { a: 'staff', st: best, s }); free.delete(best);
     }
 }
-function fxValue(S, fx, online) {
-    const b = base(S), w = online ? .9 : .6;
+function fxValue(S, fx, online, lens) {
+    const z = lens || {}, m = k => z[k] || 1;
+    const w = online ? .9 : .6;
     return (fx || []).reduce((v, f) => {
-        if (f.cash) v += f.cash;
-        if (f.buff) { S.buffs.push({ k: f.buff[0], m: f.buff[1], until: S.t + 1e9, src: 'x' }); const on = C.rates(S, S.t, 'on').total; S.buffs.pop(); v += (on / C.rates(S, S.t, 'on').total - 1) * f.buff[2] * w; }
-        if (f.tix) v += f.tix * 4; if (f.fame) v += f.fame * .45; if (f.mood) v += f.mood * .35; if (f.xp) v += f.xp * 2.4;
-        if (f.lvl) v += f.lvl * 2.2; if (f.proj) v += f.proj * 1.3; if (f.staff) v += 500;
+        if (f.cash) v += f.cash * E.SCALE;
+        if (f.buff) { S.buffs.push({ k: f.buff[0], m: f.buff[1], until: S.t + 1e9, src: 'x' }); const on = C.rates(S, S.t, 'on').total; S.buffs.pop(); v += (on / C.rates(S, S.t, 'on').total - 1) * f.buff[2] * E.SCALE * w; }
+        if (f.tix) v += f.tix * 9 * m('tix'); if (f.fame) v += f.fame * 1 * m('fame'); if (f.mood) v += f.mood * .9 * m('mood'); if (f.xp) v += f.xp * 5 * m('xp');
+        if (f.lvl) v += f.lvl * 6 * m('lvl'); if (f.proj) v += f.proj * 2.6 * m('proj'); if (f.staff) v += 500;
         return v;
-    }, 0) * (b > 0 ? 1 : 1);
+    }, 0);
 }
-function choiceValue(S, ch, online) { return (ch.p ? ch.p * fxValue(S, ch.fx, online) + (1 - ch.p) * fxValue(S, ch.alt, online) : fxValue(S, ch.fx, online)) - (ch.cost || 0); }
+function choiceValue(S, ch, online, lens) { return (ch.p ? ch.p * fxValue(S, ch.fx, online, lens) + (1 - ch.p) * fxValue(S, ch.alt, online, lens) : fxValue(S, ch.fx, online, lens)) - (ch.cost || 0) * E.SCALE; }
 function decide(S, policy, online) {
     if (!S.ev || policy.events === 'ignore') return;
     const list = E.EVENTS[S.ev.id].choices.map((ch, c) => ({ c, ch })).filter(x => C.choiceOpen(S, x.ch) && C.choiceNeed(S, x.ch.need));
@@ -145,10 +146,11 @@ function tick(S, policy, mem, leaving) {
         act(S, { a: 'spec', s: id, k });
     });
     const sig = C.placedIds(S).length + '|' + S.grid + '|' + Object.keys(S.staff).length + '|' + S.loc + '|' + C.placedIds(S).filter(id => S.stalls[id].spec).length;
-    if (sig !== mem.sig || mem.slot !== Math.floor(S.t / (2 * HOUR))) {
-        mem.sig = sig; mem.slot = Math.floor(S.t / (2 * HOUR));
+    const age = S.t - (mem.at || 0);
+    if ((sig !== mem.sig && age >= 50000) || age > 100 * MIN) { // จัดใหม่เมื่อมีของใหม่ หรือกลับมาอีกรอบ
+        mem.sig = sig; mem.at = S.t;
         if (policy.layout) improveLayout(S);
-        if (policy.staff === 'smart' && C.has(S, 'staff')) { smartStaff(S); if (policy.layout) improveLayout(S); }
+        if (policy.staff === 'smart' && C.has(S, 'staff')) smartStaff(S);
         if (policy.staff === 'first') Object.keys(S.staff).forEach(st => { if (!S.staff[st].at) { const f = C.placedIds(S).find(id => !Object.keys(S.staff).some(p => S.staff[p].at === id)); if (f) act(S, { a: 'staff', st, s: f }); } });
     }
     if (policy.treat && S.tix >= 12) { const p = Object.keys(S.staff).filter(id => S.staff[id].at && C.staffLv(S.staff[id]) < 10).sort((a, b) => S.staff[b].xp - S.staff[a].xp)[0]; if (p) act(S, { a: 'treat', st: p }); else if (!S.ev && policy.events === 'smart') act(S, { a: 'use', k: 'event' }); }
@@ -168,7 +170,7 @@ const VISITS = {
 const FIRST = { casual: 20, engaged: 30, neglect: 10 }; // ครั้งแรกเล่นนานกว่าปกติ
 
 function simulate(opts) {
-    const policy = Object.assign({}, POLICY, opts.policy || {}), days = opts.days || 30, who = opts.who || 'casual', step = opts.step || 20000;
+    const policy = Object.assign({}, POLICY, opts.policy || {}), days = opts.days || 30, who = opts.who || 'casual', step = opts.step || 30000;
     const S = C.create(START, { seed: opts.seed || 'sim', look: opts.look || 11 });
     const out = { S, log: [], days: [], moves: [], mem: { specs: {}, sig: '' }, visits: [] };
     const seen = new Set();
@@ -181,7 +183,7 @@ function simulate(opts) {
             if (!seen.has(key) || n.k === 'loc') { seen.add(key); fresh++; out.log.push({ t: at - START, played, k: n.k, id: n.id, lv: n.lv }); }
         });
         S.news = [];
-        if (S.ev && !seen.has('ev:' + S.ev.id)) { seen.add('ev:' + S.ev.id); fresh++; out.log.push({ t: at - START, played, k: 'event', id: S.ev.id }); }
+        Object.keys(S.evSeen).concat(S.ev ? [S.ev.id] : []).forEach(id => { if (!seen.has('ev:' + id)) { seen.add('ev:' + id); fresh++; out.log.push({ t: at - START, played, k: 'event', id }); } });
         return fresh;
     };
     for (let day = 0; day < days; day++) {
@@ -196,11 +198,16 @@ function simulate(opts) {
                 fresh += drain(out.visits.length, t);
                 played += step;
             }
+            if (opts.onVisit) opts.onVisit(S);
             if (tryMove(S, policy)) { out.moves.push((t - START) / DAY); drain(0, t); shop(S, policy); C.touch(S, t); }
             out.visits.push({ day, fresh });
         }
         C.advance(S, START + (day + 1) * DAY - 1);
         t = S.t;
+        { // แผงที่ทำเงินสูงสุด 3 อันดับของวัน (ดูว่ามีแผงไหนครองตลาดหรือไม่เคยเด่น)
+            const r = C.rates(S, S.t, 'base'), top = C.placedIds(S).sort((a, b) => r.stalls[b].inc - r.stalls[a].inc);
+            top.forEach((id, i) => { const x = out.mem.share = out.mem.share || {}; x[id] = x[id] || { days: 0, top3: 0, first: 0, sum: 0 }; x[id].days++; if (i < 3) x[id].top3++; if (!i) x[id].first++; x[id].sum += r.stalls[id].inc / r.total; });
+        }
         out.days.push({ day: day + 1, total: N.log10(S.total), rate: Math.log10(base(S) + 1), power: Math.log10(S.rep), moves: S.moves, fame: S.fame.lv, stalls: Object.keys(S.stalls).length, staff: Object.keys(S.staff).length, cust: S.cust.length, ach: S.ach.length });
     }
     let gap = 0, worst = 0, worstAt = 0;
@@ -215,7 +222,9 @@ function firstMinutes(who) {
     return { log, gap: Math.max(gap, 20 * MIN - last) / MIN, run: r };
 }
 
-module.exports = { simulate, firstMinutes, improveLayout, smartStaff, choiceValue, fxValue, shop, POLICY, MINDLESS, BUILDS, buildOf, START, VISITS, score };
+/** เลนส์ของผู้เล่นแต่ละแบบ: เงินตอนนี้ / ชื่อเสียงกับของสะสม / ดูแลทีม */
+const LENSES = { cash: {}, climb: { fame: 3, tix: 3, proj: 3 }, team: { mood: 3, xp: 2.5, lvl: 1.6 } };
+module.exports = { LENSES, simulate, firstMinutes, improveLayout, smartStaff, choiceValue, fxValue, shop, POLICY, MINDLESS, BUILDS, buildOf, START, VISITS, score };
 
 if (require.main === module) {
     const mode = process.argv[2] || 'all', t0 = Date.now();
