@@ -217,6 +217,7 @@
     "smoke:poker:exit": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/browser-poker-exit.js",
     "smoke:solo:solitaire": "node scripts/smoke-solo-solitaire.js",
     "smoke:solo:solitaire:api": "node scripts/smoke-solo-solitaire-api.js",
+    "smoke:solo:store": "node scripts/smoke-solo-store.js",
     "smoke:solo:market": "node scripts/smoke-market-engine.js",
     "smoke:solo:market:api": "node scripts/smoke-market-api.js",
     "sim:solo:market": "node scripts/market-autoplayer.js",

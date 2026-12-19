@@ -5,7 +5,7 @@ const assert = require('assert/strict');
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
-const { spawn, spawnSync } = require('child_process');
+const { spawn } = require('child_process');
 const { randomUUID } = require('crypto');
 const N = require('../public/js/solo/market-num');
 
@@ -50,26 +50,7 @@ function client() {
     return me;
 }
 
-/** soloStatsManager กับฐานข้อมูลปลอม: รวมการเขียน ลองใหม่เมื่อพลาด และอ่านของใหม่กว่าจาก instance เก่า */
-function storeChecks() {
-    const code = `
-        const path=require('path'),root=${JSON.stringify(path.join(__dirname, '..', 'managers'))};const db=new Map();let writes=0,failNext=0;
-        const fake=(f,e)=>{const p=require.resolve(path.join(root,f));require.cache[p]={id:p,filename:p,loaded:true,exports:e};};
-        fake('database',{isDBConnected:()=>true});
-        fake('models',{SoloStat:{find:()=>({lean:async()=>[...db.values()].map(x=>JSON.parse(JSON.stringify(x)))}),findOne:q=>({lean:async()=>db.get(q.gameId+q.playerId)||null}),bulkWrite:async ops=>{if(failNext){failNext--;throw new Error('down');}writes++;ops.forEach(o=>{const f=o.updateOne.filter;db.set(f.gameId+f.playerId,{...f,data:JSON.parse(JSON.stringify(o.updateOne.update.$set.data))});});}}});
-        const s=require(path.join(root,'soloStatsManager'));const A=require('assert');const w=ms=>new Promise(r=>setTimeout(r,ms));
-        (async()=>{process.env.MONGO_URL='x';A.equal(s.isReady(),false);await s.initSoloStatsManager();A.equal(s.isReady(),true);
-        for(let i=1;i<=20;i++){s.setData('p','market',{rev:i},{delay:400});await w(10);}A.equal(writes,0);await w(450);A.equal(writes,1);A.equal(db.get('marketp').data.rev,20);
-        s.setData('p','market',{rev:21},{delay:5000});s.setData('q','memory',{a:1});await w(400);A.equal(db.get('marketp').data.rev,21,'a faster game pulls the write forward');
-        db.set('marketp',{playerId:'p',gameId:'market',data:{rev:30}});const newer=(a,b)=>a&&(!b||a.rev>b.rev);await s.refresh('p','market',newer);A.equal(s.getData('p','market').rev,30);
-        db.set('marketp',{playerId:'p',gameId:'market',data:{rev:2}});await s.refresh('p','market',newer);A.equal(s.getData('p','market').rev,30,'older rows never win');
-        failNext=1;s.setData('p','market',{rev:31},{delay:10});await w(100);A.equal(db.get('marketp').data.rev,2);await w(5200);A.equal(db.get('marketp').data.rev,31,'a failed write retries by itself');
-        console.log('store ok');process.exit(0);})().catch(e=>{console.error(e);process.exit(1);});`;
-    const r = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8', env: { ...process.env, MONGO_URL: '', SOLO_STATS_FILE: path.join(DATA_DIR, 'fake.json') } }); assert.equal(r.status, 0, r.stdout + r.stderr);
-}
-
 (async () => {
-    storeChecks();
     try {
         // ปิดอยู่ตามปกติ: ไม่มีในหน้า /solo ไม่มีหน้า ไม่มี API
         await boot({ SOLO_PREVIEW: '' });

@@ -12,11 +12,19 @@ const { dataFile } = require('./dataPaths');
 const SOLO_FILE = process.env.SOLO_STATS_FILE || dataFile('soloStats.json');
 
 const rows = new Map(); // `${gameId}:${playerId}` -> { playerId, gameId, data, updatedAt }
-const dirty = new Set();
+const dirty = new Map(); // key -> เวลาที่ต้องเขียน (แต่ละแถวมีกำหนดของตัวเอง)
+const failed = new Map(); // key -> { n, since } แถวที่เขียนไม่ผ่านติดต่อกัน
 let saveTimer = null;
 let saveAt = 0;
+let writing = null;       // การเขียนที่กำลังวิ่งอยู่ (มีได้ครั้งละหนึ่ง กันของเก่าลงทับของใหม่)
+let writingSince = 0;
+let outageSince = 0;      // ฐานข้อมูลไม่ตอบทั้งก้อนตั้งแต่เมื่อไร (0 = ปกติ)
+let closing = false;      // กำลังปิดเครื่อง: เขียนไม่ผ่านแล้วไม่ลองใหม่ (instance ใหม่อาจเขียนต่อไปแล้ว)
 const SAVE_MS = 300;
-const RETRY_MS = 5000;
+const RETRY_MS = 5000, RETRY_MAX_MS = 60000, RETRY_OUTAGE_MS = 15000;
+const WRITE_TIMEOUT_MS = 20000;
+const OUTAGE_MS = 30000;
+const clock = () => performance.now(); // นาฬิกาที่ไม่ถอยหลังเมื่อเครื่องปรับเวลา
 let useDatabase = false;
 let SoloStat = null;
 let persistBlocked = false;
@@ -67,49 +75,113 @@ function persistFileNow() {
     }
 }
 
-async function persistDbNow() {
-    const keys = Array.from(dirty);
-    dirty.clear();
-    const ops = keys.filter(k => rows.has(k)).map(k => {
-        const row = rows.get(k);
-        return {
-            updateOne: {
-                filter: { playerId: row.playerId, gameId: row.gameId },
-                update: { $set: { data: row.data } },
-                upsert: true
-            }
-        };
+const hasRev = row => Number.isInteger(row.data && row.data.rev);
+
+/** แถวที่มี data.rev เขียนเฉพาะเมื่อของในฐานข้อมูลเก่ากว่า · แถวของเกมอื่นเขียนทับตามเดิม */
+function opsOf(row) {
+    const filter = { playerId: row.playerId, gameId: row.gameId };
+    if (!hasRev(row)) return [{ updateOne: { filter, update: { $set: { data: row.data } }, upsert: true } }];
+    return [
+        { updateOne: { filter: { ...filter, $or: [{ 'data.rev': { $lt: row.data.rev } }, { 'data.rev': { $exists: false } }] }, update: { $set: { data: row.data } } } },
+        { updateOne: { filter, update: { $setOnInsert: { data: row.data } }, upsert: true } }
+    ];
+}
+
+/** บางแถวไม่ถูกเขียนเพราะฐานข้อมูลมีของใหม่กว่า (instance อื่นเล่นต่อไปแล้ว): ใช้ของใหม่กว่านั้นต่อ */
+async function adoptNewer(list) {
+    const docs = await SoloStat.find({ $or: list.map(row => ({ playerId: row.playerId, gameId: row.gameId })) }).lean();
+    docs.forEach(doc => {
+        const key = keyOf(doc.playerId, doc.gameId), now = rows.get(key);
+        if (now && hasRev(now) && hasRev(doc) && doc.data.rev > now.data.rev) {
+            rows.set(key, { playerId: doc.playerId, gameId: doc.gameId, data: doc.data, updatedAt: new Date(doc.updatedAt || Date.now()).toISOString() });
+            dirty.delete(key);
+        }
+    });
+}
+
+async function writeBatch(keys) {
+    const ops = [], owner = [], guarded = [];
+    keys.forEach(key => {
+        dirty.delete(key);
+        const row = rows.get(key);
+        if (!row) return;
+        if (hasRev(row)) guarded.push(row);
+        opsOf(row).forEach(op => { ops.push(op); owner.push(key); });
     });
     if (!ops.length) return;
+    const started = clock();
+    const retry = (list, max) => list.forEach(key => {
+        const f = failed.get(key) || { n: 0, since: started };
+        f.n++;
+        failed.set(key, f);
+        if (closing) { if (!dirty.has(key)) dirty.set(key, Infinity); return; } // เก็บไว้ให้รอบปิดเครื่องเท่านั้น ไม่ตั้งเวลา
+        markDirty(key, Math.min(max, RETRY_MS * Math.pow(2, f.n - 1)));
+    });
     try {
-        await SoloStat.bulkWrite(ops, { ordered: false });
+        const r = await SoloStat.bulkWrite(ops, { ordered: false, timeoutMS: WRITE_TIMEOUT_MS });
+        outageSince = 0;
+        owner.forEach(key => failed.delete(key));
+        if (guarded.length && (r.matchedCount || 0) + (r.upsertedCount || 0) < ops.length) {
+            await adoptNewer(guarded).catch(error => console.error('[solo] re-read failed:', error.message));
+        }
     } catch (error) {
         console.error('[solo] db save failed:', error.message);
-        keys.forEach(k => markDirty(k, RETRY_MS)); // ลองใหม่เอง ไม่รอให้มีคนเล่นอีก
+        const bad = [].concat(error.writeErrors || []).map(e => owner[e.index !== undefined ? e.index : (e.err || {}).index]).filter(Boolean);
+        if (bad.length) { // ฐานข้อมูลตอบ แต่บางแถวไม่ผ่าน
+            outageSince = 0;
+            const set = new Set(bad);
+            owner.forEach(key => { if (!set.has(key)) failed.delete(key); });
+            retry([...set], RETRY_MAX_MS);
+        } else {
+            outageSince = outageSince || started;
+            retry([...new Set(owner)], RETRY_OUTAGE_MS);
+        }
     }
 }
 
-function persistNow() {
-    if (saveTimer) {
-        clearTimeout(saveTimer);
-        saveTimer = null;
+/** เขียนทีละชุด: ถ้ามีชุดที่กำลังเขียนอยู่ รอให้จบก่อนแล้วค่อยเขียนต่อ · all = ทุกแถวที่ค้าง ไม่สนกำหนดเวลา */
+async function flushDb(all) {
+    while (writing) await writing;
+    const now = clock(), keys = [...dirty].filter(([, at]) => all || at <= now).map(([key]) => key);
+    if (keys.length) {
+        writingSince = now;
+        writing = writeBatch(keys).finally(() => { writing = null; writingSince = 0; });
+        await writing;
     }
-    if (useDatabase) return persistDbNow();
+    schedule();
+}
+
+/** เขียนทุกอย่างที่ค้างเดี๋ยวนี้ (รอชุดที่กำลังเขียนด้วย) · final = กำลังปิดเครื่อง เลิกลองใหม่ */
+function persistNow({ final = false } = {}) {
+    if (final) closing = true;
+    if (useDatabase) return flushDb(true);
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = null;
+    dirty.clear();
     persistFileNow();
     return Promise.resolve();
 }
 
-/** delay: เกมที่เขียนถี่ (idle) ขอรวมการเขียนให้ห่างขึ้นได้ · เกมอื่นที่ขอเร็วกว่าจะดึงให้เขียนพร้อมกันเลย */
-function markDirty(key, delay = SAVE_MS) {
-    dirty.add(key);
-    const at = Date.now() + delay;
-    if (saveTimer && saveAt <= at) return;
+function schedule() {
+    let at = Infinity;
+    dirty.forEach(x => { if (x < at) at = x; });
+    if (saveTimer && saveAt === at) return;
     if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = null;
+    if (at === Infinity) return;
     saveAt = at;
     saveTimer = setTimeout(() => {
         saveTimer = null;
-        persistNow();
-    }, delay);
+        if (useDatabase) flushDb(false).catch(error => console.error('[solo] save loop failed:', error.message));
+        else persistNow();
+    }, Math.max(0, at - clock()));
+}
+
+/** delay: เกมที่เขียนถี่ (idle) ขอรวมการเขียนให้ห่างขึ้นได้ ไม่กระทบกำหนดของแถวอื่น */
+function markDirty(key, delay = SAVE_MS) {
+    const at = clock() + delay;
+    if (!(dirty.get(key) <= at)) dirty.set(key, at);
+    schedule();
 }
 
 async function initSoloStatsManager() {
@@ -146,9 +218,15 @@ function getData(playerId, gameId) {
     return row ? row.data : null;
 }
 
-/** false = ตั้งค่า MongoDB ไว้แต่ต่อไม่ติด (ข้อมูลที่อ่านได้ไม่ใช่ของจริง ห้ามเริ่มเซฟใหม่ทับ) */
-function isReady() {
-    return useDatabase || !process.env.MONGO_URL;
+/**
+ * false = ห้ามรับความคืบหน้าใหม่ตอนนี้: ต่อ MongoDB ไม่ติดตั้งแต่บูต (ของในหน่วยความจำไม่ใช่ของจริง)
+ * หรือเขียนไม่ลงต่อเนื่องเกิน 30 วินาที (ถ้าเครื่องรีสตาร์ต ทุกอย่างหลังจากนั้นจะหาย)
+ * ส่ง playerId, gameId มาด้วย = เช็กแถวของคนนั้นด้วย
+ */
+function isReady(playerId, gameId) {
+    if (!useDatabase) return !process.env.MONGO_URL;
+    const now = clock(), long = since => Boolean(since && now - since > OUTAGE_MS), row = playerId && failed.get(keyOf(playerId, gameId));
+    return !long(outageSince) && !long(writingSince) && !(row && long(row.since));
 }
 
 /**
@@ -158,9 +236,10 @@ function isReady() {
 async function refresh(playerId, gameId, newer) {
     if (!useDatabase) return;
     const key = keyOf(playerId, gameId);
-    if (dirty.has(key)) return;
     const doc = await SoloStat.findOne({ playerId, gameId }).lean();
-    if (doc && newer(doc.data, getData(playerId, gameId))) rows.set(key, { playerId, gameId, data: doc.data, updatedAt: new Date(doc.updatedAt || Date.now()).toISOString() });
+    if (!doc || !newer(doc.data, getData(playerId, gameId))) return;
+    rows.set(key, { playerId, gameId, data: doc.data, updatedAt: new Date(doc.updatedAt || Date.now()).toISOString() });
+    dirty.delete(key);
 }
 
 function setData(playerId, gameId, data, { delay } = {}) {
