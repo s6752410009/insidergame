@@ -691,6 +691,7 @@ def burst(c, r, spin=0):
     return d
 def slash(c, r, a0, a1, col='#ffffff', w=.17, emit=.9):
     """crescent swipe"""
+    a0, a1 = max(a0, a1), min(a0, a1)   # the other way round the outline is filled in solid
     def d():
         with Face(c):
             n = 14; q = [math.radians(a0 + (a1 - a0) * i / n) for i in range(n + 1)]; k = [math.sin(math.pi * i / n) * w for i in range(n + 1)]
