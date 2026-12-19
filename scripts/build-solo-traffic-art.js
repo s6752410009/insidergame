@@ -22,10 +22,10 @@ const PREVIEW = arg('--preview');
 const OUT = path.join(__dirname, '..', 'public/assets/games/solo/traffic');
 
 const ICONS = {
-    tool: [['#3d9bff', '#1250e0'], { officer: 'person_raised_hand', freeze: 'ac_unit', tow: 'auto_towing', greenwave: 'double_arrow', calm: 'self_improvement' }],
+    tool: [['#3d9bff', '#1250e0'], { officer: 'front_hand', freeze: 'ac_unit', tow: 'auto_towing', greenwave: 'double_arrow', calm: 'self_improvement' }],
     event: [['#ff8a3d', '#e8271f'], {
         rain: 'rainy', storm: 'thunderstorm', night: 'bedtime', powercut: 'power_off', flood: 'flood', roadworks: 'construction', breakdown: 'car_repair', crowd: 'sports_soccer',
-        school: 'school', market: 'storefront', fog: 'foggy', train: 'train', boat: 'directions_boat', parade: 'celebration', ambulance: 'ambulance', police: 'siren', rushhour: 'traffic_jam', pedestrians: 'directions_walk'
+        school: 'school', market: 'storefront', fog: 'foggy', train: 'train', boat: 'directions_boat', parade: 'celebration', ambulance: 'medical_services', police: 'siren', rushhour: 'traffic_jam', pedestrians: 'directions_walk'
     }],
     perk: [['#a768ff', '#5a24d6'], {
         extra_heart: 'heart_plus', shield: 'security', slow_time: 'hourglass_top', fast_cars: 'speed', coins: 'paid', combo: 'local_fire_department', savings: 'savings', patience: 'sentiment_satisfied',
@@ -65,7 +65,7 @@ function inPage() {
     };
     /** kerb + asphalt for a path; the path must run past the tile edge so no kerb is drawn across a joint */
     const asphalt = (g, shape, col = C.road) => {
-        const p = new Path2D(); shape(p);
+        const p0 = new Path2D(); const p = shape(p0) || p0;
         g.save(); g.lineJoin = 'round'; g.strokeStyle = 'rgba(30,44,80,.22)'; g.lineWidth = 20; g.stroke(p); g.strokeStyle = C.kerb; g.lineWidth = 12; g.stroke(p);
         g.fillStyle = col; g.fill(p); g.clip(p); g.beginPath(); g.rect(0, 0, 4096, 4096); texFill(g, asphaltTex);
         g.strokeStyle = 'rgba(16,26,54,.32)'; g.lineWidth = 7; g.stroke(p); g.restore(); // soft gutter shade
@@ -81,20 +81,13 @@ function inPage() {
     const junction = (arms, W, R, opts = {}) => g => {
         const a = (W - R) / 2; const b = W - a; const f = 30;
         pavement(g, W, W);
-        asphalt(g, p => {
-            const q = new Path2D();
-            q.rect(a, a, R, R);
-            if (arms.includes('s')) q.rect(a, W / 2, R, W); if (arms.includes('n')) q.rect(a, -W / 2, R, W);
-            if (arms.includes('e')) q.rect(W / 2, a, W, R); if (arms.includes('w')) q.rect(-W / 2, a, W, R);
-            const fil = (x, y, sx, sy) => { q.moveTo(x, y); q.lineTo(x + sx * f, y); q.arc(x + sx * f, y + sy * f, f, sy > 0 ? -Math.PI / 2 : Math.PI / 2, sx > 0 ? Math.PI : 0, sx * sy > 0); q.closePath(); };
-            if (arms.includes('n') && arms.includes('w')) fil(a, a, -1, -1); if (arms.includes('n') && arms.includes('e')) fil(b, a, 1, -1);
-            if (arms.includes('s') && arms.includes('w')) fil(a, b, -1, 1); if (arms.includes('s') && arms.includes('e')) fil(b, b, 1, 1);
-            p.addPath(q);
+        asphalt(g, p => { // one closed outline: rounded kerb where two arms meet, straight kerb where an arm is missing
+            const has = k => arms.includes(k); const far = W + 60; let started = false;
+            const pts = [['w', 'n', [-60, a], [a, a], [a, -60], -1, -1], ['n', 'e', [b, -60], [b, a], [far, a], 1, -1], ['e', 's', [far, b], [b, b], [b, far], 1, 1], ['s', 'w', [a, far], [a, b], [-60, b], -1, 1]];
+            pts.forEach(([k1, k2, from, c, to]) => {
+                const go = (x, y) => { if (started) p.lineTo(x, y); else p.moveTo(x, y); started = true; }; if (has(k1)) go(...from); if (has(k1) && has(k2)) { const s1 = Math.sign(from[0] - c[0]); const s2 = Math.sign(from[1] - c[1]); go(c[0] + s1 * f, c[1] + s2 * f); p.quadraticCurveTo(c[0], c[1], c[0] + Math.sign(to[0] - c[0]) * f, c[1] + Math.sign(to[1] - c[1]) * f); } else go(...c); if (has(k2)) go(...to);
+            }); p.closePath();
         });
-        // union strokes leave faint inner seams: repaint the middle
-        g.save(); g.beginPath(); g.rect(a + 4, a + 4, R - 8, R - 8);
-        for (const k of arms) { if (k === 's') g.rect(a + 4, b - 12, R - 8, a + 12); if (k === 'n') g.rect(a + 4, 0, R - 8, a + 12); if (k === 'e') g.rect(b - 12, a + 4, a + 12, R - 8); if (k === 'w') g.rect(0, a + 4, a + 12, R - 8); }
-        g.fillStyle = C.road; g.fill(); texFill(g, asphaltTex); g.restore();
         for (const k of arms) {
             g.save(); g.translate(W / 2, W / 2); g.rotate(ARMS[k] * Math.PI / 2); g.translate(-W / 2, -W / 2);
             const lanes = R / 88; // Thailand drives on the left: traffic entering from the bottom uses the LEFT half
@@ -113,7 +106,7 @@ function inPage() {
         }
     };
     const straight = (g, R = 176, centre = true, col) => {
-        const a = (T - R) / 2; pavement(g, T, T); asphalt(g, p => p.rect(a, -40, R, T + 80), col);
+        const a = (T - R) / 2; pavement(g, T, T); asphalt(g, p => void p.rect(a, -40, R, T + 80), col);
         line(g, a + edge, 0, a + edge, T, 3, 'rgba(244,247,253,.75)'); line(g, T - a - edge, 0, T - a - edge, T, 3, 'rgba(244,247,253,.75)');
         if (centre) dashY(g, T / 2, 0, T);
     };
@@ -171,7 +164,7 @@ function inPage() {
     tile('soi_taper', T, T, g => { pavement(g, T, T); asphalt(g, p => { p.moveTo(40, T + 40); p.lineTo(40, 206); p.bezierCurveTo(40, 130, 76, 150, 76, 70); p.lineTo(76, -40); p.lineTo(180, -40); p.lineTo(180, 70); p.bezierCurveTo(180, 150, 216, 130, 216, 206); p.lineTo(216, T + 40); p.closePath(); }); line(g, 128, 206, 128, T, 5, C.yellow); g.fillStyle = C.white; for (let i = 0; i < 4; i += 1) arrowHead(g, 60 + i * 18, 200, 0, 8); }, 'two lanes at bottom, one at top');
     /* rail, river, bridges */
     tile('rail_straight', T, T, ballast, 'track runs left to right');
-    tile('rail_crossing', T, T, g => { ballast(g); g.save(); g.beginPath(); g.rect(40, 0, 176, T); g.clip(); asphalt(g, p => p.rect(40, -40, 176, T + 80)); g.restore(); for (const x of [34, 216]) { rect(g, x, 0, 6, 58, C.kerb); rect(g, x, 198, 6, 58, C.kerb); } g.beginPath(); g.rect(40, 76, 176, 104); g.fillStyle = '#5d6a86'; g.fill(); texFill(g, asphaltTex); for (let x = 40; x < 216; x += 44) rect(g, x, 76, 2, 104, 'rgba(16,26,54,.4)'); rails(g, 40, 216); rect(g, 50, 222, 76, 10, C.white); rect(g, 130, 24, 76, 10, C.white); line(g, 128, 222, 128, T, 5, C.yellow); line(g, 128, 0, 128, 34, 5, C.yellow); });
+    tile('rail_crossing', T, T, g => { ballast(g); g.save(); g.beginPath(); g.rect(40, 0, 176, T); g.clip(); asphalt(g, p => void p.rect(40, -40, 176, T + 80)); g.restore(); for (const x of [34, 216]) { rect(g, x, 0, 6, 58, C.kerb); rect(g, x, 198, 6, 58, C.kerb); } g.beginPath(); g.rect(40, 76, 176, 104); g.fillStyle = '#5d6a86'; g.fill(); texFill(g, asphaltTex); for (let x = 40; x < 216; x += 44) rect(g, x, 76, 2, 104, 'rgba(16,26,54,.4)'); rails(g, 40, 216); rect(g, 50, 222, 76, 10, C.white); rect(g, 130, 24, 76, 10, C.white); line(g, 128, 222, 128, T, 5, C.yellow); line(g, 128, 0, 128, 34, 5, C.yellow); });
     tile('river_straight', T, T, river, 'river runs left to right');
     const bridgeBase = g => { river(g); for (const y of [-40, 232]) { g.save(); g.beginPath(); g.rect(40, y, 176, 64); g.fillStyle = C.road; g.fill(); texFill(g, asphaltTex); g.restore(); } rect(g, 34, 0, 6, 24, C.kerb); rect(g, 216, 0, 6, 24, C.kerb); rect(g, 34, 232, 6, 24, C.kerb); rect(g, 216, 232, 6, 24, C.kerb); for (const x of [10, 218]) for (const y of [10, 218]) { rect(g, x, y, 28, 28, '#eef3fb'); rect(g, x + 4, y + 4, 20, 20, C.red); } };
     tile('bridge_base', T, T, bridgeBase, 'bridge open; draw the two leaves on top and slide or shorten them to open');
@@ -181,7 +174,7 @@ function inPage() {
     tile('soi_bridge', T, T, g => { river(g); for (const y of [-40, 232]) { g.beginPath(); g.rect(76, y, 104, 64); g.fillStyle = C.road; g.fill(); } deck(g, 76, 0, 104, T); });
     /* wide set: 16 m tile, 4 lanes */
     const wide = (g, bus) => {
-        pavement(g, 512, T); asphalt(g, p => p.rect(80, -40, 352, T + 80)); for (const x of [90, 422]) line(g, x, 0, x, T, 3, 'rgba(244,247,253,.75)');
+        pavement(g, 512, T); asphalt(g, p => void p.rect(80, -40, 352, T + 80)); for (const x of [90, 422]) line(g, x, 0, x, T, 3, 'rgba(244,247,253,.75)');
         if (bus) { g.globalAlpha = 0.62; rect(g, 92, 0, 72, T, '#e02445'); rect(g, 348, 0, 72, T, '#e02445'); g.globalAlpha = 1; line(g, 168, 0, 168, T, 4, C.white); line(g, 344, 0, 344, T, 4, C.white); label(g, 'BUS', 128, 128, 32, 1.7); g.save(); g.translate(384, 128); g.rotate(Math.PI); label(g, 'BUS', 0, 0, 32, 1.7); g.restore(); } else for (const x of [168, 344]) line(g, x, 0, x, T, 4, C.white, [32, 32], 16);
         line(g, 252, 0, 252, T, 4, C.yellow); line(g, 260, 0, 260, T, 4, C.yellow);
     };
@@ -190,8 +183,7 @@ function inPage() {
     /* roundabout: 16 m, arms centred, corners transparent */
     tile('roundabout', 512, 512, g => {
         g.save(); g.beginPath(); g.arc(256, 256, 250, 0, 7); g.rect(128, 0, 256, 512); g.rect(0, 128, 512, 256); g.clip(); pavement(g, 512, 512); g.restore();
-        const paint = () => { asphalt(g, p => { p.rect(168, -40, 176, 592); }); asphalt(g, p => { p.rect(-40, 168, 592, 176); }); asphalt(g, p => { p.arc(256, 256, 206, 0, 7); }); };
-        paint(); g.beginPath(); g.arc(256, 256, 203, 0, 7); g.rect(172, 0, 168, 512); g.rect(0, 172, 512, 168); g.fillStyle = C.road; g.fill(); texFill(g, asphaltTex);
+        const h = Math.asin(88 / 206); asphalt(g, p => { for (let k = 0; k < 4; k += 1) { const c = k * Math.PI / 2; const [ux, uy] = [Math.cos(c), Math.sin(c)]; p.lineTo(256 + 320 * ux + 88 * uy, 256 + 320 * uy - 88 * ux); p.lineTo(256 + 320 * ux - 88 * uy, 256 + 320 * uy + 88 * ux); p.arc(256, 256, 206, c + h, c + Math.PI / 2 - h); } p.closePath(); });
         for (let k = 0; k < 4; k += 1) {
             g.save(); g.translate(256, 256); g.rotate(k * Math.PI / 2); g.translate(-256, -256);
             line(g, 256, 470, 256, 512, 5, C.yellow); g.strokeStyle = C.white; g.lineWidth = 8; g.setLineDash([14, 9]); g.beginPath(); g.arc(256, 256, 204, Math.PI * 0.5 + 0.03, Math.PI * 0.5 + 0.42); g.stroke(); g.setLineDash([]);
@@ -225,6 +217,10 @@ function inPage() {
         for (const s of [L, R.reverse()]) { g.strokeStyle = 'rgba(215,238,255,.9)'; g.lineWidth = 3.5; g.beginPath(); s.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); }
     };
     tile('ov_flood', T, T, floodDraw, 'overlay for a straight road');
+    tile('ov_flood_pool', T, T, g => { // same water with rounded ends, for a single flooded spot
+        const [m, q] = make(T, T); q.beginPath(); for (let i = 0; i <= 60; i += 1) { const t = i * Math.PI / 30; const k = 1 + 0.05 * Math.sin(t * 5) + 0.03 * Math.sin(t * 3 + 1); const e = v => Math.sign(v) * Math.abs(v) ** 0.62; q.lineTo(128 + 80 * k * e(Math.cos(t)), 128 + 116 * k * e(Math.sin(t))); } q.closePath(); q.fill(); q.globalCompositeOperation = 'source-in'; q.drawImage(tiles.ov_flood.c, -128, 0, 512, T); g.drawImage(m, 0, 0);
+        q.globalCompositeOperation = 'source-over'; g.save(); g.globalCompositeOperation = 'destination-over'; g.filter = 'drop-shadow(0 0 3px rgba(225,242,255,1))'; g.globalAlpha = 0.9; g.drawImage(m, 0, 0); g.restore();
+    }, 'overlay: one flooded spot');
     const coneAt = (g, x, y) => { g.save(); g.shadowColor = 'rgba(10,18,40,.5)'; g.shadowBlur = 5; g.shadowOffsetX = 4; g.shadowOffsetY = 5; g.fillStyle = '#ff5a1f'; g.beginPath(); g.roundRect(x - 9, y - 9, 18, 18, 4); g.fill(); g.restore(); for (const [r, c] of [[7, '#ff7a3a'], [5.4, '#fff'], [3, '#ff5a1f']]) { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } };
     tile('ov_roadworks', T, T, g => {
         g.fillStyle = '#27304a'; g.beginPath(); g.roundRect(54, 66, 64, 128, 12); g.fill(); g.fillStyle = '#6f7ea0'; g.beginPath(); g.roundRect(60, 74, 52, 114, 10); g.fill(); g.save(); g.clip(); g.fillStyle = g.createPattern(ballastTex, 'repeat'); g.fillRect(0, 0, T, T); g.fillStyle = '#39b6ff'; g.fillRect(78, 60, 14, 140); g.fillStyle = '#a9ddff'; g.fillRect(81, 60, 4, 140); g.restore();
