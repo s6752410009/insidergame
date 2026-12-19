@@ -12,7 +12,7 @@ Nothing may resemble LINE characters or any existing game's roster, UI skin or s
 Canvas 2D + pure deterministic engine with server replay, the same pattern as solo `traffic` and `memory`.
 
 ## Battle
-- Side view, one screen, base to base; the camera follows the front and can be dragged. Two lanes (street and rooftop) from district 2:
+- Side view, one screen, base to base. Every battlefield is 1000 world units long, so a landscape phone shows the whole lane with no camera drag. Two lanes (street and rooftop) from district 2:
   some units climb, jump down or hit both lanes. Choosing the lane is the main tactical decision.
 - Money flows in; tap a unit card to deploy (cost + cooldown). Tap the cart to upgrade income (5 steps). Wait for units or invest?
 - Aim skill: the cart's food cannon, dragged to aim; ammo is the dish equipped (chilli = burn, ice = slow, sticky rice = root,
@@ -55,7 +55,12 @@ Site admin only, rendered only for admins and enforced on the server: unlock sta
 pick relic. Runs with a game-changing action are never recorded. Admin log only, never announced.
 
 ## UI
-- Portrait 360x640, 360x740, 390x844 fit one screen without page scroll; landscape gets a wider battlefield. Touch targets >= 44px.
+- Battles are landscape first (owner, 2026-12-19) and fill the screen: 640x360, 740x360, 844x390 (about 2.16:1). The whole lane, street and rooftop together,
+  is visible without dragging. HUD and card tray take about the bottom quarter.
+- Entering a battle asks for fullscreen and locks landscape where the browser allows it. Where it can't (iPhone Safari), the page draws the battle rotated
+  90 degrees so the player just turns the phone; if the device then rotates itself, the drawn rotation is dropped. Pointer input is mapped the same way.
+- Portrait stays playable as a fallback. Hub, deck, collection and shop stay portrait (360x640, 360x740, 390x844), no page scroll to play. Touch targets >= 44px.
+- The simulation knows nothing about screen size or orientation.
 - Visual-first: pictures and numbers, not sentences. The first 3 stages teach with a pulsing hand.
 - MD3 (Apache-2.0) components and site tokens, brand red. No cream/beige/brown palette, no green/teal theme, no thick outlines or hard-offset shadows.
   Night-market look: deep blue sky, neon red, violet and gold lights.
