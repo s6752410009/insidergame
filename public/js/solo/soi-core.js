@@ -24,6 +24,7 @@
     const BACKFIRE = 1000000;
     const BAD = { burn: 1, chill: 1, root: 1, stun: 1, fear: 1, sauce: 1, wet: 1, poison: 1 };
     const CLIMB = 12;
+    const ROAR = { id: 'roar', every: 150, tele: 44, span: 240, dmg: 95, mult: 1 };
 
     // ---------- สุ่มจาก seed ----------
     function hashString(text) {
@@ -121,7 +122,7 @@
     function startStage(g, stage) {
         g.stage = stage; g.stageTick = 0; g.floor++;
         g.units = []; g.A = []; g.B = []; g.shells = []; g.projectiles = []; g.zones = []; g.teles = []; g.stalls = []; g.waiting = [];
-        g.spawnI = 0; g.loopN = 0; g.baseStage = 0; g.rage = 0; g.order = 0; g.orderT = 0; g.lastDeployed = null; g.reviveT = 0; g.threadT = 0;
+        g.spawnI = 0; g.loopN = 0; g.baseStage = 0; g.rage = 0; g.order = 0; g.orderT = 0; g.lastDeployed = null; g.roarT = 0; g.reviveT = 0; g.threadT = 0;
         g.train = g.shrine = g.sale = g.surge = g.lock = g.escort = null;
         g.fx.rain = g.fx.dark = g.fx.heat = g.fx.wind = g.fx.flood = g.fx.floodWarn = 0;
         recalcMods(g);
@@ -170,7 +171,7 @@
             burn: 0, burnD: 0, chill: 0, root: 0, stun: 0, fear: 0, sauce: 0, wet: 0, poison: 0, poisonN: 0, poisonD: 0, panic: 0, mark: 0, immune: 0, ground: 0,
             atkB: 0, atkBT: 0, hasteB: 0, hasteT: 0, speedB: 0, tauntT: 0, curlT: 0, kbLeft: 0, dash: 0, dashV: 0, dashHit: null, dashMult: 0, dashKb: 0,
             t1: 0, t2: 0, t3: 0, c1: 0, c2: 0, flag1: false, flag2: false, last: 0, stack: 0, first: 1, duel: 0, lit: 0, money: 0, cargo: null, fuse: 0, ramW: 0, anchor: 0,
-            poise: 0, phase: 0, moveI: 0, moveT: 60, cast: 0, cloak: false, vent: 0, stagger: 0, homeX: 0, returning: false, spawnT: 0, bounty: T.bounty || 0
+            poise: 0, gloat: 0, phase: 0, moveI: 0, moveT: 60, cast: 0, cloak: false, vent: 0, stagger: 0, homeX: 0, returning: false, spawnT: 0, bounty: T.bounty || 0
         };
         if (u.boss) { u.homeX = o.x; u.moveT = 90; }
         g.units.push(u); (side ? g.B : g.A).push(u);
@@ -235,26 +236,26 @@
         const boss = v.boss, scale = src && src.atk ? src.atk : power || 20;
         if (boss && (kind === 'stun' || kind === 'root' || kind === 'fear')) { addPoise(g, v, kind === 'stun' ? 16 : kind === 'root' ? 13 : 11); }
         if (kind === 'burn') {
-            if (v.chill > 0 && combo(g, v, 'steam', src)) { v.chill = 0; blast(g, 1 - v.side, v.lane, v.x, 75, scale * 2.4 * cm(g, v), src, 'combo'); return; }
-            if (v.poisonN > 0 && combo(g, v, 'toxic', src)) { const n = v.poisonN, d = v.poisonD; v.poisonN = 0; v.poison = 0; blast(g, 1 - v.side, v.lane, v.x, 85, n * d * 1.6 * cm(g, v), src, 'combo'); }
-            if (v.root > 0 && combo(g, v, 'crisp', src)) { v.root = 0; apply(g, v, 'stun', 22, 0, src); hurt(g, v, scale * 1.6 * cm(g, v), src, 'combo'); }
+            if (v.chill > 0 && combo(g, v, 'steam', src)) { v.chill = 0; blast(g, 1 - v.side, v.lane, v.x, 85, scale * 3.6 * cm(g, v), src, 'combo'); return; }
+            if (v.poisonN > 0 && combo(g, v, 'toxic', src)) { const n = v.poisonN, d = v.poisonD; v.poisonN = 0; v.poison = 0; blast(g, 1 - v.side, v.lane, v.x, 90, n * d * 2.4 * cm(g, v), src, 'combo'); }
+            if (v.root > 0 && combo(g, v, 'crisp', src)) { v.root = 0; apply(g, v, 'stun', 26, 0, src); hurt(g, v, scale * 2.8 * cm(g, v), src, 'combo'); }
             if (g.fx.rain) dur *= 0.5; if (g.fx.heat) dur *= 1.8;
             if (v.wet > 0) { v.wet = 0; dur *= 0.5; }
             const p = power * (v.side ? g.m.burn : 1) / HZ;
             const spread = v.sauce > 0 && combo(g, v, 'flambe', src);
             if (v.burn <= 0 || p > v.burnD) v.burnD = p;
             v.burn = max(v.burn, dur);
-            if (spread) near(g, v.side, v.lane, v.x, 95, function (w) { if (w !== v && !w.fort) { w.burn = max(w.burn, dur); w.burnD = max(w.burnD, p * 1.4 * cm(g, v)); } });
+            if (spread) near(g, v.side, v.lane, v.x, 95, function (w) { if (w !== v && !w.fort) { w.burn = max(w.burn, dur); w.burnD = max(w.burnD, p * 2 * cm(g, v)); } });
             return;
         }
         if (kind === 'chill') {
-            if (v.burn > 0 && combo(g, v, 'steam', src)) { v.burn = 0; blast(g, 1 - v.side, v.lane, v.x, 75, scale * 2.4 * cm(g, v), src, 'combo'); return; }
+            if (v.burn > 0 && combo(g, v, 'steam', src)) { v.burn = 0; blast(g, 1 - v.side, v.lane, v.x, 85, scale * 3.6 * cm(g, v), src, 'combo'); return; }
             if (v.wet > 0 && combo(g, v, 'freeze', src)) { v.wet = 0; v.chill = 20; if (boss) addPoise(g, v, 24); else v.stun = max(v.stun, floor(40 * (v.side ? (1 + (g.m.combo - 1) * 0.3) : 1))); hurt(g, v, scale * 0.8 * cm(g, v), src, 'combo'); return; }
             v.chill = max(v.chill, floor(dur * (v.side ? g.m.chillDur : 1) * (boss ? 0.6 : 1)));
             return;
         }
         if (kind === 'stun') {
-            if (v.chill > 0 && combo(g, v, 'shatter', src)) { v.chill = 0; hurt(g, v, min(v.maxHp * 0.14, scale * 4) * cm(g, v), src, 'combo'); if (v.dead) return; }
+            if (v.chill > 0 && combo(g, v, 'shatter', src)) { v.chill = 0; hurt(g, v, min(v.maxHp * 0.22, scale * 6) * cm(g, v), src, 'combo'); if (v.dead) return; }
             if (v.wet > 0 && combo(g, v, 'shock', src)) {
                 v.wet = 0;
                 near(g, v.side, -1, v.x, 170, function (w) { if (w !== v && w.wet > 0) { w.wet = 0; if (w.boss) addPoise(g, w, 18); else w.stun = max(w.stun, 22); hurt(g, w, scale * 1.5 * cm(g, v), src, 'combo'); } });
@@ -263,10 +264,10 @@
             if (!boss) v.stun = max(v.stun, dur);
             return;
         }
-        if (kind === 'root') { if (v.fear > 0 && combo(g, v, 'panic', src)) v.panic = 70; if (!boss) v.root = max(v.root, dur); return; }
+        if (kind === 'root') { if (v.burn > 0 && combo(g, v, 'crisp', src)) { v.burn = 0; apply(g, v, 'stun', 26, 0, src); hurt(g, v, scale * 2.8 * cm(g, v), src, 'combo'); if (v.dead) return; } if (v.fear > 0 && combo(g, v, 'panic', src)) v.panic = 70; if (!boss) v.root = max(v.root, dur); return; }
         if (kind === 'fear') { if (v.root > 0 && combo(g, v, 'panic', src)) v.panic = 70; if (!boss && v.kbRes < 1) v.fear = max(v.fear, dur); return; }
         if (kind === 'wet') { if (v.chill > 0 && combo(g, v, 'freeze', src)) { v.chill = 0; if (boss) addPoise(g, v, 24); else v.stun = max(v.stun, 40); hurt(g, v, scale * 0.8 * cm(g, v), src, 'combo'); return; } if (v.burn > 0) v.burn = 0; v.wet = max(v.wet, dur); return; }
-        if (kind === 'sauce') { v.sauce = max(v.sauce, dur); return; }
+        if (kind === 'sauce') { if (v.burn > 0 && v.sauce <= 0 && combo(g, v, 'flambe', src)) { const p = v.burnD * 2 * cm(g, v), t = v.burn; near(g, v.side, v.lane, v.x, 95, function (w) { if (w !== v && !w.fort) { w.burn = max(w.burn, t); w.burnD = max(w.burnD, p); } }); } v.sauce = max(v.sauce, dur); return; }
         if (kind === 'mark') v.mark = max(v.mark, dur);
     }
     function cm(g, v) { return v.side ? g.m.combo : 1; }
@@ -288,7 +289,7 @@
         if (!b.boss || b.stagger > 0 || b.dead || g.off.poise) return;
         b.poise += n;
         if (b.poise < b.T.poise) return;
-        b.poise = 0; b.stagger = 60; b.dash = 0; b.vent = 0;
+        b.poise = 0; b.gloat = 0; b.stagger = 60; b.dash = 0; b.vent = 0;
         if (b.under) b.under = false;
         let cut = false;
         g.teles = g.teles.filter(function (t) { if (t.src !== b.id) return true; cut = true; return false; });
@@ -451,6 +452,7 @@
             if (v.boss) { g.bossesLeft--; g.stats.bosses[v.type] = 1; g.teles = g.teles.filter(function (x) { return x.src !== v.id; }); }
         } else if (!v.still && !v.escort) {
             g.stats.lost++;
+            for (let i = 0; i < g.B.length; i++) if (g.B[i].boss && !g.B[i].dead && !g.off.gloat) { g.B[i].gloat = min(10, g.B[i].gloat + 1); emit(g, { t: 'gloat', id: g.B[i].id, n: g.B[i].gloat }); }
             const cost = v.T.cost || 60;
             if (g.stage.rage !== false) { g.rage += cost * 0.13 * g.m.rage; }
             if (g.m.refund && v.card) bounty(g, cost * g.m.refund, v);
@@ -485,6 +487,7 @@
     // ---------- ตีเป้า ----------
     function atkMult(g, u) {
         let m = u.atkBT > 0 ? 1 + u.atkB : 1;
+        if (u.gloat) m *= 1 + u.gloat * 0.07;
         if (u.side) return m * (g.shrine && g.shrine.owner === -1 ? 1.2 : 1);
         m *= g.m.atk;
         if (g.order === 1) m *= D.ORDER.charge.atk * g.m.charge;
@@ -529,6 +532,7 @@
         hurt(g, v, dmg, u, kind, u.el);
         if (u.side === 0 && u.lane === 1 && g.syn.rooftop >= 4) { let w = null; near(g, 1, 0, v.x, 60, function (z) { if (!w) w = z; }); if (w) hurt(g, w, dmg * 0.35, null, 'splash'); }
         if (v.dead) return;
+        if (t.coffee) apply(g, v, 'burn', t.coffee.burn, u.atk * 0.5, u);
         if (t.snatch) { v.shield = 0; v.atkBT = 0; apply(g, v, 'sauce', t.snatch.sauce, 0, u); }
         if (t.omen) apply(g, v, 'mark', t.omen.mark, 0, u);
         if (t.droppings) apply(g, v, 'sauce', t.droppings.sauce, 0, u);
@@ -726,7 +730,7 @@
             emit(g, { t: 'phase', id: b.id, n: b.phase + 1, title: ph[b.phase].title, x: b.x, lane: b.lane });
             near(g, 0, -1, b.x, 180, function (w) { knock(g, w, 90, b); });
         }
-        if (b.vent > 0) { b.vent--; if (b.chill > 0) { b.vent = 0; addPoise(g, b, 40); emit(g, { t: 'ventStop', id: b.id }); } else if (b.vent % 8 === 0) near(g, 0, -1, b.x, 190, function (w) { hurt(g, w, b.atk * 0.28 * g.bossAtk, b, 'slam', b.el); apply(g, w, 'burn', 30, b.atk * 0.2, b); }); }
+        if (b.vent > 0) { b.vent--; if (b.chill > 0) { b.vent = 0; addPoise(g, b, 40); emit(g, { t: 'ventStop', id: b.id }); } else if (b.vent % 8 === 0) near(g, 0, -1, b.x, 190, function (w) { hurt(g, w, b.atk * 0.28, b, 'slam', b.el); apply(g, w, 'burn', 30, b.atk * 0.2, b); }); }
         if (b.returning) { b.x = min(b.homeX, b.x + 26); if (b.x >= b.homeX) b.returning = false; return; }
         if (b.dash > 0 || b.cast > 0 || b.under) return;
         if (--b.moveT > 0) return;
@@ -758,7 +762,7 @@
         for (let i = 0; i < g.A.length; i++) {
             const w = g.A[i];
             if (w.dead || w.ride || w.climb > 0 || tl.lane !== REAR && w.lane !== tl.lane || w.x < tl.x0 || w.x > tl.x1) continue;
-            hurt(g, w, b.atk * m.mult * g.bossAtk, b, 'slam', b.el);
+            hurt(g, w, b.atk * m.mult * (1 + b.gloat * 0.07), b, 'slam', b.el);
             if (!w.dead && fn) fn(w);
         }
         emit(g, { t: 'slam', kind: m.id, lane: tl.lane, x0: tl.x0, x1: tl.x1 });
@@ -766,7 +770,9 @@
     function stepTeles(g) {
         const L = g.teles; let k = 0;
         for (let i = 0; i < L.length; i++) {
-            const tl = L[i], b = byId(g, tl.src);
+            const tl = L[i];
+            if (tl.kind === 'roar') { if (tl.cut) continue; if (--tl.t > 0) { L[k++] = tl; continue; } roar(g, tl); continue; }
+            const b = byId(g, tl.src);
             if (!b || b.dead) continue;
             if (tl.minor) { if (--tl.t > 0 && b.ramW > 0) L[k++] = tl; continue; }
             if (tl.kind === 'abyss' && !g.off.abyssPull) for (let j = 0; j < g.A.length; j++) { const w = g.A[j]; if (!w.dead && !w.still && !w.escort && w.kbRes < 1 && w.anchor <= 0 && b.x - w.x < 520) w.x = min(b.x - 30, w.x + tl.p.pull * (g.order === 2 ? 0.1 : 1)); }
@@ -776,6 +782,23 @@
         }
         L.length = k;
     }
+    /** ฐานผีคำราม: กวาดทุกตัวหน้าฐานทั้งสองเลน · ยิงกระสุนใส่ฐานระหว่างง้าง = เงียบ */
+    function stepRoar(g) {
+        if (!g.stage.roar || !g.baseOpen || g.off.roar) return;
+        if (g.roarT > 0) { g.roarT--; return; }
+        let near0 = false;
+        for (let i = 0; i < g.A.length; i++) { const u = g.A[i]; if (!u.dead && !u.still && !u.ride && u.x > FIELD - ROAR.span) { near0 = true; break; } }
+        if (!near0) return;
+        g.roarT = ROAR.every;
+        const tl = { id: g.nextId++, kind: 'roar', src: 0, lane: REAR, x0: FIELD - ROAR.span, x1: FIELD, t: ROAR.tele, n: ROAR.tele, p: ROAR, dmg: ROAR.dmg * g.kAtk, tgt: 0 };
+        g.teles.push(tl);
+        emit(g, { t: 'tele', id: tl.id, kind: 'roar', boss: 0, lane: REAR, x0: tl.x0, x1: tl.x1, ticks: ROAR.tele });
+    }
+    function roar(g, tl) {
+        emit(g, { t: 'roar', x0: tl.x0, x1: tl.x1 });
+        for (let i = 0; i < g.A.length; i++) { const w = g.A[i]; if (w.dead || w.ride || w.escort || w.x < tl.x0) continue; hurt(g, w, tl.dmg, null, 'slam'); if (!w.dead) { knock(g, w, 150, null); apply(g, w, 'stun', 16, 0, null); } }
+    }
+    function hushRoar(g) { for (let i = 0; i < g.teles.length; i++) if (g.teles[i].kind === 'roar' && !g.teles[i].cut) { g.teles[i].cut = true; g.stats.interrupts++; emit(g, { t: 'roarStop' }); } }
     function resolve(g, tl, b) {
         const m = tl.p;
         setAnim(b, 'skill', 12);
@@ -794,7 +817,7 @@
             }
         }
         else if (m.id === 'overload') { emit(g, { t: 'overload', id: b.id }); hitCart(g, g.cartMax * m.cart); near(g, 0, -1, b.x, 400, function (w) { apply(g, w, 'stun', 30, 0, b); }); }
-        else if (m.id === 'express') { b.lane = b.toLane = tl.lane; b.homeX = b.x; b.mass = 0; startDash(b, b.x - g.cartX - 30, 1, m.mult * g.bossAtk, 110); b.dashV = 24; b.express = m; emit(g, { t: 'express', id: b.id, lane: b.lane }); }
+        else if (m.id === 'express') { b.lane = b.toLane = tl.lane; b.homeX = b.x; b.mass = 0; startDash(b, b.x - g.cartX - 30, 1, m.mult * (1 + b.gloat * 0.07), 110); b.dashV = 24; b.express = m; emit(g, { t: 'express', id: b.id, lane: b.lane }); }
         else if (m.id === 'steamvent') { b.vent = m.dur; emit(g, { t: 'vent', id: b.id, r: m.span }); }
         else if (m.id === 'escalate') for (let i = 0; i < g.A.length; i++) { const w = g.A[i]; if (w.dead || w.ride || w.x < tl.x0 || w.x > tl.x1) continue; if (w.T.lanes !== 's' && !w.still && w.anchor <= 0) { w.toLane = 1 - w.lane; w.climb = CLIMB; } apply(g, w, 'stun', m.stun, 0, b); }
         else if (m.id === 'surge') { let c = null; g.deck.forEach(function (x) { if (!c || x.used > c.used) c = x; }); if (c) { g.surge = { card: c.i, until: g.stageTick + m.dur, mult: m.mult }; emit(g, { t: 'surge', card: c.i }); } }
@@ -1050,7 +1073,7 @@
             if (cannon && g.syn.canal >= 4 && d.status !== 'burn') apply(g, v, 'wet', 60, 0, src);
             apply(g, v, d.status, Math.round(d.dur * lv * (pow < 1 ? 0.6 : 1)), d.status === 'burn' ? dmg * 0.27 : 0, src);
         });
-        if (cannon) { g.stats.shellHits += n; if (g.tw.dark) addZone(g, 'flare', 0, lane, x, 150, 110, 0); }
+        if (cannon) { g.stats.shellHits += n; if (x > FIELD - 150) hushRoar(g); if (g.tw.dark) addZone(g, 'flare', 0, lane, x, 150, 110, 0); }
     }
 
     // ---------- ลูกเล่นของด่าน ----------
@@ -1131,7 +1154,6 @@
         g.inStep = true; g.events = g.queued; g.queued = [];
         g.tick++; g.stageTick++;
         if (!g.newProj) g.newProj = [];
-        g.bossAtk = 1;
         const m = g.m, w = D.WALLET;
         let n = 0, fl = 0, inc = 0;
         for (let i = 0; i < g.A.length; i++) { const u = g.A[i]; if (!u.still && !u.escort) n++; if (u.air) fl++; if (u.tr.barista && !u.dead && !u.ride) inc += u.tr.barista.income; }
@@ -1150,6 +1172,7 @@
         for (let i = 0; i < g.units.length; i++) g.units[i].px = g.units[i].x;
         stepTwists(g);
         stepWaves(g);
+        stepRoar(g);
         if (g.order === 3 || g.order === 2 && m.holdHeal || g.syn.canal >= 4) for (let i = 0; i < g.A.length; i++) { const u = g.A[i]; if (u.dead || u.still || u.escort) continue; if (g.order === 3 && u.x < g.cartX + 160) heal(g, u, u.maxHp * D.ORDER.retreat.heal, null); if (g.order === 2 && m.holdHeal) heal(g, u, u.maxHp * m.holdHeal, null); if (g.syn.canal >= 4 && u.T.clan === 'canal') heal(g, u, u.maxHp * 0.0009, null); }
         if (g.fx.dark && g.stageTick % 4 === 0) for (let i = 0; i < g.B.length; i++) if (lightAt(g, g.B[i].x, g.B[i].lane)) g.B[i].lit = max(g.B[i].lit, 5);
         if (g.frozen) { for (let i = 0; i < g.A.length; i++) tickUnit(g, g.A[i]); }
@@ -1292,6 +1315,7 @@
         if (g.off.ability) return false;
         g.abilityT = g.abilityMax; g.stats.abilities++;
         emit(g, { t: 'ability', id: a.id });
+        if (a.id === 'airhorn' || a.id === 'neon') hushRoar(g);
         if (a.id === 'airhorn') near(g, 1, -1, FIELD / 2, FIELD, function (v) { if (v.boss) addPoise(g, v, a.poise); else { knock(g, v, a.kb, null); v.stun = max(v.stun, 8); } });
         else if (a.id === 'feast') near(g, 0, -1, FIELD / 2, FIELD, function (v) { heal(g, v, v.maxHp * a.heal, g.deck[0]); v.burn = v.chill = v.root = v.stun = v.fear = v.sauce = v.poisonN = 0; });
         else if (a.id === 'neon') near(g, 1, -1, FIELD / 2, FIELD, function (v) { if (v.fort) return; if (v.boss) addPoise(g, v, a.poise); else apply(g, v, 'stun', a.stun, 0, { atk: 24 * g.pow, tr: {}, side: 0, id: 0 }); });

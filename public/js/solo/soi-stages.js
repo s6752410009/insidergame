@@ -107,6 +107,7 @@
             id: raw.id, index: index, district: district, title: raw.title, boss: Boolean(raw.boss), lanes: district === 1 ? 1 : 2, k: K[index], base: raw.base, bg: DISTRICTS[district - 1].bg,
             tw: raw.tw, time: raw.time || 300, money: raw.money, cap: raw.cap, bounty: raw.bounty || 1, bossK: raw.bossK, rage: raw.rage, tip: raw.tip || null, kit: raw.kit || null,
             spawns: parse(raw.w), loop: raw.loop ? { from: Math.round(raw.loop[0] * HZ), every: Math.round(raw.loop[1] * HZ), spawns: parse(raw.loop[2]) } : null,
+            roar: district > 1 && !raw.boss && !raw.tw.survive && !raw.tw.escort,
             surges: raw.boss || raw.tw.survive || raw.tw.escort ? [] : [{ at: 0.66, spawns: parse(SURGE[0]) }, { at: 0.33, spawns: parse(SURGE[1]) }],
             goals: [G('win')].concat(raw.goals), fx: null, el: null, hard: false
         };
@@ -151,7 +152,7 @@
         wave(r, theme, b * 0.9, 0, false).concat(wave(r, second, b * 0.7, 9 * HZ, Boolean(tw.twoside))).forEach(function (s) { loop.push(s); });
         const order = function (l) { return l.map(function (s, i) { s.i = i; return s; }).sort(function (x, y) { return x.at - y.at || x.i - y.i; }); };
         return {
-            id: o.id, index: -1, district: 0, title: o.title, boss: Boolean(o.boss), lanes: 2, k: o.k, base: o.base, bg: pick(r, DISTRICTS).bg, tw: tw, time: 240, bounty: 1, bossK: o.bossK, money: 130, incomeK: 1.15,
+            id: o.id, index: -1, district: 0, title: o.title, boss: Boolean(o.boss), lanes: 2, k: o.k, base: o.base, bg: pick(r, DISTRICTS).bg, tw: tw, time: 240, bounty: 1, bossK: o.bossK, roar: !o.boss, money: 130, incomeK: 1.15,
             spawns: order(spawns), loop: { from: (5 + o.waves * 9) * HZ, every: 19 * HZ, spawns: order(loop), grow: 0.1 }, surges: [{ at: 0.5, spawns: parse('0:runner*2@w 1:shade*2@w') }], goals: [], fx: null, el: null, hard: false
         };
     }

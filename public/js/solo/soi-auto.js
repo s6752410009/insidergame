@@ -48,7 +48,7 @@
             const m = tl.p, kind = tl.kind;
             if (!m.mult && kind !== 'abyss' && kind !== 'swallow') return kind === 'overload' ? 1 : -1;
             if (kind === 'express') return 2;
-            const boss = g.B.filter(function (b) { return b.id === tl.src; })[0]; if (!boss) return -1;
+            const boss = g.B.filter(function (b) { return b.id === tl.src; })[0] || (kind === 'roar' ? { x: C.FIELD, atk: tl.dmg } : null); if (!boss) return -1;
             let best = -1, score = 1e12;
             [0, 1, 2, 3].forEach(function (ord) {
                 let s = ord === 0 ? 0 : ord === g.order ? 0 : 1;
@@ -106,6 +106,8 @@
                 }
                 if (s > score) { score = s; best = c; }
             }
+            const ro = g.teles.filter(function (t) { return t.kind === 'roar' && !t.cut && t.t > 24 && t.n - t.t >= o.delay; })[0];
+            if (ro && g.A.filter(function (u) { return u.x > ro.x0; }).length >= 2) { const b = C.solveAim(g, 0, C.FIELD - 20) || C.solveAim(g, 0, C.FIELD - 70); if (b && b.n + o.delay < ro.t) return say(g, 'fire', C.encodeFire(b.angle, b.power)); }
             if (!best) return false;
             const back = best.rear, lead = best.tgt || best.stun > 0 || best.root > 0 ? 0 : best.speed * best.dir;
             let a = C.solveAim(g, back ? 0 : best.lane, best.x + lead * (o.delay + 18), back);
@@ -197,6 +199,7 @@
         }
         function think(g) {
             const L = field(g);
+            if (o.cannon && g.shots > 0 && g.teles.some(function (t) { return t.kind === 'roar' && !t.cut; }) && shot(g)) return;
             if (o.orders && g.orderT === 0) { const want = wantOrder(g, L); if (want !== g.order && (dodging || g.tick - lastOrder >= w.ordGap)) { lastOrder = g.tick; say(g, 'order', want); return; } }
             if (o.ability && g.abilityT === 0 && useAbility(g, L)) return;
             if (o.cannon && g.shots > 0 && g.shells.length < 2 && shot(g)) return;
