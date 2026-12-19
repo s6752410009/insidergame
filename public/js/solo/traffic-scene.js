@@ -23,7 +23,7 @@
         let time = 0, quality = 1, emitAt = 0;
         const look = { night: 0, rain: 0, fog: 0 };
         const parts = []; for (let i = 0; i < 70; i++) parts.push({ on: false, k: '', x: 0, y: 0, vx: 0, vy: 0, t: 0, life: 1, s: 1 });
-        const floats = []; for (let i = 0; i < 16; i++) floats.push({ on: false, text: '', x: 0, y: 0, t: 0, life: 1, color: '', size: 14 });
+        const floats = []; for (let i = 0; i < 16; i++) floats.push({ on: false, kind: '', points: 0, text: '', x: 0, y: 0, ax: 0, ay: 0, half: 0, t: 0, life: 1, color: '', size: 14 });
         const skids = []; for (let i = 0; i < 10; i++) skids.push({ on: false, x: 0, y: 0, dx: 0, dy: 1, t: 0 });
         const gate = [], phaseArms = [], ghosts = [], rippleAt = [];
         const press = { node: -1, t: 0, canHold: false };
@@ -102,13 +102,50 @@
 
         // ---------- เอฟเฟกต์ ----------
         function spawn(k, x, y, vx, vy, life, s) { for (let i = 0; i < parts.length; i++) { const p = parts[i]; if (p.on) continue; p.on = true; p.k = k; p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.t = 0; p.life = life; p.s = s || 1; return; } }
-        function clearOverlap(p) { // ตัวเลขออกพร้อมกัน: เลื่อนเข้าหากลางจอทีละบรรทัด ไม่ทับกัน
-            const step = p.y < ch / 2 ? 22 : -22;
-            for (let i = 0, guard = 0; i < floats.length && guard < 12; i++) { const q = floats[i]; if (q === p || !q.on || q.t > 0.6) continue; if (Math.abs(q.y - 26 * q.t / q.life - p.y) < 20 && Math.abs(q.x - p.x) < (p.text.length * p.size + q.text.length * q.size) * 0.3) { p.y += step; i = -1; guard++; } }
+        // ---------- ตัวเลขลอย: ไม่ทับโคมไฟ ไม่ทับกัน ----------
+        const lampPts = [], RISE = 12, FLOAT_MAX = 5, GAP = 3; // lampPts = จุดโคม/ป้ายบนจอของเฟรมล่าสุด (css px)
+        let lampN = 0;
+        function lampAt(px, py, r) { const l = lampPts[lampN] || (lampPts[lampN] = { x: 0, y: 0, r: 0 }); l.x = px / dpr; l.y = py / dpr; l.r = r; lampN++; }
+        /** พื้นที่ที่ข้อความกินที่จุดนี้ ตลอดช่วงที่ลอยขึ้น ไปโดนอะไรเท่าไร (0 = ว่าง) */
+        function blocked(p, x, y) {
+            const x0 = x - p.half, x1 = x + p.half, y0 = y - p.size * 0.72 - RISE, y1 = y + p.size * 0.72;
+            let bad = 0;
+            for (let i = 0; i < lampN; i++) { const l = lampPts[i]; if (Math.hypot(Math.max(x0 - l.x, l.x - x1, 0), Math.max(y0 - l.y, l.y - y1, 0)) < l.r + GAP) bad += 3; }
+            for (let i = 0; i < floats.length; i++) { const q = floats[i]; if (q === p || !q.on) continue; if (x0 < q.x + q.half && x1 > q.x - q.half && y0 < q.y + q.size * 0.72 && y1 > q.y - q.size * 0.72 - RISE) bad += 2; }
+            return bad;
         }
-        function float(text, x, y, color, size, life) {
+        /** หาที่ว่างใกล้จุดเกิดที่สุด · ไม่มีที่ว่าง: ข้อความสำคัญไปที่ชนน้อยสุด ที่เหลือไม่ต้องขึ้น (คะแนนรวมอยู่ด้านบนแล้ว) */
+        function place(p) {
+            ctx.font = '700 ' + Math.round(p.size * 1.08 * dpr) + 'px ' + FONT; p.half = ctx.measureText(p.text).width / dpr / 2 + 3;
+            const lx = Math.max(p.half + 4, 0), hx = Math.max(lx, cw - lx), ly = p.size + RISE + 2, hy = ch - p.size;
+            let best = 1e9, bx = 0, by = 0, bad = 0;
+            for (let iy = 0; iy < 11; iy++) for (let ix = 0; ix < 9; ix++) {
+                const dy = (iy & 1 ? -1 : 1) * ((iy + 1) >> 1) * 14, dx = (ix & 1 ? -1 : 1) * ((ix + 1) >> 1) * 24;
+                const x = Math.max(lx, Math.min(hx, p.ax + dx)), y = Math.max(ly, Math.min(hy, p.ay + dy)), away = Math.hypot(x - p.ax, y - p.ay);
+                if (away >= best) continue;
+                const b = blocked(p, x, y), cost = away + b * 1000;
+                if (cost < best) { best = cost; bx = x; by = y; bad = b; }
+            }
+            p.x = bx; p.y = by;
+            return !bad;
+        }
+        /** kind: 'clear' | 'wave' รวมยอดกับตัวที่ยังลอยอยู่ใกล้ๆ · อื่นๆ = ข้อความสำคัญ */
+        function float(text, x, y, color, size, life, kind, points) {
             if (!cam) return;
-            for (let i = 0; i < floats.length; i++) { const p = floats[i]; if (p.on) continue; p.on = true; p.text = text; p.color = color; p.size = size || 15; p.t = 0; p.life = life || 0.9; toCss(x, y, pt); p.x = Math.max(30, Math.min(cw - 30, pt.x)); p.y = Math.max(34, Math.min(ch - 16, pt.y)); clearOverlap(p); return; }
+            toCss(x, y, pt); const ax = pt.x, ay = pt.y;
+            let slot = null, live = 0;
+            for (let i = 0; i < floats.length; i++) {
+                const q = floats[i];
+                if (!q.on) { slot = slot || q; continue; }
+                live++;
+                const near = Math.hypot(q.ax - ax, q.ay - ay);
+                if (kind === 'wave' && q.kind === 'clear' && q.t === 0 && near < 1) { points += q.points; q.on = false; slot = slot || q; live--; continue; } // คันเดียวกัน ขึ้นบรรทัดเดียวพอ
+                if (kind && q.kind === kind && near < (kind === 'wave' ? 130 : 60)) { q.points += points; q.text = (kind === 'wave' ? 'คลื่นเขียว  +' : '+') + q.points; q.t = Math.min(q.t, q.life * 0.3); if (!place(q)) q.on = false; return; }
+            }
+            if (!slot || (kind && live >= FLOAT_MAX)) return;
+            const p = slot; p.on = true; p.kind = kind || ''; p.points = points || 0; p.text = text; p.color = color; p.size = size || 15; p.t = 0; p.life = life || 0.9; p.ax = ax; p.ay = ay;
+            if (kind === 'wave') p.text = text + p.points;
+            if (!place(p) && kind) p.on = false;
         }
         function shake(k) {
             if (reduce.matches || !wrap.animate) return;
@@ -117,8 +154,8 @@
         function onEvent(e) {
             const n = e.node >= 0 ? g.nodes[e.node] : null;
             switch (e.t) {
-            case 'clear': float('+' + e.points, e.x, e.y, e.smooth ? COL.white : '#c9d3e8', e.points >= 40 ? 19 : 15); break;
-            case 'wave': float('คลื่นเขียว ×' + e.junctions + '  +' + e.points, e.x, e.y, '#7dffb0', 18, 1.4); break;
+            case 'clear': float('+' + e.points, e.x, e.y, e.smooth ? COL.white : '#c9d3e8', e.points >= 40 ? 19 : 15, 0.9, 'clear', e.points); break;
+            case 'wave': float('คลื่นเขียว ×' + e.junctions + '  +', e.x, e.y, '#7dffb0', 18, 1.4, 'wave', e.points); break;
             case 'crash':
                 spawn('crash', e.x, e.y, 0, 0, 0.5, 1.5);
                 for (let i = 0; i < 6; i++) spawn('smoke', e.x, e.y, (i % 3 - 1) * 14, (i % 2 ? 12 : -14), 1.1, 1);
@@ -250,8 +287,10 @@
         }
         function drawLamps() {
             const pad = Math.max(8.6, Math.min(12.5, 8.8 * css)) / css + 2.5, amberLen = Math.max(6, Math.round(24 * g.m.amber)), redLen = Math.max(4, Math.round(12 * g.m.amber));
+            const lampR = pad * css + 1; lampN = 0;
             for (let i = 0; i < g.nodes.length; i++) {
                 const n = g.nodes[i];
+                if (!n.passive && n.open && badged(n)) { nodeBadge(n, Q); lampAt(X(Q.x, Q.y), Y(Q.x, Q.y), 20); }
                 if (n.passive || !n.open || n.type === 'l' || n.type === 'b') continue;
                 let prog = -1;
                 if (n.sig === C.AMBER && n.target >= 0) prog = (1 - n.t / amberLen) * 0.66; else if (n.sig === C.ALLRED) prog = 0.66 + 0.34 * (1 - Math.max(0, n.t) / redLen);
@@ -262,9 +301,11 @@
                     const wide = arm.road.bus ? 29 : (pocket ? 21.5 : (n.type === 'o' ? 12 : 15)), back = n.half[a] + (n.type === 'o' ? -6 : 3), off = wide + pad;
                     const x = n.x - hx * back + lx * off, y = n.y - hy * back + ly * off;
                     const will = prog >= 0 && (phaseArms[i][n.target] >> a) & 1 ? prog : -1;
+                    lampAt(X(x, y), Y(x, y), lampR);
                     if (!pocket) { lamp(X(x, y), Y(x, y), C.armLight(g, n, a), hx, hy, will, false); continue; }
                     lamp(X(x, y), Y(x, y), C.armLight(g, n, a, 0), hx, hy, n.target === 1 ? -1 : will, false);
                     const x2 = x - hx * 2.3 * pad, y2 = y - hy * 2.3 * pad;
+                    lampAt(X(x2, y2), Y(x2, y2), lampR);
                     lamp(X(x2, y2), Y(x2, y2), C.armLight(g, n, a, 1), hx, hy, n.target === 1 ? will : -1, true);
                 }
             }
@@ -618,10 +659,10 @@
             for (let i = 0; i < floats.length; i++) {
                 const p = floats[i];
                 if (!p.on) continue;
-                p.t += dt; const f = p.t / p.life, half = Math.min(cw / 2, p.text.length * p.size * 0.3);
+                p.t += dt; const f = p.t / p.life;
                 if (f >= 1) { p.on = false; continue; }
                 ctx.globalAlpha = f < 0.7 ? 1 : (1 - f) / 0.3;
-                label(p.text, Math.max(half, Math.min(cw - half, p.x)) * dpr, (p.y - 26 * f) * dpr, p.size * (f < 0.15 ? 0.7 + f * 2.6 : 1.08), p.color, true);
+                label(p.text, p.x * dpr, (p.y - RISE * Math.min(1, f * 4)) * dpr, p.size * (f < 0.15 ? 0.7 + f * 2.6 : 1.08), p.color, true);
             }
             ctx.globalAlpha = 1;
         }
@@ -664,6 +705,9 @@
             setTargeting(t) { targeting = t; }, setReveal(v) { reveal = v; },
             setQuality(q) { if (q !== quality) { quality = q; layout(true); } },
             get cam() { return cam; }, get css() { return css; }, get worst() { return worst; }, get worstRatio() { return worst ? worstR : 0; },
+            /** ให้เทสตรวจว่าข้อความลอยไม่ทับโคมไฟ */
+            floatBoxes: () => floats.filter(p => p.on).map(p => { const y = p.y - RISE * Math.min(1, p.t / p.life * 4); return { text: p.text, x0: p.x - p.half, x1: p.x + p.half, y0: y - p.size * 0.6, y1: y + p.size * 0.6 }; }),
+            lampSpots: () => lampPts.slice(0, lampN).map(l => ({ x: l.x, y: l.y, r: l.r - 2 })),
             bg, fx, wrap
         };
     }
