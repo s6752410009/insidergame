@@ -15,10 +15,10 @@
 
     const DISTRICTS = [
         { id: 1, title: 'ตลาดเช้ามืด', bg: 'market', need: 0, hard: { title: 'ผีใส่เกราะ', desc: 'ศัตรูมีเกราะเพิ่ม ฝนตกทั้งคืน', fx: { foeArmour: 4 }, tw: { rain: {} } } },
-        { id: 2, title: 'คลองหลังวัด', bg: 'canal', need: 12, hard: { title: 'ลมน้ำเชี่ยว', desc: 'เงินเข้าช้า ล้มศัตรูได้เงินเพิ่ม ลมแรง', fx: { income: 0.8, bounty: 5 }, tw: { wind: { k: 1 } } } },
-        { id: 3, title: 'หลังคาเมืองเก่า', bg: 'rooftops', need: 30, hard: { title: 'ไฟดับทั้งเมือง', desc: 'มืดทั้งคืน การ์ดพร้อมไวขึ้น', fx: { cool: 0.8 }, tw: { dark: {} } } },
-        { id: 4, title: 'ชานชาลาร้าง', bg: 'railway', need: 50, hard: { title: 'คืนอาฆาต', desc: 'อาฆาตขึ้นไว 2 เท่า พวกเราอึดขึ้น', fx: { rage: 2, hp: 1.15 }, tw: {} } },
-        { id: 5, title: 'ห้างผีสิง', bg: 'mall', need: 72, hard: { title: 'ห้องกระจก', desc: 'ลงตัวที่ 4 ฝั่งโน้นได้เงาด้วย ผีเดินไวขึ้น', fx: { foeSpeed: 1.15 }, tw: { reflect: { pct: 0.6 } } } }
+        { id: 2, title: 'คลองหลังวัด', bg: 'canal', need: 11, hard: { title: 'ลมน้ำเชี่ยว', desc: 'เงินเข้าช้า ล้มศัตรูได้เงินเพิ่ม ลมแรง', fx: { income: 0.8, bounty: 5 }, tw: { wind: { k: 1 } } } },
+        { id: 3, title: 'หลังคาเมืองเก่า', bg: 'rooftops', need: 27, hard: { title: 'ไฟดับทั้งเมือง', desc: 'มืดทั้งคืน การ์ดพร้อมไวขึ้น', fx: { cool: 0.8 }, tw: { dark: {} } } },
+        { id: 4, title: 'ชานชาลาร้าง', bg: 'railway', need: 45, hard: { title: 'คืนอาฆาต', desc: 'อาฆาตขึ้นไว 2 เท่า พวกเราอึดขึ้น', fx: { rage: 2, hp: 1.15 }, tw: {} } },
+        { id: 5, title: 'ห้างผีสิง', bg: 'mall', need: 65, hard: { title: 'ห้องกระจก', desc: 'ลงตัวที่ 4 ฝั่งโน้นได้เงาด้วย ผีเดินไวขึ้น', fx: { foeSpeed: 1.15 }, tw: { reflect: { pct: 0.6 } } } }
     ];
 
     function parse(text) {

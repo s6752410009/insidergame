@@ -211,7 +211,7 @@
     };
     const LEVEL_MAX = 10, EVO1_LEVEL = 4, EVO2_LEVEL = 7;
     const LEVEL_STEP = 0.09, EVO_STAT = 1.1;
-    const LEVEL_PRICES = [20, 30, 45, 60, 80, 105, 135, 170, 210], EVO1_PRICE = 120, EVO2_PRICE = 260, BRANCH_SWAP_PRICE = 90;
+    const LEVEL_PRICES = [20, 30, 45, 60, 80, 105, 135, 170, 210], EVO1_PRICE = 120, EVO2_PRICE = 200, BRANCH_SWAP_PRICE = 90;
 
     // ---------- ศัตรู 18 (5 ตระกูล) ----------
     const FAMILIES = {
