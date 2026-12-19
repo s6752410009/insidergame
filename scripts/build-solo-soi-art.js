@@ -52,7 +52,6 @@ function frames(dir, u, look) {
     for (const f of all) { const m = re.exec(f); if (m && m[1] !== 'still') (hit[m[1]] = hit[m[1]] || [])[+m[2]] = path.join(dir, f); }
     for (const a of [...ORDER.filter(k => hit[k]), ...Object.keys(hit).filter(k => !ORDER.includes(k)).sort()]) o[a] = hit[a]; return o;
 }
-function frames(dir, u, look) { const o = {}; for (const a of ORDER) { const l = []; for (let i = 0; fs.existsSync(path.join(dir, `${u}-${look}-${a}-${i}.png`)); i++) l.push(path.join(dir, `${u}-${look}-${a}-${i}.png`)); if (l.length) o[a] = l; } return o; }
 
 /** soi/manifest.json = every atlas of every set in one file; atlas, card and layer paths are relative to soi/ */
 function merge() {
