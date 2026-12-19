@@ -49,7 +49,7 @@ def light(kind):
     if kind == 'vehicle':
         BG.inputs[1].default_value = .50; sun.data.energy = 2.1; sun.data.angle = .5; v = Vector((-.32, .42, 1))
     else:
-        BG.inputs[1].default_value = .42; sun.data.energy = 2.6; sun.data.angle = .10; v = Vector((-.45, .5, 1))
+        BG.inputs[1].default_value = .50; sun.data.energy = 2.3; sun.data.angle = .10; v = Vector((-.34, .4, 1))
     sun.rotation_euler = v.to_track_quat('Z', 'Y').to_euler()
 
 # ---------------------------------------------------------------- materials
@@ -97,7 +97,7 @@ def ring(w, l, r, n, taper):
     return pts
 def slab(x, y, z, w, l, h, mat, r=.1, bev=.04, top=(1, 1), taper=0, rz=0, off=0):
     """rounded-rectangle block with bevelled top edge, optionally narrowing upward (top) or forward (taper)"""
-    n = 5; rows = []; bev = min(bev, h * .95, w * .45, l * .45)
+    n = 5 if r < 1 else 18; rows = []; bev = min(bev, h * .95, w * .45, l * .45)
     steps = [(0, 0), (h - bev, 0)] + [(h - bev + bev * math.sin(t), bev * (1 - math.cos(t))) for t in (math.pi / 8, math.pi / 4, math.pi * 3 / 8, math.pi / 2)]
     for zz, d in steps:
         k = zz / h; sx = 1 + (top[0] - 1) * k; sy = 1 + (top[1] - 1) * k
@@ -204,10 +204,13 @@ def f_moto(c, shirt, helm):
     for s in (-1, 1): ball(s * .46, .74, .92, .09, M(CHROME, .2, .5))
     slab(0, 1.06, .68, .26, .14, .1, M(LAMP, .3, 0, .6), r=.05); slab(0, -1.12, .6, .28, .12, .1, M(TAIL, .4, 0, .4), r=.04)
     rider(shirt, helm)
+def grow(k):
+    for o in OBJ: o.scale = (k,) * 3; o.location *= k
+def f_bike(c, shirt, helm): f_moto(c, shirt, helm); grow(1.16)
 def f_delivery(c):
     f_moto(WHITE, c, c)
     slab(0, -.86, .78, 1.0, .9, .72, M(c, .4), r=.12, bev=.07); slab(0, -.86, 1.5, .84, .74, .012, M(shade(c, .2)), r=.08)
-    poly([(.12, -.52), (-.24, -.92), (-.02, -.92), (-.12, -1.2), (.24, -.8), (.02, -.8)], 1.515, .012, M('#ffe23d', .5, 0, .3))
+    poly([(.12, -.52), (-.24, -.92), (-.02, -.92), (-.12, -1.2), (.24, -.8), (.02, -.8)], 1.515, .012, M('#ffe23d', .5, 0, .3)); grow(1.16)
 def f_tuktuk(c, c2):
     slab(0, 1.22, 0, .2, .62, .55, M(TYRE, .9), r=.08); wheels(1.62, (-1.0,), .6)
     slab(0, 1.0, .3, .9, 1.1, .45, M(c, .25), r=.36, bev=.16, taper=-.5); slab(0, -.45, .3, 1.5, 2.05, .45, M(c, .3), r=.2, bev=.1)
@@ -320,11 +323,11 @@ def f_marchers():
             bar((x + .34, y + .35, 1.1), (x + .34, y + .3, 2.2), .07, M(GOLD))
             poly([(x + .3, y + .36), (x + .3, y - .02), (x - .28, y + .0), (x - .28, y + .34)], 2.2, .03, M(cols[(i + 1) % 3]))
 def f_loco():
-    W = 2.8; L = 9.6; slab(0, 0, .3, W, L, 1.9, M('#e3173e', .3), r=.6, bev=.25, taper=0); slab(0, 4.35, 1.45, W - .4, .95, .7, glass(), r=.35, top=(.9, .45), off=-.25)
-    slab(0, -.35, 2.2, W - .6, L - 2.2, .1, M('#eef3fb'), r=.25)
+    W = 2.8; L = 9.6; slab(0, 0, .3, W, L, 1.9, M('#e3173e', .3), r=.6, bev=.25, taper=0); slab(0, 4.2, 1.95, W - .55, .8, .4, glass(), r=.35, top=(.94, .6), off=-.12)
+    slab(0, -.5, 2.2, W - .6, L - 1.5, .1, M('#eef3fb'), r=.25)
     for s in (-1, 1): slab(s * 1.2, -.3, 2.12, .16, L - 1.6, .05, M(GOLD), r=.04); slab(s * .85, 4.62, 1.2, .42, .2, .2, M(LAMP, .3, 0, .8), r=.08)
     for y in (2.2, -.4, -3.0): slab(0, y, 2.28, 1.5, 1.6, .18, M('#8494b0'), r=.12); [slab(0, y - .5 + i * .25, 2.46, 1.2, .1, .03, M('#4f5d78'), r=.02) for i in range(5)]
-    star(0, 3.45, 2.31, .3, M('#e3173e'))
+    star(0, 3.4, 2.31, .26, M('#e3173e'))
 def f_coach(tail=False):
     W = 2.8; L = 9.6; slab(0, 0, .3, W, L, 1.9, M('#e3173e', .3), r=.3, bev=.22); slab(0, 0, 2.2, W - .6, L - .6, .08, M('#eef3fb'), r=.22)
     for s in (-1, 1): slab(s * 1.2, 0, 2.12, .16, L - .6, .05, M(GOLD), r=.04)
@@ -355,15 +358,15 @@ VEH = {}
 def V(name, size, fn, *a): VEH[name] = (size, fn, a)
 for n, c in dict(red='#f0142f', blue='#1769ff', yellow='#ffc21a', white='#eef3fb', purple='#7a3df0', orange='#ff6a13', cyan='#12b5e8').items(): V('car_' + n, (1.9, 4.0), car, c)
 V('taxi_pink', (1.9, 4.0), f_taxi, '#ff3d9a', WHITE); V('taxi_blue', (1.9, 4.0), f_taxi, '#1769ff', '#ffc21a')
-V('moto_red', (1.05, 2.5), f_moto, '#f0142f', '#1769ff', WHITE); V('moto_blue', (1.05, 2.5), f_moto, '#1769ff', '#ffc21a', '#f0142f')
-V('moto_yellow', (1.05, 2.5), f_moto, '#ffc21a', '#f0142f', '#1769ff'); V('moto_purple', (1.05, 2.5), f_moto, '#7a3df0', WHITE, '#ff6a13')
+V('moto_red', (1.22, 2.9), f_bike, '#f0142f', '#1769ff', WHITE); V('moto_blue', (1.22, 2.9), f_bike, '#1769ff', '#ffc21a', '#f0142f')
+V('moto_yellow', (1.22, 2.9), f_bike, '#ffc21a', '#f0142f', '#1769ff'); V('moto_purple', (1.22, 2.9), f_bike, '#7a3df0', WHITE, '#ff6a13')
 V('tuktuk_blue', (1.62, 3.2), f_tuktuk, '#1769ff', '#ffc21a'); V('tuktuk_red', (1.62, 3.2), f_tuktuk, '#f0142f', '#ffc21a')
 V('tuktuk_purple', (1.62, 3.2), f_tuktuk, '#7a3df0', '#ff8fc8'); V('tuktuk_yellow', (1.62, 3.2), f_tuktuk, '#ffb800', '#1769ff')
 V('songthaew_red', (1.98, 4.9), f_songthaew, '#f0142f', WHITE); V('songthaew_blue', (1.98, 4.9), f_songthaew, '#1769ff', '#ffc21a')
 V('bus_red', (2.45, 8.8), f_bus, '#f0142f', '#eef3fb'); V('bus_blue', (2.45, 8.8), f_bus, '#1769ff', '#eef3fb')
 V('truck_blue', (2.36, 7.2), f_truck, '#1769ff', '#dfe7f3'); V('truck_orange', (2.36, 7.2), f_truck, '#eef3fb', '#ff6a13')
 V('ambulance', (2.05, 5.0), f_ambulance); V('police', (1.9, 4.0), f_police); V('getaway', (1.9, 4.0), f_getaway)
-V('delivery_purple', (1.05, 2.6), f_delivery, '#7a3df0'); V('delivery_cyan', (1.05, 2.6), f_delivery, '#0aa5f5')
+V('delivery_purple', (1.22, 3.0), f_delivery, '#7a3df0'); V('delivery_cyan', (1.22, 3.0), f_delivery, '#0aa5f5')
 V('icecream', (2.05, 4.6), f_icecream); V('learner', (1.9, 4.0), f_learner); V('tow', (2.15, 5.6), f_tow); V('car_broken', (1.9, 4.0), f_broken)
 V('parade_lead', (2.35, 6.0), f_float, 'lead'); V('parade_swan', (2.35, 6.0), f_float, 'swan'); V('parade_crown', (2.35, 6.0), f_float, 'crown')
 V('parade_elephant', (1.9, 4.6), f_elephant); V('parade_marchers', (2.0, 4.0), f_marchers)
@@ -386,10 +389,10 @@ def wreckify(size):
             p = o.matrix_basis @ v.co; n = noise.noise_vector(Vector((p.x * 1.7, p.y * 1.7, p.z))) * .2
             if p.y > l * .18: n.y -= (p.y - l * .18) * .28 + .12 * abs(noise.noise(p * 3))
             v.co += n
-        o.location.x += R.uniform(-.05, .05); o.rotation_euler.z += R.uniform(-.09, .09)
+        o.location.x += R.uniform(-.05, .05); o.rotation_euler.z += R.uniform(-1, 1) * (.09 if l < 5.2 else .03)
     DARKEN = 1.0
     top = 1.0 if l < 3.5 else 1.25 if l < 5.2 else 2.1
-    for i in range(4): ball(R.uniform(-.2, .2) * w, l * (.16 + R.random() * .2), top - .28, .2 + w * .05, M('#15171d', 1), s=(1.2, 1, .5), rough=.8, seed=i, sub=3)
+    for i in range(4): ball(R.uniform(-.2, .2) * w, l * (.16 + R.random() * .2), top - .28, .2 + w * .05, M('#15171d', 1), s=(1.2, 1, .5), rough=.4, seed=i, sub=3)
     for i in range(9):
         a = R.uniform(0, 6.28); slab(math.cos(a) * w * .62, math.sin(a) * l * .53, 0, .12 + R.random() * .2, .1 + R.random() * .12, .06, M(R.choice(['#8fa3c0', '#3a4256', '#bfe3ff', '#ff6a13'])), r=.02, rz=a * 2)
     if l > 3: cyl(w * .56, l * .40, 0, .27, .16, M(TYRE, .9)); cyl(w * .56, l * .40, .16, .12, .02, M(CHROME, .3, .5))
@@ -397,7 +400,7 @@ def wreckify(size):
 # ---------------------------------------------------------------- city
 def rim(w, l, z, c, t=.22, h=.22):
     m = M(c, .7)
-    for s in (-1, 1): slab(s * (w - t) / 2, 0, z, t, l, h, m, r=.03, bev=.03); slab(0, s * (l - t) / 2, z, w, t, h, m, r=.03, bev=.03)
+    for s in (-1, 1): slab(s * (w - t) / 2, 0, z, t, l, h, m, r=.03, bev=.03); slab(0, s * (l - t) / 2, z, w - 2 * t + .02, t, h, m, r=.005, bev=.03)
 def block(w, l, h, wall, roof, x=0, y=0, z=0):
     slab(x, y, z, w, l, h, M(wall, .7), r=.12, bev=.03); slab(x, y, z + h - .02, w - .3, l - .3, .04, M(roof, .85), r=.06)
     i = len(OBJ); rim(w, l, z + h, shade(wall, .35)); [setattr(o, 'location', (o.location.x + x, o.location.y + y, o.location.z)) for o in OBJ[i:]]
@@ -515,17 +518,16 @@ C('d2_tower_a', c9, B, lambda: tower('#8fa6cc', '#4d6391', .66, lambda z: (helip
 # district 3 - riverside
 C('d3_warehouse_a', c9, B, lambda: warehouse('#1f7be0')); C('d3_warehouse_b', c9, B, lambda: warehouse('#e2455a', 3)); C('d3_market', c9, B, lambda: market(['#f0142f', '#1769ff', '#ffc21a', '#ff5db1', '#12b5e8'])); C('d3_house', c9, B, lambda: house('#2f6fe0', 3))
 # district 4 - festival
-C('d4_temple', c9, B, temple); C('d4_shophouse', c9, B, lambda: shophouses(['#ff6a13', '#e23a4e', '#ff6a13'], 5, ['#7a3df0', '#f0142f'])); C('d4_hotel', c9, B, lambda: (block(6.4, 6.4, 1.2, '#eef3fb', '#9db4dc'), pool(-.9, 1.1, 1.2, 2.8, 1.9), umbrella(2.1, -1.2, 1.8, '#f0142f'), umbrella(.6, -1.6, 1.8, '#ffc21a'), stairbox(-1.9, -1.8, 1.2)))
+C('d4_temple', c9, B, temple); C('d4_shophouse', c9, B, lambda: shophouses(['#ff4d8d', '#7a5af0', '#ff4d8d'], 5, ['#7a3df0', '#f0142f'])); C('d4_hotel', c9, B, lambda: (block(6.4, 6.4, 1.2, '#eef3fb', '#9db4dc'), pool(-.9, 1.1, 1.2, 2.8, 1.9), umbrella(2.1, -1.2, 1.8, '#f0142f'), umbrella(.6, -1.6, 1.8, '#ffc21a'), stairbox(-1.9, -1.8, 1.2)))
 # district 5 - central business district
 C('d5_tower_a', c9, B, lambda: tower('#5f7fc0', '#33497d', .7, lambda z: (solar(0, .9, z, 3, 3), ac(-1.1, -.95, z, .9), ac(.2, -.95, z, .9), ac(1.4, -.95, z, .7)))); C('d5_tower_b', c9, B, lambda: tower('#e3eaf5', '#a9bddd', .62, lambda z: (skylight(0, 1.0, z, 2.6, 1.4), stairbox(-.8, -.7, z), tank(1.0, -.7, z, '#e3eaf5', .5)))); C('d5_tower_c', c9, B, lambda: (cyl(0, 0, 0, 3.2, 1.2, M('#8fb4ee', .4)), cyl(0, 0, 1.2, 2.7, .8, M('#2f6fe0', .15)), cyl(0, 0, 2.0, 2.3, .1, M('#dbe8fb')), [slab(math.cos(i * math.pi / 8) * 2.5, math.sin(i * math.pi / 8) * 2.5, 2.0, .07, .5, .02, M('#dbe8fb'), r=.02, rz=i * math.pi / 8 + math.pi / 2) for i in range(16)], helipad(0, 0, 2.1, 1.5)))
 # landmarks
 C('hospital', c9, B, hospital); C('school', c9, B, school); C('stadium', (17.6, 17.6), (14.6, 14.6), stadium); C('mall', (17.4, 9.4), (14.4, 6.4), mall); C('station', (17.4, 9.4), (14.4, 5.6), station)
-# Kenney CC0 buildings
+# Kenney CC0 fountain
 if KENNEY:
-    for i, (n, d) in enumerate((('building-small-a', 'd1'), ('building-small-b', 'd2'), ('building-small-c', 'd5'), ('building-small-d', 'd4'), ('building-garage', 'd3'))): C(f'{d}_kenney', c9, B, lambda n=n: kenney(n, 6.6))
-    C('park_fountain', c9, B, lambda: kenney('pavement-fountain', 7.6))
+    C('park_fountain', c9, (7.4, 7.4), lambda: kenney('pavement-fountain', 7.4))
 # props
-P = (4, 4)
+P = (5.4, 5.4)
 C('tree_a', P, (2.4, 2.4), lambda: tree('#1fa860', 1.2, 1)); C('tree_b', P, (2.0, 2.0), lambda: tree('#18966a', 1.0, 5)); C('tree_pink', P, (2.4, 2.4), lambda: tree('#ff6fb5', 1.2, 2)); C('tree_purple', P, (2.2, 2.2), lambda: tree('#8f5cf5', 1.1, 3)); C('tree_yellow', P, (2.2, 2.2), lambda: tree('#ffc930', 1.1, 8)); C('palm', P, (2.8, 2.8), palm); C('bush', P, (1.2, 1.2), lambda: (bush(-.25, 0, .3, .42, '#1fa860', 1), bush(.28, .06, .3, .4, '#33c178', 2), ball(.1, .2, .62, .09, M('#ff5db1'), sub=2), ball(-.3, -.1, .64, .09, M('#ffffff'), sub=2)))
 C('planter', P, (1.8, .7), lambda: (slab(0, 0, 0, 1.8, .7, .4, M('#dfe7f3'), r=.12), [bush(-.55 + i * .37, 0, .45, .24, ['#1fa860', '#33c178'][i % 2], i) for i in range(4)], [ball(-.5 + i * .34, (-1) ** i * .1, .68, .09, M(['#f0142f', '#ffc21a', '#ff5db1', WHITE][i]), sub=2) for i in range(4)]))
 C('umbrella_red', P, (1.4, 1.4), lambda: umbrella(0, 0, 1, '#f0142f', r=.75)); C('umbrella_blue', P, (1.4, 1.4), lambda: umbrella(0, 0, 1, '#1769ff', r=.75)); C('umbrella_yellow', P, (1.4, 1.4), lambda: umbrella(0, 0, 1, '#ffb800', r=.75))
@@ -540,7 +542,10 @@ def shoot(name, canvas, kind):
     light(kind); rx, ry = round(canvas[0] * PPM / 2) * 2, round(canvas[1] * PPM / 2) * 2
     S.render.resolution_x, S.render.resolution_y = rx, ry; cam.data.ortho_scale = max(rx, ry) / PPM
     S.render.filepath = os.path.join(OUT, name + '.png'); bpy.ops.render.render(write_still=True)
-def want(n): return not COVER and (not ONLY or any(n.startswith(p) for p in ONLY))
+def want(n):
+    """--only re-renders the named prefixes; a plain run resumes and skips files already in --out"""
+    if COVER: return False
+    return any(n.startswith(p) for p in ONLY) if ONLY else not any(os.path.exists(os.path.join(OUT, f'{k}~{n}.png')) for k in 'vpc')
 def catcher():
     me = bpy.data.meshes.new('c'); me.from_pydata([(-40, -40, 0), (40, -40, 0), (40, 40, 0), (-40, 40, 0)], [], [(0, 1, 2, 3)]); o = add(me, M('#ffffff', 1), smooth=False); o.is_shadow_catcher = True
 import json
@@ -553,7 +558,7 @@ for n, src in WRECK.items():
     if want('wreck_' + n): DARKEN = .55; fn(*a); wreckify(size); DARKEN = 1.0; shoot('v~wreck_' + n, (size[0] + 2, size[1] + 1.8), 'vehicle'); clear()
 for n, kw in PED.items():
     meta['p/' + n] = (.75, .9)
-    if want(n): person(0, 0, **kw); shoot('p~' + n, (2, 2), 'vehicle'); clear()
+    if want(n): person(0, 0, **kw); grow(1.15); shoot('p~' + n, (2, 2), 'vehicle'); clear()
 for n, (canvas, size, fn) in CITY.items():
     meta['c/' + n] = size
     if want(n): fn(); catcher(); shoot('c~' + n, canvas, 'city'); clear()
