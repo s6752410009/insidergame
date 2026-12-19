@@ -951,6 +951,7 @@ add('civet', biped(stride=.2, back=.5, shift=.8, top=1.75, arms=lambda t, k: D(a
     D(x=-.08, pit=4, arm=8, prop=6, anger=.6), D(x=-.18, pit=10, arm=20, prop=24, anger=1, head=4), D(x=.14, pit=-6, arm=24, prop=-40, anger=1, jaw=.8, feet=[(.2, 0), (-.16, .04)] * 2, sway=16, draw=[spurt((1.45, -.4, 1.35), (2.05, -.5, 1.3), .15, cof, [(2.2, -.5, 1.6, .08)])]), D(x=.2, pit=-12, arm=26, prop=-62, anger=1, jaw=.6, sz=.96, sway=22, draw=[spurt((1.8, -.4, 1.15), (2.45, -.5, .85), .19, cof, [(2.55, -.5, 1.3, .1), (2.1, -.5, .65, .08)])]), D(x=.06, arm=6, prop=-14)], [   # the smell of coffee wakes everyone up
     D(bob=-.08, arm=-10, pit=-3, sz=.94, sx=1.04, blink=1, head=-8), D(bob=.03, arm=22, pit=5, head=8, blink=1, jaw=.6, sz=1.04, draw=[aroma(.6)]), D(bob=.05, arm=28, pit=7, head=10, blink=1, jaw=.8, sz=1.06, sx=.98, sway=10, draw=[aroma(1), star((1.9, -.6, 2.2), .16, '#ffffff', 4, .3)]), D(bob=.04, arm=26, pit=6, head=9, blink=1, jaw=.7, sz=1.03, sway=4, draw=[aroma(1.35), star((2.2, -.6, 1.4), .15, '#ffffff', 4, .3), star((-.8, -.6, 2.6), .17, '#ffe14a', 4, .3)])])
 
+STILL = {}  # portrait poses that differ from the neutral stance
 def animate(u, anim):
-    if anim == 'still': return [Pose()]
+    if anim == 'still': return [Pose(**STILL.get(u, {}))]
     f = ANIM.get(u, {}).get(anim, []); return [Pose(t=i / len(f), **k) for i, k in enumerate(f)]

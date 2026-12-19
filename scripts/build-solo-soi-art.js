@@ -12,12 +12,18 @@ const fs = require('fs'), path = require('path'), { execFileSync } = require('ch
 const { chromium } = require('playwright');
 const Defs = require('../public/js/solo/soi-defs.js');
 const argv = process.argv.slice(2), arg = (n, d) => argv.includes(n) ? argv[argv.indexOf(n) + 1] : d;
-const OUT = path.join(__dirname, '../public/assets/games/solo/soi/units');
+const CLAN_COLOR = { market: '#ff1f3d', temple: '#ffc400', canal: '#14d2ff', rooftop: '#ff3fb0', night: '#b06bff' };
+/** --set units | enemies | bosses: which characters, where they go, how the sheet groups them */
+const SETS = {
+    units: { ids: Defs.UNIT_IDS, defs: Defs.UNITS, looks: Defs.SLOTS, groups: Object.keys(Defs.CLANS).map(c => ({ title: Defs.CLANS[c].title, color: CLAN_COLOR[c], ids: Defs.UNIT_IDS.filter(u => Defs.UNITS[u].clan === c) })) },
+    enemies: { ids: Defs.ENEMY_IDS, defs: Defs.ENEMIES, looks: ['base'], groups: Object.keys(Defs.FAMILIES).map((c, i) => ({ title: Defs.FAMILIES[c].title, color: ['#7a45ff', '#43cfff', '#12c9f5', '#ff3fc0', '#c23dff'][i], ids: Defs.ENEMY_IDS.filter(u => Defs.ENEMIES[u].family === c) })) },
+    bosses: { ids: Defs.BOSS_IDS, defs: Defs.BOSSES, looks: ['base'], groups: [] }
+};
+const SET = arg('--set', 'units'), G = SETS[SET], ids = G.ids;
+const OUT = path.join(__dirname, '../public/assets/games/solo/soi', SET);
 const uri = f => 'data:image/png;base64,' + fs.readFileSync(f).toString('base64');
 const save = (url, f) => fs.writeFileSync(f, Buffer.from(url.split(',')[1], 'base64'));
-const CLAN_COLOR = { market: '#ff1f3d', temple: '#ffc400', canal: '#14d2ff', rooftop: '#ff3fb0', night: '#b06bff' };
 const ORDER = ['idle', 'walk', 'attack', 'skill', 'hit', 'death'];
-const ids = Defs.UNIT_IDS;
 
 /** runs in the page: load, measure the opaque box, shelf-pack */
 const PAGE = `
@@ -41,10 +47,10 @@ function frames(dir, u, look) { const o = {}; for (const a of ORDER) { const l =
 
 async function pack() {
     const raw = arg('--raw'), still = arg('--still'), { b, p } = await page(); fs.mkdirSync(OUT, { recursive: true });
-    const M = path.join(OUT, 'units.json'), man = fs.existsSync(M) ? JSON.parse(fs.readFileSync(M)) : {}; let total = 0, cards = 0;
-    man.about = 'rect = [x, y, w, h, dx, dy]: draw the w*h pixels of the atlas at pivot + (dx, dy); divide by scale for CSS px. The pivot is the ground point under the character.'; man.units = man.units || {};
-    for (const u of ids) for (const look of Defs.SLOTS) {
-        const f = raw ? frames(raw, u, look) : {}, s = still && path.join(still, `${u}-${look}-still-0.png`), e = ((man.units[u] = man.units[u] || {})[look] = man.units[u][look] || {});
+    const M = path.join(OUT, SET + '.json'), man = fs.existsSync(M) ? JSON.parse(fs.readFileSync(M)) : {}; let total = 0, cards = 0;
+    man.about = 'rect = [x, y, w, h, dx, dy]: draw the w*h pixels of the atlas at pivot + (dx, dy); divide by scale for CSS px. The pivot is the ground point under the character.'; man[SET] = man[SET] || {};
+    for (const u of ids) for (const look of G.looks) {
+        const f = raw ? frames(raw, u, look) : {}, s = still && path.join(still, `${u}-${look}-still-0.png`), e = ((man[SET][u] = man[SET][u] || {})[look] = man[SET][u][look] || {});
         if (Object.keys(f).length) {
             const box = JSON.parse(fs.readFileSync(path.join(raw, 'boxes.json'))), B = box.boxes[u], px = (B[0] + box.room[0]) * box.ppu, ph = (B[3] + box.room[3]) * box.ppu;
             man.scale = box.ppu / 30; man.fps = box.fps; const list = Object.entries(f).flatMap(([a, l]) => l.map(x => ({ a, url: uri(x) }))), r = await p.evaluate(l => pack(l), list);
@@ -53,7 +59,7 @@ async function pack() {
             r.frames.forEach((q, i) => (e.anims[list[i].a] = e.anims[list[i].a] || []).push([q[0], q[1], q[2], q[3], Math.round(q[4] - px), Math.round(q[5] - ph)])); console.log(u, look, r.w + 'x' + r.h, (n / 1024).toFixed(1) + ' KB');
         }
         if (s && fs.existsSync(s)) { cards += webp(await p.evaluate(x => fit(x, 176, 6), uri(s)), path.join(OUT, `${u}-${look}-card.webp`), 84); e.card = `${u}-${look}-card.webp`; }
-        if (!Object.keys(e).length) delete man.units[u][look];
+        if (!Object.keys(e).length) delete man[SET][u][look];
     }
     fs.writeFileSync(M, JSON.stringify(man)); console.log('atlases', (total / 1024).toFixed(0), 'KB, cards', (cards / 1024).toFixed(0), 'KB'); await b.close();
 }
@@ -65,18 +71,18 @@ async function sheet() {
     const dir = arg('--still'), out = arg('--out'), { b, p } = await page(); const im = {};
     const t = await Promise.all(ids.map(async u => { const url = uri(path.join(dir, `${u}-base-still-0.png`)); const r = await p.evaluate(async x => { const i = await load(x), q = trim(i), c = document.createElement('canvas'); c.width = q.w; c.height = q.h; c.getContext('2d').drawImage(i, -q.x, -q.y); return { url: c.toDataURL(), w: q.w, h: q.h }; }, url); im[u] = r; }));
     await b.close();
-    const cell = u => { const i = im[u], k = Math.min(236 / i.w, 206 / i.h, .62); return `<figure><div class="s"></div><img src="${i.url}" style="width:${i.w * k}px"><figcaption>${Defs.UNITS[u].title}</figcaption></figure>`; };
-    const rows = Object.keys(Defs.CLANS).map(c => `<section style="--c:${CLAN_COLOR[c]}"><h2><i></i>${Defs.CLANS[c].title}</h2><div class="r">${ids.filter(u => Defs.UNITS[u].clan === c).map(cell).join('')}</div></section>`).join('');
+    const cell = u => { const i = im[u], k = Math.min(236 / i.w, 206 / i.h, .62); return `<figure><div class="s"></div><img src="${i.url}" style="width:${i.w * k}px"><figcaption>${G.defs[u].title}</figcaption></figure>`; };
+    const rows = G.groups.map(c => `<section style="--c:${c.color}"><h2><i></i>${c.title}</h2><div class="r" style="grid-template-columns:repeat(${Math.max(...G.groups.map(q => q.ids.length))},1fr)">${c.ids.map(cell).join('')}</div></section>`).join('');
     await shot(`${FONT}<style>*{box-sizing:border-box;margin:0}body{width:1600px;padding:34px 40px 40px;color:#fff;font-family:'Chakra Petch',sans-serif;${NIGHT}}h1{font-size:46px;line-height:1.3}
-      section{display:flex;align-items:center;margin-top:18px}h2{width:170px;font-size:29px;display:flex;align-items:center;gap:12px}h2 i{width:20px;height:20px;border-radius:50%;background:var(--c)}
+      section{display:flex;align-items:center;margin-top:18px}h2{width:210px;font-size:29px;display:flex;align-items:center;gap:12px}h2 i{width:20px;height:20px;border-radius:50%;background:var(--c)}
       .r{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;flex:1}figure{position:relative;height:276px;border-radius:20px;background:linear-gradient(#34459f,#232f78);display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
-      .s{position:absolute;bottom:50px;width:62%;height:20px;border-radius:50%;background:radial-gradient(closest-side,rgba(8,10,40,.6),transparent)}img{position:relative;margin-bottom:6px}figcaption{font-weight:700;font-size:23px;line-height:34px;padding-bottom:10px}</style><h1>ศึกปากซอย</h1>${rows}`, 1600, path.join(out, 'units-24.png'));
+      .s{position:absolute;bottom:50px;width:62%;height:20px;border-radius:50%;background:radial-gradient(closest-side,rgba(8,10,40,.6),transparent)}img{position:relative;margin-bottom:6px}figcaption{font-weight:700;font-size:23px;line-height:34px;padding-bottom:10px}</style><h1>${{ units: 'ศึกปากซอย', enemies: 'ฝั่งผี 18 ตัว', bosses: 'บอส 6 ตัว' }[SET]}</h1>${rows}`, 1600, path.join(out, `${SET}-${ids.length}.png`));
     const small = (h, n) => `<p>${n}</p><div class="l">${ids.map(u => { const i = im[u], k = h ? h / Math.max(i.h, i.w * .8) : 30 / 130; return `<img src="${i.url}" style="width:${i.w * k}px">`; }).join('')}</div>`;
-    await shot(`<style>*{margin:0}body{width:1180px;padding:20px;font:13px sans-serif;color:#fff;${NIGHT}}.l{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px;margin:10px 0 24px}</style>${small(48, 'every unit fitted to 48 px')}${small(0, 'real size in the game')}`, 1180, path.join(out, 'units-48px.png'));
+    await shot(`<style>*{margin:0}body{width:1180px;padding:20px;font:13px sans-serif;color:#fff;${NIGHT}}.l{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px;margin:10px 0 24px}</style>${small(48, 'every unit fitted to 48 px')}${small(0, 'real size in the game')}`, 1180, path.join(out, `${SET}-48px.png`));
 }
 
 async function strip() {
-    const dir = arg('--raw'), u = arg('--unit', 'dog'), look = arg('--look', 'base'), out = arg('--out'), f = frames(dir, u, look), name = { idle: 'ยืน', walk: 'เดิน', attack: 'โจมตี', skill: Defs.UNITS[u].A ? Defs.UNITS[u].base.title : 'สกิล', hit: 'โดนตี', death: 'ล้ม' };
+    const dir = arg('--raw'), u = arg('--unit', 'dog'), look = arg('--look', 'base'), out = arg('--out'), f = frames(dir, u, look), name = { idle: 'ยืน', walk: 'เดิน', attack: 'โจมตี', skill: G.defs[u].skills && G.defs[u].skills[0] ? G.defs[u].skills[0].title : G.defs[u].base ? G.defs[u].base.title : 'สกิล', hit: 'โดนตี', death: 'ล้ม' };
     const box = JSON.parse(fs.readFileSync(path.join(dir, 'boxes.json'))), B = box.boxes[u].map((v, i) => v + box.room[i]), K = 72 / box.ppu;
     await shot(`${FONT}<style>*{margin:0}html{background:#1c2163}body{width:max-content;padding:20px;color:#fff;font:600 16px 'Chakra Petch'}div{display:flex;align-items:center}b{width:110px}</style>${Object.entries(f).map(([a, l]) => `<div><b>${name[a]}</b>${l.map(x => `<img src="${uri(x)}" style="height:210px">`).join('')}</div>`).join('')}`, 400, path.join(out, `${u}-strip.png`));
     if (argv.includes('--still-only')) return;
@@ -97,12 +103,12 @@ async function strip() {
 }
 /** one loop with every unit: walk, attack, rest, skill, rest; each starts at another moment */
 async function all() {
-    const out = arg('--out'), look = arg('--look', 'base'), M = JSON.parse(fs.readFileSync(path.join(OUT, 'units.json'))), K = +arg('--k', .8), W = 216, H = 226, C = 6, order = Object.keys(Defs.CLANS).flatMap(c => ids.filter(u => Defs.UNITS[u].clan === c)), R = Math.ceil(order.length / C);
+    const out = arg('--out'), look = arg('--look', 'base'), M = JSON.parse(fs.readFileSync(path.join(OUT, SET + '.json'))), K = +arg('--k', .8), W = 216, H = 226, C = 6, order = G.groups.flatMap(c => c.ids), R = Math.ceil(order.length / C);
     const hold = (a, l) => l.flatMap((n, k) => Array(n).fill([a, k])), idle = n => Array.from({ length: n }, (_, i) => ['idle', Math.floor(i / 3) % 4]);
     const line = [...Array.from({ length: 24 }, (_, i) => ['walk', Math.floor(i / 2) % 6]), ...hold('attack', [3, 3, 2, 3, 3]), ...idle(12), ...hold('skill', [4, 4, 5, 8]), ...idle(12)], T = line.length;
     const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'soi-')), b = await chromium.launch(), p = await b.newPage(), files = [];
     await p.setContent(`${FONT}<canvas width="${W * C}" height="${H * R}"></canvas>`, { waitUntil: 'networkidle' }); await p.addScriptTag({ content: PAGE }); await p.evaluate(() => document.fonts.load('700 16px "Chakra Petch"', 'กขยืน'));
-    await p.evaluate(async d => { window.D = d; for (const u of D.list) u.im = await load(u.url); }, { W, H, C, K, list: order.map(u => ({ n: Defs.UNITS[u].names[Defs.SLOTS.indexOf(look)], a: M.units[u][look].anims, air: Defs.UNITS[u].air, url: 'data:image/webp;base64,' + fs.readFileSync(path.join(OUT, M.units[u][look].atlas)).toString('base64') })) });
+    await p.evaluate(async d => { window.D = d; for (const u of D.list) u.im = await load(u.url); }, { W, H, C, K, list: order.map(u => ({ n: (G.defs[u].names || [G.defs[u].title])[G.looks.indexOf(look)], a: M[SET][u][look].anims, air: G.defs[u].air, url: 'data:image/webp;base64,' + fs.readFileSync(path.join(OUT, M[SET][u][look].atlas)).toString('base64') })) });
     for (let i = 0; i < T; i++) {
         const url = await p.evaluate(s => { const c = document.querySelector('canvas'), g = c.getContext('2d'), { W, H, C, K } = D, G = g.createLinearGradient(0, 0, 0, c.height); G.addColorStop(0, '#2b2a86'); G.addColorStop(1, '#1a2068'); g.fillStyle = G; g.fillRect(0, 0, c.width, c.height);
             D.list.forEach((u, k) => { const x = (k % C) * W, y = Math.floor(k / C) * H, cx = x + W * .46, cy = y + H - 44, [a, n] = s[k], q = u.a[a][n]; g.fillStyle = '#263080'; g.beginPath(); g.roundRect(x + 4, y + 4, W - 8, H - 8, 14); g.fill();
@@ -110,6 +116,6 @@ async function all() {
                 g.imageSmoothingQuality = 'high'; g.drawImage(u.im, q[0], q[1], q[2], q[3], cx + q[4] * K, cy + q[5] * K - (u.air ? 12 : 0), q[2] * K, q[3] * K); g.fillStyle = '#fff'; g.font = '700 16px "Chakra Petch"'; g.textAlign = 'center'; g.fillText(u.n, x + W / 2, y + H - 16); }); return c.toDataURL(); }, order.map((_, k) => line[(i + k * 17) % T]));
         const q = path.join(tmp, String(i).padStart(3, '0') + '.png'); save(url, q); files.push(q);
     }
-    await b.close(); const dst = path.join(out, look === 'base' ? 'units-24-anim.webp' : `units-24-anim-${look}.webp`); execFileSync('nice', ['img2webp', '-loop', '0', '-lossy', '-q', '72', '-m', '3', ...files.flatMap(x => ['-d', '50', x]), '-o', dst]); fs.rmSync(tmp, { recursive: true }); console.log(dst, (fs.statSync(dst).size / 1024 / 1024).toFixed(1) + ' MB');
+    await b.close(); const dst = path.join(out, `${SET}-${ids.length}-anim${look === 'base' ? '' : '-' + look}.webp`); execFileSync('nice', ['img2webp', '-loop', '0', '-lossy', '-q', '72', '-m', '3', ...files.flatMap(x => ['-d', '50', x]), '-o', dst]); fs.rmSync(tmp, { recursive: true }); console.log(dst, (fs.statSync(dst).size / 1024 / 1024).toFixed(1) + ' MB');
 }
 ({ pack, sheet, strip, all }[argv[0]] || (() => { throw new Error('pack | sheet | strip | all'); }))().catch(e => { console.error(e); process.exit(1); });

@@ -200,7 +200,7 @@ def setup():
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); S.collection.objects.link(cam); S.camera = cam; cam.data.type = 'ORTHO'; cam.data.clip_end = 200
     return S
 TILT = math.radians(11)
-def shoot(S, fn, pose, look, path, box, ppu):
+def shoot(S, fn, pose, look, path, box, ppu, flip=False):
     """box = (left, right, down, up) in world units around the pivot"""
     OBJ.clear(); CUR[:] = [Matrix.Identity(4)]; fn(pose, look); body = len(OBJ)
     for d in pose.draw: d()                                                     # effects stay put while the body moves
@@ -208,6 +208,9 @@ def shoot(S, fn, pose, look, path, box, ppu):
     root = bpy.data.objects.new('root', None); S.collection.objects.link(root)
     for i, o in enumerate(list(OBJ)): o.build(root if i < body else still)
     root.matrix_world = Matrix.Translation((pose.x, 0, pose.z)) @ Matrix.Rotation(math.radians(-pose.lean), 4, 'Y') @ Matrix.Rotation(math.radians(pose.turn), 4, 'Z') @ Matrix.Diagonal((pose.sx, pose.sx, pose.sz, 1))
+    if flip:                                                                    # the other side walks to the left
+        for o in (root, still): o.matrix_world = Matrix.Diagonal((-1, 1, 1, 1)) @ o.matrix_world
+        box = (box[1], box[0], box[2], box[3])
     W, H = box[1] + box[0], box[3] + box[2]; R = S.render; R.resolution_x = round(W * ppu); R.resolution_y = round(H * ppu); R.resolution_percentage = 100
     cam = S.camera; cam.data.ortho_scale = max(R.resolution_x, R.resolution_y) / ppu
     up = Vector((0, math.sin(TILT), math.cos(TILT))); back = Vector((0, -math.cos(TILT), math.sin(TILT)))
@@ -229,7 +232,7 @@ class Pose:
         s.hold = 1; s.spin = s.fx2 = s.ko = 0                                   # thing in the hand, wheels, second effect, knocked out
         s.draw = []; s.t = 0; s.__dict__.update(kw)
 
-exec(compile(open(os.path.join(HERE, 'build-solo-soi-art.units.py')).read(), 'units', 'exec'))
+for part in ('units', 'enemies'): exec(compile(open(os.path.join(HERE, f'build-solo-soi-art.{part}.py')).read(), part, 'exec'))
 
 if __name__ == '__main__':
     S = setup(); todo = arg('--units', ','.join(UNITS)).split(','); t0 = time.time(); times = {}
@@ -240,6 +243,6 @@ if __name__ == '__main__':
                 frames = animate(u, anim); b = box if anim == 'still' else tuple(v + m for v, m in zip(box, (1.4, 1.5, .4, 1.2)))   # room to move
                 for i, pose in enumerate(frames):
                     if arg('--frames') and str(i) not in arg('--frames').split(','): continue
-                    t = time.time(); shoot(S, fn, pose, look, os.path.join(OUT, f'{u}-{look}-{anim}-{i}.png'), b, PPU); times.setdefault(u, []).append(time.time() - t)
+                    t = time.time(); shoot(S, fn, pose, look, os.path.join(OUT, f'{u}-{look}-{anim}-{i}.png'), b, PPU, u in LEFT); times.setdefault(u, []).append(time.time() - t)
         print('UNIT', u, 'frames', len(times[u]), 'sec/frame %.1f' % (sum(times[u]) / len(times[u])), flush=True)
-    json.dump(dict(ppu=PPU, boxes={u: UNITS[u][1] for u in UNITS}, room=(1.4, 1.5, .4, 1.2), fps=FPS), open(os.path.join(OUT, 'boxes.json'), 'w')); print('TOTAL %.0fs' % (time.time() - t0))
+    json.dump(dict(ppu=PPU, boxes={u: ((b[1] + .1, b[0] - .1, *b[2:]) if u in LEFT else b) for u, (_, b) in UNITS.items()}, room=(1.4, 1.5, .4, 1.2), fps=FPS), open(os.path.join(OUT, 'boxes.json'), 'w')); print('TOTAL %.0fs' % (time.time() - t0))
