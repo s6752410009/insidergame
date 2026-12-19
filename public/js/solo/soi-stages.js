@@ -35,10 +35,10 @@
     // K = ความแกร่งของศัตรูต่อด่าน · มาจาก scripts/soi-autoplayer.js tune
     const K = [
         1, 1.1, 1.32, 1.09, 1.07, 1.18, 1.27, 1.43, 2.25, 1.15,
-        1.15, 1.15, 1.53, 1.05, 1.27, 1.05, 1.53, 1.64, 0.93, 1.12,
-        1.49, 1.49, 1.45, 1.09, 1.45, 1.85, 1.75, 0.99, 1.32, 2.25,
-        1.54, 1.16, 1.54, 1.16, 1.16, 1.86, 1.54, 1.54, 1.16, 1.27,
-        1.69, 2.72, 2.25, 2.48, 2.05, 2.05, 1.54, 2.17, 1.86, 1.48
+        1.15, 1.15, 1.53, 1.05, 1.35, 1.05, 1.53, 1.64, 0.93, 1.12,
+        1.49, 1.49, 1.45, 1.09, 1.45, 1.92, 1.75, 0.99, 1.32, 2.25,
+        1.54, 1.16, 1.54, 1.25, 1.16, 1.86, 1.54, 1.54, 1.16, 1.27,
+        1.69, 2.72, 2.25, 2.48, 2.05, 2.1, 1.65, 2.17, 1.86, 1.48
     ];
 
     const G = function (t, n) { return { t: t, n: n }; };
@@ -56,7 +56,7 @@
         { id: '1-10', title: 'ตาชั่งเจ๊หลอน', base: 1600, boss: true, tw: {}, w: '6:shade*3@s 16:pot@s 22:scale@s 34:shade*3@s 48:runner*3@s', loop: [64, 19, '0:shade*3@s 8:pot@s'], goals: [G('cart', 85), G('stagger', 1)] },
         // ---------- ย่าน 2: คลองหลังวัด (สองเลน) ----------
         { id: '2-1', title: 'มีทางบนหลังคา', base: 1200, tw: { rain: {} }, w: '5:shade*2@s 10:shade*2@r 20:runner*3@r 27:pot@s 34:splitter@r 38:shade*4@s/0.5 48:lantern*2@r/2', loop: [60, 19, '0:shade*3@w 6:lantern@r 10:pot@s 13:runner*2@w'], goals: [G('cart', 90), G('time', 110)] },
-        { id: '2-2', title: 'น้ำขึ้นให้รีบตัก', base: 1250, tw: { tide: { every: 26, dur: 8 } }, w: '5:shade*3@s 13:runner*2@r 22:slime@s 30:shade*3@r 36:mole*2@s/2 46:slime*2@s/3 52:splitter*2@r', loop: [62, 20, '0:slime@s 4:shade*4@w/0.6 11:mole@s'], goals: [G('lost', 2), G('cart', 90)] },
+        { id: '2-2', title: 'น้ำขึ้นให้รีบตัก', base: 1250, tw: { tide: { every: 26, dur: 8 } }, w: '5:shade*3@s 13:runner*2@r 22:slime@s 24:bomber*2@s/1.5 30:shade*3@r 36:mole*2@s/2 42:moth*4@s/0.5 46:slime*2@s/3 52:splitter*2@r', loop: [62, 20, '0:slime@s 4:shade*4@w/0.6 11:mole@s 15:bomber*2@s/1 17:moth*3@s/0.5'], goals: [G('lost', 2), G('cart', 90)] },
         { id: '2-3', title: 'ป้อมผักตบ', base: 1100, tw: { outpost: { at: [{ x: 560, lane: 0, hp: 620 }] } }, w: '5:shade*3@s 14:runner*3@r 22:umbrella@s 24:weaver@s 34:pot*2@s/2 42:shade*4@r/0.6 52:weaver@r 54:bomber*2@s/2', loop: [64, 20, '0:umbrella@s 1:shade*3@s 7:shade*3@r 11:weaver@w'], goals: [G('time', 120), G('shells', 46)] },
         { id: '2-4', title: 'ว่าวขาดกลางพายุ', base: 1250, tw: { wind: { k: 1 } }, w: '5:moth*4@r/0.5 14:shade*3@s 22:kite@r 28:moth*5@s/0.4 36:lantern*2@r/2 44:kite*2@a/2 54:brute@s', loop: [64, 20, '0:moth*5@w/0.4 7:kite@w 12:shade*3@w'], goals: [G('shells', 16), G('cart', 90)] },
         { id: '2-5', title: 'โดนล้อมท่าน้ำ', base: 1150, tw: { twoside: { x: 320 } }, w: '6:shade*2@s 12:shade*2@b 22:runner*3@r 30:pot@b 36:mole*2@s/2 44:shade*4@b/0.6 54:splitter*2@w', loop: [66, 22, '0:shade*3@w 6:runner*3@b 12:pot@w'], goals: [G('cart', 90), G('rage', 0)] },
@@ -64,7 +64,7 @@
         { id: '2-7', title: 'พายเรือส่งของ', base: 9999, tw: { escort: { hp: 1000 }, tide: { every: 34, dur: 6 } }, w: '7:shade*3@s 16:runner*3@r 26:bomber*2@s/3 38:slime@s 42:lantern*2@r/2 54:pot*2@s/2 66:mole*3@s/1.5 78:brute@s', loop: [90, 18, '0:shade*3@s 5:lantern@r 9:bomber@s'], goals: [G('escort', 90), G('time', 75)] },
         { id: '2-8', title: 'สำรับลุงเรือจ้าง', base: 1100, tw: { puzzle: {}, rain: {} }, kit: { deck: ['frog', 'betta', 'otter', 'gecko', 'goat'], lv: 5, evo: 1, dish: 'ice', ability: 'neon' }, w: '6:shade*4@s/0.6 15:lantern*2@r/2 25:brute@s 34:splitter*2@r 44:medic@s 45:brute@s 56:lantern*3@r/1.5', loop: [66, 21, '0:brute@s 5:splitter*2@r 10:lantern@r'], goals: [G('kinds', 2), G('lost', 3)] },
         { id: '2-9', title: 'ก่อนตลาดน้ำวาย', base: 1500, tw: { dawnrush: {} }, time: 130, w: '5:shade*3@s 10:runner*3@r 17:thief*2@r 22:umbrella@s 24:weaver*2@s/2 32:pot*2@r/2 42:drummer@r 43:shade*5@r/0.5 50:brute@s 54:thief*2@w', loop: [64, 20, '0:drummer@w 1:shade*4@w/0.5 7:runner*3@r 9:thief@r 12:umbrella@s'], goals: [G('stolen', 60), G('time', 90)] },
-        { id: '2-10', title: 'พญาเลนคลอง', base: 1800, boss: true, tw: {}, w: '6:shade*3@s 14:mole*2@s/2 22:mud@s 34:lantern*2@r/2 48:slime@s 56:runner*3@r', loop: [70, 21, '0:shade*3@r 8:mole@s 13:lantern@r'], goals: [G('cart', 80), G('stagger', 1)] },
+        { id: '2-10', title: 'พญาเลนคลอง', base: 1800, boss: true, tw: {}, w: '6:shade*3@s 14:mole*2@s/2 22:mud@s 28:bomber*2@r/1.5 34:lantern*2@r/2 48:slime@s 56:runner*3@r', loop: [70, 21, '0:shade*3@r 8:mole@s 13:lantern@r 16:bomber*2@w/1'], goals: [G('cart', 80), G('stagger', 1)] },
         // ---------- ย่าน 3: หลังคาเมืองเก่า ----------
         { id: '3-1', title: 'สายไฟห้อย', base: 1350, tw: { wires: { x0: 380, x1: 640, every: 9 } }, w: '5:runner*3@r 12:shade*3@s 20:lantern*2@r/2 28:weaver*2@r/2 36:pot*2@s/2 44:kite@r 48:splitter*2@r 56:brute@s', loop: [66, 20, '0:weaver@r 2:runner*3@r 8:pot@s 11:lantern*2@r/2'], goals: [G('cart', 90), G('lost', 3)] },
         { id: '3-2', title: 'ไฟดับทั้งแถบ', base: 1350, tw: { dark: {} }, w: '5:shade*4@s/0.6 13:moth*5@r/0.4 22:mirror@s 30:lantern*2@r/2 38:mole*2@s/2 46:mirror@r 50:umbrella@s 52:shade*5@s/0.5', loop: [64, 20, '0:shade*4@w/0.6 6:mirror@w 10:moth*4@r/0.4'], goals: [G('shells', 46), G('cart', 80)] },
@@ -93,7 +93,7 @@
         { id: '5-3', title: 'ห้องลองเสื้อ', base: 1700, tw: { reflect: { pct: 0.85 }, dark: {} }, w: '5:mirror@s 12:shade*5@r/0.5 22:mirror*2@a/2 32:kite@r 34:pot*2@s/1.5 44:weaver*2@s/2 52:mirror*2@a/2 58:medic@r', loop: [68, 21, '0:mirror@w 4:shade*5@w/0.5 11:pot@s 14:weaver@r'], goals: [G('deploy', 15), G('cart', 90)] },
         { id: '5-4', title: 'ปิดห้างตีสาม', base: 9999, tw: { survive: {}, escalator: { x: 420, every: 7 } }, time: 130, w: '5:trolley@s 12:runner*4@r/0.5 20:brute@s 21:medic@s 30:moth*8@r/0.3 38:trolley*2@a/2 46:drummer@s 47:pot*3@s/1.5 58:kite*2@r/2 64:brute@r 66:weaver*2@r/2 76:mirror*3@a/1.5 86:bomber*4@w/1 94:brute*2@a/2 96:medic*2@a/1 106:trolley*3@a/2 114:runner*8@w/0.4', loop: null, goals: [G('cart', 70), G('rage', 0)] },
         { id: '5-5', title: 'ผู้จัดการห้างร้าง', base: 2400, boss: true, tw: {}, w: '6:shade*4@s/0.6 14:mirror@r 22:manager@s 36:trolley@s 46:lantern*3@r/1.5 56:pot*2@r/2', loop: [72, 21, '0:shade*4@w/0.6 7:mirror@w 12:lantern@r'], goals: [G('cart', 80), G('stagger', 1)] },
-        { id: '5-6', title: 'บัตรกำนัลใบสุดท้าย', base: 1500, money: 850, cap: 900, tw: { noincome: {}, reflect: { pct: 0.7 } }, bounty: 1.5, w: '8:shade*3@s 18:lantern*2@r/2 28:pot*2@s/2 38:kite@r 42:splitter*2@s/2 54:brute@w 64:weaver@r 66:runner*4@r/0.6', loop: [84, 24, '0:shade*4@w/0.6 9:lantern*2@r/2 15:thief@s'], goals: [G('spend', 1000), G('cart', 90)] },
+        { id: '5-6', title: 'บัตรกำนัลใบสุดท้าย', base: 1500, money: 850, cap: 900, tw: { noincome: {}, reflect: { pct: 0.7 } }, bounty: 1.5, w: '8:shade*3@s 18:lantern*2@r/2 28:pot*2@s/2 38:kite@r 42:splitter*2@s/2 50:bomber*2@r/1.5 54:brute@w 64:weaver@r 66:runner*4@r/0.6', loop: [84, 24, '0:shade*4@w/0.6 9:lantern*2@r/2 15:thief@s'], goals: [G('spend', 1000), G('cart', 90)] },
         { id: '5-7', title: 'ลานจอดรถชั้นใต้ดิน', base: 1600, tw: { twoside: { x: 340 }, dark: {}, rain: {} }, w: '6:mole*2@s/2 12:trolley@b 22:slime*2@s/2 28:lantern*2@r/2 36:bomber*3@b/1.5 44:brute@s 45:medic@s 54:runner*5@b/0.5 60:umbrella@r 61:weaver*2@r/2', loop: [70, 21, '0:mole*2@s/1.5 5:trolley@b 8:lantern*2@r/2 13:runner*3@b'], goals: [G('cart', 90), G('combo', 26)] },
         { id: '5-8', title: 'สำรับยามกะดึก', base: 1500, tw: { puzzle: {}, dark: {} }, kit: { deck: ['bat', 'pangolin', 'civet', 'mongoose', 'crow', 'hornbill'], lv: 8, evo: 2, branch: { bat: 'A', pangolin: 'B', civet: 'A', mongoose: 'A', crow: 'A', hornbill: 'A' }, dish: 'fishsauce', ability: 'thread' }, w: '6:mole*2@s/1.5 14:lantern*3@r/1.5 24:pot*2@s/1.5 25:umbrella@s 36:mirror*2@a/2 46:drummer@r 47:splitter*3@r/1 56:brute@s 57:medic@s', loop: [68, 21, '0:pot*2@s/1.5 5:lantern*2@r/2 9:mole*2@s/1.5 13:drummer@w'], goals: [G('lost', 4), G('time', 125)] },
         { id: '5-9', title: 'บอสมาเป็นชุด', base: 2600, boss: true, tw: { bossrush: {} }, bossK: 0.42, w: '8:scale@s 30:shade*4@r/0.6 46:mud@s 66:lantern*2@r/2 84:cable@r 104:runner*4@s/0.5 122:loco@s', loop: [140, 22, '0:shade*4@w/0.6 10:lantern*2@r/2'], goals: [G('cart', 75), G('stagger', 2)] },
@@ -118,13 +118,20 @@
     STAGES.forEach(function (s) { BY_ID[s.id] = s; });
 
     // ---------- โหมดยาก: ด่านเดิมแต่กติกาย่านเปลี่ยน ธาตุศัตรูหมุนใหม่ ----------
-    const HARD_K = 1;
+    // ตัวคูณความยากโหมดยากต่อด่าน (scripts/soi-autoplayer.js tunehard)
+    const HARD_K = [
+        5.47, 4.89, 2.48, 3.11, 4.36, 3.9, 2.77, 1.57, 3.9, 3.11,
+        2.77, 2.48, 2.6, 3.11, 1.76, 1.97, 2.21, 2.21, 2.35, 1.76,
+        2.21, 1.97, 1.57, 1.97, 3.9, 1.5, 1.97, 1.97, 2.2, 1.7,
+        1.8, 2.21, 1.97, 1.57, 2.21, 1.76, 1.57, 1.25, 1.76, 1.97,
+        1.76, 1.25, 1.57, 1.4, 1.25, 1.25, 1.57, 1.12, 1.12, 1.4
+    ];
     const HARD = {};
     STAGES.forEach(function (s) {
         const remix = DISTRICTS[s.district - 1].hard, tw = {};
         Object.keys(s.tw).forEach(function (k) { tw[k] = s.tw[k]; });
         Object.keys(remix.tw).forEach(function (k) { if (!tw[k]) tw[k] = remix.tw[k]; });
-        HARD[s.id] = Object.assign({}, s, { hard: true, tw: tw, fx: remix.fx, k: s.k * HARD_K, el: s.boss ? null : D.ELEMENT_IDS[(s.index * 2 + s.district) % 3], goals: s.goals.map(function (g) { return g.t === 'cart' || g.t === 'escort' ? G(g.t, Math.max(30, g.n - 15)) : g.t === 'time' ? G('time', g.n + 25) : g.t === 'lost' || g.t === 'deploy' ? G(g.t, g.n + 4) : g; }) });
+        HARD[s.id] = Object.assign({}, s, { hard: true, tw: tw, fx: remix.fx, k: Math.round(s.k * HARD_K[s.index] * 100) / 100, el: s.boss ? null : D.ELEMENT_IDS[(s.index * 2 + s.district) % 3], goals: s.goals.map(function (g) { return g.t === 'cart' || g.t === 'escort' ? G(g.t, Math.max(30, g.n - 15)) : g.t === 'time' ? G('time', g.n + 25) : g.t === 'spend' ? G('spend', g.n + 150) : g.t === 'shells' ? G('shells', Math.round(g.n * 0.75)) : g.t === 'train' ? G('train', 1) : g.t === 'lost' || g.t === 'deploy' ? G(g.t, g.n + 4) : g; }) });
     });
     function getStage(id, hard) { const t = hard ? HARD : BY_ID; return typeof id === 'string' && Object.prototype.hasOwnProperty.call(t, id) ? t[id] : null; }
 
@@ -157,13 +164,13 @@
         };
     }
     const TOWER_MAX = 50, DAILY_ROUNDS = 5;
-    const TOWER = { k0: 1.0, grow: 1.085, bossK: 0.5 };
+    const TOWER = { k0: 1.0, grow: 1.11, bossK: 0.5 };
     function towerFloor(seed, n, hash) {
         const r = rng(hash(seed + '|floor|' + n)), boss = n % 5 === 0 ? D.BOSS_IDS[(hash(seed + '|boss') + n / 5) % D.BOSS_IDS.length] : null;
         let k = TOWER.k0; for (let i = 1; i < n; i++) k *= TOWER.grow;
         return randomStage(r, { id: 'floor-' + n, title: 'ชั้น ' + n, boss: boss, k: k, base: 560, budget: 2.6 + Math.min(5, n * 0.22), waves: 4, bossK: TOWER.bossK });
     }
-    const DAILY = { k0: 1.1, grow: 1.28, bossK: 0.5 };
+    const DAILY = { k0: 1, grow: 1.2, bossK: 0.42 };
     function dailySetup(seed, h) {
         const r = rng(h ^ 0x2545F491), deck = [], pool = D.UNIT_IDS.slice();
         const need = [['turtle', 'monitor', 'pangolin', 'goat', 'betta'], ['dog', 'squirrel', 'cat', 'goat', 'bat'], ['macaque', 'gecko', 'hornbill', 'cobra'], ['otter', 'rooster', 'civet', 'frog'], ['crow', 'bat', 'mongoose', 'cat', 'pigeon']];

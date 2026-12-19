@@ -14,7 +14,7 @@
     const EXPERT = { every: 6, jitter: 3, delay: 5, slip: 0, aim: 0, notice: 1, lanes: true, orders: true, cannon: true, ability: true, upgrade: true, counter: true };
 
     // น้ำหนักการตัดสินใจ · หาจาก scripts/soi-autoplayer.js learn
-    const W = { fore: 0.11, el: 0.576, aa: 0.48, lack: 0.9, bare: 0.6, splash: 0.08, costExp: 0.25, dangerExp: 0.15, waitMax: 9, waitCost: 0.05, rnd: 0.2, upNeed: 180, saveNeed: 7, dangerR: 1.1, dangerX: 151, charge: 1.5, retreat: 0.55, hold: 0.51, hurt: 0.5, shot0: 0.9, shot1: 1.4, shot2: 5, needK: 1.15, ordGap: 30, smart: 0 };
+    const W = { fore: 0.11, el: 0.576, aa: 0.48, lack: 0.9, bare: 0.6, splash: 0.08, costExp: 0.25, dangerExp: 0.15, waitMax: 16, waitCost: 0.03, rnd: 0.2, upNeed: 180, saveNeed: 7, dangerR: 1.1, dangerX: 151, charge: 1.5, retreat: 0.55, hold: 0.51, hurt: 0.5, shot0: 0.9, shot1: 1.4, shot2: 5, needK: 1.15, ordGap: 30, smart: 0, div: 1 };
     /** ยกกำลังเศษส่วนด้วย sqrt เท่านั้น (ผลเท่ากันทุก browser) */
     function root(x, e) { const a = Math.sqrt(x), b = Math.sqrt(a), c = Math.sqrt(b); let n = Math.round(e * 8), v = 1; while (n >= 4) { v *= a; n -= 4; } if (n >= 2) { v *= b; n -= 2; } return n ? v * c : v; }
     const FRONT = { tank: 1, melee: 0.75, siege: 0.9, summoner: 0.6, assassin: 0.35, support: 0.15, ranged: 0, splash: 0, healer: 0 };
@@ -176,6 +176,8 @@
                 const p = C.cost(g, i); if (p > g.cap) continue;
                 let s = cardScore(g, i, lane, L); if (s < 0) continue;
                 if (g.money < p) { const wait = (p - g.money) / max(1, g.income); if (danger && wait > 1.5) continue; if (wait > w.waitMax) continue; s *= max(0.1, 1 - wait * w.waitCost); }
+                if (w.div) { let k = 0; for (let j = 0; j < g.A.length; j++) if (g.A[j].card === g.deck[i].id) k++; if (o.most && o.love === g.deck[i].id && k >= o.most) continue; s /= 1 + k * w.div; }
+                if (o.love === g.deck[i].id) s *= 4;
                 s /= root(p, w.costExp + (danger ? w.dangerExp : 0));
                 if (s > score) { score = s; best = i; }
             }
