@@ -167,7 +167,7 @@
         const T = o.T, side = o.side;
         const u = {
             id: g.nextId++, type: o.type || T.id, T: T, side: side, card: o.card || null, boss: Boolean(T.boss), lane: o.lane, toLane: o.lane, climb: 0, x: o.x, px: o.x, dir: o.dir || (side ? -1 : 1), face: o.dir || (side ? -1 : 1), rear: Boolean(o.rear),
-            hp: o.hp, maxHp: o.hp, shield: 0, atk: o.atk, cd: T.cd, range: o.range || T.range, speed: T.speed / HZ, armour: (T.armour || 0) * (o.arm || 1), kbRes: T.kb || 0, el: o.el || T.el, air: Boolean(T.air), aa: Boolean(T.aa), both: Boolean(T.both), splash: T.splash || 0, proj: o.proj === undefined ? T.proj : o.proj,
+            hp: o.hp, maxHp: o.hp, shield: 0, atk: o.atk, cd: T.cd, range: o.range || T.range, speed: T.speed / HZ, armour: (T.armour || 0) * (o.arm || 1), arm: o.arm || 1, cover: 0, kbRes: T.kb || 0, el: o.el || T.el, air: Boolean(T.air), aa: Boolean(T.aa), both: Boolean(T.both), splash: T.splash || 0, proj: o.proj === undefined ? T.proj : o.proj,
             tr: o.tr || {}, dead: false, hide: 0, under: false, ride: 0, atkT: 4, wind: 0, tgt: 0, n: 0, anim: 'spawn', animT: 0, animN: 8, hurtT: 0, born: g.stageTick, life: T.life || 0, still: Boolean(T.still), elite: Boolean(o.elite), fort: false, escort: false,
             burn: 0, burnD: 0, chill: 0, root: 0, stun: 0, fear: 0, sauce: 0, wet: 0, poison: 0, poisonN: 0, poisonD: 0, panic: 0, mark: 0, immune: 0, ground: 0,
             atkB: 0, atkBT: 0, hasteB: 0, hasteT: 0, speedB: 0, tauntT: 0, curlT: 0, kbLeft: 0, dash: 0, dashV: 0, dashHit: null, dashMult: 0, dashKb: 0,
@@ -216,12 +216,14 @@
         u.evo = c.evo; u.branch = c.branch;
         if (m.startShield) u.shield = hp * m.startShield;
         if (g.syn.night >= 4 && T.clan === 'night') u.hide = 60;
+        if (c.T.base.id === 'coconut' && !c.tr.coconut) u.splash = 0;
+        if (c.tr.roll) startDash(u, 180, 4, c.tr.roll.mult * 0.5, 60);
         if (c.tr.stampede) startDash(u, c.tr.stampede.dist, c.tr.stampede.speed, c.tr.stampede.mult, c.tr.stampede.kb);
         if (c.tr.crow) u.t1 = 60;
         if (c.tr.raincall) u.t1 = 20;
         return u;
     }
-    function startDash(u, dist, speed, mult, kb) { u.dash = dist; u.dashV = u.speed * speed; u.dashMult = mult; u.dashKb = kb; u.dashHit = {}; setAnim(u, 'dash', 10); }
+    function startDash(u, dist, speed, mult, kb) { u.dash = dist; u.dashV = u.speed * speed; u.dashMult = mult * (u.tr.horns ? u.tr.horns.mult : 1); u.dashKb = kb; u.dashHit = {}; setAnim(u, 'dash', 10); }
     function setAnim(u, a, n) { u.anim = a; u.animT = 0; u.animN = n; }
 
     // ---------- สถานะ + คอมโบ ----------
@@ -337,7 +339,7 @@
         if (v.hide > 0 && kind !== 'dot' && kind !== 'env' && kind !== 'slam') return 0;
         const direct = kind === 'melee' || kind === 'shot', t = v.tr;
         let d = dmg;
-        if (v.curlT > 0) { if (direct && src && !src.dead && kind === 'melee') hurt(g, src, dmg * 0.8, v, 'reflect'); return 0; }
+        if (v.curlT > 0) { if (direct && src && !src.dead && kind === 'melee') hurt(g, src, dmg * 1.6, v, 'reflect'); return 0; }
         if (direct) {
             const ch = t.scatter ? t.scatter.chance : t.heist ? t.heist.dodge : t.dig && kind === 'melee' ? t.dig.chance : 0;
             if (ch && rnd(g.rb) < ch) {
@@ -356,7 +358,7 @@
             if (t.lid && !sauced && direct && src && (src.x - v.x) * v.dir > 0) d *= t.lid.front;
             if ((kind === 'shot' || kind === 'shell') && v.side) { const c = canopy(g, v); if (c) d *= 1 - c.tr.canopy.cut; }
             let a = sauced ? 0 : v.armour;
-            if (t.scales) a += t.scales.armour * (1 - v.hp / v.maxHp);
+            if (t.scales) a += t.scales.armour * v.arm * (1 - v.hp / v.maxHp);
             if (a > 0) d = max(d * 0.15, d - a);
             if (t.huddle) { let n = 0; near(g, v.side, v.lane, v.x, t.huddle.range, function (w) { if (w !== v && w.type === v.type) n++; }); d *= 1 - t.huddle.per * min(n, t.huddle.max); }
         }
@@ -373,7 +375,7 @@
                 else if (o === 2) { d *= D.ORDER.hold.taken * g.m.holdCut; if (t.guard) d *= t.guard.cut; }
                 else if (o === 3) d *= D.ORDER.retreat.taken;
             }
-            d *= v.lane ? g.m.roofTaken : g.m.streetTaken; if (v.lane && g.syn.rooftop >= 2) d *= 0.75;
+            d *= v.lane ? g.m.roofTaken : g.m.streetTaken; if (v.lane && g.syn.rooftop >= 2) d *= 0.75; if (v.anchor > 0) d *= 1 - v.anchorCut; if (v.cover > 0 && !t.shell) d *= 0.6;
             if (g.m.lonely && g.fieldN <= 4) d *= 0.75;
             if (v.duel && src && src.id !== v.duel && t.duel) d *= t.duel.cut;
             if (v.cargo && t.carry) d *= 1 - t.carry.cut * min(1, v.cargo.length / 2);
@@ -461,7 +463,7 @@
             if (g.m.boom) { emit(g, { t: 'boom', x: v.x, lane: v.lane, r: 80 }); blast(g, 0, v.lane, v.x, 80, v.maxHp * g.m.boom * 0.5, null, 'splash'); }
             if (t.kid) { const k = spawn(g, { T: D.MINIONS.kidgoat, type: 'kidgoat', card: v.card, side: 0, lane: v.lane, x: v.x, hp: v.maxHp * t.kid.hp, atk: v.atk * t.kid.atk, tr: {}, dir: v.dir, rear: v.rear }); k.mini = true; }
             if (t.burstBag) { emit(g, { t: 'splash', x: v.x, lane: v.lane, r: t.burstBag.radius }); near(g, 1, v.lane, v.x, t.burstBag.radius, function (w) { apply(g, w, 'wet', t.burstBag.wet, 0, v); knock(g, w, t.burstBag.kb, v); hurt(g, w, v.atk * t.burstBag.mult, v, 'splash', v.el); }); }
-            if (t.barricade) { const w = spawn(g, { T: D.MINIONS.wall, type: 'wall', side: 0, lane: v.lane, x: v.x, hp: v.maxHp * t.barricade.hp, atk: 0, tr: {} }); w.life = t.barricade.dur; }
+            if (t.barricade) wall(g, v, v.x, t.barricade.hp);
         }
         if (t.fuse) explode(g, v);
         if (v.duel) { const o = byId(g, v.duel); if (o) { o.duel = 0; if (o.tr.champion && !o.dead) { heal(g, o, o.maxHp * o.tr.champion.heal, o); if (o.stack < o.tr.champion.max) { o.stack++; o.atk *= 1 + o.tr.champion.atk; } emit(g, { t: 'champion', id: o.id, x: o.x, lane: o.lane }); } } }
@@ -476,6 +478,7 @@
     }
     function onKill(g, s, v) {
         const t = s.tr;
+        if (t.eatAll) heal(g, s, s.maxHp * t.eatAll.heal, s);
         if (t.shadow) { s.hide = t.shadow.hide; s.first = 1; }
         if (t.relentless) { s.hp = min(s.maxHp, s.hp + s.maxHp * t.relentless.heal); let w = null; near(g, 1 - s.side, s.lane, s.x, t.relentless.dash, function (z) { if (z !== v && !z.fort && !z.air && (!w || abs(z.x - s.x) < abs(w.x - s.x))) w = z; }); if (w) { s.x = w.x - 26 * s.dir; s.atkT = 0; emit(g, { t: 'dashTo', id: s.id, x: s.x, lane: s.lane }); } }
     }
@@ -498,7 +501,7 @@
         if (u.el === 'spicy') m *= g.m.spicyAtk;
         if (g.m.lonely && g.fieldN <= 4) m *= 1 + g.m.lonely;
         if (g.m.crowd) m *= 1 + g.m.crowd * g.fieldN;
-        if (u.tr.murder) { const p = u.tr.murder; m *= 1 + p.per * min(p.max, g.fliers - 1); }
+        if (u.tr.murder) { const p = u.tr.murder; m *= 1 + p.solo + p.per * min(p.max, g.fliers - 1); }
         if (g.shrine && g.shrine.owner === 1) m *= 1.2;
         return m;
     }
@@ -521,14 +524,15 @@
                 if (t.lunge) { m *= t.lunge.mult; apply(g, v, 'chill', t.lunge.chill, 0, u); }
                 if (g.syn.night >= 4 && u.T.clan === 'night') { m *= 4; knock(g, v, 40, u); }
             }
-            if (u.last !== v.id) { if (g.syn.rooftop >= 4 && u.T.clan === 'rooftop') { apply(g, v, 'stun', 14, 0, u); if (v.dead) return; } if (g.syn.canal >= 2 && u.T.clan === 'canal') { apply(g, v, 'wet', 100, 0, u); if (v.dead) return; } u.last = v.id; u.stack = t.champion ? u.stack : 0; u.c1 = 0; if (t.swoop) apply(g, v, 'fear', t.swoop.fear, 0, u); } else u.c1++;
+            if (u.last !== v.id) { if (g.syn.rooftop >= 4 && u.T.clan === 'rooftop') { apply(g, v, 'stun', 14, 0, u); if (v.dead) return; } if (g.syn.canal >= 2 && u.T.clan === 'canal') { apply(g, v, 'wet', 100, 0, u); if (v.dead) return; } u.last = v.id; u.stack = t.champion || t.frenzy ? u.stack : 0; u.c1 = t.bleed ? floor(u.c1 / 2) + 1 : 0; if (t.swoop) apply(g, v, 'fear', t.swoop.fear, 0, u); } else u.c1++;
             if (t.bleed) m *= 1 + t.bleed.step * min(t.bleed.max, u.c1);
+            if (t.scales) m *= 1 + t.scales.atk * (1 - u.hp / u.maxHp);
             if (t.frenzy) u.stack = min(t.frenzy.max, u.stack + 1);
             if (t.duel && u.duel === v.id) m *= 1 + t.duel.step * min(t.duel.max, u.c1);
             if (t.dig && (v.type === 'mole' || v.type === 'mirror' || v.T.family === 'drain')) m *= t.dig.mult;
             if (u.c2 > 0 && t.spur) { u.c2--; m *= t.spur.mult; knock(g, v, t.spur.kb, u); }
             if (t.ram && (v.fort || v.shield > 0 || v.armour > 8)) m *= t.ram.mult;
-            if (t.devour && !v.boss && !v.fort && v.hp < v.maxHp * t.devour.pct) { m *= 6; heal(g, u, u.maxHp * t.devour.heal, u); emit(g, { t: 'devour', id: u.id, x: v.x, lane: v.lane }); }
+            if (t.devour && !v.boss && !v.fort && v.hp < v.maxHp * t.devour.pct) { m *= 6; heal(g, u, u.maxHp * t.devour.heal, u); if (u.c2 < 6) { u.c2++; u.atk *= 1 + t.devour.grow; } emit(g, { t: 'devour', id: u.id, x: v.x, lane: v.lane }); }
         }
         const dmg = u.atk * m;
         hurt(g, v, dmg, u, kind, u.el);
@@ -541,7 +545,7 @@
         if (t.venom && !v.fort) {
             v.poisonN = min(t.venom.max, v.poisonN + 1); v.poisonD = max(v.poisonD, t.venom.dps * u.atk / 13); v.poison = t.venom.dur;
             if (t.neuro && v.poisonN === t.neuro.at) { v.poisonN++; apply(g, v, 'stun', t.neuro.stun, 0, u); }
-            if (t.acid) { v.armour *= t.acid.strip; v.shield *= t.acid.strip; }
+            if (t.acid) { v.armour *= t.acid.strip; v.shield *= t.acid.strip; apply(g, v, 'sauce', t.acid.sauce, 0, u); }
         }
         if (t.sticky && u.n % t.sticky.every === 0) { apply(g, v, 'root', t.sticky.root, 0, u); if (t.glue) near(g, v.side, v.lane, v.x, t.glue.radius, function (w) { if (w !== v) apply(g, w, 'root', t.sticky.root, 0, u); }); }
         if (t.slap) knock(g, v, t.slap.kb, u);
@@ -596,8 +600,8 @@
             if (!v || v.dead) return;
             const t = u.tr;
             heal(g, v, p.heal, u); emit(g, { t: 'heal', id: v.id, x: v.x, lane: v.lane, n: Math.round(p.heal) });
-            if (t.cleanse) { v.burn = v.chill = v.root = v.stun = v.fear = v.sauce = v.wet = v.poisonN = v.poison = 0; v.immune = t.cleanse.immune; }
-            if (t.feast) near(g, v.side, v.lane, v.x, t.feast.radius, function (w) { if (w !== v) heal(g, w, p.heal * t.feast.mult, u); });
+            if (t.cleanse) { v.burn = v.chill = v.root = v.stun = v.fear = v.sauce = v.wet = v.poisonN = v.poison = 0; v.immune = t.cleanse.immune; v.shield = max(v.shield, v.maxHp * t.cleanse.shield); }
+            if (t.feast) near(g, v.side, v.lane, v.x, t.feast.radius, function (w) { if (w !== v) heal(g, w, p.heal * t.feast.mult, u); w.atkB = max(w.atkBT > 0 ? w.atkB : 0, t.feast.atk); w.atkBT = t.feast.dur; });
             return;
         }
         if (p.side === 1 && v && !v.dead && !p.r) { // เต่ารับกระสุนแทน / ลิงรับลูก
@@ -670,7 +674,8 @@
         if (t.tokay && u.t2 <= 0) { let n = 0; for (let l = 0; l < g.lanes; l++) { let w = null; near(g, 1, l, u.x, 240, function (z) { if (!z.fort && (!w || z.x < w.x)) w = z; }); if (w) { n++; apply(g, w, 'fear', t.tokay.fear, 0, u); hurt(g, w, u.atk * 1.5, u, 'splash', u.el); } } if (n) { u.t2 = t.tokay.every; setAnim(u, 'skill', 12); emit(g, { t: 'tokay', id: u.id, x: u.x, lane: u.lane }); } }
         if (t.stash && u.t2 <= 0) { u.t2 = t.stash.every; if (u.born < g.stageTick) bounty(g, t.stash.money, u); }
         if (t.bubble && u.t2 <= 0) { u.t2 = t.bubble.every; let n = 0; setAnim(u, 'skill', 10); near(g, 0, u.lane, u.x, t.bubble.range, function (w) { if (w !== u && n < t.bubble.n && !w.still) { n++; w.shield = max(w.shield, w.maxHp * t.bubble.pct); emit(g, { t: 'shield', id: w.id }); } }); }
-        if (t.anchor && g.stageTick % 5 === 0) near(g, 0, u.lane, u.x, t.anchor.range, function (w) { w.anchor = 8; w.stun = w.fear = 0; });
+        if (t.shell && g.stageTick % 5 === 0) near(g, 0, u.lane, u.x - 130 * u.dir, 130, function (w) { w.cover = 8; });
+        if (t.anchor && g.stageTick % 5 === 0) near(g, 0, u.lane, u.x, t.anchor.range, function (w) { w.anchor = 8; w.anchorCut = t.anchor.cut; w.stun = w.fear = 0; });
         if (t.coffee && g.stageTick % 10 === 0) { const h = t.coffee.haste + (t.overdose ? t.overdose.haste - t.coffee.haste : 0); near(g, 0, -1, u.x, t.coffee.range, function (w) { if (w === u || w.still) return; w.hasteB = max(w.hasteT > 0 ? w.hasteB : 0, h); w.hasteT = 14; if (t.overdose) { w.speedB = t.overdose.speed; if (w.hp > w.maxHp * 0.15) w.hp -= w.maxHp * t.overdose.cost * 0.5; } }); }
         if (t.gale && u.t2 <= 0) { let n = 0; near(g, 1, -1, u.x, t.gale.range, function (w) { if (w.air || w.lane === u.lane) n++; }); if (n) { u.t2 = t.gale.every; setAnim(u, 'skill', 12); emit(g, { t: 'gale', id: u.id, x: u.x, lane: u.lane, r: t.gale.range }); near(g, 1, -1, u.x, t.gale.range, function (w) { if (w.air) { w.ground = t.gale.ground; apply(g, w, 'stun', 20, 0, u); knock(g, w, t.gale.kb, u); } else if (w.lane === u.lane) knock(g, w, t.gale.kb * 0.7, u); }); } }
         if (t.raincall) {
@@ -856,7 +861,7 @@
         if (u.poison > 0) { u.poison--; if (g.stageTick % 5 === 0) hurt(g, u, u.poisonN * u.poisonD / 4, null, 'dot'); if (u.poison === 0) u.poisonN = 0; }
         if (u.dead) return;
         if (u.chill > 0) u.chill--; if (u.root > 0) u.root--; if (u.sauce > 0) u.sauce--; if (u.wet > 0) u.wet--; if (u.panic > 0) u.panic--; if (u.mark > 0) u.mark--;
-        if (u.immune > 0) u.immune--; if (u.atkBT > 0) u.atkBT--; if (u.hasteT > 0) { u.hasteT--; if (!u.hasteT) u.speedB = 0; } if (u.tauntT > 0) u.tauntT--; if (u.curlT > 0) u.curlT--; if (u.lit > 0) u.lit--; if (u.anchor > 0) u.anchor--; if (u.hide > 0) u.hide--; if (u.ground > 0) u.ground--;
+        if (u.immune > 0) u.immune--; if (u.atkBT > 0) u.atkBT--; if (u.hasteT > 0) { u.hasteT--; if (!u.hasteT) u.speedB = 0; } if (u.tauntT > 0) u.tauntT--; if (u.curlT > 0) u.curlT--; if (u.lit > 0) u.lit--; if (u.anchor > 0) u.anchor--; if (u.cover > 0) u.cover--; if (u.hide > 0) u.hide--; if (u.ground > 0) u.ground--;
         if (u.fort) return;
         if (u.escort) return tickEscort(g, u);
         if (u.climb > 0) { if (--u.climb === CLIMB / 2) u.lane = u.toLane; if (u.climb === 0) u.lane = u.toLane; setIf(u, 'climb'); return; }
@@ -939,7 +944,7 @@
             u.dashHit[w.id] = 1;
             const mass = w.hp * (w.kbRes >= 0.5 ? 1.6 : 0.5) * (g.order === 2 && w.side === 0 ? 1.4 : 1);
             hurt(g, w, u.atk * u.dashMult * (u.side ? 1 : atkMult(g, u)), u, u.boss ? 'slam' : 'splash', u.el);
-            if (!w.dead) { knock(g, w, u.dashKb, u); if (u.tr.horns) apply(g, w, 'fear', u.tr.horns.fear, 0, u); }
+            if (!w.dead) { knock(g, w, u.dashKb, u); if (u.tr.horns) apply(g, w, 'fear', u.tr.horns.fear, 0, u); if (u.tr.plow) apply(g, w, 'chill', u.tr.plow.chill, 0, u); }
             if (w.fort || w.boss && !u.boss) { u.dash = 0; break; }
             if (u.boss && u.express) { u.mass += mass; if (u.mass > u.express.stop * g.pow) { u.dash = 0; addPoise(g, u, 80); emit(g, { t: 'trainStop', id: u.id, x: u.x, lane: u.lane }); } }
             else if (w.kbRes >= 0.8 && !w.boss) { u.dash = 0; break; }
@@ -987,8 +992,10 @@
         if (u.moving) { u.x += u.speed * (g.order === 1 ? 1.3 : 1); setIf(u, 'walk'); } else setIf(u, 'idle');
         if (u.x >= FIELD - 90) finish(g, 'win', 'escort');
     }
+    function wall(g, c, x, pct) { const w = spawn(g, { T: D.MINIONS.wall, type: 'wall', side: 0, lane: c.lane, x: x, hp: c.maxHp * pct, atk: 0, tr: {} }); w.life = c.tr.barricade.dur; }
     function unload(g, c) {
         const L = c.cargo; c.cargo = null; if (!L) return;
+        if (c.tr.barricade && !c.dead) wall(g, c, c.x + 30 * c.dir, 0.5);
         L.forEach(function (id, i) {
             const w = byId(g, id); if (!w || w.dead) return;
             w.ride = 0; w.x = c.x - 8 - i * 12; w.px = w.x; w.lane = w.toLane = c.lane; w.stun = 0;
@@ -1284,11 +1291,16 @@
             }
             if (t.heckle) { emit(g, { t: 'heckle', x: g.cartX }); near(g, 1, -1, g.cartX, t.heckle.range, function (w) { if (!w.fort) { apply(g, w, 'mark', t.heckle.mark, 0, null); apply(g, w, 'chill', t.heckle.chill, 0, null); } }); }
         } else { made.push(place(g, c, ln, rear, 1)); g.lastDeployed = c; }
+        if (c.tr.doubleShot) g.money = min(g.cap, g.money + c.tr.doubleShot.money);
         if (c.tr.doubleShot) g.deck.forEach(function (o) { if (o !== c) o.cd = max(0, o.cd - c.tr.doubleShot.ticks); });
         if (g.m.twin && ++g.twinN % g.m.twin === 0) { const u = place(g, c.tr.mimic ? (g.lastDeployed || c) : c, ln, rear, 1); u.x -= 16 * u.dir; clampX(g, u); made.push(u); emit(g, { t: 'twin', id: u.id }); }
         if (g.tw.reflect && g.stats.deployed % 4 === 0) { const T = made[0].T, u = spawn(g, { T: T, type: T.id, side: 1, lane: ln, x: FOE_X, hp: made[0].maxHp * g.tw.reflect.pct, atk: made[0].atk * g.tw.reflect.pct, el: T.el, tr: {} }); u.copy = T.id; u.mirror = true; u.bounty = 12; emit(g, { t: 'mirrorSpawn', id: u.id, lane: ln }); }
+        if (c.tr.carry && made.length) { // เกวียนมาพร้อมหมาซอยหนึ่งตัว
+            const o = made[0], u = place(g, { id: c.id, T: D.UNITS.dog, tr: {}, mult: c.mult, evo: c.evo, branch: c.branch }, ln, rear, 1);
+            u.ride = o.id; u.x = u.px = o.x; o.cargo = [u.id]; made.push(u);
+        }
         for (let k = 0; k < g.A.length; k++) { // ขึ้นเกวียน
-            const o = g.A[k]; if (o.dead || !o.tr.carry || o.rear !== rear || o.lane !== ln || o.flag1 || o.tgt || o.x - g.cartX > 520) continue;
+            const o = g.A[k]; if (o.dead || !o.tr.carry || o.rear !== rear || o.lane !== ln || made.indexOf(o) >= 0 || o.flag1 || o.tgt || o.x - g.cartX > 520) continue;
             made.forEach(function (u) { if (u === o || u.tr.carry || u.T.hp > 700 || u.air) return; o.cargo = o.cargo || []; if (o.cargo.length >= o.tr.carry.seats) return; o.cargo.push(u.id); u.ride = o.id; u.dash = 0; u.x = u.px = o.x; emit(g, { t: 'board', id: u.id, to: o.id }); });
             break;
         }

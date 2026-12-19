@@ -176,7 +176,7 @@
                 const p = C.cost(g, i); if (p > g.cap) continue;
                 let s = cardScore(g, i, lane, L); if (s < 0) continue;
                 if (g.money < p) { const wait = (p - g.money) / max(1, g.income); if (danger && wait > 1.5) continue; if (wait > w.waitMax) continue; s *= max(0.1, 1 - wait * w.waitCost); }
-                if (w.div) { let k = 0; for (let j = 0; j < g.A.length; j++) if (g.A[j].card === g.deck[i].id) k++; s /= 1 + k * w.div; }
+                if (w.div) { let k = 0; for (let j = 0; j < g.A.length; j++) if (g.A[j].card === g.deck[i].id) k++; if (o.most && o.love === g.deck[i].id && k >= o.most) continue; s /= 1 + k * w.div; }
                 if (o.love === g.deck[i].id) s *= 4;
                 s /= root(p, w.costExp + (danger ? w.dangerExp : 0));
                 if (s > score) { score = s; best = i; }
