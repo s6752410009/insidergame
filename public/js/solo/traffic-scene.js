@@ -102,9 +102,13 @@
 
         // ---------- เอฟเฟกต์ ----------
         function spawn(k, x, y, vx, vy, life, s) { for (let i = 0; i < parts.length; i++) { const p = parts[i]; if (p.on) continue; p.on = true; p.k = k; p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.t = 0; p.life = life; p.s = s || 1; return; } }
+        function clearOverlap(p) { // ตัวเลขออกพร้อมกัน: เลื่อนเข้าหากลางจอทีละบรรทัด ไม่ทับกัน
+            const step = p.y < ch / 2 ? 22 : -22;
+            for (let i = 0, guard = 0; i < floats.length && guard < 12; i++) { const q = floats[i]; if (q === p || !q.on || q.t > 0.6) continue; if (Math.abs(q.y - 26 * q.t / q.life - p.y) < 20 && Math.abs(q.x - p.x) < (p.text.length * p.size + q.text.length * q.size) * 0.3) { p.y += step; i = -1; guard++; } }
+        }
         function float(text, x, y, color, size, life) {
             if (!cam) return;
-            for (let i = 0; i < floats.length; i++) { const p = floats[i]; if (p.on) continue; p.on = true; p.text = text; p.color = color; p.size = size || 15; p.t = 0; p.life = life || 0.9; toCss(x, y, pt); p.x = Math.max(30, Math.min(cw - 30, pt.x)); p.y = Math.max(34, Math.min(ch - 16, pt.y)); return; }
+            for (let i = 0; i < floats.length; i++) { const p = floats[i]; if (p.on) continue; p.on = true; p.text = text; p.color = color; p.size = size || 15; p.t = 0; p.life = life || 0.9; toCss(x, y, pt); p.x = Math.max(30, Math.min(cw - 30, pt.x)); p.y = Math.max(34, Math.min(ch - 16, pt.y)); clearOverlap(p); return; }
         }
         function shake(k) {
             if (reduce.matches || !wrap.animate) return;
