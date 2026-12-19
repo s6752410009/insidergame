@@ -61,14 +61,14 @@
             vehicles: [], nextId: 1, crashes: [], trains: [], convoys: [], chases: [],
             hearts: level.hearts || 3, maxHearts: level.hearts || 3, score: 0, combo: 0, insurance: 0, graceUntil: 0, freeze: 0,
             waveTool: 0, waveAxis: 0, stage: 0, offer: null, perks: [], modifiers: [], schedule: [], nextEventAt: 0,
-            fx: { rain: 0, night: 0, fog: 0, school: 0, market: 0, powercut: 0 },
-            tools: [], events: [], queued: [], inStep: false, log: [], debug: false, boost: {},
+            fx: { rain: 0, night: 0, fog: 0, school: 0, market: 0 },
+            tools: [], events: [], queued: [], inStep: false, log: [], debug: false,
             rs: { a: h }, rb: { a: (h ^ 0x9E3779B9) >>> 0 }, re: { a: (h ^ 0x51ED270B) >>> 0 },
             m: null, mixIds: [], mixCum: [], mixTotal: 0, vans: 0,
             timeLimit: mode === 'campaign' ? level.time * HZ : ENDLESS_MAX_TICKS,
             stats: {
                 spawned: 0, cleared: 0, byType: {}, crashes: 0, waves: 0, bestCombo: 0, peds: 0, boats: 0, trains: 0, ambulances: 0,
-                chases: 0, parades: 0, heartsLost: 0, taps: 0, holds: 0, toolsUsed: 0, angry: 0, perfect: 0, healed: 0, towed: 0, restarts: 0, maxVehicles: 0, failed: 0
+                chases: 0, parades: 0, heartsLost: 0, taps: 0, holds: 0, toolsUsed: 0, angry: 0, healed: 0, towed: 0, restarts: 0, maxVehicles: 0, failed: 0
             }
         };
         if (mode === 'daily') g.modifiers = dailyModifiers(seed);
@@ -76,7 +76,7 @@
         (cfg.tools || []).slice(0, D.MAX_EQUIPPED).forEach(function (id) {
             if (!D.TOOLS[id] || g.tools.some(function (t) { return t.id === id; })) return;
             const lv = mode === 'campaign' ? Math.max(0, Math.min(3, tl[id] | 0)) : 0; // จัดอันดับต้องยุติธรรม
-            g.tools.push({ id: id, level: lv, cd: 0, cdMax: Math.round(D.TOOLS[id].cd[lv] * HZ), active: 0 });
+            g.tools.push({ id: id, level: lv, cd: 0, cdMax: Math.round(D.TOOLS[id].cd[lv] * HZ) });
         });
         (level.always || []).forEach(function (k) { g.fx[k] = 1e9; });
         g.modifiers.forEach(function (id) { const a = D.MODIFIERS[id].always; if (a) g.fx[a] = 1e9; });
@@ -143,7 +143,6 @@
         g.modifiers.forEach(function (id) { apply(D.MODIFIERS[id]); });
         if (g.mode !== 'campaign') m.rate *= endlessRate(g);
         if (g.level.patience) m.patience *= g.level.patience;
-        if (g.fx.market) { mix.tuktuk = (mix.tuktuk || 0) + 8; mix.songthaew = (mix.songthaew || 0) + 4; }
         const wet = g.fx.rain && m.weather, foggy = g.fx.fog && m.weather;
         m.brakeNow = m.brake * (wet ? 0.55 : 1);
         m.accNow = wet ? 0.8 : 1;
@@ -242,6 +241,7 @@
         switch (e.type) {
         case 'rain': case 'night': case 'fog': case 'school': case 'market':
             g.fx[e.type]++;
+            if (e.type === 'market') g.portals[e.portal].market++;
             break;
         case 'powercut': {
             const n = g.nodes[e.node];
@@ -289,7 +289,7 @@
     function endEvent(g, e) {
         e.state = 'done';
         switch (e.type) {
-        case 'rain': case 'night': case 'fog': case 'school': case 'market': g.fx[e.type]--; break;
+        case 'rain': case 'night': case 'fog': case 'school': case 'market': g.fx[e.type]--; if (e.type === 'market') g.portals[e.portal].market--; break;
         case 'flood': if (e.seg >= 0) { g.segs[e.seg].flooded--; tripleLane(g, e.seg); } break;
         case 'roadworks': if (e.seg >= 0) g.segs[e.seg].works = null; break;
         case 'surge': g.portals[e.portal].surge--; break;
@@ -372,9 +372,10 @@
         for (let i = 0; i < g.portals.length; i++) {
             const p = g.portals[i];
             if (p.stage > g.stage || !p.routes.length) continue;
-            const rate = p.rate * mult * (p.surge ? 3.2 : 1);
+            const rate = p.rate * mult * (p.surge ? 3.2 : 1) * (p.market ? 1.8 : 1);
             if (rate > 0 && g.tick >= p.nextAt) {
-                const type = p.surge && rnd(g.rs) < 0.35 ? 'songthaew' : pickType(g);
+                let type = p.surge && rnd(g.rs) < 0.35 ? 'songthaew' : pickType(g);
+                if (p.market && rnd(g.rs) < 0.7) type = rnd(g.rs) < 0.65 ? 'tuktuk' : 'songthaew'; // มาจากถนนที่ไอคอนชี้เท่านั้น
                 const r = routeFor(g, i, type, null);
                 const jitter = 0.55 + 0.9 * rnd(g.rs);
                 if (p.pending.length < 8) p.pending.push({ type: type, route: r, at: g.tick });
@@ -780,8 +781,8 @@
 
     function loseHeart(g, why, info) {
         if (g.over) return;
-        g.combo = 0;
         if (why === 'crash' && g.insurance > 0) { g.insurance--; emit(g, { t: 'insured' }); return; }
+        g.combo = 0;
         g.hearts--;
         g.stats.heartsLost++;
         emit(g, Object.assign({ t: 'heart', why: why, left: g.hearts }, info || {}));
@@ -1199,8 +1200,8 @@
         switch (code) {
         case 0:
             if (!n || n.passive) return false;
+            if (n.crash && !n.crash.tow) return startTow(g, n.crash); // เรียกรถลากไม่นับเป็นการสลับไฟ
             g.stats.taps++;
-            if (n.crash && !n.crash.tow) return startTow(g, n.crash);
             if (n.dark) {
                 n.restart++;
                 emit(g, { t: 'spark', node: n.i, count: n.restart });

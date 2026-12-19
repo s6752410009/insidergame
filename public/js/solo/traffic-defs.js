@@ -62,7 +62,7 @@
         breakdown: { id: 'breakdown', title: 'รถเสีย', icon: 'wrench', lead: 3, dur: 0, desc: 'แตะรถเพื่อเรียกรถลาก' },
         surge: { id: 'surge', title: 'บอลเลิก', icon: 'ball', lead: 4, dur: 14, desc: 'รถทะลักจากทางนี้' },
         school: { id: 'school', title: 'โรงเรียนเลิก', icon: 'school', lead: 4, dur: 22, desc: 'คนข้ามเยอะ รถชะลอ' },
-        market: { id: 'market', title: 'ตลาดนัด', icon: 'market', lead: 4, dur: 22, desc: 'ตุ๊กตุ๊กกับสองแถวเต็มถนน' },
+        market: { id: 'market', title: 'ตลาดนัด', icon: 'market', lead: 4, dur: 22, desc: 'ตุ๊กตุ๊กกับสองแถวแห่มาจากทางนี้' },
         ambulance: { id: 'ambulance', title: 'รถพยาบาล', icon: 'ambulance', lead: 4, dur: 0, desc: 'ต้องออกจากแผนที่ให้ทันเวลา' },
         chase: { id: 'chase', title: 'ตำรวจไล่โจร', icon: 'police', lead: 4, dur: 0, desc: 'ฝ่าไฟแดงทุกแยก เคลียร์ทางให้ว่าง' },
         parade: { id: 'parade', title: 'ขบวนแห่', icon: 'parade', lead: 5, dur: 0, desc: 'ห้ามไฟแดงตัดขบวน' },

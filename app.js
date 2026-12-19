@@ -6339,7 +6339,8 @@ soloApi.post('/result', async function(req, res) {
         const prev = soloStats.getData(playerId, game.meta.id) || null;
         const next = game.recordResult(prev, req.body || {}, { playerId, now, verified });
         soloStats.setData(playerId, game.meta.id, next);
-        logSoloGame(playerId, game.meta, 'จบเกม', 'success', {
+        const repeated = typeof game.isRepeat === 'function' && game.isRepeat(prev, req.body);
+        if (!repeated) logSoloGame(playerId, game.meta, 'จบเกม', 'success', {
             event: 'game_end',
             ...(typeof game.logFields === 'function' ? game.logFields(next) : pickPrimitiveFields(req.body, ['log', 'seed', 'runId']))
         });
@@ -6374,10 +6375,10 @@ soloGames.listSoloGames().forEach(meta => {
         ensurePersistedPlayer,
         isSiteAdmin: isSiteAdminPlayer,
         leaderboard: (entryOf, { order = 'desc', limit = 20 } = {}) => soloLeaderboard(game.meta.id, limit, entryOf, order),
-        // จด log หลังบ้าน (เริ่ม/จบ/ผลแต่ละตา) ของเกมนี้
-        log: (playerId, message, type, meta) => logSoloGame(playerId, game.meta, message, type, meta || {})
         // การใช้สิทธิ์แอดมินในเกมเดี่ยว → หมวด admin (ขึ้นแท็บแอดมินเหมือนเศรษฐี/สลาฟ)
         adminLog: (playerId, message, extra) => addServerLog(io, 'admin', null, `${resolveDisplayPlayerName(playerId, playerId)} ${game.meta.title}: ${message}`, 'warning', { gameMode: `solo_${meta.id}`, meta: { playerId, ...(extra || {}) } }),
+        // จด log หลังบ้าน (เริ่ม/จบ/ผลแต่ละตา) ของเกมนี้
+        log: (playerId, message, type, meta) => logSoloGame(playerId, game.meta, message, type, meta || {})
     });
     app.use(`/api/solo/${meta.id}`, router);
 });

@@ -20,9 +20,9 @@ const DAILY_SECRET = process.env.TRAFFIC_DAILY_SECRET || process.env.SESSION_SEC
 const DEBUG_ACTIONS = ['reveal', 'unlock', 'lock', 'hearts', 'event', 'spawn', 'skip', 'win'];
 
 function fail(message) { throw new Error(message); }
-
 /** ยังไม่ได้ตรวจ ไม่ใช่ผลผิด: client เก็บรอบไว้แล้วส่งใหม่ได้ */
 function busy(message, status) { throw Object.assign(new Error(message), { status, retry: true }); }
+
 /** seed ของวัน: เดาล่วงหน้าไม่ได้ (ไม่งั้นซ้อมของพรุ่งนี้ได้ก่อน) */
 function dailySeed(date) {
     return `daily-${date}-${crypto.createHmac('sha256', DAILY_SECRET).update(`traffic|${date}`).digest('hex').slice(0, 10)}`;
@@ -166,6 +166,8 @@ function dailyEntry(date) {
         return { score: last.score, label: `${last.score.toLocaleString('en-US')} คะแนน · ${Math.floor(last.ticks / C.HZ / 60)}:${String(Math.floor(last.ticks / C.HZ) % 60).padStart(2, '0')}` };
     };
 }
+/** ส่งผลรอบเดิมซ้ำ → app.js ไม่ต้องจด log จบเกมอีกบรรทัด */
+function isRepeat(prevData, payload) { return Boolean(prevData && Array.isArray(prevData.recent) && payload && prevData.recent.some(r => r.runId === payload.runId)); }
 /** รายละเอียดใน log หลังบ้าน (จากผลที่ server คิดเอง) */
 function logFields(data) {
     const r = data && data.lastResult;
@@ -277,6 +279,7 @@ module.exports = {
     leaderboardEntry,
     leaderboardOrder: 'desc',
     logFields,
+    isRepeat,
     registerRoutes,
     _internal: { dailySeed, dailyEntry }
 };

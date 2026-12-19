@@ -298,7 +298,9 @@ test('breakdown: the car stops, blocks, and is towed by tapping it', () => {
 test('surge, market and school change the traffic', () => {
     const count = type => { const g = lab(null, { rates: { '*': 12 }, hearts: 99 }); if (type) ev(g, type, { on: 'A.N', dur: 30 }); run(g, 900); return g; };
     const base = count(null), surge = count('surge'); assert.ok(surge.vehicles.length + surge.stats.cleared > base.vehicles.length + base.stats.cleared);
-    const g = lab(); ev(g, 'market', { dur: 60 }); run(g, 130); assert.ok(g.mixIds.includes('tuktuk') && g.mixIds.includes('songthaew'));
+    const m = lab(null, { rates: { '*': 14 }, hearts: 99 }); ev(m, 'market', { on: 'A.E', dur: 60 }); const from = {};
+    run(m, 900, () => m.events.forEach(() => {})); m.vehicles.forEach(v => { if (v.type === 'tuktuk' || v.type === 'songthaew') from[m.portals[v.portal].id] = 1; });
+    assert.deepEqual(Object.keys(from), ['A.E'], 'market traffic comes from the road its icon points at');
     const crowd = school => { const s = lab(PED, { peds: 20, hearts: 9 }); if (school) ev(s, 'school', { dur: 60 }); run(s, 700); return node(s, 'P').crowd; }; assert.ok(crowd(true) > crowd(false) * 1.8);
     const c = lab(PED, { peds: 0 }); ev(c, 'crowd', { on: 'P', n: 14 }); run(c, 120); assert.equal(node(c, 'P').crowd, 14);
 });
@@ -456,12 +458,12 @@ test('daily: first started run is ranked, real time required, practice never ran
     const open = { daily: { open: { date: '2026-12-19', runId: 'run-ranked', at: now.getTime() - ms - 500 } } };
     const d = G.recordResult(open, post({ game: g }, 'run-ranked'), ctx); assert.equal(d.daily.last.score, C.result(g).score); assert.ok(d.lastResult.ranked); assert.equal(d.daily.streak, 1);
     assert.equal(G._internal.dailyEntry('2026-12-19')(d).score, d.daily.last.score); assert.equal(G._internal.dailyEntry('2026-12-20')(d), null);
-    const p = G.recordResult(d, post({ game: g }, 'run-practice'), ctx); assert.equal(p.lastResult.ranked, false); assert.equal(p.lastResult.coins - p.lastResult.achievements.length * 20, 0);
-    assert.throws(() => G.recordResult({ daily: { open: { date: '2026-12-19', runId: 'run-ranked', at: now.getTime() - 5000 } } }, post({ game: g }, 'run-ranked'), ctx), /เร็วเกิน/);
     assert.throws(() => G.recordResult(null, post({ game: g }, 'run-nostart'), ctx), /ยังไม่ได้เริ่ม/);
     assert.throws(() => G.recordResult(open, post({ game: g }, 'run-other1'), ctx), /จัดอันดับให้จบ/);
     const slow = JSON.parse(key(open)); slow.daily.open.at -= 11 * 60000; const late = G.recordResult(slow, post({ game: g }, 'run-ranked'), ctx);
     assert.equal(late.lastResult.ranked, false); assert.ok(late.daily.last.abandoned); assert.equal(G._internal.dailyEntry('2026-12-19')(late), null);
+    const p = G.recordResult(d, post({ game: g }, 'run-practice'), ctx); assert.equal(p.lastResult.ranked, false); assert.equal(p.lastResult.coins - p.lastResult.achievements.length * 20, 0);
+    assert.throws(() => G.recordResult({ daily: { open: { date: '2026-12-19', runId: 'run-ranked', at: now.getTime() - 5000 } } }, post({ game: g }, 'run-ranked'), ctx), /เร็วเกิน/);
     assert.throws(() => G.recordResult(null, post({ game: g }, 'run-oldday'), { playerId: 'p', now: new Date('2026-12-25T05:00:00Z') }), /หมดเวลา/);
 });
 test('replay is chunked: the event loop keeps running', async () => {
