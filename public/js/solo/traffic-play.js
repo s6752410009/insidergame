@@ -61,7 +61,7 @@
             updateHud(true);
             if (cfg.resume) { state = 'paused'; scene.frame(1, 0.016); ui.pause(api); return; }
             state = 'run'; nextCard(); loopOn();
-            if (meta.ranked) saveNow();
+            if (meta.ranked) saveNow(true); // จุดเก็บแรก = server รู้ว่าเห็นเมืองแล้ว
         }
         function introCards() {
             if (g.mode !== 'campaign') return [];
@@ -132,7 +132,7 @@
             cost += (Math.max(ms, gap > 40 ? 25 : 0) - cost) * 0.03;
             if (cost > 15 && ++slowFrames > 90) { scene.setQuality(0.6); cost = 8; slowFrames = 0; }
         }
-        function saveNow() { if (g && !g.over && !tainted && !g.debug) Store.saveRun(g, meta); }
+        function saveNow(force) { if (!g || g.over || tainted || g.debug) return; Store.saveRun(g, meta); Store.checkpoint(g, meta, Boolean(force)); }
 
         function events() {
             for (let i = 0; i < g.events.length; i++) {
@@ -344,12 +344,12 @@
         // ---------- พัก / เล่นต่อ ----------
         function pause(quiet) {
             if (!g || g.over || state === 'paused') return;
-            if (state === 'offer') { saveNow(); return; } // หน้าเลือกเพิร์กหยุดเกมอยู่แล้ว
+            if (state === 'offer') { saveNow(true); return; } // หน้าเลือกเพิร์กหยุดเกมอยู่แล้ว
             if (state === 'card') { clearTimeout(cardTimer); cards = []; cardEl.hidden = true; }
             if (state === 'count') { clearTimeout(countTimer); countEl.hidden = true; }
             state = 'paused'; setTarget(null); hand.hidden = true; hint = null;
             pointers.forEach(p => clearTimeout(p.timer)); pointers.clear(); scene.release();
-            cancelAnimationFrame(raf); raf = 0; Snd.stop(); saveNow();
+            cancelAnimationFrame(raf); raf = 0; Snd.stop(); saveNow(true);
             if (!quiet) ui.pause(api);
         }
         function resume() {
@@ -364,7 +364,7 @@
             beat();
         }
         function endRun() { if (g && !g.over && C.act(g, 'end')) over(); }
-        function offer() { if (!g || !g.offer) return; saveNow(); cancelAnimationFrame(raf); raf = 0; Snd.stop(); ui.perks(api, g.offer.slice()); }
+        function offer() { if (!g || !g.offer) return; saveNow(true); cancelAnimationFrame(raf); raf = 0; Snd.stop(); ui.perks(api, g.offer.slice()); }
         function choose(i) {
             if (!g || !g.offer || !C.act(g, 'perk', i)) return false;
             Snd.unlock(); Snd.play('tool'); Snd.haptic(20); acc = 0;
@@ -374,8 +374,8 @@
         }
 
         $('tfPause').addEventListener('click', () => pause());
-        document.addEventListener('visibilitychange', () => { if (!document.hidden || !g) return; if (state === 'run' || state === 'card' || state === 'count') pause(); else if (state === 'offer') saveNow(); });
-        window.addEventListener('pagehide', saveNow);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden || !g) return; if (state === 'run' || state === 'card' || state === 'count') pause(); else if (state === 'offer') saveNow(true); });
+        window.addEventListener('pagehide', () => saveNow(true));
         let resizeTimer = 0;
         const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (g && !$('tfPlay').hidden && scene.layout(false) && !raf) scene.frame(1, 0); }, 80); };
         if (window.ResizeObserver) new ResizeObserver(onResize).observe(root); else window.addEventListener('resize', onResize);
