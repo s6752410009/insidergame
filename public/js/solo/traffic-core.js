@@ -396,9 +396,10 @@
             portal: portal, dest: q.route.dest, wait: 0, pat: Math.round(T.pat * g.m.patience * HZ), worst: 0, still: 0, stopped: false, passes: 0, angry: false,
             hold: 0, dwell: 0, side: false, kerbRi: -1, kerbS: 0, braking: false, indicator: 0, yielding: false, boxWait: false,
             wreck: 0, broken: false, smoking: false, breaking: false, towing: 0, siren: Boolean(T.siren), due: 0, dueMax: 0, late: false,
-            convoy: q.convoy || null, ci: q.ci || 0, chase: q.chase || null, honk: 0, born: g.tick, gone: false, odo: 0, waited: 0
+            convoy: q.convoy || null, ci: q.ci || 0, chase: q.chase || null, honk: 0, bold: false, ranAmber: false, born: g.tick, gone: false, odo: 0, waited: 0
         };
         v.v = v.nv = Math.min(T.vmax, 42) * 0.8;
+        v.bold = Boolean(T.reckless) || (!T.special && rnd(g.rb) < (g.level.bold === undefined ? 0.35 : g.level.bold)); // ไม่มองทางก่อนออกตัว
         if (T.dueSec) { v.due = v.dueMax = Math.round((q.due || T.dueSec + q.route.nodes * 3) * HZ); }
         if (T.kerb) {
             const ok = [];
@@ -447,7 +448,7 @@
         }
         const box = n.box;
         if (box.length) {
-            const looks = g.m.look || (n.def.look && !g.m.blind && !v.T.reckless && v.v < 14);
+            const looks = g.m.look || (n.def.look && !g.m.blind && !v.bold && v.v < 9);
             for (let i = 0; i < box.length; i++) {
                 const b = box[i];
                 if (b.seg.arm === conn.arm || !conn.conflicts[b.seg.local] || b.v.yielding) continue;
@@ -536,7 +537,7 @@
                 const p = permit(g, v, conn, dist);
                 if (p) {
                     const stop = dist - (T.two ? 1 : 8);
-                    const run = p === 1 && v.v > 8 && v.v * v.v > 2 * b * 1.7 * Math.max(0, dist);
+                    const run = p === 1 && v.v > 8 && v.v * v.v > 2 * b * 1.25 * Math.max(0, dist);
                     if (!run) {
                         if (stop < gap) { gap = stop; lv = 0; }
                         if (v.convoy && p === 1 && dist < 16 && v.v < 4) checkSplit(g, v, conn.node);
