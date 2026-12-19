@@ -232,14 +232,14 @@ class Pose:
         s.hold = 1; s.spin = s.fx2 = s.ko = 0                                   # thing in the hand, wheels, second effect, knocked out
         s.draw = []; s.t = 0; s.__dict__.update(kw)
 
-for part in ('units', 'enemies', 'bosses'): exec(compile(open(os.path.join(HERE, f'build-solo-soi-art.{part}.py')).read(), part, 'exec'))
+for part in ('units', 'enemies', 'bosses', 'props'): exec(compile(open(os.path.join(HERE, f'build-solo-soi-art.{part}.py')).read(), part, 'exec'))
 
 if __name__ == '__main__':
     S = setup(); todo = arg('--units', ','.join(UNITS)).split(','); t0 = time.time(); times = {}
     for u in todo:
         fn, box = UNITS[u]
-        for look in arg('--looks', 'base').split(','):
-            for anim in arg('--anims', 'still').split(','):
+        for look in (arg('--looks') or (','.join(l for k, l in PHASES if k == u) if (u, 'p1') in PHASES else 'base')).split(','):
+            for anim in (PHASES.get((u, look), list(ANIM.get(u, {}))) if arg('--anims') == 'all' else arg('--anims', 'still').split(',')):
                 frames = animate(u, anim); b = box if anim == 'still' else tuple(v + m for v, m in zip(box, (1.4, 1.5, .4, 1.2)))   # room to move
                 for i, pose in enumerate(frames):
                     if arg('--frames') and str(i) not in arg('--frames').split(','): continue

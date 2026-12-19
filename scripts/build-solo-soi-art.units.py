@@ -127,7 +127,7 @@ def goat(P, L):
         g.tube([(-.62, 0, .2), (-.8, 0, .4), (-.94, 0, .42)], [.12, .13, .05], c)
         for i, (x, y) in enumerate(((.4, -.25), (.4, .25), (-.42, -.25), (-.42, .25))): g.leg((x, y, -.14), (x + (.06 if i < 2 else -.04), y), P.feet[i], (.18, .11), c, '#7a3df0', bend=.05 if i < 2 else -.13, toe=.03, pawr=.14)
         scarf(P, (.5, 0, .34), .34, 'market', pit=-38)
-        with F((.74 + P.hx, 0, .72 + P.hz), pit=-10 + P.head, yaw=-8 + P.hyaw):
+        with F((.74 + P.hx, 0, .72 + P.hz), pit=-10 + P.head, yaw=-8 + P.hyaw, zoom=1.34 if L == 'kid' else 1):
             h = Skin(k=.1); h.ell((0, 0, 0), (.46, .47, .46), c); h.ell((.36, 0, -.18), (.36, .3, .28), c); h.paint((.7, 0, -.1), (.12, .14, .1), PINK)
             h.tube([(.36, 0, -.38), (.4, 0, -.62), (.3, 0, -.86)], [.14, .11, .02], d)
             for s in (-1, 1):
@@ -136,7 +136,7 @@ def goat(P, L):
             mouth(P, h, (.66, 0, -.3), .11, jaw=.15, tongue=False, rest='smile')
             m = Skin(k=.02, rough=.3, metal=.2)
             for s in (-1, 1):
-                with F((-.08, s * .3, .16), roll=-s * 8): m.tube(spiral((-.12, .06), .34, .25, 66, 400, 10, dy=s * .26), taper(.17, .05, 10), GOLD)
+                with F((-.08, s * .3, .16), roll=-s * 8): (m.cone((-.02, 0, .3), (-.1, 0, .56), .12, GOLD, tip=.05) if L == 'kid' else m.tube(spiral((-.12, .06), .34, .25, 66, 400, 10, dy=s * .26), taper(.17, .05, 10), GOLD))
             eyes(P, (.32, .25, .08), .165, yaw=24, iris='#ff8a00', lid=d, mood=20, half=.6)
 
 def macaque(P, L):
@@ -951,7 +951,8 @@ add('civet', biped(stride=.2, back=.5, shift=.8, top=1.75, arms=lambda t, k: D(a
     D(x=-.08, pit=4, arm=8, prop=6, anger=.6), D(x=-.18, pit=10, arm=20, prop=24, anger=1, head=4), D(x=.14, pit=-6, arm=24, prop=-40, anger=1, jaw=.8, feet=[(.2, 0), (-.16, .04)] * 2, sway=16, draw=[spurt((1.45, -.4, 1.35), (2.05, -.5, 1.3), .15, cof, [(2.2, -.5, 1.6, .08)])]), D(x=.2, pit=-12, arm=26, prop=-62, anger=1, jaw=.6, sz=.96, sway=22, draw=[spurt((1.8, -.4, 1.15), (2.45, -.5, .85), .19, cof, [(2.55, -.5, 1.3, .1), (2.1, -.5, .65, .08)])]), D(x=.06, arm=6, prop=-14)], [   # the smell of coffee wakes everyone up
     D(bob=-.08, arm=-10, pit=-3, sz=.94, sx=1.04, blink=1, head=-8), D(bob=.03, arm=22, pit=5, head=8, blink=1, jaw=.6, sz=1.04, draw=[aroma(.6)]), D(bob=.05, arm=28, pit=7, head=10, blink=1, jaw=.8, sz=1.06, sx=.98, sway=10, draw=[aroma(1), star((1.9, -.6, 2.2), .16, '#ffffff', 4, .3)]), D(bob=.04, arm=26, pit=6, head=9, blink=1, jaw=.7, sz=1.03, sway=4, draw=[aroma(1.35), star((2.2, -.6, 1.4), .15, '#ffffff', 4, .3), star((-.8, -.6, 2.6), .17, '#ffe14a', 4, .3)])])
 
+PHASES = {}  # (boss, phase) -> its animations
 STILL = {}  # portrait poses that differ from the neutral stance
 def animate(u, anim):
     if anim == 'still': return [Pose(**STILL.get(u, {}))]
-    f = ANIM.get(u, {}).get(anim, []); return [Pose(t=i / len(f), **k) for i, k in enumerate(f)]
+    f = ANIM.get(u, {}).get(anim, []); return [Pose(**{'t': i / len(f), **k}) for i, k in enumerate(f)]
