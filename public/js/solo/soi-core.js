@@ -53,7 +53,7 @@
         g.modifiers.forEach(function (id) { if (!g.off[id]) put(D.MODIFIERS[id].fx); });
         if (g.stage && g.stage.fx) put(g.stage.fx);
         if (g.syn.market >= 2) m.income *= 1.15;
-        if (g.syn.market >= 4) m.cost *= 0.85;
+        if (g.syn.market >= 4) m.cost *= 0.88;
         if (g.syn.temple >= 2) m.startShield += 0.2;
         if (g.syn.night >= 2) m.lifesteal += 0.1;
         g.m = m;
@@ -132,6 +132,7 @@
         g.lanes = stage.lanes; g.cartX = tw.twoside ? tw.twoside.x : 0;
         g.wallet = 0;
         g.money = (stage.money === undefined ? D.WALLET.start : stage.money) + g.parts.gas * D.PARTS.gas.step + g.m.floorMoney;
+        g.cap = capOf(g);
         g.kHp = stage.k * g.m.foeHp; g.kAtk = (1 + (stage.k - 1) * 0.8) * g.m.foeAtk;
         g.baseMax = g.base = Math.round(stage.base * stage.k);
         // คลื่นมาไม่ตรงเวลาเป๊ะทุกรอบ (±0.7 วินาที) เล่นซ้ำแล้วไม่ท่องจำ
@@ -416,7 +417,8 @@
         for (let i = 0; i < g.B.length; i++) { const c = g.B[i]; if (!c.dead && c.tr.canopy && c.lane === v.lane && c !== v && c.stun <= 0 && (v.x - c.x) * -c.dir >= -8 && abs(v.x - c.x) <= c.tr.canopy.behind) return c; }
         return null;
     }
-    function bounty(g, n, v) { g.money = min(g.cap, g.money + n); if (n >= 1) emit(g, { t: 'money', n: Math.round(n), x: v.x, lane: v.lane }); }
+    function capOf(g) { return g.stage.cap || D.WALLET.cap[g.wallet]; }
+    function bounty(g, n, v) { g.money = max(g.money, min(g.cap, g.money + n)); if (n >= 1) emit(g, { t: 'money', n: Math.round(n), x: v.x, lane: v.lane }); }
 
     function kill(g, v, src, kind) {
         if (v.dead) return;
@@ -1159,7 +1161,7 @@
         for (let i = 0; i < g.A.length; i++) { const u = g.A[i]; if (!u.still && !u.escort) n++; if (u.air) fl++; if (u.tr.barista && !u.dead && !u.ride) inc += u.tr.barista.income; }
         g.fieldN = n; g.fliers = fl; if (n > g.stats.maxField) g.stats.maxField = n;
         if (g.frogRain > 0) g.frogRain--;
-        g.cap = w.cap[g.wallet];
+        g.cap = capOf(g);
         g.income = g.tw.noincome ? 0 : (w.income[g.wallet] * (1 + g.parts.sign * D.PARTS.sign.step) * (g.stage.incomeK || 1) + inc) * m.income + (g.shrine && g.shrine.owner === 1 ? 6 : 0);
         if (g.money < g.cap) g.money = min(g.cap, g.money + g.income / HZ);
         if (g.shots < g.shotMax) { const rl = D.SHOT.reload * m.reload * (1 - g.parts.barrel * D.PARTS.barrel.step); if (++g.shotT >= rl) { g.shotT = 0; g.shots++; emit(g, { t: 'ready', what: 'shot' }); } }
@@ -1319,7 +1321,7 @@
         if (a.id === 'airhorn') near(g, 1, -1, FIELD / 2, FIELD, function (v) { if (v.boss) addPoise(g, v, a.poise); else { knock(g, v, a.kb, null); v.stun = max(v.stun, 8); } });
         else if (a.id === 'feast') near(g, 0, -1, FIELD / 2, FIELD, function (v) { heal(g, v, v.maxHp * a.heal, g.deck[0]); v.burn = v.chill = v.root = v.stun = v.fear = v.sauce = v.poisonN = 0; });
         else if (a.id === 'neon') near(g, 1, -1, FIELD / 2, FIELD, function (v) { if (v.fort) return; if (v.boss) addPoise(g, v, a.poise); else apply(g, v, 'stun', a.stun, 0, { atk: 24 * g.pow, tr: {}, side: 0, id: 0 }); });
-        else if (a.id === 'rush') { g.deck.forEach(function (c) { c.cd = 0; }); g.money = min(D.WALLET.cap[g.wallet] + 60, g.money + a.money); }
+        else if (a.id === 'rush') { g.deck.forEach(function (c) { c.cd = 0; }); g.money = max(g.money, min(g.cap + 60, g.money + a.money)); }
         else if (a.id === 'thread') g.threadT = a.dur;
         else if (a.id === 'decoy') for (let l = 0; l < g.lanes; l++) { let x = g.cartX + 160; for (let i = 0; i < g.A.length; i++) if (!g.A[i].dead && g.A[i].lane === l && !g.A[i].rear && g.A[i].x > x) x = g.A[i].x; const w = spawn(g, { T: D.MINIONS.wall, type: 'decoy', side: 0, lane: l, x: min(x + 30, FIELD - 120), hp: a.hp * g.pow, atk: 0, tr: {} }); w.tauntT = 400; w.life = 400; }
         return true;
@@ -1334,7 +1336,7 @@
         if (g.offer && code !== ACTIONS.relic && code !== ACTIONS.end && code !== ACTIONS.dbgRelic) return false;
         let ok = false;
         if (code === 0) ok = deploy(g, arg % 10, floor(arg / 10));
-        else if (code === 1) { const p = D.WALLET.price[g.wallet]; if (p !== undefined && !g.tw.noincome && g.money >= p) { g.money -= p; g.wallet++; g.stats.upgrades++; g.cap = D.WALLET.cap[g.wallet]; ok = true; emit(g, { t: 'upgrade', level: g.wallet }); } }
+        else if (code === 1) { const p = D.WALLET.price[g.wallet]; if (p !== undefined && !g.tw.noincome && g.money >= p) { g.money -= p; g.wallet++; g.stats.upgrades++; g.cap = capOf(g); ok = true; emit(g, { t: 'upgrade', level: g.wallet }); } }
         else if (code === 2) ok = fire(g, arg);
         else if (code === 3) ok = setOrder(g, arg);
         else if (code === 4) ok = ability(g);
