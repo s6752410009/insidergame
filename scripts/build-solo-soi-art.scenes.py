@@ -31,7 +31,9 @@ def neon(x, z, kind, col, y=FACE - .25, k=1):
         for i in range(16): a, b = (math.pi * j / 8 for j in (i, i + 1)); rod((x + math.cos(a) * .32 * k, y - .03, z + math.sin(a) * .32 * k), (x + math.cos(b) * .32 * k, y - .03, z + math.sin(b) * .32 * k), .04, col, emit=2.4)
     elif kind == 'bowl': rod((x - .34 * k, y - .03, z + .05), (x + .34 * k, y - .03, z + .05), .04, col, emit=2.4); [rod((x + math.cos(a) * .32 * k, y - .03, z + .05 + math.sin(a) * .32 * k), (x + math.cos(a + .45) * .32 * k, y - .03, z + .05 + math.sin(a + .45) * .32 * k), .04, col, emit=2.4) for a in (3.14, 3.59, 4.04, 4.49, 4.94, 5.39, 5.84)]; [rod((x + q * k, y - .03, z + .16 * k), (x + q * k + .05, y - .03, z + .36 * k), .03, '#ffffff', emit=2) for q in (-.22, -.04, .14)]
     elif kind == 'bolt': [rod((x + a[0] * k, y - .03, z + a[1] * k), (x + b[0] * k, y - .03, z + b[1] * k), .045, col, emit=2.4) for a, b in (((.12, .36), (-.14, .02)), ((-.14, .02), (.14, .04)), ((.14, .04), (-.1, -.36)))]
-    else: [rod((x + math.sin(i * 2.513) * .36 * k, y - .03, z + math.cos(i * 2.513) * .36 * k), (x + math.sin((i + 1) * 2.513) * .36 * k, y - .03, z + math.cos((i + 1) * 2.513) * .36 * k), .035, col, emit=2.4) for i in range(5)]
+    else:   # star outline
+        q = [(math.sin(math.pi * i / 5) * r, math.cos(math.pi * i / 5) * r) for i, r in ((i, (.17 if i % 2 else .38) * k) for i in range(11))]
+        for a, b in zip(q, q[1:]): rod((x + a[0], y - .03, z + a[1]), (x + b[0], y - .03, z + b[1]), .035, col, emit=2.4)
     lamp((x, y - .9, z), col, 34)
 def window(x, z, w, h, lit, y=FACE, col=None, frame='#2a2478'):
     slab((x, y - .02, z), (w + .07, .05, h + .07), frame, r=.03); slab((x, y - .05, z), (w, .04, h), col or (AMBER if lit else '#252a80'), r=.01, emit=.55 if lit else .05)
