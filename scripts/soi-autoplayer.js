@@ -263,16 +263,17 @@ if (require.main === module) {
         const COMBO_RELIC = { thunderJar: 1, comboBook: 1, chilliOil: 1, iceBucket: 1 }, TOWER_RELIC = { repairKit: 1, nightPass: 1 };
         /**
          * สนามซ้อม: ทีมเดิม ศัตรูกลุ่มเดิม ไม่มีเงิน ปืนใหญ่ หรือบอทมากวน → วัดความสามารถทีละอันได้ชัด
+         * ห้ามเดินเลย 620 ไม่งั้นทีมที่ฆ่าเร็วจะไปโดนรุมหน้าฐานศัตรู แล้วความสามารถที่ดีจะดูเหมือนแย่
          * คะแนน = เลือดศัตรูที่ล้มได้ − พวกเราที่เสีย (สัดส่วน) ตอนครบ 35 วินาที
          */
         const GROUPS = ['1:shade*4@s/0.4 4:runner*3@s/0.5 8:brute@s 15:shade*4@s/0.4 18:splitter@s', '1:shade*3@s/0.4 3:weaver*2@s 6:lantern*2@s 14:shade*4@s/0.4 16:weaver@s 18:lantern@s', '1:umbrella@s 2:shade*3@s/0.4 4:medic@s 7:pot@s 14:bomber*2@s/1 17:drummer@s 18:runner*3@s/0.5'];
         const skirmish = (cfg, seed, group, k) => {
-            const st = S.getStage('2-1'), keep = Object.assign({}, st); Object.assign(st, { tw: {}, spawns: S.parse(group), loop: null, surges: [], roar: false, k, base: 400, money: 5000, cap: 5000 });
+            const st = S.getStage('2-1'), keep = Object.assign({}, st); Object.assign(st, { tw: {}, spawns: S.parse(group), loop: null, surges: [], roar: false, rage: false, k, base: 400, money: 5000, cap: 5000 });
             const g = C.createGame(Object.assign({}, cfg, { mode: 'campaign', stageId: '2-1', seed })); Object.assign(st, keep);
             const foes = {}, ours = {}; g.base = g.baseMax = 1e7; g.cart = g.cartMax = 1e7; g.shots = 0; g.shotMax = 0;
             while (g.tick < 700) {
                 const t = g.tick; if (t % 12 === 4 && (t < 80 || t >= 260 && t < 336)) { const i = Math.floor((t % 260) / 12); if (i < g.deck.length) { g.deck[i].cd = 0; g.money = 5000; C.act(g, 'deploy', i); } }
-                C.step(g); g.units.forEach(u => { if (u.fort || u.still) return; (u.side ? foes : ours)[u.id] = [u.maxHp, u.dead ? 0 : Math.max(0, u.hp)]; });
+                C.step(g); g.units.forEach(u => { if (u.fort || u.still) return; if (!u.side && u.x > 620) u.x = 620; (u.side ? foes : ours)[u.id] = [u.maxHp, u.dead ? 0 : Math.max(0, u.hp)]; });
                 g.events.forEach(e => { if (e.t === 'die') { const o = e.side ? foes : ours; if (o[e.id]) o[e.id][1] = 0; } });
             }
             const share = o => { let a = 0, b = 0; Object.values(o).forEach(x => { a += x[0]; b += x[1]; }); return a ? b / a : 0; };
@@ -282,7 +283,7 @@ if (require.main === module) {
         const arena = (name, id, u, br, placebo) => {
             if (filter && !filter.split(',').some(f => name.includes(f))) return;
             const d = [], vs = VERSUS[id], groups = GROUPS.concat(vs ? [`1:${vs}*3@s/1 6:shade*2@s 14:${vs}*3@s/1`] : []), N = n || 14, by = groups.map(() => []);
-            groups.forEach((gr, q) => [0.55, 0.9, 1.4].forEach((f, z) => { for (let i = 0; i < N; i++) { const c = squad(u, br, i + z), k = K7 * f * (q === 3 ? FOE_K[vs] || 1 : 1), v = skirmish(c, 'a' + i, gr, k) - skirmish(placebo ? c : off(c, id), placebo ? 'p' + i : 'a' + i, gr, k); d.push(v); by[q].push(v); } }));
+            groups.forEach((gr, q) => [0.8, 1.4, 2.3].forEach((f, z) => { for (let i = 0; i < N; i++) { const c = squad(u, br, i + z), k = K7 * f * (q === 3 ? FOE_K[vs] || 1 : 1), v = skirmish(c, 'a' + i, gr, k) - skirmish(placebo ? c : off(c, id), placebo ? 'p' + i : 'a' + i, gr, k); d.push(v); by[q].push(v); } }));
             const A1 = stat2(d), B1 = by.map(stat2), top = B1.reduce((a, b) => Math.abs(b.t) > Math.abs(a.t) && Math.abs(b.m) >= 0.04 ? b : a, A1), ok = Math.abs(A1.t) >= T0 && Math.abs(A1.m) >= 0.03 || Math.abs(top.t) >= 3.8 && Math.abs(top.m) >= 0.04;
             rows.push(name); if (!ok) weak.push(name); console.log(name.padEnd(26), 'mean', A1.m.toFixed(3).padStart(6), 't' + A1.t.toFixed(1), ' per group', B1.map(x => x.m.toFixed(2)).join(' '), ok ? '' : '<<<', A1.m < -0.02 ? 'HURTS' : '');
         };
