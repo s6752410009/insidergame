@@ -55,11 +55,11 @@
         { id: '1-4', name: 'มอไซค์ซอกแซก', teach: 'moto', map: one(),
             time: 85, load: 0.95, patience: 1.1, rates: { '*': 13 }, mix: { car: 4, moto: 6 }, turn: 0.35, full: true,
             events: [].concat(at('platoon', [10, 22, 34, 46, 58, 70], { on: ['A.N', 'A.E', 'A.S', 'A.W'], n: 7, of: 'moto' })),
-            goal: { type: 'score', n: 4600 }, stars: [{ type: 'hearts', n: 3 }, { type: 'score', n: 5500 }] },
+            goal: { type: 'score', n: 4700 }, stars: [{ type: 'hearts', n: 3 }, { type: 'score', n: 5500 }] },
         { id: '1-5', name: 'ทางม้าลายหน้าตลาด', teach: 'crossing', map: { nodes: { A: { x: 180, y: 160 }, P: { x: 180, y: 350, t: 'p' } }, links: ['A-P'], edges: ['A.N', 'A.E', 'A.W', 'P.S'] },
             time: 90, load: 1, patience: 0.85, rates: { '*': 9 }, mix: { car: 4, moto: 2 }, turn: 0.5, peds: 24, full: true,
             events: [].concat(at('platoon', [10, 22, 34, 46, 58, 70], { on: ['A.N', 'P.S', 'A.W'], n: 4, of: 'songthaew' })),
-            goal: { type: 'score', n: 2000 }, stars: [{ type: 'peds', n: 26 }, { type: 'platoons', n: 5 }] },
+            goal: { type: 'score', n: 1900 }, stars: [{ type: 'peds', n: 26 }, { type: 'platoons', n: 5 }] },
         { id: '1-6', name: 'ตุ๊กตุ๊กรับคนข้างทาง', teach: 'tuktuk', map: { nodes: { A: { x: 180, y: 150 }, B: { x: 180, y: 370 } }, links: ['A-B'], edges: ['A.N', 'A.E', 'A.W', 'B.W', 'B.E', 'B.S'] },
             time: 90, load: 1, patience: 1.1, rates: { '*': 8 }, mix: { car: 4, moto: 2, tuktuk: 4 }, turn: 0.35, tide: { every: 15, hi: 1.8, lo: 0.5, sets: [['A.N', 'B.S'], ['A.E', 'A.W'], ['B.E', 'B.W']] }, full: true,
             events: [].concat(at('platoon', [10, 22, 34, 46, 58, 70], { on: ['A.N', 'B.E', 'B.S', 'A.W'], n: 4, of: 'tuktuk' }), at('market', [20, 58], { on: ['A.E', 'B.W'], dur: 24 })),
@@ -89,7 +89,7 @@
         { id: '2-4', name: 'ไฟดับทั้งแยก', teach: 'powercut', map: { nodes: { A: { x: 180, y: 110 }, B: { x: 180, y: 260 }, C: { x: 180, y: 410 } }, links: ['A-B', 'B-C'], edges: ['A.N', 'A.W', 'A.E', 'B.W', 'B.E', 'C.W', 'C.E', 'C.S'] },
             time: 95, load: 0.62, patience: 1.25, rates: { '*': 6 }, mix: { car: 5, moto: 3, songthaew: 1 }, turn: 0.35, full: true,
             events: [].concat(at('ambulance', [12, 28, 44, 60, 76], { on: ['A.N', 'C.S', 'A.W', 'C.E', 'B.W'], due: 16 }), at('powercut', [20, 70], { on: 'B' }), at('powercut', [40], { on: 'A' }), at('powercut', [45], { on: 'C' })),
-            goal: { type: 'score', n: 1100 }, stars: [{ type: 'nocrash' }, { type: 'score', n: 3000 }] },
+            goal: { type: 'score', n: 1000 }, stars: [{ type: 'nocrash' }, { type: 'score', n: 3000 }] },
         { id: '2-5', name: 'ไรเดอร์หิวข้าว', teach: 'delivery', map: { nodes: { A: { x: 100, y: 260 }, B: { x: 260, y: 260 }, P: { x: 260, y: 400, t: 'p' } }, links: ['A-B', 'B-P'], edges: ['A.N', 'A.S', 'A.W', 'B.N', 'B.E', 'P.S'] },
             time: 90, load: 0.72, patience: 0.98, rates: { '*': 8 }, mix: { car: 4, delivery: 4, moto: 1 }, turn: 0.4, peds: 12, full: true,
             events: [].concat(at('platoon', [10, 21, 32, 43, 54, 65, 76], { on: ['A.N', 'B.E', 'B.N', 'A.W', 'P.S'], n: 5, of: 'delivery' })),
@@ -119,7 +119,7 @@
         { id: '3-3', name: 'สะพานเปิดรอเรือ', teach: 'drawbridge', map: { nodes: { A: { x: 180, y: 130 }, B1: { x: 180, y: 260, t: 'b' }, C: { x: 180, y: 390 } }, links: ['A-B1', 'B1-C'], edges: ['A.N', 'A.W', 'A.E', 'C.W', 'C.E', 'C.S'], rivers: [{ y: 260, w: 40, nodes: ['B1'] }] },
             time: 100, load: 1, patience: 0.75, rates: { '*': 6.5 }, mix: { car: 5, moto: 2, bus: 1 }, turn: 0.4, full: true,
             events: [].concat(at('platoon', [10, 22, 34, 46, 58, 70, 82], { on: ['A.N', 'C.S', 'A.W', 'C.E'], n: 4 }), at('boat', [14, 34, 52, 70], { on: 'B1' })),
-            goal: { type: 'score', n: 2800 }, stars: [{ type: 'boats', n: 4 }, { type: 'score', n: 5000 }] },
+            goal: { type: 'score', n: 2600 }, stars: [{ type: 'boats', n: 4 }, { type: 'score', n: 5000 }] },
         { id: '3-4', name: 'น้ำท่วมครึ่งเมือง', teach: 'flood', map: grid4(),
             time: 100, load: 1.1, patience: 0.8, rates: { '*': 3.6, 'A.N': 13, 'B.E': 13, 'C.W': 13, 'D.S': 13 }, mix: { car: 5, moto: 3, tuktuk: 1 }, turn: 0.5, full: true,
             events: [].concat(at('platoon', [10, 21, 32, 43, 54, 65, 76, 87], { on: ['A.W', 'B.N', 'C.S', 'D.E'], n: 5, of: 'moto' }), at('flood', [10, 52], { on: 'A.N', dur: 34 }), at('flood', [10, 52], { on: 'D.S', dur: 34 }), at('flood', [30, 68], { on: 'B.E', dur: 32 }), at('flood', [30, 68], { on: 'C.W', dur: 32 })),
@@ -131,7 +131,7 @@
         { id: '3-6', name: 'เรือกับรถไฟแย่งคิว', teach: 'boat+train', map: { nodes: { B1: { x: 180, y: 150, t: 'b' }, A: { x: 180, y: 270 }, L1: { x: 180, y: 390, t: 'l' } }, links: ['B1-A', 'A-L1'], edges: ['B1.N', 'A.W', 'A.E', 'L1.S'], rails: [{ y: 390, nodes: ['L1'] }], rivers: [{ y: 150, w: 40, nodes: ['B1'] }] },
             time: 100, load: 0.7, patience: 0.9, rates: { '*': 9 }, mix: { car: 5, moto: 2, tuktuk: 1 }, turn: 0.45, full: true,
             events: [].concat(at('platoon', [10, 21, 32, 43, 54, 65, 76, 87], { on: ['B1.N', 'L1.S', 'A.W', 'A.E'], n: 4 }), at('boat', [18, 50], { on: 'B1' }), at('train', [30, 70], { on: 'L1', sway: 4 })),
-            goal: { type: 'score', n: 2400 }, stars: [{ type: 'trains', n: 2 }, { type: 'platoons', n: 6 }] },
+            goal: { type: 'score', n: 2100 }, stars: [{ type: 'trains', n: 2 }, { type: 'platoons', n: 6 }] },
         { id: '3-7', name: 'กู้ภัยฝ่าสะพานแคบ', teach: 'rescue', map: { nodes: { A: { x: 100, y: 130 }, O: { x: 100, y: 270, t: 'o' }, C: { x: 100, y: 410 }, B: { x: 260, y: 130 }, D: { x: 260, y: 410 } }, links: ['A-O', 'O-C', 'A-B', 'C-D'], edges: ['A.N', 'A.W', 'B.N', 'B.E', 'C.W', 'C.S', 'D.E', 'D.S'], rivers: [{ y: 270, w: 52, nodes: ['O'] }] },
             time: 105, load: 1, patience: 0.65, rates: { '*': 3.8 }, mix: { car: 5, moto: 1, truck: 2 }, turn: 0.4, full: true,
             events: [].concat(at('ambulance', [14, 32, 50, 68, 84], { on: ['A.N', 'D.E', 'B.E', 'C.S'], due: 21, sway: 5 }), at('rain', [14], { dur: 90 })),
@@ -139,7 +139,7 @@
         { id: '3-8', name: 'น้ำหลากเข้าเมือง', teach: 'floodboss', boss: true, map: { nodes: { A: { x: 100, y: 120 }, B: { x: 260, y: 120 }, B1: { x: 100, y: 260, t: 'b' }, O: { x: 260, y: 260, t: 'o' }, C: { x: 100, y: 400 }, D: { x: 260, y: 400 } }, links: ['A-B', 'A-B1', 'B1-C', 'B-O', 'O-D', 'C-D'], edges: ['A.N', 'A.W', 'B.N', 'B.E', 'C.W', 'C.S', 'D.E', 'D.S'], rivers: [{ y: 260, w: 44, nodes: ['B1', 'O'] }] },
             time: 115, load: 0.95, patience: 0.94, rates: { '*': 4, 'A.N': 6, 'D.S': 6 }, mix: { car: 5, moto: 2, truck: 1, songthaew: 1 }, turn: 0.4, full: true,
             events: [].concat(at('platoon', [10, 22, 34, 46, 58, 70, 82, 94], { on: ['A.N', 'C.S', 'B.N', 'D.S'], n: 4 }), at('boat', [14, 44, 84], { on: 'B1' }), at('flood', [34], { on: 'A.N', dur: 34 }), at('ambulance', [40, 92], { on: ['A.N', 'C.W', 'D.S', 'B.E'], due: 18 }), at('flood', [68], { on: 'D.S', dur: 34 })),
-            goal: { type: 'score', n: 2800 }, stars: [{ type: 'boats', n: 3 }, { type: 'platoons', n: 6 }] },
+            goal: { type: 'score', n: 2600 }, stars: [{ type: 'boats', n: 3 }, { type: 'platoons', n: 6 }] },
 
         // ---------- ย่าน 4: งานวัด ----------
         { id: '4-1', name: 'รถไอติมใจดี', teach: 'icecream', map: { nodes: { A: { x: 180, y: 150 }, B: { x: 180, y: 370 } }, links: ['A-B'], edges: ['A.N', 'A.E', 'A.W', 'B.W', 'B.E', 'B.S'] },
@@ -207,7 +207,7 @@
         { id: '5-8', name: 'ชั่วโมงเร่งด่วนสุดท้าย', teach: 'finale', boss: true, map: { nodes: { A: { x: 100, y: 100 }, B: { x: 260, y: 100 }, C: { x: 100, y: 250 }, D: { x: 260, y: 250 }, L1: { x: 100, y: 340, t: 'l' }, L2: { x: 260, y: 340, t: 'l' }, E: { x: 100, y: 430 }, F: { x: 260, y: 430 } }, links: ['A-B', 'A-C', 'B-D', 'C-D', 'C-L1', 'L1-E', 'D-L2', 'L2-F', 'E-F'], edges: ['A.N', 'A.W', 'B.N', 'B.E', 'C.W', 'D.E', 'E.W', 'E.S', 'F.E', 'F.S'], rails: [{ y: 340, nodes: ['L1', 'L2'] }] },
             time: 130, load: 0.5, patience: 1, rates: { '*': 3.6 }, mix: { car: 5, moto: 2, bus: 1, truck: 1, tuktuk: 1, delivery: 1, learner: 1 }, turn: 0.35, full: true,
             events: [].concat(at('platoon', [10, 23, 36, 49, 62, 75, 88, 101, 114], { on: ['A.N', 'B.E', 'F.E', 'F.S', 'A.W', 'E.W'], n: 6 }), at('train', [26, 76], { on: 'L1', sway: 4 }), at('chase', [66], { on: 'B.N' }), at('powercut', [92], { on: 'D' }), at('chase', [112], { on: 'C.W' })),
-            goal: { type: 'score', n: 3900 }, stars: [{ type: 'trains', n: 2 }, { type: 'platoons', n: 8 }] }
+            goal: { type: 'score', n: 3700 }, stars: [{ type: 'trains', n: 2 }, { type: 'platoons', n: 8 }] }
     ];
     LEVELS.forEach(function (l, i) { l.index = i; l.district = Number(l.id.split('-')[0]); l.boss = Boolean(l.boss); });
 
