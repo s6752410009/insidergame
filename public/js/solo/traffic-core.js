@@ -21,6 +21,9 @@
     const SIGNALS = ['green', 'amber', 'allred', 'held', 'dark'];
     const AMBER_TICKS = 24, ALLRED_TICKS = 12;
     const WALK_TICKS = 70, TOW_TICKS = 90, CROWD_PATIENCE = 32 * HZ, BOAT_PATIENCE = 30 * HZ, BOAT_TICKS = 80;
+    const EVENT_SWAY = 3; // เวลาเหตุการณ์ในด่านขยับได้ ± กี่วินาที
+    const CUT_TICKS = 20; // ชุดรถ/ตำรวจจอดนิ่งเกินนี้ = โดนตัด/โจรหนี (ชะลอแวบเดียวไม่นับ)
+    const CUT_COST = 0.2, NEEDLESS_COST = 0.3; // สัดส่วนความอดทนที่เสียเมื่อชุดรถโดนหยุด / โดนเบรกฟรี
     const TRAIN_LEN = 230, TRAIN_SPEED = 150;
     const ENDLESS_STAGE_TICKS = 45 * HZ, ENDLESS_MAX_TICKS = 20 * 60 * HZ;
     const MAX_ACTIONS = 6000, BURST = 12; // ไม่เกิน 12 การกระทำต่อวินาที (คนแตะเร็วกว่านี้ไม่ได้)
@@ -58,17 +61,17 @@
         const g = {
             v: 1, mode: mode, levelId: level.id, level: level, seed: seed, tick: 0, over: null, overReason: null,
             map: map, nodes: map.nodes, segs: map.segs, portals: map.portals,
-            vehicles: [], nextId: 1, crashes: [], trains: [], convoys: [], chases: [],
+            vehicles: [], nextId: 1, crashes: [], trains: [], convoys: [], platoons: [], chases: [], tide: null,
             hearts: level.hearts || 3, maxHearts: level.hearts || 3, score: 0, combo: 0, insurance: 0, graceUntil: 0, freeze: 0,
             waveTool: 0, waveAxis: 0, stage: 0, offer: null, perks: [], modifiers: [], schedule: [], nextEventAt: 0,
-            fx: { rain: 0, night: 0, fog: 0, school: 0, market: 0, powercut: 0 },
-            tools: [], events: [], queued: [], inStep: false, log: [], debug: false, boost: {},
+            fx: { rain: 0, night: 0, fog: 0, school: 0, market: 0 },
+            tools: [], events: [], queued: [], inStep: false, log: [], debug: false,
             rs: { a: h }, rb: { a: (h ^ 0x9E3779B9) >>> 0 }, re: { a: (h ^ 0x51ED270B) >>> 0 },
             m: null, mixIds: [], mixCum: [], mixTotal: 0, vans: 0,
             timeLimit: mode === 'campaign' ? level.time * HZ : ENDLESS_MAX_TICKS,
             stats: {
                 spawned: 0, cleared: 0, byType: {}, crashes: 0, waves: 0, bestCombo: 0, peds: 0, boats: 0, trains: 0, ambulances: 0,
-                chases: 0, parades: 0, heartsLost: 0, taps: 0, holds: 0, toolsUsed: 0, angry: 0, perfect: 0, healed: 0, towed: 0, restarts: 0, maxVehicles: 0, failed: 0
+                chases: 0, parades: 0, heartsLost: 0, taps: 0, holds: 0, toolsUsed: 0, angry: 0, platoons: 0, needless: 0, healed: 0, towed: 0, restarts: 0, maxVehicles: 0, failed: 0
             }
         };
         if (mode === 'daily') g.modifiers = dailyModifiers(seed);
@@ -76,20 +79,26 @@
         (cfg.tools || []).slice(0, D.MAX_EQUIPPED).forEach(function (id) {
             if (!D.TOOLS[id] || g.tools.some(function (t) { return t.id === id; })) return;
             const lv = mode === 'campaign' ? Math.max(0, Math.min(3, tl[id] | 0)) : 0; // จัดอันดับต้องยุติธรรม
-            g.tools.push({ id: id, level: lv, cd: 0, cdMax: Math.round(D.TOOLS[id].cd[lv] * HZ), active: 0 });
+            g.tools.push({ id: id, level: lv, cd: 0, cdMax: Math.round(D.TOOLS[id].cd[lv] * HZ) });
         });
         (level.always || []).forEach(function (k) { g.fx[k] = 1e9; });
         g.modifiers.forEach(function (id) { const a = D.MODIFIERS[id].always; if (a) g.fx[a] = 1e9; });
         map.nodes.forEach(function (n) { initNode(g, n, level); });
         map.portals.forEach(function (p, i) {
             p.rate = level.rates[p.id] !== undefined ? level.rates[p.id] : (level.rates['*'] || 0);
-            p.pending = []; p.surge = 0; p.market = 0;
+            p.pending = []; p.surge = 0; p.market = 0; p.tide = 1;
             p.nextAt = Math.round((0.15 + 0.5 * rnd(g.rs)) * 1800 / Math.max(1, p.rate));
         });
         M.computeRoutes(map, 0, level.turn === undefined ? 0.4 : level.turn, level.bias);
         recalcMods(g);
         refreshNodes(g);
-        (level.events || []).forEach(function (e) { schedule(g, e.t, Math.round(e.at * HZ), e); });
+        // เวลาเหตุการณ์ขยับตาม seed: จำจังหวะเดิมมากดไม่ได้ ต้องดูไอคอนเตือน
+        (level.events || []).forEach(function (e) {
+            const own = { a: hashString(g.seed + '|' + e.t + '|' + e.at + '|' + g.levelId) }; // สุ่มแยกของใครของมัน: เพิ่ม/ลบเหตุการณ์หนึ่งไม่ขยับตัวอื่น
+            const sway = (e.sway === undefined ? EVENT_SWAY : e.sway) * HZ;
+            schedule(g, e.t, Math.max(D.EVENTS[e.t].lead * HZ + 1, Math.round(e.at * HZ + (rnd(own) * 2 - 1) * sway)), e, own);
+        });
+        if (level.tide) { g.tide = { set: Math.floor(rnd(g.re) * level.tide.sets.length) - 1, until: 0, hot: [] }; }
         if (mode !== 'campaign') g.nextEventAt = 22 * HZ;
         return g;
     }
@@ -143,11 +152,11 @@
         g.modifiers.forEach(function (id) { apply(D.MODIFIERS[id]); });
         if (g.mode !== 'campaign') m.rate *= endlessRate(g);
         if (g.level.patience) m.patience *= g.level.patience;
-        if (g.fx.market) { mix.tuktuk = (mix.tuktuk || 0) + 8; mix.songthaew = (mix.songthaew || 0) + 4; }
         const wet = g.fx.rain && m.weather, foggy = g.fx.fog && m.weather;
-        m.brakeNow = m.brake * (wet ? 0.55 : 1);
+        m.brakeNow = m.brake * (wet ? 0.55 : 1) * (g.fx.night ? 0.85 : 1);
         m.accNow = wet ? 0.8 : 1;
-        m.speedNow = m.speed * (foggy ? 0.85 : 1) * (g.fx.night ? 1.06 : 1);
+        m.speedNow = m.speed * (foggy ? 0.85 : 1) * (g.fx.night ? 1.1 : 1);
+        m.sleepy = g.fx.night ? 0.4 : 0; // กลางคืนคนขับง่วง ออกตัวช้า → สลับไฟบ่อยยิ่งเสีย
         m.blind = Boolean(foggy);
         g.m = m;
         g.mixIds = Object.keys(mix).filter(function (k) { return D.VEHICLES[k] && mix[k] > 0; });
@@ -156,7 +165,7 @@
         g.mixTotal = sum;
         g.tools.forEach(function (t) { t.cdMax = Math.round(D.TOOLS[t.id].cd[t.level] * HZ * m.cooldown); });
         g.segs.forEach(function (s) {
-            s.speed = s.flooded && m.weather ? 0.3 : 1;
+            s.speed = s.flooded && m.weather ? 0.2 : 1;
             if (g.fx.school && s.kind === 'lane' && s.node >= 0 && g.nodes[s.node].peds) s.speed *= 0.7;
         });
     }
@@ -166,21 +175,22 @@
     }
 
     // ---------- เหตุการณ์ ----------
-    function schedule(g, type, at, o) {
+    function schedule(g, type, at, o, own) {
+        const r = own || g.re;
         const def = D.EVENTS[type];
         if (!def) throw new Error('unknown event ' + type);
         const lead = Math.round(def.lead * HZ * g.m.lead);
         const e = {
             id: g.nextId++, type: type, at: at, warnAt: at - lead, end: 0, dur: Math.round((o && o.dur !== undefined ? o.dur : def.dur) * HZ),
-            state: 'hidden', on: (o && o.on) || null, to: (o && o.to) || null, n: (o && o.n) || 0, due: (o && o.due) || 0,
+            state: 'hidden', on: (o && (Array.isArray(o.on) ? pick(r, o.on) : o.on)) || null, to: (o && o.to) || null, n: (o && o.n) || 0, due: (o && o.due) || 0, of: (o && o.of) || 'car',
             node: -1, portal: -1, seg: -1, vehicle: 0, dir: 1
         };
-        resolveTarget(g, e);
+        resolveTarget(g, e, r);
         g.schedule.push(e);
         return e;
     }
     /** หาเป้าของเหตุการณ์ให้รู้ตั้งแต่ตอนเตือน */
-    function resolveTarget(g, e) {
+    function resolveTarget(g, e, r) {
         const nodeTypes = { powercut: ['x', 't3', 'o'], boat: ['b'], crowd: ['p'], train: ['l'] };
         if (nodeTypes[e.type]) {
             const list = g.nodes.filter(function (n) {
@@ -188,8 +198,8 @@
                 return nodeTypes[e.type].indexOf(n.type) >= 0 || (e.type === 'crowd' && n.scramble);
             });
             const named = e.on && g.map.byId[e.on];
-            e.node = named ? named.i : (list.length ? pick(g.re, list).i : -1);
-            if (e.type === 'train') e.dir = rnd(g.re) < 0.5 ? 1 : -1;
+            e.node = named ? named.i : (list.length ? pick(r, list).i : -1);
+            if (e.type === 'train') e.dir = rnd(r) < 0.5 ? 1 : -1;
             return;
         }
         if (e.type === 'flood' || e.type === 'roadworks') {
@@ -199,12 +209,12 @@
                 const p = e.on.split('.');
                 const arm = g.map.byId[p[0]].arms[M.ARM[p[1]]];
                 e.seg = arm.in;
-            } else if (lanes.length) e.seg = pick(g.re, lanes).id;
+            } else if (lanes.length) e.seg = pick(r, lanes).id;
             return;
         }
-        if (['surge', 'market', 'ambulance', 'chase', 'parade', 'icecream'].indexOf(e.type) >= 0) {
+        if (['surge', 'market', 'ambulance', 'chase', 'parade', 'icecream', 'platoon'].indexOf(e.type) >= 0) {
             const open = g.portals.filter(function (p) { return p.stage <= g.stage && p.routes.length; });
-            e.portal = e.on && g.map.portalById[e.on] ? g.map.portalById[e.on].i : pick(g.re, open).i;
+            e.portal = e.on && g.map.portalById[e.on] ? g.map.portalById[e.on].i : pick(r, open).i;
         }
     }
 
@@ -242,6 +252,7 @@
         switch (e.type) {
         case 'rain': case 'night': case 'fog': case 'school': case 'market':
             g.fx[e.type]++;
+            if (e.type === 'market') g.portals[e.portal].market++;
             break;
         case 'powercut': {
             const n = g.nodes[e.node];
@@ -273,6 +284,13 @@
             for (let i = 0; i < n; i++) g.portals[e.portal].pending.splice(i, 0, { type: 'parade', route: r, at: g.tick, convoy: c, ci: i });
             break;
         }
+        case 'platoon': {
+            const n = e.n || 5, r = routeFor(g, e.portal, 'platoon', e.to);
+            const c = { id: g.nextId++, event: e.id, portal: e.portal, n: n, cleared: 0, cut: false };
+            g.platoons.push(c);
+            for (let i = 0; i < n; i++) g.portals[e.portal].pending.splice(i, 0, { type: e.of, route: r, at: g.tick, platoon: c });
+            break;
+        }
         case 'train': {
             const line = g.map.rails.filter(function (r) { return r.nodes.indexOf(e.node) >= 0; })[0] || g.map.rails[0];
             if (line) g.trains.push({ id: g.nextId++, line: g.map.rails.indexOf(line), horizontal: line.horizontal, at: line.horizontal ? line.y : line.x, dir: e.dir, pos: e.dir > 0 ? 0 : (line.horizontal ? g.map.w : g.map.h), len: TRAIN_LEN, speed: TRAIN_SPEED, hit: {}, failed: false });
@@ -289,7 +307,7 @@
     function endEvent(g, e) {
         e.state = 'done';
         switch (e.type) {
-        case 'rain': case 'night': case 'fog': case 'school': case 'market': g.fx[e.type]--; break;
+        case 'rain': case 'night': case 'fog': case 'school': case 'market': g.fx[e.type]--; if (e.type === 'market') g.portals[e.portal].market--; break;
         case 'flood': if (e.seg >= 0) { g.segs[e.seg].flooded--; tripleLane(g, e.seg); } break;
         case 'roadworks': if (e.seg >= 0) g.segs[e.seg].works = null; break;
         case 'surge': g.portals[e.portal].surge--; break;
@@ -299,6 +317,7 @@
     }
     function powerOn(g, n) {
         n.dark = false; n.sig = ALLRED; n.t = 10; n.restart = 0;
+        if (n.target < 0) n.target = n.resume; // ไฟดับตอนกดค้างไว้: กลับมาทิศที่รออยู่
         emit(g, { t: 'powerOn', node: n.i });
     }
     function queueSpecial(g, portal, type, e) {
@@ -309,14 +328,14 @@
     function routeFor(g, portal, type, to) {
         const p = g.portals[portal];
         if (p.busRoute && (type === 'bus' || type === 'ambulance') && !to) return p.busRoute;
-        const T = D.VEHICLES[type];
+        const T = D.VEHICLES[type] || D.VEHICLES.car, whole = type === 'parade' || type === 'platoon';
         let total = 0;
         const list = p.routes;
         const w = [];
         for (let i = 0; i < list.length; i++) {
             let k = list[i].w;
             if (to && g.portals[list[i].dest].id !== to) k = 0;
-            else if (T.special || type === 'bus') k *= list[i].nodes * list[i].nodes * (list[i].turns && type === 'parade' ? 0.05 : 1);
+            else if (T.special || type === 'bus' || whole) k *= list[i].nodes * list[i].nodes * (list[i].turns && whole ? 0.05 : 1);
             w.push(k); total += k;
         }
         let x = rnd(type === 'car' ? g.rs : g.rs) * total;
@@ -366,14 +385,28 @@
         if (seg.lastOut) { const t = seg.len + tailPast(g, seg.lastOut, seg); if (t < r && t < seg.len) r = t; }
         return r;
     }
+    /** กระแสรถ: ผลัดกันหนาแน่นทีละฝั่ง ความยาวแต่ละรอบไม่เท่ากัน → ต้องให้เขียวตามรถ ไม่ใช่ตามเวลา */
+    function stepTide(g) {
+        const d = g.level.tide, t = g.tide;
+        if (g.tick < t.until) return;
+        t.set = (t.set + 1) % d.sets.length;
+        t.until = g.tick + Math.round(d.every * HZ * (0.65 + 0.7 * rnd(g.re)));
+        t.hot = d.sets[t.set].map(function (id) { return g.map.portalById[id].i; });
+        g.portals.forEach(function (p) { p.tide = t.hot.indexOf(p.i) >= 0 ? d.hi : d.lo; });
+        t.hot.forEach(function (i) { g.portals[i].nextAt = Math.min(g.portals[i].nextAt, g.tick + 10); });
+        emit(g, { t: 'tide', portals: t.hot.slice(), ticks: t.until - g.tick });
+    }
+    function tailSpeed(seg) { const v = seg.list.length ? seg.list[seg.list.length - 1] : seg.lastOut; return v ? v.v : 99; }
     function stepSpawn(g) {
+        if (g.tide) stepTide(g);
         const mult = waveMult(g) * g.m.rate * (g.level.load || 1);
         for (let i = 0; i < g.portals.length; i++) {
             const p = g.portals[i];
             if (p.stage > g.stage || !p.routes.length) continue;
-            const rate = p.rate * mult * (p.surge ? 3.2 : 1);
+            const rate = p.rate * mult * p.tide * (p.surge ? 3.2 : 1) * (p.market ? 2.6 : 1);
             if (rate > 0 && g.tick >= p.nextAt) {
-                const type = p.surge && rnd(g.rs) < 0.35 ? 'songthaew' : pickType(g);
+                let type = p.surge && rnd(g.rs) < 0.35 ? 'songthaew' : pickType(g);
+                if (p.market && rnd(g.rs) < 0.7) type = rnd(g.rs) < 0.65 ? 'tuktuk' : 'songthaew'; // มาจากถนนที่ไอคอนชี้เท่านั้น
                 const r = routeFor(g, i, type, null);
                 const jitter = 0.55 + 0.9 * rnd(g.rs);
                 if (p.pending.length < 8) p.pending.push({ type: type, route: r, at: g.tick });
@@ -396,12 +429,12 @@
             portal: portal, dest: q.route.dest, wait: 0, pat: Math.round(Math.max(8, T.pat * g.m.patience) * HZ), worst: 0, still: 0, stopped: false, passes: 0, angry: false,
             hold: 0, dwell: 0, side: false, kerbRi: -1, kerbS: 0, braking: false, indicator: 0, yielding: false, boxWait: false,
             wreck: 0, broken: false, smoking: false, breaking: false, towing: 0, siren: Boolean(T.siren), due: 0, dueMax: 0, late: false,
-            convoy: q.convoy || null, ci: q.ci || 0, chase: q.chase || null, honk: 0, bold: false, ranAmber: false, born: g.tick, gone: false, odo: 0, waited: 0
+            convoy: q.convoy || null, platoon: q.platoon || null, ci: q.ci || 0, chase: q.chase || null, honk: 0, bold: false, ranAmber: false, born: g.tick, gone: false, odo: 0, waited: 0
         };
         v.v = v.nv = Math.min(T.vmax, 42) * 0.8;
         v.bold = Boolean(T.reckless) || (!T.special && rnd(g.rb) < (g.level.bold === undefined ? 0.35 : g.level.bold)); // ไม่มองทางก่อนออกตัว
         if (T.dueSec) { v.due = v.dueMax = Math.round((q.due || T.dueSec + q.route.nodes * 3) * HZ); }
-        if (T.kerb) {
+        if (T.kerb && !v.platoon) {
             const ok = [];
             for (let i = 0; i < route.length; i++) {
                 const s = g.segs[route[i]];
@@ -444,7 +477,7 @@
         if (!go) return 1;
         if (n.def.clear) {
             const out = g.segs[conn.out], need = Math.min(v.T.len + 5, out.len - 8);
-            if (rearOf(g, out) < need) return 2;
+            if (rearOf(g, out) < need && tailSpeed(out) < (n.type === 'l' ? 26 : 14)) return 2; // รถหน้ายังไหลอยู่ก็ตามไปได้ (บนรางต้องไหลเร็วกว่า)
         }
         const box = n.box;
         if (box.length) {
@@ -590,7 +623,7 @@
         }
         if (v.breaking && seg.kind === 'lane' && dist > 12) { cap = 0; if (v.v < 1) { v.broken = true; v.breaking = false; v.smoking = false; emit(g, { t: 'broken', id: v.id }); } }
         if (v.v < 0.5) {
-            if (cap < 3) { v.nv = 0; v.hold = T.hesitate ? Math.round((0.5 + rnd(g.rb) * T.hesitate) * HZ) : Math.round(T.delay * HZ); v.braking = true; return; }
+            if (cap < 3) { v.nv = 0; v.hold = T.hesitate ? Math.round((0.5 + rnd(g.rb) * T.hesitate) * HZ)  : Math.round((T.delay + (T.special ? 0 : m.sleepy)) * HZ); v.braking = true; return; }
             if (v.hold > 0) { v.hold--; v.nv = 0; return; }
         }
         let nv = v.v + T.acc * m.accNow * DT;
@@ -689,6 +722,8 @@
         if (v.v < 3 && !v.towing) {
             v.still++;
             if (v.still === 10) v.stopped = true;
+            if (v.still === CUT_TICKS) { if (v.platoon && !v.platoon.cut) cutPlatoon(g, v); }
+            if (v.still === 8 && v.chase && v.type === 'police' && !v.chase.failed) { v.chase.failed = true; emit(g, { t: 'escaped', id: v.id }); }
             if (g.tick >= g.graceUntil) v.wait++;
             v.waited++;
         } else {
@@ -713,6 +748,37 @@
             loseHeart(g, 'ambulance', { id: v.id });
         }
     }
+    /** ชุดรถโดนหยุด: หมดสิทธิ์โบนัส และทุกคันในชุดหงุดหงิดทันที */
+    function cutPlatoon(g, v) {
+        const c = v.platoon;
+        c.cut = true;
+        for (let i = 0; i < g.vehicles.length; i++) { const o = g.vehicles[i]; if (o.platoon === c) o.wait += o.pat * CUT_COST; }
+        emit(g, { t: 'platoonCut', id: v.id, platoon: c.id });
+    }
+    /** สลับไฟให้ทางที่ไม่มีใครรอ ทั้งที่อีกทางกำลังไหล: คนที่โดนเบรกหงุดหงิด คอมโบหล่น */
+    function needless(g, n, target) {
+        if (n.type === 'p' && target === 1 ? n.crowd > 0 : n.type === 'b' && target === 1 ? n.boats.length || nearEvent(g, n, 'boat') : n.type === 'l' && target === 1 ? n.trainIn || trainSoon(g, n, 270) : pressure(g, n, target) > 0) return;
+        let hit = 0;
+        for (let i = 0; i < n.conns.length; i++) {
+            const c = g.segs[n.conns[i]];
+            if (!((c.mask >> n.phase) & 1) || ((c.mask >> target) & 1)) continue;
+            const arm = n.arms[c.arm], ids = [arm.in, arm.through, arm.pocket, arm.busIn];
+            for (let q = 0; q < 4; q++) {
+                if (ids[q] === undefined || ids[q] < 0 || ids.indexOf(ids[q]) !== q) continue;
+                const s = g.segs[ids[q]];
+                for (let j = 0; j < s.list.length; j++) {
+                    const v = s.list[j], d = s.len - v.s;
+                    if (v.route[v.ri + 1] !== c.id || v.v < 20 || d < 18 || d > 90 || v.T.runsRed) continue;
+                    v.wait += v.pat * NEEDLESS_COST; hit++;
+                }
+            }
+        }
+        if (!hit) return;
+        g.stats.needless++;
+        g.combo = Math.floor(g.combo * 0.6);
+        emit(g, { t: 'needless', node: n.i, cars: hit });
+    }
+    function nearEvent(g, n, type) { return g.schedule.some(function (e) { return e.type === type && e.node === n.i && e.state === 'warned'; }); }
     function canRejoin(seg, v) {
         for (let i = 0; i < seg.list.length; i++) {
             const o = seg.list[i];
@@ -773,14 +839,18 @@
             const c = v.convoy;
             if (++c.cleared === c.n && !c.split) { g.stats.parades++; emit(g, { t: 'paradeDone', points: addScore(g, 40 * c.n) }); }
         }
-        if (v.chase && ++v.chase.cleared === 2) { g.stats.chases++; emit(g, { t: 'caught', points: addScore(g, 150) }); }
+        if (v.platoon) {
+            const c = v.platoon;
+            if (++c.cleared === c.n && !c.cut) { g.stats.platoons++; emit(g, { t: 'platoonDone', platoon: c.id, points: addScore(g, 20 * c.n), x: pA.x, y: pA.y }); }
+        }
+        if (v.chase && ++v.chase.cleared === 2 && !v.chase.failed) { g.stats.chases++; emit(g, { t: 'caught', points: addScore(g, 150) }); }
         removeVehicle(g, v);
     }
 
     function loseHeart(g, why, info) {
         if (g.over) return;
-        g.combo = 0;
         if (why === 'crash' && g.insurance > 0) { g.insurance--; emit(g, { t: 'insured' }); return; }
+        g.combo = 0;
         g.hearts--;
         g.stats.heartsLost++;
         emit(g, Object.assign({ t: 'heart', why: why, left: g.hearts }, info || {}));
@@ -1109,6 +1179,7 @@
         case 'boats': return s.boats;
         case 'peds': return s.peds;
         case 'waves': return s.waves;
+        case 'platoons': return s.platoons;
         case 'score': return g.score;
         case 'combo': return s.bestCombo;
         case 'hearts': return g.hearts;
@@ -1198,8 +1269,8 @@
         switch (code) {
         case 0:
             if (!n || n.passive) return false;
+            if (n.crash && !n.crash.tow) return startTow(g, n.crash); // เรียกรถลากไม่นับเป็นการสลับไฟ
             g.stats.taps++;
-            if (n.crash && !n.crash.tow) return startTow(g, n.crash);
             if (n.dark) {
                 n.restart++;
                 emit(g, { t: 'spark', node: n.i, count: n.restart });
@@ -1207,7 +1278,7 @@
                 return true;
             }
             if (n.sig === HELD) { n.target = n.resume; n.sig = ALLRED; n.t = 3; }
-            else if (n.sig === GREEN) startSwitch(g, n, (n.phase + 1) % n.def.phases);
+            else if (n.sig === GREEN) { needless(g, n, (n.phase + 1) % n.def.phases); startSwitch(g, n, (n.phase + 1) % n.def.phases); }
             else n.target = ((n.target < 0 ? n.phase : n.target) + 1) % n.def.phases;
             emit(g, { t: 'switch', node: n.i, to: n.target });
             return true;

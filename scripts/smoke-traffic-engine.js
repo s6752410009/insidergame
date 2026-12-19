@@ -2,7 +2,7 @@
 /**
  * สี่แยกวุ่นวาย — กติกา ด่าน การเล่นซ้ำ และการบันทึกผล (ไม่เปิดเซิร์ฟเวอร์)
  *   node scripts/smoke-traffic-engine.js          (~ไม่กี่วินาที)
- *   node scripts/smoke-traffic-engine.js --full   (ไล่ 40 ด่าน × 16 seed พิมพ์ตาราง)
+ *   node scripts/smoke-traffic-engine.js --full   (ลองตัวกดตามเวลาครบทุกช่วง + พิมพ์ตาราง 40 ด่าน)
  */
 const assert = require('assert/strict');
 const fs = require('fs');
@@ -267,11 +267,43 @@ test('every event is telegraphed at least 3 s ahead', () => {
 });
 test('rain lengthens braking; fog blinds and slows; night and weather end', () => {
     const g = lab(); const dry = g.m.brakeNow; ev(g, 'rain'); ev(g, 'fog'); ev(g, 'night'); run(g, 130);
-    assert.ok(g.m.brakeNow < dry * 0.6); assert.ok(g.m.blind && g.m.speedNow < 1 && g.fx.night); run(g, 1100); assert.equal(g.m.brakeNow, dry); assert.ok(!g.m.blind && !g.fx.night);
+    const fog = lab(); ev(fog, 'fog'); run(fog, 130); assert.ok(fog.m.speedNow < 1);
+    assert.ok(g.m.brakeNow < dry * 0.6); assert.ok(g.m.blind && g.m.sleepy > 0 && g.fx.night); run(g, 1100); assert.equal(g.m.brakeNow, dry); assert.ok(!g.m.blind && !g.fx.night);
 });
 test('power cut darkens a junction; five quick taps restart it', () => {
     const g = lab(), n = node(g, 'A'); ev(g, 'powercut', { on: 'A' }); run(g, 95); assert.ok(n.dark); assert.equal(C.armLight(g, n, 0), 'dark');
     for (let i = 0; i < 4; i++) C.act(g, 'tap', 0); assert.ok(n.dark); C.act(g, 'tap', 0); assert.ok(!n.dark); run(g, 12); assert.equal(n.sig, C.GREEN);
+});
+test('power cut on a held junction restores the waiting direction', () => {
+    for (const restart of [true, false]) {
+        const g = lab(), n = node(g, 'A'); C.act(g, 'hold', 0); ev(g, 'powercut', { on: 'A', dur: 6 }); run(g, 100); assert.ok(n.dark);
+        if (restart) for (let i = 0; i < 5; i++) C.act(g, 'tap', 0);
+        run(g, 220); assert.equal(n.sig, C.GREEN); assert.equal(n.phase, 1); assert.equal(C.armLight(g, n, 1), 'green');
+    }
+});
+test('platoon: whole group without a stop scores once; a red light cuts it and annoys the rest', () => {
+    let g = lab(); ev(g, 'platoon', { on: 'A.N', n: 5 }); run(g, 600); assert.equal(g.stats.platoons, 1); assert.equal(C.goalValue(g, 'platoons'), 1); assert.equal(g.stats.byType.car, 5);
+    g = lab(); C.act(g, 'tap', 0); const cut = []; ev(g, 'platoon', { on: 'A.N', n: 5 }); for (let i = 0; i < 500; i++) { run(g, 1); g.events.forEach(e => { if (e.t === 'platoonCut') cut.push(g.vehicles.filter(v => v.platoon).map(v => v.wait / v.pat)); }); }
+    assert.equal(cut.length, 1); assert.ok(cut[0].every(w => w >= 0.19)); C.act(g, 'tap', 0); run(g, 400); assert.equal(g.stats.platoons, 0);
+});
+test('needless switch: braking a moving road for an empty one costs patience and combo, a wanted one does not', () => {
+    const go = other => { const g = lab(null, { hearts: 9 }); for (let i = 0; i < 3; i++) queue(g, 'car', 'A.N', 'A.S'); if (other) queue(g, 'car', 'A.E', 'A.W'); g.combo = 10; run(g, 110); C.act(g, 'tap', 0); return g; };
+    const a = go(false), b = go(true); assert.equal(a.stats.needless, 1); assert.ok(a.combo <= 6 && a.vehicles.some(v => v.wait > 0.25 * v.pat)); assert.equal(b.stats.needless, 0); assert.equal(b.combo, 10);
+});
+test('tide swings demand between roads; event times move with the seed', () => {
+    const l = L.getLevel('1-6'), seen = new Set(), g = C.createGame({ mode: 'campaign', levelId: '1-6', seed: 's1' });
+    for (let i = 0; i < 1500 && !g.over; i++) { C.step(g); g.events.forEach(e => { if (e.t === 'tide') seen.add(e.portals.join()); }); g.portals.forEach(p => assert.equal(p.tide, g.tide.hot.includes(p.i) ? l.tide.hi : l.tide.lo)); }
+    assert.ok(seen.size >= 2); const at = s => C.createGame({ mode: 'campaign', levelId: '1-8', seed: s }).schedule.map(e => e.at + ':' + e.portal).join();
+    assert.notEqual(at('s1'), at('s2')); assert.equal(at('s1'), at('s1'));
+});
+test('a chase whose police car gets stuck does not count', () => {
+    const g = lab(null, { hearts: 9 }); for (let i = 0; i < 5; i++) queue(g, 'car', 'A.N', 'A.S'); C.act(g, 'tap', 0); run(g, 150); ev(g, 'chase', { on: 'A.N' }); let lost = 0;
+    for (let i = 0; i < 400; i++) { run(g, 1); g.events.forEach(e => { if (e.t === 'escaped') lost++; }); } C.act(g, 'tap', 0); run(g, 500); assert.equal(lost, 1); assert.equal(g.stats.chases, 0);
+});
+test('insurance keeps the combo; towing a wreck is not a tap', () => {
+    const g = lab(CROSS, { hearts: 3 }); g.combo = 9; g.insurance = 1; const [a, b] = [spawn(g, 'car', 'A.N', 'A.S'), spawn(g, 'car', 'A.E', 'A.W')];
+    g.nodes[0].crash = null; a.wreck = b.wreck = 0; const c = { id: 900, node: 0, x: 0, y: 0, ids: [a.id], tow: 0 }; a.wreck = 900; g.crashes.push(c); g.nodes[0].crash = c;
+    C.act(g, 'tap', 0); assert.equal(g.stats.taps, 0); assert.ok(c.tow > 0); assert.equal(g.combo, 9);
 });
 test('flood slows a lane, roadworks release cars in batches', () => {
     const time = type => { const g = lab(); if (type) ev(g, type, { on: 'A.N', dur: 60 }); run(g, 130); const v = spawn(g, 'car', 'A.N', 'A.S'), t = g.tick; until(g, 1500, () => v.gone); return g.tick - t; };
@@ -286,7 +318,9 @@ test('breakdown: the car stops, blocks, and is towed by tapping it', () => {
 test('surge, market and school change the traffic', () => {
     const count = type => { const g = lab(null, { rates: { '*': 12 }, hearts: 99 }); if (type) ev(g, type, { on: 'A.N', dur: 30 }); run(g, 900); return g; };
     const base = count(null), surge = count('surge'); assert.ok(surge.vehicles.length + surge.stats.cleared > base.vehicles.length + base.stats.cleared);
-    const g = lab(); ev(g, 'market', { dur: 60 }); run(g, 130); assert.ok(g.mixIds.includes('tuktuk') && g.mixIds.includes('songthaew'));
+    const m = lab(null, { rates: { '*': 14 }, hearts: 99 }); ev(m, 'market', { on: 'A.E', dur: 60 }); const from = {};
+    run(m, 900, () => m.events.forEach(() => {})); m.vehicles.forEach(v => { if (v.type === 'tuktuk' || v.type === 'songthaew') from[m.portals[v.portal].id] = 1; });
+    assert.deepEqual(Object.keys(from), ['A.E'], 'market traffic comes from the road its icon points at');
     const crowd = school => { const s = lab(PED, { peds: 20, hearts: 9 }); if (school) ev(s, 'school', { dur: 60 }); run(s, 700); return node(s, 'P').crowd; }; assert.ok(crowd(true) > crowd(false) * 1.8);
     const c = lab(PED, { peds: 0 }); ev(c, 'crowd', { on: 'P', n: 14 }); run(c, 120); assert.equal(node(c, 'P').crowd, 14);
 });
@@ -334,7 +368,16 @@ test('40 levels in 5 districts, bosses at 8, unique names and lessons, valid eve
     L.LEVELS.forEach((l, i) => {
         assert.equal(l.id, `${(i >> 3) + 1}-${i % 8 + 1}`); assert.equal(l.boss, i % 8 === 7); assert.equal(l.stars.length, 2);
         const m = M.compile(l.map);
-        (l.events || []).forEach(e => { if (!e.on) return; const [n, a] = e.on.split('.'); assert.ok(m.byId[n], l.id + e.on); if (a) assert.ok(m.byId[n].arms[M.ARM[a]], l.id + ' ' + e.on); if (['ambulance', 'chase', 'parade', 'surge', 'icecream', 'market'].includes(e.t)) assert.ok(m.portalById[e.on], l.id + ' portal ' + e.on); if (e.to) assert.ok(m.portalById[e.to], l.id + e.to); });
+        (l.events || []).forEach(e => {
+            for (const on of [].concat(e.on || [])) {
+                const [n, a] = on.split('.'); assert.ok(m.byId[n], l.id + on); if (a) assert.ok(m.byId[n].arms[M.ARM[a]], l.id + ' ' + on);
+                if (['ambulance', 'chase', 'parade', 'surge', 'icecream', 'market', 'platoon'].includes(e.t)) assert.ok(m.portalById[on], l.id + ' portal ' + on);
+            }
+            if (e.to) assert.ok(m.portalById[e.to], l.id + e.to); if (e.of) assert.ok(D.VEHICLES[e.of], l.id + e.of);
+        });
+        const times = t => (l.events || []).filter(e => e.t === t).length;
+        for (const goal of [l.goal, ...l.stars]) { const t = { platoons: 'platoon', chases: 'chase', parades: 'parade', ambulances: 'ambulance', trains: 'train', boats: 'boat' }[goal.type]; if (t) assert.ok(goal.n <= times(t), l.id + ' asks for more ' + goal.type + ' than it sends'); }
+        if (l.tide) l.tide.sets.forEach(set => set.forEach(id => assert.ok(m.portalById[id], l.id + ' tide ' + id)));
         m.nodes.forEach(n => assert.ok(n.x >= 44 && n.x <= 316 && n.y >= 44 && n.y <= 476, l.id));
         for (const a of m.roads) for (const b of m.roads) {
             if (a === b || [a.from, a.to].some(x => x >= 0 && (x === b.from || x === b.to))) continue;
@@ -344,25 +387,29 @@ test('40 levels in 5 districts, bosses at 8, unique names and lessons, valid eve
     });
 });
 test('every level: winnable, 3 stars reachable, idle loses; difficulty rises', () => {
-    const seeds = FULL ? 16 : 6, byDistrict = [], rows = [];
+    const seeds = 16, byDistrict = [], rows = [];
     L.LEVELS.forEach(l => {
         const a = A.assess(l.id, seeds);
         assert.equal(a.idleWins, 0, l.id + ' is won by doing nothing');
-        assert.ok(a.expertWins >= seeds / 2, `${l.id} expert ${a.expertWins}/${seeds}`);
+        assert.ok(a.expertWins >= seeds * 0.8, `${l.id} expert ${a.expertWins}/${seeds}`);
+        // กดตามเวลาโดยไม่ดูถนน: ย่าน 1 ยังพอผ่าน ย่านต่อไปต้องอ่านรถ
+        const t = a.timer = A.assessTimer(l.id, seeds, FULL ? null : [4, 6, 9, 10, 20]), cap = l.district === 1 ? (l.boss ? 0.35 : 0.75) : (l.boss ? 0.1 : 0.35);
+        assert.ok(t.wins <= seeds * cap, `${l.id} falls to a ${t.sec} s timer: ${t.wins}/${seeds}`);
+        if (l.district > 1) assert.equal(t.star3, 0, l.id + ' gives a timer 3 stars');
         let three = a.stars.includes(3);
         for (let i = seeds + 1; i <= 40 && !three; i++) three = A.playRun({ mode: 'campaign', levelId: l.id, seed: 's' + i }, 'expert').result.stars === 3;
         assert.ok(three, l.id + ' 3 stars never reached');
-        const d = byDistrict[l.district] = byDistrict[l.district] || { n: 0, c: 0, b: 0 };
-        if (l.boss) d.b = a.clumsyWins / seeds; else { d.n++; d.c += a.clumsyWins / seeds; }
+        const d = byDistrict[l.district] = byDistrict[l.district] || { n: 0, c: 0, b: 0, t: 0 };
+        if (l.boss) d.b = a.clumsyWins / seeds; else { d.n++; d.c += a.clumsyWins / seeds; d.t += a.timer.wins / seeds; }
         rows.push([l.id, l.name, l.teach, a]);
     });
     const rate = i => byDistrict[i].c / byDistrict[i].n;
     if (FULL) {
-        rows.forEach(([id, name, teach, a]) => console.log(`| ${id} | ${name} | ${teach} | ${Math.round(100 * a.expertWins / seeds)}% | ${Math.round(100 * a.stars.filter(s => s === 3).length / seeds)}% | ${Math.round(100 * a.clumsyWins / seeds)}% | ${(a.clumsyStars / seeds).toFixed(1)} |`));
+        rows.forEach(([id, name, teach, a]) => console.log(`| ${id} | ${name} | ${teach} | ${Math.round(100 * a.expertWins / seeds)}% | ${Math.round(100 * a.stars.filter(s => s === 3).length / seeds)}% | ${Math.round(100 * a.clumsyWins / seeds)}% | ${Math.round(100 * a.timer.wins / seeds)}% (${a.timer.sec} s) | ${(a.clumsyStars / seeds).toFixed(1)} |`));
     }
-    console.log('    clumsy win rate by district:', [1, 2, 3, 4, 5].map(i => `${Math.round(rate(i) * 100)}% (boss ${Math.round(byDistrict[i].b * 100)}%)`).join(' · '));
-    assert.ok(rate(1) > 0.9, 'district 1 must forgive beginners'); assert.ok(rate(5) < rate(1) - 0.25 && rate(5) < rate(3));
-    for (let i = 1; i <= 5; i++) assert.ok(byDistrict[i].b <= rate(i) + 0.01, 'boss ' + i + ' easier than its district');
+    console.log('    clumsy win rate by district:', [1, 2, 3, 4, 5].map(i => `${Math.round(rate(i) * 100)}% (boss ${Math.round(byDistrict[i].b * 100)}%, timer ${Math.round(byDistrict[i].t / byDistrict[i].n * 100)}%)`).join(' · '));
+    assert.ok(rate(1) > 0.75, 'district 1 must forgive beginners'); assert.ok(rate(5) < rate(1) - 0.2 && rate(5) < rate(3));
+    for (let i = 1; i <= 5; i++) assert.ok(rate(i) > byDistrict[i].t / byDistrict[i].n + 0.1, 'a clumsy reader must beat a timer in district ' + i), assert.ok(byDistrict[i].b <= rate(i) + 0.01, 'boss ' + i + ' easier than its district');
 });
 
 // ---------- ความเท่ากันและการเล่นซ้ำ ----------
@@ -410,7 +457,7 @@ test('forged, oversized and unfinished payloads are rejected', () => {
     const good = post(win('1-1'), 'run-cccccc');
     const bad = [null, [], {}, { ...good, runId: 'x' }, { ...good, mode: 'god' }, { ...good, levelId: '9-9' }, { ...good, levelId: '__proto__' }, { ...good, seed: 'A B' }, { ...good, seed: 5 },
         { ...good, log: 'x' }, { ...good, log: Array(6001).fill([0, 0, 0]) }, { ...good, log: [[1, 0]] }, { ...good, log: [[1e9, 0, 0]] }, { ...good, log: [[50, 0, 0], [40, 0, 0]] }, { ...good, log: [[1.5, 0, 0]] }, { ...good, log: [[5, 0, -1]] },
-        { ...good, log: [[5, 0, 99]] }, { ...good, log: [[5, 77, 0]] }, { ...good, log: Array(20).fill([5, 0, 0]) }, { ...good, log: good.log.concat([[2399, 0, 0]]) }, { ...good, tools: ['officer'] }, { ...good, tools: ['__proto__'] }, { ...good, tools: ['tow', 'tow'] },
+        { ...good, log: [[5, 0, 99]] }, { ...good, log: [[5, 77, 0]] }, { ...good, log: Array(20).fill([5, 0, 0]) }, { ...good, log: good.log.concat([[2400, 0, 0]]) }, { ...good, tools: ['officer'] }, { ...good, tools: ['__proto__'] }, { ...good, tools: ['tow', 'tow'] },
         { ...good, log: [[5, 11, 0]] }, { ...good, levelId: '1-2' }, { ...good, levelId: '3-1' }, { ...good, mode: 'endless', log: good.log.slice(0, 3).concat([[1349, 0, 1]]) }, { ...good, mode: 'daily' }, { ...good, mode: 'daily', seed: 'daily-2026-12-19-000000' }, { ...good, mode: 'endless', seed: 'daily-2026-12-19-000000' }];
     bad.forEach((b, i) => assert.throws(() => G.recordResult(null, b, ctx), Error, 'payload ' + i + ' ' + key(b).slice(0, 80)));
 });
@@ -444,6 +491,10 @@ test('daily: first started run is ranked, real time required, practice never ran
     const open = { daily: { open: { date: '2026-12-19', runId: 'run-ranked', at: now.getTime() - ms - 500 } } };
     const d = G.recordResult(open, post({ game: g }, 'run-ranked'), ctx); assert.equal(d.daily.last.score, C.result(g).score); assert.ok(d.lastResult.ranked); assert.equal(d.daily.streak, 1);
     assert.equal(G._internal.dailyEntry('2026-12-19')(d).score, d.daily.last.score); assert.equal(G._internal.dailyEntry('2026-12-20')(d), null);
+    assert.throws(() => G.recordResult(null, post({ game: g }, 'run-nostart'), ctx), /ยังไม่ได้เริ่ม/);
+    assert.throws(() => G.recordResult(open, post({ game: g }, 'run-other1'), ctx), /จัดอันดับให้จบ/);
+    const slow = JSON.parse(key(open)); slow.daily.open.at -= 11 * 60000; const late = G.recordResult(slow, post({ game: g }, 'run-ranked'), ctx);
+    assert.equal(late.lastResult.ranked, false); assert.ok(late.daily.last.abandoned); assert.equal(G._internal.dailyEntry('2026-12-19')(late), null);
     const p = G.recordResult(d, post({ game: g }, 'run-practice'), ctx); assert.equal(p.lastResult.ranked, false); assert.equal(p.lastResult.coins - p.lastResult.achievements.length * 20, 0);
     assert.throws(() => G.recordResult({ daily: { open: { date: '2026-12-19', runId: 'run-ranked', at: now.getTime() - 5000 } } }, post({ game: g }, 'run-ranked'), ctx), /เร็วเกิน/);
     assert.throws(() => G.recordResult(null, post({ game: g }, 'run-oldday'), { playerId: 'p', now: new Date('2026-12-25T05:00:00Z') }), /หมดเวลา/);
@@ -453,7 +504,7 @@ test('replay is chunked: the event loop keeps running', async () => {
     const timer = setInterval(() => { const t = performance.now(); worst = Math.max(worst, t - last); last = t; beats++; }, 1);
     const [a, b] = await Promise.allSettled([G.verifyResult(null, body, ctx), G.verifyResult(null, { ...body, runId: 'run-second1' }, ctx)]); clearInterval(timer);
     console.log(`    longest pause ${worst.toFixed(0)} ms over ${beats} beats`);
-    assert.equal(a.status, 'fulfilled'); assert.equal(b.status, 'rejected', 'one replay per player at a time'); assert.ok(worst < 120);
+    assert.equal(a.status, 'fulfilled'); assert.equal(b.status, 'rejected', 'one replay per player at a time'); assert.equal(b.reason.retry, true); assert.equal(b.reason.status, 429); assert.ok(worst < 120);
     const data = G.recordResult(null, body, { ...ctx, verified: a.value }); assert.equal(data.endless.best, C.result(LONG.game).score); assert.equal(G.leaderboardEntry(data).score, data.endless.best);
     assert.equal(await G.verifyResult(data, body, ctx), null, 'duplicate skips the replay');
 });

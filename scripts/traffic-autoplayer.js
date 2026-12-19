@@ -4,6 +4,7 @@
  *   expert : ตอบสนอง 250 ms, ไม่เกิน ~4 ครั้ง/วินาที
  *   clumsy : ตอบสนอง 730 ms, ไม่ถึง 1 ครั้ง/วินาที, กะความหนาแน่นผิด, พลาด/ลืมเหตุการณ์พิเศษบ่อย
  *   idle   : ไม่ทำอะไรเลย
+ *   timer  : กดทุกจุดพร้อมกันทุก N วินาทีโดยไม่ดูถนนเลย (ลองหลาย N แล้วเอา N ที่ดีที่สุดของด่านนั้น) — ต้องแพ้คนที่อ่านรถ
  *
  *   node scripts/traffic-autoplayer.js --levels 1 --seeds 4            ทั้งย่าน 1
  *   node scripts/traffic-autoplayer.js --levels 1-3,2-8 --seeds 4
@@ -48,6 +49,12 @@ class Bot {
         if (!this.seen.has(key)) { this.seen.add(key); if (C.rnd(this.r) < this.p.forget * (weight || 1)) this.blind.add(key); }
         return !this.blind.has(key);
     }
+    /** รถไฟขบวนที่กำลังจะมา (ไอคอนเดียว = สังเกตเห็นหรือไม่เห็นครั้งเดียว ไม่ใช่สุ่มใหม่ทุกไม้กั้น) */
+    trainKey() {
+        const e = this.g.schedule.find(x => x.type === 'train' && x.state === 'warned');
+        if (e) return (this.lastTrain = e.id);
+        return this.lastTrain || 0;
+    }
     /** แรงกดดันที่ "รู้สึก" — มือใหม่กะผิดได้มาก */
     feel(n, phase) { const p = C.pressure(this.g, n, phase); return this.p.noise ? p * (1 + (C.rnd(this.r) * 2 - 1) * this.p.noise) : p; }
     pending(n) { return this.queue.some(q => q.n === n.i); }
@@ -65,17 +72,19 @@ class Bot {
             if (n.type === 'l') {
                 const soon = C.trainSoon(g, n, this.p.careful ? 115 : 90) || n.trainIn;
                 const want = soon ? 1 : 0;
-                if (idle && want !== n.phase && (!soon || this.notices('train' + (g.trains[0] ? g.trains[0].id : g.tick >> 8) + n.i, 0.3))) offer(soon ? 110 : 40, 'tap', n.i, n.i);
+                if (idle && want !== n.phase && (!soon || this.notices('train' + this.trainKey(), 0.3))) offer(soon ? 110 : 40, 'tap', n.i, n.i);
                 continue;
             }
+            const group = (n.type === 'b' || n.type === 'p') && this.groupNear(n);
+            if (group && idle && n.phase === 1 && n.since > 20) { offer(62, 'tap', n.i, n.i); continue; }
             if (n.type === 'b') {
-                if (!idle) continue;
+                if (!idle || (group && !(n.boats.length && n.boats[0].wait > 600))) continue;
                 if (n.phase === 0 && n.boats.length && (n.boats[0].wait > 60 || C.pressure(g, n, 0) < 1)) offer(30 + n.boats[0].wait / 15, 'tap', n.i, n.i);
                 if (n.phase === 1 && !n.boats.length && !n.boat) offer(50, 'tap', n.i, n.i);
                 continue;
             }
             if (n.type === 'p') {
-                if (!idle) continue;
+                if (!idle || (group && n.crowdWait < 800)) continue;
                 const cars = C.pressure(g, n, 0);
                 if (n.phase === 0 && n.crowd > 0 && n.since > 60 && (n.crowdWait > 420 || n.crowd * 1.2 > cars + 3)) offer(8 + n.crowdWait / 40, 'tap', n.i, n.i);
                 if (n.phase === 1 && (n.crowd === 0 || n.since > 110)) offer(25, 'tap', n.i, n.i);
@@ -86,8 +95,15 @@ class Bot {
         }
         return best;
     }
+    /** มีชุดรถที่ยังไม่เสียกำลังจะมาถึงทางม้าลาย/สะพาน/ไฟปล่อยรถนี้ */
+    groupNear(n) {
+        const g = this.g;
+        if (n.phase === 0 && g.schedule.some(e => e.type === 'platoon' && e.state === 'warned' && this.notices('platoon' + e.id))) return true; // ไอคอนเตือนแล้ว อย่าเพิ่งปิดถนน
+        return g.vehicles.some(v => { if (!v.platoon || v.platoon.cut || !this.notices('platoon' + v.platoon.event)) return false; const to = this.distTo(v, n); return to && to.d < 190; });
+    }
     gate(n, offer) {
         const g = this.g;
+        if (this.groupNear(n)) { if (n.sig === C.GREEN && n.phase === 1) offer(62, 'tap', n.i, n.i); return; }
         const ringLink = n.arms.map(a => a && a.road.a.type === 'r' ? a.road.a : (a && a.road.b && a.road.b.type === 'r' ? a.road.b : null)).find(Boolean);
         if (n.sig !== C.GREEN || n.since < 25) return;
         // วงเวียนแน่น = ปิดทางที่ยังรอไหว เหลือเปิดเฉพาะทางที่ใกล้หมดความอดทน
@@ -124,13 +140,13 @@ class Bot {
             const inBox = n.box.some(b => b.v === v);
             const to = this.distTo(v, n);
             if (v.type === 'parade') {
-                if (v.convoy.split || !this.notices('parade' + v.convoy.id + '-' + n.i)) continue;
+                if (v.convoy.split || !this.notices('parade' + v.convoy.id)) continue;
                 const started = v.convoy.members.some(m => m && (m.gone || n.box.some(b => b.v === m) || !this.distTo(m, n)));
                 if (inBox || (to && started)) locked = true;
                 if (to && to.d < 130 && !started) { const ph = this.phaseOf(n, to.seg); if (ph !== n.phase && urgent < 60) { force = ph; urgent = 60; } else if (ph === n.phase) locked = true; }
                 // สมาชิกที่ยังไม่ออกมา
                 if (inBox && v.convoy.members.length) locked = true;
-            } else if (v.T.runsRed && to && to.d < 150 && this.notices('chase' + v.chase.id + '-' + n.i)) {
+            } else if (v.T.runsRed && to && to.d < 150 && this.notices('chase' + v.chase.id)) {
                 const ph = this.phaseOf(n, to.seg);
                 if (ph === n.phase) locked = true; else if (urgent < 80) { force = ph; urgent = 80; }
             } else if (v.T.runsRed && inBox) locked = true;
@@ -138,6 +154,27 @@ class Bot {
                 const ph = this.phaseOf(n, to.seg);
                 if (ph === n.phase) { if (to.d < 120) locked = true; } else if (urgent < 70) { force = ph; urgent = 70; }
             }
+        }
+        // ชุดรถที่ต้องผ่านโดยไม่หยุด: เปิดทางรอตั้งแต่ยังไม่เข้าแผนที่ แล้วค้างไว้จนหมดชุด
+        for (const c of g.platoons || []) {
+            if (c.cut || !this.notices('platoon' + c.event)) continue;
+            for (const v of g.vehicles) {
+                if (v.platoon !== c) continue;
+                const to = this.distTo(v, n);
+                if (n.box.some(b => b.v === v)) { if (g.vehicles.some(o => o.platoon === c && this.distTo(o, n))) locked = true; continue; }
+                if (!to || to.d > 200) continue;
+                const ph = this.phaseOf(n, to.seg);
+                if (ph === n.phase) locked = true; else if (urgent < 65) { force = ph; urgent = 65; }
+            }
+        }
+        for (const e of g.schedule) {
+            if (e.type !== 'platoon' || e.state !== 'warned' || e.at - g.tick > (P.careful ? 75 : 30) || !this.notices('platoon' + e.id)) continue;
+            const from = g.portals[e.portal];
+            if (from.node !== n.i || urgent) continue;
+            const ways = n.conns.map(id => g.segs[id]).filter(c => c.arm === from.arm);
+            if (!ways.length) continue;
+            const ph = this.phaseOf(n, ways.find(c => c.turn === 0) || ways[0]);
+            if (ph === n.phase) locked = true; else { force = ph; urgent = 40; }
         }
         // ขบวนที่ยังออกไม่ครบ
         for (const c of g.convoys) if (!c.split && c.cleared < c.n && n.box.some(b => b.v.convoy === c)) locked = true;
@@ -173,6 +210,34 @@ function playRun(cfg, profileName) {
     return { game: g, result: C.result(g) };
 }
 
+const TIMER_SECONDS = [3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20];
+/** กดทุกแยก ทางม้าลาย ไม้กั้น สะพาน และไฟปล่อยรถพร้อมกันทุก sec วินาที · เปิดไฟที่ดับและเรียกรถลากให้ด้วย */
+function playTimer(cfg, sec) {
+    const g = C.createGame(cfg), per = Math.round(sec * C.HZ);
+    while (!g.over) {
+        if (g.offer) { C.act(g, 'perk', 0); continue; }
+        if (g.tick && g.tick % per === 0) for (const n of g.nodes) if (!n.passive && !n.dark && !n.crash) C.act(g, 'tap', n.i);
+        if (g.tick % 15 === 7) {
+            for (const n of g.nodes) if (n.dark || (n.crash && !n.crash.tow)) C.act(g, 'tap', n.i);
+            for (const v of g.vehicles.slice()) if (v.broken && !v.towing) C.act(g, 'tow', v.id);
+        }
+        C.step(g);
+    }
+    return { game: g, result: C.result(g) };
+}
+/** N ที่ดีที่สุดของด่าน: ชนะมากสุด แล้วค่อยดู 3 ดาว · star3 = จำนวนครั้งที่ได้ 3 ดาวรวมทุก N */
+function assessTimer(levelId, seeds, seconds) {
+    const best = { sec: 0, wins: -1, three: 0 };
+    let star3 = 0;
+    for (const sec of seconds || TIMER_SECONDS) {
+        let wins = 0, three = 0;
+        for (let i = 1; i <= seeds; i++) { const r = playTimer({ mode: 'campaign', levelId, seed: 's' + i }, sec).result; if (r.win) wins++; if (r.stars === 3) three++; }
+        star3 += three;
+        if (wins > best.wins || (wins === best.wins && three > best.three)) Object.assign(best, { sec, wins, three });
+    }
+    return Object.assign(best, { star3 });
+}
+
 /** สรุปด่านเดียวหลาย seed */
 function assess(levelId, seeds) {
     const out = { id: levelId, expertWins: 0, stars: [], clumsyWins: 0, clumsyStars: 0, idleWins: 0, starSeeds: [0, 0, 0], detail: [] };
@@ -192,7 +257,7 @@ function assess(levelId, seeds) {
     return out;
 }
 
-module.exports = { playRun, assess, Bot, PROFILES };
+module.exports = { playRun, playTimer, assess, assessTimer, Bot, PROFILES, TIMER_SECONDS };
 
 if (require.main === module) {
     const arg = name => { const i = process.argv.indexOf('--' + name); return i < 0 ? null : (process.argv[i + 1] || ''); };
