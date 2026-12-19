@@ -57,6 +57,7 @@ const PROFILES = {
     /** ไม่ใช้เลน คำสั่ง ปืนใหญ่ แต่ส่งตัวเก่งเท่าผู้เล่นเก่ง */
     plain: seed => A.createBot({ seed, lanes: false, orders: false, cannon: false }),
     nolanes: seed => A.createBot({ seed, lanes: false }), noorders: seed => A.createBot({ seed, orders: false }), nocannon: seed => A.createBot({ seed, cannon: false }),
+    x1: seed => A.createBot({ seed, fore: false }), x2: seed => A.createBot({ seed, smart: false }), x3: seed => A.createBot({ seed, counter: false }), x4: seed => A.createBot({ seed, every: 18, jitter: 16 }),
     /** รัวใบถูกสุด / รัวทุกใบที่ซื้อไหว / ตัวเดียวล้วน — สลับเลนไปเรื่อย ยิงปืนมั่ว */
     cheapest: () => spam(g => [g.deck.map((c, i) => i).sort((a, b) => C.cost(g, a) - C.cost(g, b) || a - b)[0]]),
     cheapUp: () => spam(g => [g.deck.map((c, i) => i).sort((a, b) => C.cost(g, a) - C.cost(g, b) || a - b)[0]], true),
@@ -84,6 +85,7 @@ function play(cfg, profile, seed) {
     while (!g.over && guard++ < 60000) { bot.tick(g); C.step(g); }
     return { game: g, result: C.result(g) };
 }
+const trialBot = (cfg, make, n, tag) => { let wins = 0, m = 0; for (let i = 0; i < n; i++) { const r = play(cfg, make('b' + i), (tag || 's') + i); if (r.result.win) wins++; m += margin(r.game); } return { wins, n, margin: m / n }; };
 /** margin: ชนะ = 1 + เลือดรถเข็น + ความไว, แพ้ = ความคืบหน้า (ละเอียดกว่าอัตราชนะ ใช้เทียบผล) */
 function margin(g) { return g.over === 'win' ? 1 + Math.max(0, g.cart) / g.cartMax + Math.max(0, 1 - g.tick / (g.stage.time * C.HZ)) : C.progress(g) * 0.9; }
 function trial(cfg, profile, seeds, tag) {
@@ -107,6 +109,45 @@ if (require.main === module) {
             console.log('stage   K     ' + cols.map(c => c.slice(0, 7).padStart(8)).join('') + '  3star sec cart goals');
             stagesOf(a1).forEach(st => { const cfg = loadout(st), r = cols.map(c => trial(cfg, c, c === 'idle' ? 1 : n)); console.log(st.id.padEnd(5), String(st.k).padEnd(6), r.map(x => (pct(x.wins, x.n) + (x.three && x !== r[0] && x !== r[1] ? '*' : ' ')).padStart(8)).join(''), ' ', pct(r[0].three, n), r[0].sec, r[0].cart, JSON.stringify(r[0].goals), cfg.deck.join(','), cfg.dish); });
         }
+    };
+    const STAGE_FILE = path.join(__dirname, '..', 'public/js/solo/soi-stages.js');
+    const saveK = () => { const t = fs.readFileSync(STAGE_FILE, 'utf8'), rows = []; for (let i = 0; i < 50; i += 10) rows.push('        ' + S.STAGES.slice(i, i + 10).map(s => Math.round(s.k * 100) / 100).join(', ')); fs.writeFileSync(STAGE_FILE, t.replace(/const K = \[[\s\S]*?\n    \];/, 'const K = [\n' + rows.join(',\n') + '\n    ];')); };
+    const saveDecks = () => fs.writeFileSync(DECK_FILE, '{\n' + Object.keys(DECKS).sort((x, y) => x.localeCompare(y, 'en', { numeric: true })).map(k => JSON.stringify(k) + ': ' + JSON.stringify(DECKS[k])).join(',\n') + '\n}\n');
+    // อัตราชนะที่อยากได้ของคนทั่วไป: ค่อยๆ ลดจากย่าน 1 ไป 5 บอสยากกว่าเพื่อน
+    const target = st => (st.boss ? [0.6, 0.45, 0.4, 0.3, 0.25] : [0.92, 0.8, 0.7, 0.6, 0.5])[st.district - 1];
+    cmds.probe = () => { // probe 2-3:2.2,2-4 [โปรไฟล์,...] : เทียบโปรไฟล์ (กำหนด K เองได้)
+        const ps = a2 ? a2.split(',') : ['expert', 'noorders', 'nocannon', 'nolanes', 'clumsy'];
+        console.log('stage K'.padEnd(13) + ps.map(p => p.padStart(14)).join(''));
+        a1.split(',').forEach(x => { const [id, k] = x.split(':'), st = S.getStage(id); if (k) st.k = Number(k); const cfg = loadout(st); console.log((id + ' ' + st.k).padEnd(13) + ps.map(p => { const t = trial(cfg, p, Number(a3) || 10); return `${t.wins}/${t.n} ${t.margin.toFixed(2)}`.padStart(14); }).join('')); });
+    };
+    cmds.learn = () => { // ไต่หาน้ำหนักของบอท: learn <รอบ> <seeds>
+        const list = (process.argv[5] || '1-3,1-6,1-10,2-1,2-3,2-5,2-9,2-10,3-1,3-4,3-7,3-10,4-1,4-5,4-7,4-10,5-1,5-3,5-5,5-10').split(','), n = Number(a2) || 3;
+        const set = list.map(id => { const st = S.getStage(id), e = P.expected(st.index); st.k = C.statMult(e.lv, e.evo) * (st.boss ? 1.35 : 1.65); return loadout(st); });
+        const score = w => set.reduce((s, c) => { const t = trialBot(c, seed => A.createBot({ seed, w }), n); return s + t.margin + t.wins / n; }, 0) / set.length;
+        let best = Object.assign({}, A.W), top = score(best); console.log('start', top.toFixed(3));
+        const until = Date.now() + 1000 * Number(a1 || 120), keys = Object.keys(best); let i = 0, stale = 0;
+        while (Date.now() < until && stale < keys.length * 1.5) {
+            const k = keys[(i++ * 7) % keys.length]; let hit = false;
+            for (const f of [0.6, 1.6]) { const w = Object.assign({}, best, { [k]: best[k] ? Math.round(best[k] * f * 1000) / 1000 : 0.2 }); if (k === 'rnd' && w[k] > 0.5 || k === 'aa' && w[k] > 1) continue; const s = score(w); if (s > top + 0.01) { top = s; best = w; hit = true; console.log(k, w[k], top.toFixed(3)); break; } }
+            stale = hit ? 0 : stale + 1;
+        }
+        console.log(JSON.stringify(best));
+    };
+    cmds.tune = () => {
+        const n = Number(a2) || 10, only = a3 ? a3.split(',') : null;
+        stagesOf(a1).filter(s => !only || only.includes(s.id)).forEach(st => {
+            const e = P.expected(st.index), p = st.kit ? C.statMult(st.kit.lv, st.kit.evo) : C.statMult(e.lv, e.evo), cfg = loadout(st);
+            let pick = null, line = '';
+            for (let f = st.index < 3 ? 0.8 : 0.9; f < 6; f *= 1.1) {
+                st.k = Math.round(p * f * 100) / 100;
+                const x = trial(cfg, 'expert', 6), c = x.wins < 6 ? { wins: 0 } : trial(cfg, 'clumsy', n);
+                line += ` ${st.k}:${x.wins}/${c.wins}`;
+                if (x.wins >= 6 && c.wins / n >= target(st)) pick = st.k; else if (x.wins < 4 || c.wins / n < target(st) - 0.25) break;
+            }
+            st.k = pick || Math.round(p * 0.9 * 100) / 100;
+            console.log(st.id, pick ? 'K=' + pick : 'NO K', (st.k / p).toFixed(2), line);
+        });
+        saveK();
     };
     if (!cmds[cmd]) { console.log('commands: ' + Object.keys(cmds).join(' ')); process.exit(1); }
     cmds[cmd](); console.log(`${Math.round((Date.now() - t0) / 100) / 10}s`);

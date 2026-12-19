@@ -17,7 +17,7 @@
 
     const HZ = D.HZ, FIELD = D.FIELD, ROOF_Y = D.ROOF_Y, AIM = D.AIM;
     const FOE_X = FIELD - 36, ROOF_X0 = 70, ROOF_X1 = 960;
-    const MAX_OURS = 18, MAX_FOES = 34, MAX_ACTIONS = 6000, BURST = 12;
+    const MAX_OURS = 18, MAX_FOES = 34, MAX_ACTIONS = 5500, BURST = 12;
     const MAX_TICKS = { campaign: 6 * 60 * HZ, hard: 6 * 60 * HZ, daily: 16 * 60 * HZ, tower: 45 * 60 * HZ };
     const ACTIONS = { deploy: 0, upgrade: 1, fire: 2, order: 3, ability: 4, relic: 5, end: 6, dbgMoney: 90, dbgKill: 91, dbgSpawn: 92, dbgSkip: 93, dbgFreeze: 94, dbgBoss: 95, dbgRelic: 96, dbgWin: 97 };
     const REAR = 2; // เลนพิเศษตอนโดนล้อม: ลงถนนแล้วหันหลัง
@@ -133,6 +133,9 @@
         g.money = (stage.money === undefined ? D.WALLET.start : stage.money) + g.parts.gas * D.PARTS.gas.step + g.m.floorMoney;
         g.kHp = stage.k * g.m.foeHp; g.kAtk = (1 + (stage.k - 1) * 0.8) * g.m.foeAtk;
         g.baseMax = g.base = Math.round(stage.base * stage.k);
+        // คลื่นมาไม่ตรงเวลาเป๊ะทุกรอบ (±0.7 วินาที) เล่นซ้ำแล้วไม่ท่องจำ
+        g.spawns = stage.spawns.map(function (s, i) { return { at: max(20, s.at + floor(rnd(g.rs) * 28) - 14), type: s.type, lane: s.lane, i: i }; }).sort(function (a, b) { return a.at - b.at || a.i - b.i; });
+        g.altLane = rnd(g.rs) < 0.5 ? 0 : 1;
         g.bossesLeft = 0;
         stage.spawns.forEach(function (s) { if (D.BOSSES[s.type]) g.bossesLeft++; });
         g.baseOpen = !g.bossesLeft && !tw.survive;
@@ -1096,7 +1099,7 @@
 
     function stepWaves(g) {
         const st = g.stage, T = g.stageTick;
-        while (g.spawnI < st.spawns.length && st.spawns[g.spawnI].at <= T) { const s = st.spawns[g.spawnI++]; g.waiting.push({ at: T, type: s.type, lane: s.lane, k: 1, code: true }); }
+        while (g.spawnI < g.spawns.length && g.spawns[g.spawnI].at <= T) { const s = g.spawns[g.spawnI++]; g.waiting.push({ at: T, type: s.type, lane: s.lane, k: 1, code: true }); }
         const lp = st.loop;
         if (lp && T >= lp.from && (T - lp.from) % lp.every === 0) { const n = g.loopN++; lp.spawns.forEach(function (s) { g.waiting.push({ at: T + s.at, type: s.type, lane: s.lane, k: 1 + n * (lp.grow === undefined ? 0.07 : lp.grow), code: true }); }); }
         if (g.waiting.length && !g.frozen) {
@@ -1432,7 +1435,7 @@
     /** คลื่นที่กำลังมา (ให้ UI ขึ้นรูปเตือนล่วงหน้า) */
     function forecast(g, ahead) {
         const until = g.stageTick + (ahead || 6 * HZ), out = [];
-        for (let i = g.spawnI; i < g.stage.spawns.length && g.stage.spawns[i].at <= until; i++) out.push({ type: g.stage.spawns[i].type, lane: g.stage.spawns[i].lane, inTicks: g.stage.spawns[i].at - g.stageTick });
+        for (let i = g.spawnI; i < g.spawns.length && g.spawns[i].at <= until; i++) out.push({ type: g.spawns[i].type, lane: g.spawns[i].lane, inTicks: g.spawns[i].at - g.stageTick });
         g.waiting.forEach(function (w) { if (w.at <= until) out.push({ type: w.type, lane: w.lane, inTicks: max(0, w.at - g.stageTick) }); });
         return out;
     }

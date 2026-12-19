@@ -11,8 +11,12 @@
 })(typeof self !== 'undefined' ? self : this, function (D, C, S) {
     'use strict';
     const HZ = C.HZ, abs = Math.abs, max = Math.max, min = Math.min;
-    const EXPERT = { every: 7, delay: 5, slip: 0, aim: 0, notice: 1, lanes: true, orders: true, cannon: true, ability: true, upgrade: true, counter: true };
+    const EXPERT = { every: 6, jitter: 3, delay: 5, slip: 0, aim: 0, notice: 1, lanes: true, orders: true, cannon: true, ability: true, upgrade: true, counter: true };
 
+    // น้ำหนักการตัดสินใจ · หาจาก scripts/soi-autoplayer.js learn
+    const W = { fore: 0.18, el: 0.96, aa: 0.48, lack: 0.9, bare: 0.6, splash: 0.08, costExp: 0.25, dangerExp: 0.25, waitMax: 9, waitCost: 0.05, rnd: 0.2, upNeed: 112, saveNeed: 12, dangerR: 1.1, dangerX: 252, charge: 1.5, retreat: 0.55, hold: 0.85, hurt: 0.5, shot0: 0.9, shot1: 1.4, shot2: 3.2, needK: 1.15 };
+    /** ยกกำลังเศษส่วนด้วย sqrt เท่านั้น (ผลเท่ากันทุก browser) */
+    function root(x, e) { const a = Math.sqrt(x), b = Math.sqrt(a), c = Math.sqrt(b); let n = Math.round(e * 8), v = 1; while (n >= 4) { v *= a; n -= 4; } if (n >= 2) { v *= b; n -= 2; } return n ? v * c : v; }
     const FRONT = { tank: 1, melee: 0.75, siege: 0.9, summoner: 0.6, assassin: 0.35, support: 0.15, ranged: 0, splash: 0, healer: 0 };
     const UTIL = { howl: 0.25, crow: 0.7, fish: 1.1, coffee: 0.6, raincall: 0.5, shell: 0.25, sticky: 0.5, venom: 0.8, sweep: 0.3, stampede: 0.35, stomp: 0.4, backstab: 0.45, duel: 0.35, snatch: 0.35, carry: 0.1, reflect: 0.35, drain: 0.3, headbutt: 0.25, dig: 0.25, seeds: 0.2, coconut: 0.5, droppings: 0.4, pickpocket: 0.15, mimic: 0.1 };
     /** ค่าประมาณพลังของตัวหนึ่ง (√ เลือด x แรงตี) */
@@ -23,14 +27,14 @@
         const o = Object.assign({}, EXPERT, opts || {});
         const r = { a: C.hashString('bot' + (o.seed || '')) };
         const rand = function () { r.a = (r.a + 0x6D2B79F5) >>> 0; let t = r.a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-        const queue = [], seen = {};
+        const queue = [], seen = {}, w = Object.assign({}, W, o.w || {});
         let next = 10, saving = false;
 
         function field(g) { // ภาพรวมสนามต่อเลน (2 = ข้างหลังตอนโดนล้อม)
             const L = [0, 1, 2].map(function () { return { us: 0, foe: 0, front: g.cartX, foeFront: C.FIELD, n: 0, m: 0, air: 0, armour: 0, tank: 0, back: 0, el: { spicy: 0, sweet: 0, sour: 0 }, shot: 0, under: 0, heal: 0 }; });
             g.A.forEach(function (u) { if (u.still || u.escort || u.ride) return; const l = L[u.rear ? 2 : u.lane], p = bodyPower(u); l.us += p; l.n++; if (!u.rear && u.x > l.front) l.front = u.x; l.tank += u.hp * (FRONT[u.T.role] || 0); if (u.range > 90) l.back++; if (u.T.role === 'healer') l.heal++; });
             g.B.forEach(function (u) { if (u.fort) { L[u.lane].fort = true; return; } const l = L[u.rear ? 2 : u.lane], p = bodyPower(u) * (u.rear ? 1 : 1 + (C.FIELD - u.x + g.cartX) / 1400); l.foe += p; l.m++; if (u.x < l.foeFront) l.foeFront = u.x; if (u.air) l.air += p; l.armour += u.armour; l.el[u.el] += p; if (u.range > 90) l.shot += p; if (u.T.skills && u.T.skills[0] && u.T.skills[0].id === 'burrow') l.under += p; });
-            if (o.counter) C.forecast(g, 5 * HZ).forEach(function (w) { const T = D.ENEMIES[w.type] || D.BOSSES[w.type]; const p = Math.sqrt(T.hp * g.kHp * T.atk * g.kAtk / T.cd * HZ) * 0.6, i = w.lane === 'b' ? 2 : w.lane === 'r' && g.lanes > 1 || w.lane === 1 ? 1 : 0; L[i].foe += p; L[i].el[g.stage.el || T.el] += p; if (T.air) L[i].air += p; });
+            if (o.counter && o.fore !== false) C.forecast(g, 5 * HZ).forEach(function (q) { const T = D.ENEMIES[q.type] || D.BOSSES[q.type]; const p = Math.sqrt(T.hp * g.kHp * T.atk * g.kAtk / T.cd * HZ) * w.fore, i = q.lane === 'b' ? 2 : q.lane === 'r' && g.lanes > 1 || q.lane === 1 ? 1 : 0; L[i].foe += p; L[i].el[g.stage.el || T.el] += p; if (T.air) L[i].air += p; });
             return L;
         }
         function say(g, name, arg) { queue.push({ at: g.tick + o.delay, name: name, arg: arg }); return true; }
@@ -71,11 +75,11 @@
             const t = g.train;
             if (t && t.warn > 0 && t.warn < 60) { let a = 0; g.A.forEach(function (u) { if (u.lane === 0 && !u.air && !u.rear && u.x > t.x0 - 60 && u.x < t.x1 + 20) a++; }); if (a) return g.A.some(function (u) { return u.lane === 0 && u.x > t.x0; }) ? 3 : 2; }
             if (g.tw.survive) return us > foe * 1.6 ? 0 : 2;
-            if (foe > 0 && us < foe * 0.55 && front > g.cartX + 330) return 3;
+            if (foe > 0 && us < foe * w.retreat && front > g.cartX + 330) return 3;
             if (g.order === 3 && us < foe * 0.95 && front > g.cartX + 130) return 3;
-            if (hurt >= 3 && hurt > n * 0.5 && front > g.cartX + 260 && us < foe * 1.2) return 3;
-            if (us > foe * 1.5 + 60) return 1;
-            if (us < foe * 0.85) return 2;
+            if (hurt >= 3 && hurt > n * w.hurt && front > g.cartX + 260 && us < foe * 1.2) return 3;
+            if (us > foe * w.charge + 60) return 1;
+            if (us < foe * w.hold) return 2;
             return 0;
         }
 
@@ -83,7 +87,7 @@
         function shot(g) {
             const boss = g.B.filter(function (b) { return b.boss; })[0], dish = g.dish, R = dish.radius * g.m.shellRadius;
             if (boss && boss.T.id === 'cable' && boss.phase >= 1 && g.shots < 2 && !g.teles.some(function (t) { return t.kind === 'overload'; })) return false;
-            let best = null, score = g.shots >= g.shotMax ? 0.9 : g.shots === 2 ? 1.4 : 2;
+            let best = null, score = g.shots >= g.shotMax ? w.shot0 : g.shots === 2 ? w.shot1 : w.shot2;
             const spots = g.B.filter(function (u) { return !u.under && !u.fort; });
             for (let i = 0; i < spots.length; i++) {
                 const c = spots[i]; let s = 0;
@@ -117,15 +121,15 @@
             if (lane === 1 && T.lanes === 's') return -1;
             let p = cardPower(T, c.mult);
             if (id === 'mimic') { const b = g.lastDeployed; p = b ? cardPower(b.T, b.mult) * (c.tr.echo ? 1.2 : 0.8) : 40; if (lane === 1 && b && b.T.lanes === 's') return -1; }
-            if (!o.counter) return p * (0.6 + rand() * 0.8);
+            if (!o.counter || o.smart === false) return p * (0.6 + rand() * 0.8);
             let e = 0, t = 0; D.ELEMENT_IDS.forEach(function (k) { t += l.el[k]; e += l.el[k] * C.elemMult(T.el, k); });
-            if (t) p *= 1 + (e / t - 1) * 0.6;
+            if (t) p *= 1 + (e / t - 1) * w.el;
             const airShare = l.foe ? min(1, l.air / l.foe) : 0;
-            if (!T.aa) p *= 1 - airShare * 0.8;
+            if (!T.aa) p *= 1 - airShare * w.aa;
             const fr = FRONT[T.role] || 0, lack = max(0, 1 - l.tank / (550 * g.pow));
-            p *= 1 + fr * lack * 0.9;
-            if (fr < 0.3 && l.tank < 200 * g.pow && !T.air) p *= 0.6;
-            if (T.splash || id === 'sweep' || id === 'stomp') p *= 1 + min(0.5, l.m * 0.08);
+            p *= 1 + fr * lack * w.lack;
+            if (fr < 0.3 && l.tank < 200 * g.pow && !T.air) p *= w.bare;
+            if (T.splash || id === 'sweep' || id === 'stomp') p *= 1 + min(0.5, l.m * w.splash);
             if (id === 'fish') p *= l.n >= 2 ? (l.heal ? 0.5 : 1.25) : 0.25;
             if (id === 'crow' || id === 'coffee' || id === 'raincall') p *= l.n >= 2 ? (g.A.some(function (u) { return u.type === T.id; }) ? 0.5 : 1.2) : 0.4;
             if (id === 'dig') p *= 1 + min(0.8, l.under / (l.foe + 1));
@@ -136,13 +140,13 @@
             if (id === 'stampede' && l.m < 2) p *= 0.7;
             if (T.role === 'siege') p *= g.baseOpen && l.foe < l.us ? 1.35 : 0.9;
             const sale = C.cost(g, i) / T.cost;
-            return p / sale;
+            return p / sale * (1 - w.rnd + rand() * 2 * w.rnd);
         }
         function spendPlan(g, L) {
             const lanes = !o.lanes ? [0] : g.tw.twoside ? (g.lanes > 1 ? [0, 1, 2] : [0, 2]) : g.lanes > 1 ? [0, 1] : [0];
             let lane = 0, need = -1e9, danger = false;
             lanes.forEach(function (l) {
-                const f = L[l]; let n = f.foe * 1.15 - f.us;
+                const f = L[l]; let n = f.foe * w.needK - f.us;
                 if (f.foeFront < g.cartX + 330 && l < 2 || l === 2 && f.m) n += 60 + f.foe * 0.4;
                 if (f.foe > 0 && f.us === 0) n += 50;
                 if (g.lock && g.lock.lane === l) n -= 1e6;
@@ -151,13 +155,13 @@
                 if (g.tw.escort && l === 0) n += 60;
                 if (f.fort) n += 25;
                 if (n > need) { need = n; lane = l; }
-                if (f.foe > f.us * 1.1 && f.foeFront < g.cartX + 420) danger = true;
+                if (f.foe > f.us * w.dangerR && f.foeFront < g.cartX + w.dangerX) danger = true;
             });
             // ลงทุนตอนไม่โดนกดดัน
             const price = D.WALLET.price[g.wallet];
-            if (o.upgrade && price !== undefined && !g.tw.noincome && !danger && need < 70 + g.stageTick / 60 && g.stage.time * HZ - g.stageTick > 50 * HZ && g.base > g.baseMax * 0.3) {
+            if (o.upgrade && price !== undefined && !g.tw.noincome && !danger && need < w.upNeed * g.pow + g.stageTick / 60 && g.stage.time * HZ - g.stageTick > 50 * HZ && g.base > g.baseMax * 0.3) {
                 if (g.money >= price) { saving = false; return say(g, 'upgrade', 0); }
-                if (need < 20 && g.A.length >= 1 + g.wallet) { saving = true; return false; }
+                if (need < w.saveNeed && g.A.length >= 1 + g.wallet) { saving = true; return false; }
             }
             saving = false;
             if (g.tw.noincome && need < -60 && g.money < 400) return false;
@@ -167,8 +171,8 @@
                 if (g.deck[i].cd > 26) continue;
                 const p = C.cost(g, i); if (p > g.cap) continue;
                 let s = cardScore(g, i, lane, L); if (s < 0) continue;
-                if (g.money < p) { const wait = (p - g.money) / max(1, g.income); if (danger && wait > 1.5) continue; if (wait > 9) continue; s *= 1 - wait * 0.05; }
-                s /= Math.sqrt(Math.sqrt(p)) * (danger ? Math.sqrt(Math.sqrt(p)) : 1);
+                if (g.money < p) { const wait = (p - g.money) / max(1, g.income); if (danger && wait > 1.5) continue; if (wait > w.waitMax) continue; s *= max(0.1, 1 - wait * w.waitCost); }
+                s /= root(p, w.costExp + (danger ? w.dangerExp : 0));
                 if (s > score) { score = s; best = i; }
             }
             if (best < 0) return false;
@@ -191,7 +195,7 @@
         }
         function think(g) {
             const L = field(g);
-            if (o.orders && g.orderT === 0) { const w = wantOrder(g, L); if (w !== g.order) { say(g, 'order', w); return; } }
+            if (o.orders && g.orderT === 0) { const want = wantOrder(g, L); if (want !== g.order) { say(g, 'order', want); return; } }
             if (o.ability && g.abilityT === 0 && useAbility(g, L)) return;
             if (o.cannon && g.shots > 0 && g.shells.length < 2 && shot(g)) return;
             spendPlan(g, L);
@@ -212,5 +216,5 @@
     }
     const RELIC_VALUE = { goldTooth: 9, cursedCoin: 7, bigMenu: 9, bloodMoon: 7, vampireFang: 9, holyThread: 8, coffeePot: 5, brokenScale: 7, iceBucket: 5, repairKit: 8, rapidWok: 6, spareWheel: 8, limeCrate: 6, spicyPaste: 6, palmSugar: 6, crowdDrum: 7, manhole: 6, roofTile: 6, nightPass: 7, luckyPaw: 7, thickShell: 5, oldShoe: 4, calmDoll: 5, fishBone: 6 };
     function pickRelic(g) { let b = 0, s = -1; g.offer.forEach(function (id, i) { let v = RELIC_VALUE[id] || 4; if (id === 'spicyPaste' || id === 'palmSugar' || id === 'limeCrate') { const el = { spicyPaste: 'spicy', palmSugar: 'sweet', limeCrate: 'sour' }[id]; v = 2 + 2 * g.deck.filter(function (c) { return c.T.el === el; }).length; } if (v > s) { s = v; b = i; } }); if (g.cart < g.cartMax * 0.35 && s < 8) return 3; return b; }
-    return { createBot, EXPERT, cardPower, bodyPower };
+    return { createBot, EXPERT, W, cardPower, bodyPower };
 });
