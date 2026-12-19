@@ -7,7 +7,7 @@
 "1-6": {"deck":["goat","macaque","dog","otter","cobra","squirrel"],"dish":"ice","ability":"airhorn","branches":{}},
 "1-7": {"deck":["goat","cobra","dog","macaque","turtle","squirrel"],"dish":"ice","ability":"airhorn","branches":{}},
 "1-9": {"deck":["goat","macaque","dog","otter","cat","buffalo"],"dish":"sticky","ability":"airhorn","branches":{}},
-"1-10": {"deck":["dog","macaque","turtle","cobra","squirrel","otter"],"dish":"sticky","ability":"feast","branches":{},"three":{"deck":["goat","buffalo","turtle","cobra","squirrel","otter"],"dish":"ice","ability":"feast","branches":{}}},
+"1-10": {"deck":["dog","macaque","turtle","cobra","squirrel","otter"],"dish":"sticky","ability":"feast","branches":{},"three":{"deck":["squirrel","goat","gecko","dog","cat","mynah"],"dish":"chilli","ability":"airhorn","branches":{}}},
 "2-1": {"deck":["goat","buffalo","macaque","otter","squirrel","bat"],"dish":"ice","ability":"airhorn","branches":{}},
 "2-2": {"deck":["monitor","macaque","otter","cat","gecko","mynah"],"dish":"ice","ability":"airhorn","branches":{},"three":{"deck":["monitor","macaque","otter","cat","gecko","mynah"],"dish":"ice","ability":"airhorn","branches":{}}},
 "2-3": {"deck":["goat","macaque","monitor","otter","frog","turtle"],"dish":"ice","ability":"airhorn","branches":{}},
