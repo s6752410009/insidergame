@@ -386,6 +386,10 @@ test('40 levels in 5 districts, bosses at 8, unique names and lessons, valid eve
         }
     });
 });
+test('main goals vary: at most 12 platoon levels, never 3 of one goal in a row', () => {
+    assert.ok(L.LEVELS.filter(l => l.goal.type === 'platoons').length <= 12);
+    L.LEVELS.forEach((l, i, all) => assert.ok(i < 2 || all[i - 1].goal.type !== l.goal.type || all[i - 2].goal.type !== l.goal.type, l.id + ' repeats ' + l.goal.type));
+});
 test('every level: winnable, 3 stars reachable, idle loses; difficulty rises', () => {
     const seeds = 16, byDistrict = [], rows = [];
     L.LEVELS.forEach(l => {
@@ -396,9 +400,10 @@ test('every level: winnable, 3 stars reachable, idle loses; difficulty rises', (
         const t = a.timer = A.assessTimer(l.id, seeds, FULL ? null : [4, 6, 9, 10, 20]), cap = l.district === 1 ? (l.boss ? 0.35 : 0.75) : (l.boss ? 0.1 : 0.35);
         assert.ok(t.wins <= seeds * cap, `${l.id} falls to a ${t.sec} s timer: ${t.wins}/${seeds}`);
         if (l.district > 1) assert.equal(t.star3, 0, l.id + ' gives a timer 3 stars');
-        let three = a.stars.includes(3);
-        for (let i = seeds + 1; i <= 40 && !three; i++) three = A.playRun({ mode: 'campaign', levelId: l.id, seed: 's' + i }, 'expert').result.stars === 3;
-        assert.ok(three, l.id + ' 3 stars never reached');
+        assert.ok(a.stars.filter(s => s === 3).length >= seeds * 0.3, `${l.id} expert gets 3 stars ${a.stars.filter(s => s === 3).length}/${seeds}`);
+        // มือใหม่ที่อ่านรถต้องชนะคนกดตามเวลาชัดเจน และไม่มีด่านไหนยากเกินไป
+        assert.ok(a.clumsyWins >= t.wins + (l.boss ? 0 : seeds * 0.15), `${l.id} clumsy ${a.clumsyWins} vs timer ${t.wins}`);
+        if (!l.boss) assert.ok(a.clumsyWins >= seeds * 0.35, `${l.id} clumsy ${a.clumsyWins}/${seeds}`);
         const d = byDistrict[l.district] = byDistrict[l.district] || { n: 0, c: 0, b: 0, t: 0 };
         if (l.boss) d.b = a.clumsyWins / seeds; else { d.n++; d.c += a.clumsyWins / seeds; d.t += a.timer.wins / seeds; }
         rows.push([l.id, l.name, l.teach, a]);
@@ -408,7 +413,7 @@ test('every level: winnable, 3 stars reachable, idle loses; difficulty rises', (
         rows.forEach(([id, name, teach, a]) => console.log(`| ${id} | ${name} | ${teach} | ${Math.round(100 * a.expertWins / seeds)}% | ${Math.round(100 * a.stars.filter(s => s === 3).length / seeds)}% | ${Math.round(100 * a.clumsyWins / seeds)}% | ${Math.round(100 * a.timer.wins / seeds)}% (${a.timer.sec} s) | ${(a.clumsyStars / seeds).toFixed(1)} |`));
     }
     console.log('    clumsy win rate by district:', [1, 2, 3, 4, 5].map(i => `${Math.round(rate(i) * 100)}% (boss ${Math.round(byDistrict[i].b * 100)}%, timer ${Math.round(byDistrict[i].t / byDistrict[i].n * 100)}%)`).join(' · '));
-    assert.ok(rate(1) > 0.75, 'district 1 must forgive beginners'); assert.ok(rate(5) < rate(1) - 0.2 && rate(5) < rate(3));
+    [0.8, 0.65, 0.6, 0.55, 0.45].forEach((min, i) => assert.ok(rate(i + 1) >= min, `district ${i + 1} clumsy ${rate(i + 1)}`)); assert.ok(rate(5) < rate(1) - 0.2 && rate(5) < rate(3));
     for (let i = 1; i <= 5; i++) assert.ok(rate(i) > byDistrict[i].t / byDistrict[i].n + 0.1, 'a clumsy reader must beat a timer in district ' + i), assert.ok(byDistrict[i].b <= rate(i) + 0.01, 'boss ' + i + ' easier than its district');
 });
 
