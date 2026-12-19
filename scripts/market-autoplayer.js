@@ -1,0 +1,232 @@
+#!/usr/bin/env node
+/**
+ * ผู้เล่นจำลองของ "ตลาดนัดไม่มีวันหลับ" — พิสูจน์จังหวะเกมและสมดุล (ไม่แตะเซิร์ฟเวอร์หรือข้อมูลจริง)
+ *
+ *   node scripts/market-autoplayer.js                 ตารางสรุปทุกแบบ 30 วัน
+ *   node scripts/market-autoplayer.js first           20 นาทีแรกแบบละเอียด
+ *   node scripts/market-autoplayer.js styles|ablate|stalls|race
+ */
+const C = require('../public/js/solo/market-core');
+const D = require('../public/js/solo/market-defs');
+const E = require('../public/js/solo/market-events');
+const N = require('../public/js/solo/market-num');
+const L = require('../public/js/solo/market-layout');
+const R = require('../public/js/solo/market-race');
+
+const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+const START = Date.UTC(2027, 0, 18, 11, 0); // จันทร์ 18:00 ไทย ไม่ใช่ช่วงเทศกาล
+
+// ---------- ลำดับลงทักษะแต่ละสาย ----------
+const BUILDS = {
+    active: ['shout', 'shout', 'lungs', 'water', 'shout', 'shout', 'combo', 'water', 'host', 'host', 'host', 'host', 'golden', 'longgold', 'capActive', 'golden', 'longgold', 'lungs', 'water', 'golden', 'combo', 'longgold', 'combo', 'lungs'],
+    premium: ['sign', 'sign', 'curate', 'sign', 'sign', 'member', 'craft', 'member', 'private', 'brand', 'private', 'brand', 'private', 'brand', 'capPremium', 'brand', 'curate', 'craft', 'member', 'polite', 'curate', 'craft', 'polite', 'polite'],
+    offline: ['list', 'list', 'box', 'list', 'list', 'auto', 'welcome', 'box', 'night', 'night', 'night', 'word', 'word', 'auto', 'capOffline', 'word', 'word', 'auto', 'welcome', 'box', 'rest', 'welcome', 'rest', 'rest']
+};
+const NEXT = { active: ['premium', 'offline'], premium: ['offline', 'active'], offline: ['premium', 'active'] };
+const buildOf = style => BUILDS[style].concat(...NEXT[style].map(b => BUILDS[b].filter(id => D.SKILLS[id].at < 14)));
+
+const POLICY = { buy: 'smart', layout: true, staff: 'smart', events: 'smart', spec: 'smart', skills: 'premium', tap: true, orders: true, treat: true, collect: 'smart', cards: 'smart', expand: true };
+const MINDLESS = { buy: 'cheapest', layout: false, staff: 'first', events: 'ignore', spec: 'first', skills: 'first', tap: false, orders: false, treat: false, collect: 'first', cards: 'first', expand: true };
+
+const act = (S, a, t) => C.apply(S, a, t);
+const base = S => C.rates(S, S.t, 'base').total;
+/** รายได้เฉลี่ยข้ามช่วงเวลาข้างหน้า (ผังที่ดีต้องดีตอนไม่อยู่ด้วย) */
+const score = S => C.rates(S, S.t, 'base').total * 2 + C.rates(S, S.t + 70 * MIN, 'base').total;
+
+function improveLayout(S) {
+    const g = C.grid(S), cells = [];
+    for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) cells.push(r * D.COLS + c);
+    let best = score(S), tries = 0, changed = false;
+    for (let pass = 0; pass < 3; pass++) {
+        let moved = false;
+        for (const id of C.placedIds(S)) for (const cell of cells) {
+            const from = S.stalls[id].cell;
+            if (cell === from) continue;
+            const other = C.placedIds(S).find(o => S.stalls[o].cell === cell);
+            S.stalls[id].cell = cell; if (other) S.stalls[other].cell = from;
+            const now = score(S); tries++;
+            if (now > best * 1.002) { best = now; moved = changed = true; }
+            else { S.stalls[id].cell = from; if (other) S.stalls[other].cell = cell; }
+        }
+        if (!moved) break;
+    }
+    if (changed) { const map = {}; C.placedIds(S).forEach(id => { map[id] = S.stalls[id].cell; }); act(S, { a: 'layout', map }); S.st.moved = (S.st.moved || 0) + 1; }
+}
+function smartStaff(S) {
+    Object.keys(S.staff).forEach(id => { S.staff[id].at = null; });
+    const people = Object.keys(S.staff), stalls = C.placedIds(S);
+    const r = C.rates(S, S.t, 'base'), order = stalls.slice().sort((a, b) => r.stalls[b].inc - r.stalls[a].inc);
+    const free = new Set(people);
+    for (const s of order) { // แผงรายได้สูงเลือกคนก่อน
+        let best = null, bestV = -1;
+        for (const p of free) { S.staff[p].at = s; const v = score(S); S.staff[p].at = null; if (v > bestV) { bestV = v; best = p; } }
+        if (!best) break;
+        act(S, { a: 'staff', st: best, s }); free.delete(best);
+    }
+}
+function fxValue(S, fx, online) {
+    const b = base(S), w = online ? .9 : .6;
+    return (fx || []).reduce((v, f) => {
+        if (f.cash) v += f.cash;
+        if (f.buff) { S.buffs.push({ k: f.buff[0], m: f.buff[1], until: S.t + 1e9, src: 'x' }); const on = C.rates(S, S.t, 'on').total; S.buffs.pop(); v += (on / C.rates(S, S.t, 'on').total - 1) * f.buff[2] * w; }
+        if (f.tix) v += f.tix * 4; if (f.fame) v += f.fame * .45; if (f.mood) v += f.mood * .35; if (f.xp) v += f.xp * 2.4;
+        if (f.lvl) v += f.lvl * 2.2; if (f.proj) v += f.proj * 1.3; if (f.staff) v += 500;
+        return v;
+    }, 0) * (b > 0 ? 1 : 1);
+}
+function choiceValue(S, ch, online) { return (ch.p ? ch.p * fxValue(S, ch.fx, online) + (1 - ch.p) * fxValue(S, ch.alt, online) : fxValue(S, ch.fx, online)) - (ch.cost || 0); }
+function decide(S, policy, online) {
+    if (!S.ev || policy.events === 'ignore') return;
+    const list = E.EVENTS[S.ev.id].choices.map((ch, c) => ({ c, ch })).filter(x => C.choiceOpen(S, x.ch) && C.choiceNeed(S, x.ch.need));
+    list.sort((a, b) => choiceValue(S, b.ch, online) - choiceValue(S, a.ch, online));
+    for (const x of list) { const r = act(S, { a: 'event', n: S.ev.n, c: x.c }); if (r.ok) { S._choices = S._choices || {}; const k = r.id + ':' + x.c; S._choices[k] = (S._choices[k] || 0) + 1; return; } }
+}
+function shop(S, policy) {
+    for (let guard = 0; guard < 60; guard++) {
+        const ex = C.gridCost(S), room = C.freeCell(S) >= 0;
+        if (policy.expand && ex && !room && N.gte(S.cash, ex)) { act(S, { a: 'expand' }); continue; }
+        let ids = D.STALL_IDS.filter(id => C.stallOpen(S, id) && (S.stalls[id] || room));
+        if (policy.buy === 'cheapest') {
+            ids.sort((a, b) => N.cmp(C.costOf(S, a, S.stalls[a] ? S.stalls[a].lv : 0, 1), C.costOf(S, b, S.stalls[b] ? S.stalls[b].lv : 0, 1)));
+            if (!act(S, { a: 'buy', s: ids[0], n: 1 }).ok) return; // ปุ่มถูกสุดไปเรื่อยๆ
+            for (let i = 0; i < 400; i++) { // เร่งเครื่อง: ซื้อถูกสุดต่อเนื่อง
+                ids = D.STALL_IDS.filter(id => C.stallOpen(S, id) && (S.stalls[id] || C.freeCell(S) >= 0));
+                let m = null, mc = null;
+                ids.forEach(id => { const c = C.costOf(S, id, S.stalls[id] ? S.stalls[id].lv : 0, 1); if (!mc || N.cmp(c, mc) < 0) { mc = c; m = id; } });
+                if (!act(S, { a: 'buy', s: m, n: 1 }).ok) return;
+            }
+            continue;
+        }
+        const r = C.rates(S, S.t, 'base');
+        ids = ids.map(id => ({ id, v: C.bestValue(S, id, r) })).sort((a, b) => b.v - a.v);
+        const top = ids[0];
+        if (!top) return;
+        const s = S.stalls[top.id], far = s ? C.nextMilestone(s.lv) - s.lv : 1;
+        if (act(S, { a: 'buy', s: top.id, n: far <= 12 ? far : Math.min(5, far) }).ok) continue;
+        // ของที่คุ้มที่สุดยังไม่พอ: ซื้อของที่ถูกกว่ามากๆ ไปก่อน
+        const small = ids.find(x => x.id !== top.id && C.maxBuy(S, x.id, 1) && N.ratio(C.costOf(S, x.id, S.stalls[x.id] ? S.stalls[x.id].lv : 0, 1), C.costOf(S, top.id, s ? s.lv : 0, 1)) < .15);
+        if (!small || !act(S, { a: 'buy', s: small.id, n: 1 }).ok) return;
+    }
+}
+function doSkills(S, policy) {
+    if (!C.has(S, 'skills') || policy.skills === 'none') return;
+    const order = policy.skills === 'first' ? Object.keys(D.SKILLS) : buildOf(policy.skills);
+    for (let guard = 0; guard < 60 && C.spent(S) < C.skillPoints(S); guard++) {
+        if (policy.skills === 'first') { if (!order.some(id => act(S, { a: 'skill', id }).ok)) return; continue; }
+        const want = {}; let done = false;
+        for (const id of order) { want[id] = (want[id] || 0) + 1; if ((S.skills[id] || 0) < want[id] && act(S, { a: 'skill', id }).ok) { done = true; break; } }
+        if (!done) return;
+    }
+}
+const CARD_RANK = { active: ['mega', 'gong', 'map', 'menu', 'lights', 'uniform'], premium: ['menu', 'map', 'uniform', 'fan', 'lights', 'tables'], offline: ['cctv', 'safe', 'tables', 'lights', 'menu', 'map'] };
+function tryMove(S, policy) {
+    if (N.log10(S.life) < C.moveNeed(S)) return false;
+    const open = C.locsOpen(S).filter(x => x !== S.loc), offer = C.cardOffer(S);
+    const loc = policy.locs ? policy.locs(S, open) : open[open.length - 1];
+    const rank = CARD_RANK[policy.skills] || [];
+    const card = policy.cards === 'first' ? offer[0] : offer.slice().sort((a, b) => ((rank.indexOf(a) + 99) % 99) - ((rank.indexOf(b) + 99) % 99))[0];
+    return act(S, { a: 'move', loc, card }).ok;
+}
+/** หนึ่งจังหวะบนหน้าจอ */
+function tick(S, policy, mem, leaving) {
+    if (S.away && S.away.ms >= C.AWAY_MIN) {
+        const list = C.returnChoices(S);
+        act(S, { a: 'collect', c: policy.collect === 'first' ? 'cash' : S.tillMs < 40 * MIN && list.includes('tix') ? 'tix' : 'cash' });
+    }
+    decide(S, policy, !leaving);
+    if (policy.orders) { S.orders.forEach((o, i) => { if (o.done && !o.got) act(S, { a: 'order', i }); }); if (C.has(S, 'project') && S.proj.gave !== S.day) act(S, { a: 'donate' }); }
+    shop(S, policy);
+    doSkills(S, policy);
+    C.placedIds(S).forEach(id => {
+        const s = S.stalls[id];
+        if (s.lv < D.SPEC_LEVEL || s.spec) return;
+        let k = 1;
+        if (policy.spec === 'smart') { const v = [1, 2].map(x => { s.spec = x; const y = score(S); s.spec = 0; return y; }); k = v[1] > v[0] ? 2 : 1; mem.specs[id] = mem.specs[id] || [0, 0]; mem.specs[id][k - 1]++; }
+        act(S, { a: 'spec', s: id, k });
+    });
+    const sig = C.placedIds(S).length + '|' + S.grid + '|' + Object.keys(S.staff).length + '|' + S.loc + '|' + C.placedIds(S).filter(id => S.stalls[id].spec).length;
+    if (sig !== mem.sig || mem.slot !== Math.floor(S.t / (2 * HOUR))) {
+        mem.sig = sig; mem.slot = Math.floor(S.t / (2 * HOUR));
+        if (policy.layout) improveLayout(S);
+        if (policy.staff === 'smart' && C.has(S, 'staff')) { smartStaff(S); if (policy.layout) improveLayout(S); }
+        if (policy.staff === 'first') Object.keys(S.staff).forEach(st => { if (!S.staff[st].at) { const f = C.placedIds(S).find(id => !Object.keys(S.staff).some(p => S.staff[p].at === id)); if (f) act(S, { a: 'staff', st, s: f }); } });
+    }
+    if (policy.treat && S.tix >= 12) { const p = Object.keys(S.staff).filter(id => S.staff[id].at && C.staffLv(S.staff[id]) < 10).sort((a, b) => S.staff[b].xp - S.staff[a].xp)[0]; if (p) act(S, { a: 'treat', st: p }); else if (!S.ev && policy.events === 'smart') act(S, { a: 'use', k: 'event' }); }
+    if (policy.tap) {
+        const e = Math.floor(C.energyNow(S, S.t, C.bag(S)));
+        if (S.hype >= C.HYPE_FULL) act(S, { a: 'golden' });
+        if (e >= 8) act(S, { a: 'tap', n: Math.min(e, 60) });
+    }
+}
+
+// ---------- ตารางเวลาเข้าเล่น [นาทีของวันนับจากเริ่ม 18:00, ความยาวนาที] ----------
+const VISITS = {
+    casual: [[0, 4], [240, 3], [820, 3], [1080, 3]],
+    engaged: [[0, 12], [90, 8], [180, 10], [280, 8], [780, 8], [880, 6], [980, 8], [1080, 8], [1180, 8], [1300, 8], [1380, 6]],
+    neglect: [[0, 3]]
+};
+const FIRST = { casual: 20, engaged: 30, neglect: 10 }; // ครั้งแรกเล่นนานกว่าปกติ
+
+function simulate(opts) {
+    const policy = Object.assign({}, POLICY, opts.policy || {}), days = opts.days || 30, who = opts.who || 'casual', step = opts.step || 20000;
+    const S = C.create(START, { seed: opts.seed || 'sim', look: opts.look || 11 });
+    const out = { S, log: [], days: [], moves: [], mem: { specs: {}, sig: '' }, visits: [] };
+    const seen = new Set();
+    let played = 0, t = START;
+    const drain = (visit, at) => {
+        let fresh = 0;
+        S.news.forEach(n => {
+            const key = n.k + ':' + n.id + (n.lv ? ':' + n.lv : '');
+            if (n.k === 'order' || n.k === 'orderauto') return;
+            if (!seen.has(key) || n.k === 'loc') { seen.add(key); fresh++; out.log.push({ t: at - START, played, k: n.k, id: n.id, lv: n.lv }); }
+        });
+        S.news = [];
+        if (S.ev && !seen.has('ev:' + S.ev.id)) { seen.add('ev:' + S.ev.id); fresh++; out.log.push({ t: at - START, played, k: 'event', id: S.ev.id }); }
+        return fresh;
+    };
+    for (let day = 0; day < days; day++) {
+        for (const [at, len0] of VISITS[who]) {
+            const len = day === 0 && at === 0 ? FIRST[who] : len0, from = START + day * DAY + at * MIN;
+            if (from < t) continue;
+            t = from; C.advance(S, t); C.touch(S, t);
+            let fresh = 0;
+            for (let x = 0; x <= len * MIN; x += step) {
+                t = from + x; C.advance(S, t); C.touch(S, t);
+                tick(S, policy, out.mem, x + step > len * MIN);
+                fresh += drain(out.visits.length, t);
+                played += step;
+            }
+            if (tryMove(S, policy)) { out.moves.push((t - START) / DAY); drain(0, t); shop(S, policy); C.touch(S, t); }
+            out.visits.push({ day, fresh });
+        }
+        C.advance(S, START + (day + 1) * DAY - 1);
+        t = S.t;
+        out.days.push({ day: day + 1, total: N.log10(S.total), rate: Math.log10(base(S) + 1), power: Math.log10(S.rep), moves: S.moves, fame: S.fame.lv, stalls: Object.keys(S.stalls).length, staff: Object.keys(S.staff).length, cust: S.cust.length, ach: S.ach.length });
+    }
+    let gap = 0, worst = 0, worstAt = 0;
+    out.visits.forEach((v, i) => { if (v.fresh) gap = 0; else if (++gap > worst) { worst = gap; worstAt = v.day; } });
+    out.dry = worst; out.dryDay = worstAt; out.firstWeekDry = out.visits.filter(v => v.day < 7 && !v.fresh).length;
+    return out;
+}
+const pad = (x, n) => String(x).padEnd(n);
+function firstMinutes(who) {
+    const r = simulate({ who: who || 'casual', days: 1, step: 5000, policy: { layout: true } }), log = r.log.filter(x => x.t <= 20 * MIN && x.k !== 'ach');
+    let last = 0, gap = 0; log.forEach(x => { gap = Math.max(gap, x.t - last); last = x.t; });
+    return { log, gap: Math.max(gap, 20 * MIN - last) / MIN, run: r };
+}
+
+module.exports = { simulate, firstMinutes, improveLayout, smartStaff, choiceValue, fxValue, shop, POLICY, MINDLESS, BUILDS, buildOf, START, VISITS, score };
+
+if (require.main === module) {
+    const mode = process.argv[2] || 'all', t0 = Date.now();
+    const row = (name, r) => { const d = i => r.days[Math.min(r.days.length, i) - 1]; console.log(pad(name, 22), [1, 7, 14, 30].filter(i => i <= r.days.length).map(i => `d${i}: 10^${d(i).total.toFixed(1)} ย้าย${d(i).moves} Lv${d(i).fame} แผง${d(i).stalls} คน${d(i).staff}`).join(' | '), '| ย้ายวันที่', r.moves.map(x => x.toFixed(1)).join(','), '| แห้งสุด', r.dry, 'ครั้ง วัน', r.dryDay, 'สัปดาห์แรก', r.firstWeekDry); };
+    const days = Number(process.argv[3]) || 30;
+    if (mode === 'first') { const f = firstMinutes(); f.log.forEach(x => console.log((x.t / MIN).toFixed(2), x.k, x.id, x.lv || '')); console.log('ช่วงห่างสุด (นาที)', f.gap.toFixed(2)); }
+    if (mode === 'all') {
+        row('casual', simulate({ who: 'casual', days })); row('engaged', simulate({ who: 'engaged', days })); row('neglect', simulate({ who: 'neglect', days }));
+        row('mindless 4/วัน', simulate({ who: 'casual', policy: MINDLESS, days })); row('mindless 11/วัน', simulate({ who: 'engaged', policy: MINDLESS, days }));
+    }
+    if (mode === 'styles') for (const who of ['casual', 'engaged']) for (const skills of ['active', 'premium', 'offline']) row(who + ' ' + skills, simulate({ who, days, policy: { skills } }));
+    if (mode === 'ablate') for (const [n, p] of Object.entries({ full: {}, 'ไม่จัดผัง': { layout: false }, 'พนักงานมั่ว': { staff: 'first' }, 'ไม่มีพนักงาน': { staff: 'none' }, 'ไม่สนเหตุการณ์': { events: 'ignore' }, 'ไม่แตะ': { tap: false }, 'ซื้อถูกสุด': { buy: 'cheapest' }, 'spec แรกเสมอ': { spec: 'first' } })) row(n, simulate({ who: 'casual', days, policy: p }));
+    console.log('เวลา', Date.now() - t0, 'ms');
+}
