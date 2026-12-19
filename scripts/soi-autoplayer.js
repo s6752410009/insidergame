@@ -89,6 +89,7 @@ function spam(pick, up) {
 // ---------- เล่น ----------
 function play(cfg, profile, seed) {
     const g = C.createGame(Object.assign({}, cfg, { seed: String(seed) })), bot = typeof profile === 'string' ? PROFILES[profile](String(seed)) : profile;
+    if (cfg.give) { g.relics.push(...cfg.give); C.recalcMods(g); g.money += g.m.floorMoney; }
     let guard = 0;
     while (!g.over && guard++ < 60000) { bot.tick(g); C.step(g); }
     return { game: g, result: C.result(g) };
@@ -232,6 +233,59 @@ if (require.main === module) {
         const rows = []; for (let i = 0; i < 50; i += 10) rows.push('        ' + all.slice(i, i + 10).join(', '));
         fs.writeFileSync(STAGE_FILE, text.replace(block, 'const HARD_K = [\n' + rows.join(',\n') + '\n    ];'));
     };
+    /**
+     * ablate <placebo|twists|bosses|combos|skills|foes|clans|dishes|abilities|relics|modifiers> [seeds] [กรองชื่อ]
+     * เล่นคู่ seed เดียวกัน เปิด/ปิดของหนึ่งอย่าง ในความยากที่ก้ำกึ่ง (แพ้ชนะราวครึ่ง)
+     * เกมนี้แกว่งง่าย แค่ "ผลไม่เหมือนเดิม" ไม่พิสูจน์อะไร จึงดูว่าค่าเฉลี่ยของผลต่างห่างจากศูนย์กี่เท่าของความคลาดเคลื่อน (t)
+     * ผ่านเมื่อ |t| >= 2.8 ในตัววัดใดตัววัดหนึ่ง: m = ผลการรบ (margin) · k = ล้มศัตรูลบเสียพวก · placebo ต้องไม่ผ่าน
+     */
+    const ablate = (kind, n, filter) => {
+        const weak = [], rows = [], T0 = 2.8, K7 = C.statMult(7, 2) * 1.7;
+        const stat2 = l => { const m = l.reduce((s, x) => s + x, 0) / l.length, v = l.reduce((s, x) => s + (x - m) * (x - m), 0) / Math.max(1, l.length - 1); return { m, t: v ? m / Math.sqrt(v / l.length) : 0 }; };
+        const run = (cfg, seed, bot) => { const st = S.getStage(cfg.stageId, cfg.mode === 'hard'), k = st && st.k; if (cfg.k) st.k = cfg.k; const r = play(cfg, A.createBot(Object.assign({ seed }, bot)), seed); if (st) st.k = k; return r; };
+        const pair = (name, runs, o) => { // runs = [[cfgเปิด, cfgปิด, seed, optsของบอท]]
+            if (filter && !name.includes(filter)) return;
+            o = o || {}; const m = [], k = []; let same = 0;
+            runs.forEach(([a, b, seed, bot, bot2]) => { const x = run(a, seed, bot), y = run(b, seed, bot2 || bot), s1 = x.game.stats, s2 = y.game.stats, v = o.v || (r => margin(r.game)); if (x.game.tick === y.game.tick && s1.killed === s2.killed && x.game.cart === y.game.cart) same++; m.push(v(x) - v(y)); k.push((s1.killed - s1.lost - s2.killed + s2.lost) / 10); });
+            const A1 = stat2(m), B1 = stat2(k), ok = Math.abs(A1.t) >= T0 || Math.abs(B1.t) >= T0, f = x => (x >= 0 ? '+' : '') + x.toFixed(2);
+            rows.push(name); if (!ok) weak.push(name); console.log(name.padEnd(24), `same ${same}/${m.length}`.padEnd(12), 'm', f(A1.m), 't' + A1.t.toFixed(1), ' k', f(B1.m), 't' + B1.t.toFixed(1), ok ? '' : '<<<');
+        };
+        const seeds = k => Array.from({ length: k }, (_, i) => 'ab' + i), off = (cfg, ...k) => Object.assign({}, cfg, { off: k });
+        const r = { a: C.hashString('ablate') }, rnd = () => { r.a = Math.imul(r.a ^ (r.a >>> 15), 2246822519) + 0x9E3779B9 >>> 0; return r.a / 4294967296; }, pool = S.STAGES.filter(s => s.district > 1 && !s.kit && !s.tw.noincome && !s.boss);
+        /** สำรับสุ่มที่มีของที่อยากวัด ในด่านที่ก้ำกึ่ง */
+        const rig = (must, branch, i, extra) => { const deck = must.slice(); while (deck.length < 6) { const u = D.UNIT_IDS[Math.floor(rnd() * 24)]; if (!deck.includes(u)) deck.push(u); } const units = {}; deck.forEach(u => { units[u] = { lv: 7, evo: 2, branch: (must.includes(u) && (typeof branch === 'object' && branch ? branch[u] : branch)) || (rnd() < 0.5 ? 'A' : 'B') }; }); const st = pool[i % pool.length]; return Object.assign({ mode: 'campaign', stageId: st.id, k: K7, deck, units, parts: {}, dish: D.DISH_IDS[i % 6], ability: D.ABILITY_IDS[(i >> 1) % 6], dishLv: 3 }, extra); };
+        const tight = (st, f) => Object.assign(loadout(st), { k: st.k * (f || 1.5) });
+        /** คู่สถานะที่ทำให้คอมโบเกิดบ่อย */
+        const COMBO_RIG = { steam: ['chilli', ['dog', 'monitor'], { monitor: 'B' }], flambe: ['chilli', ['pigeon', 'macaque']], toxic: ['chilli', ['cobra']], crisp: ['chilli', ['gecko'], { gecko: 'A' }], freeze: ['ice', ['frog', 'otter', 'monitor'], { otter: 'B', monitor: 'B' }], shatter: ['ice', ['rooster', 'dog', 'frog'], { frog: 'B' }], shock: ['lime', ['rooster', 'frog'], { frog: 'B' }], panic: ['durian', ['gecko', 'crow'], { gecko: 'B' }] };
+        const comboCfg = (id, i, extra) => { const q = COMBO_RIG[id]; return rig(q[1], q[2], i, Object.assign({ dish: q[0], ability: id === 'shock' || id === 'shatter' ? 'neon' : 'airhorn' }, extra)); };
+        const foeStages = e => S.STAGES.filter(st => !st.kit && st.spawns.concat(st.loop ? st.loop.spawns : []).some(x => x.type === e));
+        const COMBO_RELIC = { thunderJar: 1, comboBook: 1, chilliOil: 1, iceBucket: 1 }, TOWER_RELIC = { repairKit: 1, nightPass: 1 };
+        const kinds = {
+            placebo: () => { for (let q = 0; q < 12; q++) pair('placebo ' + q, seeds(n || 60).map((s, i) => { const c = rig([], null, i); return [c, c, s, {}, { seed: s + 'p' + q }]; })); },
+            twists: () => S.STAGES.forEach(st => Object.keys(st.tw).forEach(t => { if (t === 'puzzle' || t === 'bossrush') return; const c = st.kit ? Object.assign(loadout(st), { k: st.k * 1.2 }) : tight(st); pair(st.id + ' ' + t, seeds(n || 30).map(s => [c, off(c, t), s])); })),
+            bosses: () => S.STAGES.forEach(st => { const b = [...new Set(st.spawns.map(s => s.type).filter(t => D.BOSSES[t]))]; b.forEach(id => D.BOSSES[id].phases.forEach((p, k) => { const c = tight(st, 1.4); pair(`${st.id} ${id}:${k + 1}`, seeds(n || 30).map(s => [c, off(c, id + ':' + (k + 1)), s])); })); }),
+            combos: () => Object.keys(D.COMBOS).forEach(id => pair('combo ' + id, seeds(n || 80).map((s, i) => { const c = comboCfg(id, i); return [c, off(c, id), s, { love: COMBO_RIG[id][1][0] }]; }))),
+            skills: () => D.UNIT_IDS.forEach(u => { const T = D.UNITS[u]; [['base', 'A'], ['evo', 'A'], ['A', 'A'], ['B', 'B']].forEach(([slot, br]) => pair(`${u}.${slot} ${T[slot].id}`, seeds(n || 60).map((s, i) => { const c = rig([u], br, i); return [c, off(c, T[slot].id), s, { love: u }]; }))); }),
+            foes: () => D.ENEMY_IDS.forEach(e => { const list = foeStages(e); D.ENEMIES[e].skills.forEach(a => pair(`${e} ${a.id}`, seeds(n || 60).map((s, i) => { const c = tight(list[i % list.length]); return [c, off(c, a.id), s]; }))); }),
+            clans: () => Object.keys(D.CLANS).forEach(k => [2, 4].forEach(m => { const own = D.UNIT_IDS.filter(u => D.UNITS[u].clan === k); pair(`${k}${m}`, seeds(n || 80).map((s, i) => { const c = rig(own.map(u => [rnd(), u]).sort((x, y) => x[0] - y[0]).map(x => x[1]).slice(0, m), null, i); return [c, off(c, k + m), s]; })); })),
+            rules: () => ['rage', 'roar', 'gloat', 'poise'].forEach(k => pair('rule ' + k, seeds(n || 60).map((s, i) => { const c = k === 'gloat' || k === 'poise' ? tight(S.STAGES[[19, 29, 39, 49][i % 4]], 1.4) : rig([], null, i); return [c, off(c, k), s]; }))),
+            relics: () => D.RELIC_IDS.forEach(id => pair('relic ' + id, seeds(n || 80).map((s, i) => {
+                if (TOWER_RELIC[id]) { const c = ranked('tower', 't' + s, i); return [Object.assign({}, c, { give: [id] }), c, 't' + s]; }
+                const c = COMBO_RELIC[id] ? comboCfg(['steam', 'freeze', 'shock', 'crisp'][i % 4], i) : rig([], null, i); return [Object.assign({}, c, { give: [id] }), c, s];
+            }), TOWER_RELIC[id] ? { v: x => x.game.floorsWon / 4 } : null)),
+            modifiers: () => D.MODIFIER_IDS.forEach(id => { const l = []; for (let i = 0; l.length < (n || 60) && i < 900; i++) { const c = ranked('daily', 'm' + i, i); if (c.modifiers.includes(id)) l.push([c, off(c, id), 'm' + i]); } pair('modifier ' + id, l, { v: x => x.result.score / 1000 }); }),
+            dishes: () => table('dish', D.DISH_IDS), abilities: () => table('ability', D.ABILITY_IDS)
+        };
+        /** ของที่เลือกได้ใบเดียว: ทุกอันต้องเป็นตัวเลือกที่ดีสุดของบางด่าน และห้ามอันเดียวชนะเกินครึ่ง */
+        const table = (key, ids) => {
+            const top = {}, sum = {}, list = S.STAGES.filter(s => s.district > 1 && !s.kit); ids.forEach(k => { top[k] = []; sum[k] = 0; });
+            list.forEach(st => { const k = st.k; st.k = k * 1.45; const v = ids.map(id => { const t = trial(loadout(st, { [key]: id }), 'expert', n || 6, 'x'); return t.margin + t.wins / t.n; }); st.k = k; const m = Math.max(...v), avg = v.reduce((s, x) => s + x, 0) / v.length; v.forEach((x, j) => { sum[ids[j]] += x - avg; if (x === m && m > avg) top[ids[j]].push(st.id); }); });
+            ids.forEach(k => { rows.push(k); const bad = !top[k].length || top[k].length > list.length / 2; if (bad) weak.push(k); console.log(key, k.padEnd(10), 'avg', (sum[k] / list.length).toFixed(3), 'best on', top[k].length, top[k].join(' '), bad ? '<<<' : ''); });
+        };
+        kinds[kind](); console.log(`${rows.length} tested, ${weak.length} without effect: ${weak.join(', ')}`);
+        return { tested: rows.length, weak };
+    };
+    cmds.ablate = () => ablate(a1, Number(a2), a3);
     cmds.learn = () => { // ไต่หาน้ำหนักของบอท: learn <รอบ> <seeds>
         const list = (process.argv[5] || '1-3,1-6,1-10,2-1,2-3,2-5,2-9,2-10,3-1,3-4,3-7,3-10,4-1,4-5,4-7,4-10,5-1,5-3,5-5,5-10').split(','), n = Number(a2) || 3;
         const set = list.map(id => { const st = S.getStage(id), e = P.expected(st.index); st.k = C.statMult(e.lv, e.evo) * (st.boss ? 1.35 : 1.65); return loadout(st); });

@@ -54,8 +54,8 @@
         if (g.stage && g.stage.fx) put(g.stage.fx);
         if (g.syn.market >= 2) m.income *= 1.15;
         if (g.syn.market >= 4) m.cost *= 0.88;
-        if (g.syn.temple >= 2) m.startShield += 0.2;
-        if (g.syn.night >= 2) m.lifesteal += 0.1;
+        if (g.syn.temple >= 2) m.startShield += 0.4;
+        if (g.syn.night >= 2) m.lifesteal += 0.18;
         g.m = m;
         g.shotMax = m.shots || D.SHOT.max;
         if (g.shots > g.shotMax) g.shots = g.shotMax;
@@ -237,9 +237,9 @@
         const boss = v.boss, scale = src && src.atk ? src.atk : power || 20;
         if (boss && (kind === 'stun' || kind === 'root' || kind === 'fear')) { addPoise(g, v, kind === 'stun' ? 16 : kind === 'root' ? 13 : 11); }
         if (kind === 'burn') {
-            if (v.chill > 0 && combo(g, v, 'steam', src)) { v.chill = 0; blast(g, 1 - v.side, v.lane, v.x, 85, scale * 3.6 * cm(g, v), src, 'combo'); return; }
-            if (v.poisonN > 0 && combo(g, v, 'toxic', src)) { const n = v.poisonN, d = v.poisonD; v.poisonN = 0; v.poison = 0; blast(g, 1 - v.side, v.lane, v.x, 90, n * d * 2.4 * cm(g, v), src, 'combo'); }
-            if (v.root > 0 && combo(g, v, 'crisp', src)) { v.root = 0; apply(g, v, 'stun', 26, 0, src); hurt(g, v, scale * 2.8 * cm(g, v), src, 'combo'); }
+            if (v.chill > 0 && combo(g, v, 'steam', src)) { v.chill = 0; blast(g, 1 - v.side, v.lane, v.x, 100, scale * 6 * cm(g, v), src, 'combo'); return; }
+            if (v.poisonN > 0 && combo(g, v, 'toxic', src)) { const n = v.poisonN, d = v.poisonD; v.poisonN = 0; v.poison = 0; blast(g, 1 - v.side, v.lane, v.x, 95, n * d * 10 * cm(g, v), src, 'combo'); }
+            if (v.root > 0 && combo(g, v, 'crisp', src)) { v.root = 0; apply(g, v, 'stun', 26, 0, src); hurt(g, v, scale * 5 * cm(g, v), src, 'combo'); }
             if (g.fx.rain) dur *= 0.5; if (g.fx.heat) dur *= 1.8;
             if (v.wet > 0) { v.wet = 0; dur *= 0.5; }
             const p = power * (v.side ? g.m.burn : 1) / HZ;
@@ -250,24 +250,24 @@
             return;
         }
         if (kind === 'chill') {
-            if (v.burn > 0 && combo(g, v, 'steam', src)) { v.burn = 0; blast(g, 1 - v.side, v.lane, v.x, 85, scale * 3.6 * cm(g, v), src, 'combo'); return; }
-            if (v.wet > 0 && combo(g, v, 'freeze', src)) { v.wet = 0; v.chill = 20; if (boss) addPoise(g, v, 24); else v.stun = max(v.stun, floor(40 * (v.side ? (1 + (g.m.combo - 1) * 0.3) : 1))); hurt(g, v, scale * 0.8 * cm(g, v), src, 'combo'); return; }
+            if (v.burn > 0 && combo(g, v, 'steam', src)) { v.burn = 0; blast(g, 1 - v.side, v.lane, v.x, 100, scale * 6 * cm(g, v), src, 'combo'); return; }
+            if (v.wet > 0 && combo(g, v, 'freeze', src)) { v.wet = 0; v.chill = 40; if (boss) addPoise(g, v, 24); else v.stun = max(v.stun, floor(56 * (v.side ? (1 + (g.m.combo - 1) * 0.3) : 1))); hurt(g, v, scale * 2.2 * cm(g, v), src, 'combo'); return; }
             v.chill = max(v.chill, floor(dur * (v.side ? g.m.chillDur : 1) * (boss ? 0.6 : 1)));
             return;
         }
         if (kind === 'stun') {
-            if (v.chill > 0 && combo(g, v, 'shatter', src)) { v.chill = 0; hurt(g, v, min(v.maxHp * 0.22, scale * 6) * cm(g, v), src, 'combo'); if (v.dead) return; }
+            if (v.chill > 0 && combo(g, v, 'shatter', src)) { v.chill = 0; hurt(g, v, min(v.maxHp * 0.4, scale * 12) * cm(g, v), src, 'combo'); if (v.dead) return; }
             if (v.wet > 0 && combo(g, v, 'shock', src)) {
                 v.wet = 0;
-                near(g, v.side, -1, v.x, 170, function (w) { if (w !== v && w.wet > 0) { w.wet = 0; if (w.boss) addPoise(g, w, 18); else w.stun = max(w.stun, 22); hurt(g, w, scale * 1.5 * cm(g, v), src, 'combo'); } });
-                hurt(g, v, scale * 1.5 * cm(g, v), src, 'combo'); if (v.dead) return;
+                near(g, v.side, -1, v.x, 170, function (w) { if (w !== v && w.wet > 0) { w.wet = 0; if (w.boss) addPoise(g, w, 18); else w.stun = max(w.stun, 22); hurt(g, w, scale * 3 * cm(g, v), src, 'combo'); } });
+                hurt(g, v, scale * 3 * cm(g, v), src, 'combo'); if (v.dead) return;
             }
             if (!boss) v.stun = max(v.stun, dur);
             return;
         }
-        if (kind === 'root') { if (v.burn > 0 && combo(g, v, 'crisp', src)) { v.burn = 0; apply(g, v, 'stun', 26, 0, src); hurt(g, v, scale * 2.8 * cm(g, v), src, 'combo'); if (v.dead) return; } if (v.fear > 0 && combo(g, v, 'panic', src)) v.panic = 70; if (!boss) v.root = max(v.root, dur); return; }
-        if (kind === 'fear') { if (v.root > 0 && combo(g, v, 'panic', src)) v.panic = 70; if (!boss && v.kbRes < 1) v.fear = max(v.fear, dur); return; }
-        if (kind === 'wet') { if (v.chill > 0 && combo(g, v, 'freeze', src)) { v.chill = 0; if (boss) addPoise(g, v, 24); else v.stun = max(v.stun, 40); hurt(g, v, scale * 0.8 * cm(g, v), src, 'combo'); return; } if (v.burn > 0) v.burn = 0; v.wet = max(v.wet, dur); return; }
+        if (kind === 'root') { if (v.burn > 0 && combo(g, v, 'crisp', src)) { v.burn = 0; apply(g, v, 'stun', 26, 0, src); hurt(g, v, scale * 5 * cm(g, v), src, 'combo'); if (v.dead) return; } if (v.fear > 0 && combo(g, v, 'panic', src)) { v.panic = 120; hurt(g, v, scale * 3 * cm(g, v), src, 'combo'); if (v.dead) return; } if (!boss) v.root = max(v.root, dur); return; }
+        if (kind === 'fear') { if (v.root > 0 && combo(g, v, 'panic', src)) { v.panic = 120; hurt(g, v, scale * 3 * cm(g, v), src, 'combo'); if (v.dead) return; } if (!boss && v.kbRes < 1) v.fear = max(v.fear, dur); return; }
+        if (kind === 'wet') { if (v.chill > 0 && combo(g, v, 'freeze', src)) { v.chill = 40; if (boss) addPoise(g, v, 24); else v.stun = max(v.stun, floor(56 * (v.side ? (1 + (g.m.combo - 1) * 0.3) : 1))); hurt(g, v, scale * 2.2 * cm(g, v), src, 'combo'); return; } if (v.burn > 0) v.burn = 0; v.wet = max(v.wet, dur); return; }
         if (kind === 'sauce') { if (v.burn > 0 && v.sauce <= 0 && combo(g, v, 'flambe', src)) { const p = v.burnD * 2 * cm(g, v), t = v.burn; near(g, v.side, v.lane, v.x, 95, function (w) { if (w !== v && !w.fort) { w.burn = max(w.burn, t); w.burnD = max(w.burnD, p); } }); } v.sauce = max(v.sauce, dur); return; }
         if (kind === 'mark') v.mark = max(v.mark, dur);
     }
@@ -290,13 +290,13 @@
         if (!b.boss || b.stagger > 0 || b.dead || g.off.poise) return;
         b.poise += n;
         if (b.poise < b.T.poise) return;
-        b.poise = 0; b.gloat = 0; b.stagger = 60; b.dash = 0; b.vent = 0;
+        b.poise = 0; b.gloat = 0; b.stagger = 70; b.dash = 0; b.vent = 0;
         if (b.under) b.under = false;
         let cut = false;
         g.teles = g.teles.filter(function (t) { if (t.src !== b.id) return true; cut = true; return false; });
         if (cut) g.stats.interrupts++;
         g.stats.staggers++;
-        setAnim(b, 'stun', 60);
+        setAnim(b, 'stun', 70);
         emit(g, { t: 'stagger', id: b.id, x: b.x, lane: b.lane, interrupted: cut });
     }
     function knock(g, v, dist, src) {
@@ -362,9 +362,9 @@
         }
         if (sauced) d *= 1.2;
         if (v.mark > 0) d *= 1.25;
-        if (v.panic > 0) d *= 1.5;
-        if (v.stagger > 0) d *= 1.4;
-        if (v.side) { if (v.chill > 0) d *= g.m.vsChill; if (v.wet > 0 && g.syn.canal >= 2 && src && src.side === 0) d *= 1.25; }
+        if (v.panic > 0) d *= 2;
+        if (v.stagger > 0) d *= 1.6;
+        if (v.side) { if (v.chill > 0) d *= g.m.vsChill; if (v.wet > 0 && g.syn.canal >= 2 && src && src.side === 0) d *= 1.4; }
         else {
             const o = g.order;
             if (t.guard && o !== 2) d *= t.guard.always;
@@ -373,7 +373,7 @@
                 else if (o === 2) { d *= D.ORDER.hold.taken * g.m.holdCut; if (t.guard) d *= t.guard.cut; }
                 else if (o === 3) d *= D.ORDER.retreat.taken;
             }
-            d *= v.lane ? g.m.roofTaken : g.m.streetTaken;
+            d *= v.lane ? g.m.roofTaken : g.m.streetTaken; if (v.lane && g.syn.rooftop >= 2) d *= 0.75;
             if (g.m.lonely && g.fieldN <= 4) d *= 0.75;
             if (v.duel && src && src.id !== v.duel && t.duel) d *= t.duel.cut;
             if (v.cargo && t.carry) d *= 1 - t.carry.cut * min(1, v.cargo.length / 2);
@@ -430,7 +430,7 @@
                 const h = g.A[i];
                 if (!h.dead && h !== v && h.tr.guardian && h.t3 <= 0 && abs(h.x - v.x) <= h.tr.guardian.range) { h.t3 = h.tr.guardian.every; v.hp = v.maxHp * 0.12; v.shield = v.maxHp * h.tr.guardian.shield; setAnim(h, 'skill', 10); emit(g, { t: 'guardian', id: h.id, to: v.id, x: v.x, lane: v.lane }); return; }
             }
-            if (g.syn.temple >= 4 && g.stageTick >= g.reviveT) { g.reviveT = g.stageTick + 400; v.hp = v.maxHp * 0.5; v.hide = 12; emit(g, { t: 'revive', id: v.id, x: v.x, lane: v.lane, clan: true }); return; }
+            if (g.syn.temple >= 4 && g.stageTick >= g.reviveT) { g.reviveT = g.stageTick + 240; v.hp = v.maxHp * 0.7; v.hide = 12; emit(g, { t: 'revive', id: v.id, x: v.x, lane: v.lane, clan: true }); return; }
         }
         v.dead = true; v.hp = 0;
         emit(g, { t: 'die', id: v.id, type: v.type, card: v.card, side: v.side, x: v.x, lane: v.lane, air: v.air, boss: v.boss, elite: v.elite, kind: kind });
@@ -456,7 +456,7 @@
             g.stats.lost++;
             for (let i = 0; i < g.B.length; i++) if (g.B[i].boss && !g.B[i].dead && !g.off.gloat) { g.B[i].gloat = min(12, g.B[i].gloat + 1); emit(g, { t: 'gloat', id: g.B[i].id, n: g.B[i].gloat }); }
             const cost = v.T.cost || 60;
-            if (g.stage.rage !== false) { g.rage += cost * 0.13 * g.m.rage; }
+            if (g.stage.rage !== false) { g.rage += cost * 0.2 * g.m.rage; }
             if (g.m.refund && v.card) bounty(g, cost * g.m.refund, v);
             if (g.m.boom) { emit(g, { t: 'boom', x: v.x, lane: v.lane, r: 80 }); blast(g, 0, v.lane, v.x, 80, v.maxHp * g.m.boom * 0.5, null, 'splash'); }
             if (t.kid) { const k = spawn(g, { T: D.MINIONS.kidgoat, type: 'kidgoat', card: v.card, side: 0, lane: v.lane, x: v.x, hp: v.maxHp * t.kid.hp, atk: v.atk * t.kid.atk, tr: {}, dir: v.dir, rear: v.rear }); k.mini = true; }
@@ -494,7 +494,7 @@
         m *= g.m.atk;
         if (g.order === 1) m *= D.ORDER.charge.atk * g.m.charge;
         m *= u.lane ? g.m.roofAtk : g.m.streetAtk;
-        if (u.lane && g.syn.rooftop >= 2) m *= 1.25;
+        if (u.lane && g.syn.rooftop >= 2) m *= 1.4;
         if (u.el === 'spicy') m *= g.m.spicyAtk;
         if (g.m.lonely && g.fieldN <= 4) m *= 1 + g.m.lonely;
         if (g.m.crowd) m *= 1 + g.m.crowd * g.fieldN;
@@ -519,9 +519,9 @@
                 u.first = 0;
                 if (t.backstab) m *= t.backstab.mult;
                 if (t.lunge) { m *= t.lunge.mult; apply(g, v, 'chill', t.lunge.chill, 0, u); }
-                if (g.syn.night >= 4 && u.T.clan === 'night') m *= 2;
+                if (g.syn.night >= 4 && u.T.clan === 'night') { m *= 4; knock(g, v, 40, u); }
             }
-            if (u.last !== v.id) { u.last = v.id; u.stack = t.champion ? u.stack : 0; u.c1 = 0; if (t.swoop) apply(g, v, 'fear', t.swoop.fear, 0, u); } else u.c1++;
+            if (u.last !== v.id) { if (g.syn.rooftop >= 4 && u.T.clan === 'rooftop') { apply(g, v, 'stun', 14, 0, u); if (v.dead) return; } if (g.syn.canal >= 2 && u.T.clan === 'canal') { apply(g, v, 'wet', 100, 0, u); if (v.dead) return; } u.last = v.id; u.stack = t.champion ? u.stack : 0; u.c1 = 0; if (t.swoop) apply(g, v, 'fear', t.swoop.fear, 0, u); } else u.c1++;
             if (t.bleed) m *= 1 + t.bleed.step * min(t.bleed.max, u.c1);
             if (t.frenzy) u.stack = min(t.frenzy.max, u.stack + 1);
             if (t.duel && u.duel === v.id) m *= 1 + t.duel.step * min(t.duel.max, u.c1);
@@ -532,7 +532,7 @@
         }
         const dmg = u.atk * m;
         hurt(g, v, dmg, u, kind, u.el);
-        if (u.side === 0 && u.lane === 1 && g.syn.rooftop >= 4) { let w = null; near(g, 1, 0, v.x, 60, function (z) { if (!w) w = z; }); if (w) hurt(g, w, dmg * 0.35, null, 'splash'); }
+        if (u.side === 0 && u.lane === 1 && g.syn.rooftop >= 4) { let w = null; near(g, 1, 0, v.x, 60, function (z) { if (!w) w = z; }); if (w) hurt(g, w, dmg, null, 'splash'); }
         if (v.dead) return;
         if (t.coffee) apply(g, v, 'burn', t.coffee.burn, u.atk * 0.5, u);
         if (t.snatch) { v.shield = 0; v.atkBT = 0; apply(g, v, 'sauce', t.snatch.sauce, 0, u); }
@@ -726,7 +726,7 @@
     function bossTick(g, b) {
         const ph = b.T.phases;
         if (b.stagger > 0) { b.stagger--; return; }
-        if (b.poise > 0 && g.stageTick % 10 === 0) b.poise = max(0, b.poise - 2);
+        if (b.poise > 0 && g.stageTick % 10 === 0) b.poise = max(0, b.poise - 1);
         while (b.phase + 1 < ph.length && b.hp / b.maxHp <= ph[b.phase + 1].at) {
             b.phase++; b.moveI = 0; b.moveT = 40; setAnim(b, 'skill', 30);
             emit(g, { t: 'phase', id: b.id, n: b.phase + 1, title: ph[b.phase].title, x: b.x, lane: b.lane });
@@ -1072,7 +1072,7 @@
             if (v.dead) return;
             if (v.boss) addPoise(g, v, 7 * pow);
             if (d.kb) knock(g, v, d.kb * pow, src);
-            if (cannon && g.syn.canal >= 4 && d.status !== 'burn') apply(g, v, 'wet', 60, 0, src);
+            if (cannon && g.syn.canal >= 4 && d.status !== 'burn') apply(g, v, 'wet', 120, 0, src);
             apply(g, v, d.status, Math.round(d.dur * lv * (pow < 1 ? 0.6 : 1)), d.status === 'burn' ? dmg * 0.27 : 0, src);
         });
         if (cannon) { g.stats.shellHits += n; if (x > FIELD - 150) hushRoar(g); if (g.tw.dark) addZone(g, 'flare', 0, lane, x, 150, 110, 0); }
@@ -1145,7 +1145,7 @@
         }
         if (g.rage >= D.RAGE_MAX && !g.off.rage) {
             g.rage -= D.RAGE_MAX; g.stats.avengers++;
-            const u = foe(g, 'brute', pickLane(g, 'w'), { elite: true, k: 1.25 * g.m.avenger, ka: 1.2 }); u.speed *= 1.6; u.shield = u.maxHp * 0.25;
+            const u = foe(g, 'brute', pickLane(g, 'w'), { elite: true, k: 1.7 * g.m.avenger, ka: 1.4 }); u.speed *= 1.6; u.shield = u.maxHp * 0.25;
             emit(g, { t: 'avenger', id: u.id, lane: u.lane });
         }
     }
@@ -1471,6 +1471,6 @@
     }
 
     return {
-        HZ, FIELD, ROOF_Y, REAR, ACTIONS, MAX_TICKS, MAX_ACTIONS, BURST, MAX_OURS, hashString, createGame, startStage, step, act, cost, canDeploy, trace, solveAim, encodeFire, decodeFire, statMult, elemMult, progress, result, goalValue, checkRun, createReplay, exportRun, pose, posePro, forecast, snapshot
+        HZ, FIELD, ROOF_Y, REAR, ACTIONS, MAX_TICKS, MAX_ACTIONS, BURST, MAX_OURS, hashString, createGame, startStage, step, act, cost, canDeploy, trace, solveAim, encodeFire, decodeFire, statMult, elemMult, progress, result, goalValue, checkRun, createReplay, exportRun, pose, posePro, forecast, snapshot, recalcMods
     };
 });

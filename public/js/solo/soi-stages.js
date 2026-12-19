@@ -121,9 +121,9 @@
     // ตัวคูณความยากโหมดยากต่อด่าน (scripts/soi-autoplayer.js tunehard)
     const HARD_K = [
         5.47, 4.89, 2.48, 3.11, 4.36, 3.9, 2.77, 1.57, 3.9, 3.11,
-        2.77, 2.48, 2.48, 3.11, 1.76, 1.97, 2.21, 2.21, 1.97, 1.76,
-        2.21, 1.97, 1.57, 1.97, 3.9, 1.4, 1.97, 2.21, 1.76, 1.97,
-        1.97, 2.21, 1.97, 1.57, 2.21, 1.76, 1.57, 1.25, 1.76, 1.97,
+        2.77, 2.48, 2.6, 3.11, 1.76, 1.97, 2.21, 2.21, 2.35, 1.76,
+        2.21, 1.97, 1.57, 1.97, 3.9, 1.5, 1.97, 1.97, 2.2, 1.7,
+        1.8, 2.21, 1.97, 1.57, 2.21, 1.76, 1.57, 1.25, 1.76, 1.97,
         1.76, 1.25, 1.57, 1.4, 1.25, 1.25, 1.57, 1.12, 1.12, 1.4
     ];
     const HARD = {};
@@ -131,7 +131,7 @@
         const remix = DISTRICTS[s.district - 1].hard, tw = {};
         Object.keys(s.tw).forEach(function (k) { tw[k] = s.tw[k]; });
         Object.keys(remix.tw).forEach(function (k) { if (!tw[k]) tw[k] = remix.tw[k]; });
-        HARD[s.id] = Object.assign({}, s, { hard: true, tw: tw, fx: remix.fx, k: Math.round(s.k * HARD_K[s.index] * 100) / 100, el: s.boss ? null : D.ELEMENT_IDS[(s.index * 2 + s.district) % 3], goals: s.goals.map(function (g) { return g.t === 'cart' || g.t === 'escort' ? G(g.t, Math.max(30, g.n - 15)) : g.t === 'time' ? G('time', g.n + 25) : g.t === 'lost' || g.t === 'deploy' ? G(g.t, g.n + 4) : g; }) });
+        HARD[s.id] = Object.assign({}, s, { hard: true, tw: tw, fx: remix.fx, k: Math.round(s.k * HARD_K[s.index] * 100) / 100, el: s.boss ? null : D.ELEMENT_IDS[(s.index * 2 + s.district) % 3], goals: s.goals.map(function (g) { return g.t === 'cart' || g.t === 'escort' ? G(g.t, Math.max(30, g.n - 15)) : g.t === 'time' ? G('time', g.n + 25) : g.t === 'spend' ? G('spend', g.n + 150) : g.t === 'shells' ? G('shells', Math.round(g.n * 0.75)) : g.t === 'train' ? G('train', 1) : g.t === 'lost' || g.t === 'deploy' ? G(g.t, g.n + 4) : g; }) });
     });
     function getStage(id, hard) { const t = hard ? HARD : BY_ID; return typeof id === 'string' && Object.prototype.hasOwnProperty.call(t, id) ? t[id] : null; }
 
