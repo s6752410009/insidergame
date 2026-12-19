@@ -1,0 +1,168 @@
+#!/usr/bin/env node
+/**
+ * สี่แยกวุ่นวาย — เบราว์เซอร์จริง: รอบที่เล่นจบแล้วต้องไม่หาย และข้อความบนหน้าผลต้องตรงกับที่ server นับ
+ * แต่ละข้อแยกผู้เล่นกัน รันครบทุกข้อแล้วค่อยสรุป · เลือกข้อ: node scripts/browser-traffic-save.js reload late
+ */
+const { DATA_DIR } = require('./isolateTestData');
+const assert = require('assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+const { randomUUID } = require('crypto');
+const { chromium } = require('playwright');
+
+const PORT = Number(process.env.TRAFFIC_SAVE_PORT) || 8496, BASE = `http://127.0.0.1:${PORT}`, SHOTS = process.env.SHOTS_DIR || null;
+if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+const delay = ms => new Promise(r => setTimeout(r, ms));
+const clock = ms => fs.writeFileSync(path.join(DATA_DIR, 'test-clock'), String(ms));
+const RESULT = '**/api/solo/traffic/result', START = '**/api/solo/traffic/daily/start';
+let browser;
+
+async function newPlayer(init) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    await ctx.addInitScript(() => { try { sessionStorage.setItem('insiderPromoSeen', '1'); } catch (e) { /* ignore */ } });
+    if (init) await ctx.addInitScript(init);
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}/?playerId=${randomUUID()}`, { waitUntil: 'domcontentloaded' });
+    await open(page);
+    return page;
+}
+async function open(page) { await page.goto(BASE + '/solo/traffic', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('html.tf-ready', { timeout: 20000 }); }
+const state = page => page.evaluate(() => fetch('/api/solo/traffic/state').then(r => r.json()));
+const saveText = page => page.locator('#tfSave').textContent();
+const untilSave = (page, re, ms = 30000) => page.waitForFunction(s => new RegExp(s).test((document.getElementById('tfSave') || {}).textContent || ''), re, { timeout: ms });
+const busy = route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ success: false, error: 'busy', retry: true }) });
+const shot = async (page, name) => { if (SHOTS) { await delay(900); await page.screenshot({ path: path.join(SHOTS, name + '.png') }); } };
+/** เล่นไม่รู้จบไป n tick (เดิน engine ตรงๆ) */
+const endless = (page, seed, ticks) => page.evaluate(([s, n]) => { const P = window.TrafficUI.play, C = window.TrafficCore; window.TrafficUI.close(true); P.start({ mode: 'endless', seed: s, tools: [], skin: 'city' }); for (let i = 0; i < n; i++) C.step(P.game); }, [seed, ticks]);
+const end = page => page.evaluate(() => window.TrafficUI.play.endRun());
+async function tapDaily(page) { await page.locator('#tfNav-daily').tap(); await page.locator('[data-act="daily"]').tap(); await page.locator('[data-act="daily-go"]').tap(); }
+const ranked = page => page.waitForFunction(() => { const P = window.TrafficUI.play; return P.game && P.game.mode === 'daily'; }, null, { timeout: 40000 }).then(() => page.evaluate(() => window.TrafficUI.play.meta.ranked));
+/** รอบจัดอันดับที่มีคะแนน: เดินเวลา server ให้ทันเวลาที่เล่น */
+async function playRanked(page) {
+    await tapDaily(page); assert.equal(await ranked(page), true);
+    const ticks = await page.evaluate(() => { const P = window.TrafficUI.play, C = window.TrafficCore; while (P.game.tick < 900 && !P.game.over) C.step(P.game); return P.game.tick; });
+    clock(ticks / 30 * 1000 + 2000);
+}
+
+const CASES = {
+    async 'storage-full'() { // I1: เขียน localStorage ไม่ได้
+        const page = await newPlayer(() => { Storage.prototype.setItem = function () { throw new DOMException('full', 'QuotaExceededError'); }; });
+        let n = 0; await page.route(RESULT, route => (n++ ? route.continue() : busy(route)));
+        await endless(page, 'full-1', 300); await end(page);
+        await untilSave(page, 'อย่าเพิ่งปิด', 8000); await shot(page, 'save-no-storage');
+        await untilSave(page, '^บันทึกแล้ว$'); assert.equal((await state(page)).data.plays, 1);
+    },
+    async 'storage-blocked'() { // I1: แตะ localStorage แล้ว throw
+        const page = await newPlayer(() => { Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } }); });
+        await endless(page, 'block-1', 300); await end(page);
+        await untilSave(page, '^บันทึกแล้ว$', 10000); assert.equal((await state(page)).data.plays, 1);
+    },
+    async reload() { // I2: รีเฟรชทันทีที่จบ
+        const page = await newPlayer();
+        await page.evaluate(() => { // เดินจนเกือบแพ้ แล้วให้หน้าเกมเล่นต่อจนจบเอง
+            const P = window.TrafficUI.play, C = window.TrafficCore, cfg = { mode: 'endless', seed: 'reload-1', tools: [], skin: 'city' }, probe = C.createGame(cfg); while (!probe.over) { if (probe.offer) C.act(probe, 'perk', 0); C.step(probe); }
+            P.start(cfg); const g = P.game; while (g.tick < probe.tick - 20) { if (g.offer) C.act(g, 'perk', 0); C.step(g); }
+        });
+        await page.waitForFunction(() => { const P = window.TrafficUI.play; if (P.state === 'card') document.getElementById('tfCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return P.game.over; }, null, { timeout: 20000 });
+        await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('html.tf-ready'); await delay(2500);
+        assert.equal((await state(page)).data.plays, 1, 'the finished run reaches the server');
+    },
+    async 'slow-start'() { // I3: คำตอบแรกหายหลังค้าง 11 วิ
+        const page = await newPlayer(); let n = 0; const ids = [];
+        await page.route(START, async route => { ids.push(route.request().postDataJSON().runId); if (n++) return route.continue(); await route.fetch(); clock(0); await delay(11000); return route.abort().catch(() => {}); });
+        await tapDaily(page); assert.equal(await ranked(page), true, 'still the ranked run'); assert.equal(new Set(ids).size, 1);
+    },
+    async 'lost-start'() { // I3: คำตอบหายทุกครั้ง แล้วผู้เล่นกดใหม่ / รีเฟรชแล้วกดใหม่
+        const page = await newPlayer(); let lose = true; const ids = [];
+        await page.route(START, async route => { ids.push(route.request().postDataJSON().runId); if (!lose) return route.continue(); await route.fetch(); return route.abort(); });
+        await tapDaily(page); await page.waitForFunction(() => document.getElementById('tfSnack').classList.contains('is-on'), null, { timeout: 20000 }); await delay(500);
+        assert.ok(await page.locator('[data-act="daily"]').count(), 'the ranked button is still there'); lose = false;
+        await open(page); await tapDaily(page);
+        assert.equal(await ranked(page), true, 'same run after a reload'); assert.equal(new Set(ids).size, 1);
+    },
+    async 'stale-start'() { // I3: กลับมาช้าเกินช่วงส่งซ้ำ ต้องเตือนก่อน ไม่ปิดรอบเงียบๆ
+        const page = await newPlayer(); let lose = true;
+        await page.route(START, async route => { if (!lose) return route.continue(); await route.fetch(); return route.abort(); });
+        await tapDaily(page); await page.waitForFunction(() => document.getElementById('tfSnack').classList.contains('is-on'), null, { timeout: 20000 }); await delay(500); lose = false; clock(120000);
+        await page.locator('[data-act="daily"]').tap(); if (await page.locator('[data-act="daily-go"]').count()) await page.locator('[data-act="daily-go"]').tap();
+        await page.waitForSelector('[data-act="daily-drop"]', { timeout: 10000 }); assert.equal((await state(page)).daily.closed, false);
+    },
+    async late() { // I5: คะแนนจัดอันดับถึง server ช้าเกิน 60 นาที
+        const page = await newPlayer(); await playRanked(page);
+        let block = true; await page.route(RESULT, route => (block ? busy(route) : route.continue()));
+        await end(page); await untilSave(page, 'ก่อน \\d{1,2}:\\d\\d', 8000); await shot(page, 'save-deadline');
+        assert.ok(!/ส่งคะแนนวันนี้แล้ว/.test(await page.locator('#tfSheet h2').innerText()), 'no "sent" title before it is sent');
+        clock(62 * 60000); block = false;
+        await page.waitForFunction(() => !window.TrafficStore.pending(), null, { timeout: 40000 });
+        assert.match(await saveText(page), /ช้าเกิน/); assert.ok(!/ส่งคะแนนวันนี้แล้ว/.test(await page.locator('#tfSheet h2').innerText())); await shot(page, 'save-late');
+        await page.locator('[data-act="hub"]').tap(); await page.waitForFunction(() => /ช้าเกิน/.test(document.getElementById('tfTab-daily').textContent), null, { timeout: 8000 });
+        assert.ok(!/ออกกลางคัน/.test(await page.locator('#tfTab-daily').innerText())); await shot(page, 'daily-late');
+    },
+    async 'in-time'() { // I5: ช้า 40 นาทียังนับ และบอกว่าส่งแล้ว
+        const page = await newPlayer(); await playRanked(page);
+        let block = true; await page.route(RESULT, route => (block ? busy(route) : route.continue()));
+        await end(page); await page.waitForSelector('#tfSave.is-wait'); clock(40 * 60000); block = false;
+        await untilSave(page, '^บันทึกแล้ว$'); assert.match(await page.locator('#tfSheet h2').innerText(), /ส่งคะแนนวันนี้แล้ว/); assert.ok(!(await state(page)).daily.result.abandoned);
+    },
+    async 'two-tabs'() { // M4: รอบเดียวกันเปิดสองแท็บ เล่นจบคนละแบบ
+        const page = await newPlayer(); await endless(page, 'tabs-1', 300); await page.evaluate(() => window.TrafficUI.play.pause());
+        const other = await page.context().newPage(); await open(other);
+        assert.equal(await other.evaluate(() => window.TrafficUI.play.meta.runId), await page.evaluate(() => window.TrafficUI.play.meta.runId));
+        await end(page); await untilSave(page, '^บันทึกแล้ว$');
+        await other.evaluate(() => { const P = window.TrafficUI.play; window.TrafficUI.close(true); for (let i = 0; i < 200; i++) window.TrafficCore.step(P.game); P.endRun(); });
+        await untilSave(other, 'อีกแท็บ', 10000); assert.ok(!/สถิติ/.test(await other.locator('#tfSheet h2').innerText())); await shot(other, 'save-twice'); assert.equal((await state(page)).data.plays, 1);
+    },
+    async 'same-resend'() { // M4: ส่งซ้ำเพราะคำตอบหาย = ผลเดิม ต้องบอกว่าบันทึกแล้ว
+        const page = await newPlayer(); let n = 0; await page.route(RESULT, async route => { if (n++) return route.continue(); await route.fetch(); return route.abort(); });
+        await endless(page, 'again-1', 300); await end(page); await untilSave(page, '^บันทึกแล้ว$'); assert.equal((await state(page)).data.plays, 1);
+    },
+    async 'keeps-ranked'() { // M5: คิวเต็มต้องไม่ทิ้งรอบจัดอันดับ
+        const page = await newPlayer(); await page.route(RESULT, busy);
+        const r = await page.evaluate(() => {
+            const C = window.TrafficCore, S = window.TrafficStore, g = C.createGame({ mode: 'endless', seed: 'q', tools: [] }); for (let i = 0; i < 60; i++) C.step(g); C.act(g, 'end');
+            for (let i = 0; i < 30; i++) S.submit(Object.assign(C.exportRun(g, 'queue-' + (100 + i)), { seed: 'q' + i }), C.result(g), { ranked: i === 0, date: null });
+            return { ranked: S.rankedPending(), n: S.pending() };
+        });
+        assert.equal(r.ranked, true); assert.ok(r.n >= 20 && r.n <= 30);
+    },
+    async colours() { // M1: ไม่มีพื้นเหลืองซีด
+        const page = await newPlayer(); await endless(page, 'ink', 10);
+        const bad = await page.evaluate(() => ['tf-newach', 'tf-goal is-done'].map(c => { const a = document.createElement('div'); a.className = c; const b = c === 'tf-newach' ? a.appendChild(document.createElement('div')) : a; document.getElementById('tf').appendChild(a); const v = getComputedStyle(b).backgroundColor; a.remove(); return [c, v, v.match(/\d+/g).map(Number)]; }).filter(x => x[2][2] < x[2][0]).map(x => x[0] + ' ' + x[1]));
+        assert.deepEqual(bad, []);
+    },
+    async floats() { // 5-1: ตัวเลขลอยไม่กองทับโคมไฟ
+        const page = await newPlayer();
+        const r = await page.evaluate(async () => {
+            const P = window.TrafficUI.play, C = window.TrafficCore; P.start({ mode: 'campaign', levelId: '5-1', seed: 'fl', tools: ['officer'], skin: 'city' });
+            const g = P.game, S = P.scene, hits = {}; let most = 0, seen = 0;
+            for (const f of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+                for (const [x, y] of [[190, 60], [170, 455], [60, 110]]) { S.onEvent({ t: 'clear', x, y, points: 90, smooth: true, node: -1 }); if (f % 2) S.onEvent({ t: 'wave', x, y, junctions: 3, points: 76, node: -1 }); }
+                for (let k = 0; k < 6; k++) { S.frame(1, 0.05); const list = S.floatBoxes(); most = Math.max(most, list.length); seen += list.length; S.lampSpots().forEach(l => list.forEach(b => { const dx = Math.max(b.x0 - l.x, l.x - b.x1, 0), dy = Math.max(b.y0 - l.y, l.y - b.y1, 0); if (Math.hypot(dx, dy) < l.r) hits[b.text] = 1; })); for (let i = 0; i < list.length; i++) for (let j = 0; j < i; j++) { const a = list[i], b = list[j]; if (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 4 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 4) hits['overlap ' + a.text + ' / ' + b.text] = 1; } }
+            }
+            return { hits: Object.keys(hits), most, seen, lamps: S.lampSpots().length, over: Boolean(g.over), tick: C.HZ };
+        });
+        assert.ok(r.lamps >= 12 && r.seen > 20, JSON.stringify(r)); assert.deepEqual(r.hits, []); assert.ok(r.most <= 6, r.most + ' texts at once'); await shot(page, 'floats-5-1');
+    }
+};
+
+(async () => {
+    const child = spawn(process.execPath, ['-r', path.join(__dirname, 'trafficTestHooks.js'), path.join(__dirname, '..', 'app.js')], { cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: String(PORT), MONGO_URL: '', MONGODB_URI: '', NODE_ENV: 'test', ALLOW_LEGACY_SOCKET_IDENTITY: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', failed = 0; child.stdout.on('data', c => { out += c; }); child.stderr.on('data', c => { out += c; });
+    try {
+        const limit = Date.now() + 40000;
+        while (!/HTTP ready on port|Server started on port/.test(out)) { if (Date.now() > limit || child.exitCode !== null) throw new Error('boot failed\n' + out.slice(-1500)); await delay(100); }
+        browser = await chromium.launch(require('./browserOptions')());
+        const only = process.argv.slice(2);
+        for (const name of Object.keys(CASES).filter(n => !only.length || only.includes(n))) {
+            clock(0);
+            try { await CASES[name](); console.log('ok', name); } catch (e) { failed++; console.error('FAIL', name, '-', String(e.message).split('\n').slice(0, 4).join(' | ').slice(0, 300)); }
+            for (const c of browser.contexts()) await c.close();
+        }
+        if (failed) throw new Error(failed + ' failed');
+        console.log('browser-traffic-save OK');
+    } finally {
+        if (browser) await browser.close();
+        child.kill('SIGTERM'); await delay(300); if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    }
+})().catch(e => { console.error(e.message); process.exitCode = 1; });

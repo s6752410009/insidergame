@@ -75,7 +75,13 @@ document.addEventListener('DOMContentLoaded', function () {
     function renderTop() {
         const d = Store.data(), n = Store.pending();
         $('tfStars').innerHTML = `<i class="tf-star">★</i>${d.totalStars}`; $('tfCoins').innerHTML = coin + num(d.coins);
-        $('tfPending').hidden = !n; if (n) $('tfPending').textContent = `มี ${n} ผลรอส่ง จะบันทึกให้อัตโนมัติ`;
+        $('tfPending').hidden = !n; if (n) $('tfPending').textContent = Store.rankedPending() && Store.sendBy() ? sendByText() : Store.copied ? `มี ${n} ผลรอส่ง จะบันทึกให้อัตโนมัติ` : `มี ${n} ผลรอส่ง อย่าเพิ่งปิดหน้านี้ ผลจะหาย`;
+    }
+    /** รอบจัดอันดับยังส่งไม่ได้: บอกเส้นตายตรงๆ */
+    function sendByText() {
+        const by = Store.sendBy(), t = new Date(by);
+        if (Date.now() > by) return 'เลยเวลาส่งคะแนนจัดอันดับแล้ว จะส่งให้เป็นรอบซ้อม';
+        return `ยังส่งคะแนนจัดอันดับไม่ได้ ต้องถึงก่อน ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')} น. ${Store.copied ? 'เปิดหน้านี้ไว้ กำลังลองใหม่ให้' : 'อย่าเพิ่งปิดหน้านี้ ผลจะหาย'}`;
     }
     function renderTab() { renderTop(); ({ map: renderMap, endless: renderEndless, daily: renderDaily, shop: renderShop, awards: renderAwards })[tab](); hubHooks.forEach(fn => fn()); }
 
@@ -177,10 +183,10 @@ document.addEventListener('DOMContentLoaded', function () {
     function renderDaily() {
         const i = Store.daily, el = $('tfTab-daily');
         if (!i) { el.innerHTML = '<p class="tf-empty">กำลังโหลดด่านวันนี้…</p>'; return; }
-        const mods = i.modifiers || [], done = i.result || (dailyClosed() ? Store.data().daily.last : null), used = i.started;
+        const mods = i.modifiers || [], done = i.result || (dailyClosed() ? Store.data().daily.last : null), used = i.started && Store.startState() !== 'open';
         el.innerHTML = `<article class="tf-hero is-daily"><canvas width="800" height="460" aria-hidden="true"></canvas><div class="tf-hero-text"><h2>รายวัน ${dateThai(i.date)}</h2><p>เมืองเดียวกันทุกคน แข่งกันวันละรอบเดียว</p></div>${i.streak ? `<span class="tf-streak">${A.icon('perk_combo', 26)}${i.streak} วันติด</span>` : ''}</article>
             ${mods.length ? `<div class="tf-mods">${mods.map(m => `<div>${A.icon(MOD_ICON[m] || 'perk_luck', 42)}<b>${D.MODIFIERS[m] ? D.MODIFIERS[m].title : m}</b></div>`).join('')}</div>` : '<div class="tf-mods"><div>' + A.icon('perk_luck', 42) + '<b>กติกาลับ เปิดดูตอนเริ่ม</b></div></div>'}
-            ${done && done.abandoned ? `<p class="tf-warnbox"><b>!</b><span>รอบจัดอันดับของวันนี้ปิดไปแล้วเพราะออกกลางคัน ซ้อมต่อได้ไม่จำกัด</span></p>` : done ? `<div class="tf-dailydone"><span>คะแนนของคุณวันนี้</span><b>${num(done.score)}</b><small id="tfMyRank"></small></div>` : used ? `<p class="tf-warnbox"><b>!</b><span>มีรอบจัดอันดับของวันนี้ค้างอยู่ เล่นให้จบในแท็บเดิมก่อน</span></p>` : ''}
+            ${done && done.abandoned ? `<p class="tf-warnbox"><b>!</b><span>${done.late ? 'คะแนนจัดอันดับวันนี้ส่งถึงช้าเกิน 60 นาที จึงไม่เข้าอันดับ' : 'รอบจัดอันดับของวันนี้ปิดไปแล้วเพราะออกกลางคัน'} ซ้อมต่อได้ไม่จำกัด</span></p>` : done ? `<div class="tf-dailydone"><span>คะแนนของคุณวันนี้</span><b>${num(done.score)}</b><small id="tfMyRank"></small></div>` : used ? `<p class="tf-warnbox"><b>!</b><span>มีรอบจัดอันดับของวันนี้ค้างอยู่ เล่นให้จบในแท็บเดิมก่อน</span></p>` : ''}
             ${loadout('free')}
             ${used || done ? '<button type="button" class="tf-btn tf-btn--tonal tf-btn--xl" data-act="daily-practice">ซ้อมเมืองวันนี้</button>' : '<button type="button" class="tf-btn tf-btn--primary tf-btn--xl" data-act="daily">เล่นรอบจัดอันดับ</button>'}
             <section class="tf-box"><h3>อันดับวันนี้</h3><ol class="tf-board" id="tfBoard-daily">${boardHtml('daily')}</ol></section>`;
@@ -188,7 +194,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     function dailyClosed() { const i = Store.daily, last = Store.data().daily.last; return Boolean(i && (i.closed || i.result || (last && last.date === i.date))); }
     function warnDaily() {
-        if (Store.daily && Store.daily.started && !dailyClosed()) { // รอบแรกยังค้างอยู่ (เครื่อง/แท็บอื่น) เริ่มใหม่ = ปิดรอบนั้น
+        if (Store.daily && Store.daily.started && !dailyClosed() && Store.startState() !== 'open') { // รอบแรกยังค้างอยู่ (เครื่อง/แท็บอื่น) เริ่มใหม่ = ปิดรอบนั้น
             sheet(`<div class="tf-bigicon">${A.icon('event_powercut', 84)}</div><h2>มีรอบจัดอันดับค้างอยู่</h2>
                 <p class="tf-warnbox"><b>!</b><span>ถ้าเริ่มตอนนี้ รอบนั้นจะ<strong>ถูกปิดด้วย 0 คะแนน</strong> และรอบนี้เป็นการซ้อม ถ้ายังเล่นค้างในแท็บหรือเครื่องอื่น กลับไปเล่นให้จบก่อน</span></p>
                 <button type="button" class="tf-btn tf-btn--primary tf-btn--xl" data-act="close">กลับก่อน</button><button type="button" class="tf-btn tf-btn--tonal" data-act="daily-drop">ปิดรอบนั้นแล้วซ้อม</button>`, { cls: 'is-center' });
@@ -206,12 +212,16 @@ document.addEventListener('DOMContentLoaded', function () {
             if (Store.rankedPending()) { snack('รอส่งคะแนนรอบจัดอันดับให้เสร็จก่อน'); return; }
         }
         starting = true; if (btn) { btn.disabled = true; btn.textContent = 'กำลังเริ่ม…'; }
-        const runId = Store.id('daily'), r = await Store.startDaily(runId);
+        if (!practice && Store.startPending()) { // ครั้งก่อนไม่ได้คำตอบ: ถาม server ก่อนว่าเปิดรอบไปแล้วหรือยัง จะได้ไม่เผลอปิดเป็น 0
+            const known = await Store.refresh();
+            if (!known || (Store.daily.started && !dailyClosed() && Store.startState() !== 'open')) { starting = false; close(true); if (known) warnDaily(); else snack('ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง'); return; }
+        }
+        const r = await Store.startDaily();
         starting = false;
         if (!r.ok || !r.seed) { close(true); snack(r.error || 'เริ่มไม่ได้ ลองใหม่อีกครั้ง'); renderTab(); return; }
         close(true);
         if (!practice && !r.ranked) snack('รอบจัดอันดับใช้ไปแล้ว รอบนี้เป็นรอบซ้อม');
-        play.start({ mode: 'daily', runId, seed: r.seed, date: r.date, ranked: r.ranked, tools: toolsFor('free'), skin: Store.data().skin });
+        play.start({ mode: 'daily', runId: r.runId, seed: r.seed, date: r.date, ranked: r.ranked, sendBase: r.sendBase, tools: toolsFor('free'), skin: Store.data().skin });
     }
     window.addEventListener('beforeunload', e => { if (play && play.game && !play.game.over && play.meta.ranked) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -251,7 +261,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const ui = {
         pause(api) {
             const ranked = api.meta.ranked, g = api.game, camp = g.mode === 'campaign';
-            sheet(`<h2>พักก่อน</h2>${ranked ? `<p class="tf-warnbox"><b>!</b><span>รอบจัดอันดับ: ปิดหรือรีเฟรชหน้า = จบรอบทันที และพักรวมได้ไม่เกิน 10 นาที</span></p>` : ''}
+            sheet(`<h2>พักก่อน</h2>${ranked ? `<p class="tf-warnbox"><b>!</b><span>รอบจัดอันดับ: ปิดหรือรีเฟรชหน้า = จบรอบทันที และพักรวมได้ไม่เกิน 60 นาที</span></p>` : ''}
                 <button type="button" class="tf-btn tf-btn--primary tf-btn--xl" data-act="resume">เล่นต่อ</button>
                 <div class="tf-row">${camp ? '<button type="button" class="tf-btn tf-btn--tonal" data-act="restart">เริ่มใหม่</button>' : ''}<button type="button" class="tf-btn tf-btn--tonal" data-act="${camp ? 'quit' : 'end'}">${camp ? 'ออก' : 'จบรอบนี้'}</button></div>
                 <div class="tf-row tf-toggles"><button type="button" class="tf-toggle" id="tfSheetSound" aria-label="เสียง"><span>เสียง</span><i></i></button><button type="button" class="tf-toggle" data-act="eco" aria-pressed="${Store.prefs.eco}"><span>ประหยัดแบต</span><i></i></button></div>`, { cls: 'is-center', onClose: () => api.resume() });
@@ -270,13 +280,13 @@ document.addEventListener('DOMContentLoaded', function () {
         const next = camp && win ? L.LEVELS[lv.index + 1] : null, nextOk = next && unlocked(next.id), lose = Play.LOSE[r.reason] || Play.LOSE.patience;
         const bits = [['perk_safe_junction', s.cleared], ['perk_combo', '×' + s.bestCombo], ['tool_greenwave', s.waves], ['event_pedestrians', s.peds], ['event_ambulance', s.ambulances], ['event_train', s.trains], ['event_boat', s.boats], ['event_police', s.chases], ['event_parade', s.parades], ['event_breakdown', s.crashes, 'bad']].filter((b, i) => i < 2 || (b[1] && b[1] !== '×0')).slice(0, 8);
         const tool = camp && win && D.TOOL_IDS.find(id => D.TOOLS[id].unlock === Store.data().levelsWon && Store.data().levels[lv.id] && Store.data().levels[lv.id].wins === 1);
-        const title = camp ? (win ? (r.stars === 3 ? 'สุดยอด!' : 'ผ่านแล้ว!') : lose[1]) : (p && p.ranked ? 'ส่งคะแนนวันนี้แล้ว' : p && p.isBest ? 'สถิติใหม่!' : 'จบรอบ');
+        const title = camp ? (win ? (r.stars === 3 ? 'สุดยอด!' : 'ผ่านแล้ว!') : lose[1]) : (p && p.ranked ? 'จบรอบจัดอันดับ' : p && p.isBest ? 'สถิติใหม่!' : 'จบรอบ');
         sheet(`${camp && win ? `<div class="tf-bigstars">${[0, 1, 2].map(i => `<i class="${i < r.stars ? 'on' : ''}" style="--d:${0.25 + i * 0.28}s">★</i>`).join('')}</div>` : camp ? `<div class="tf-bigicon">${A.icon(lose[0], 78)}</div>` : `<div class="tf-bigicon">${A.icon(p && p.isBest ? 'perk_champion' : 'ui_trophy', 78)}</div>`}
             <h2>${title}</h2><p class="tf-sub">${camp ? `${lv.id} ${esc(lv.name)}` : `${clock(r.ticks / C.HZ)} · เมือง ${r.stage + 1}/6${r.reason !== 'quit' ? ' · ' + lose[1] : ''}`}</p>
             <div class="tf-bigscore" id="tfBigScore">${num(r.score)}</div>
             ${camp ? `<ul class="tf-goallist is-result">${r.goals.map(g => `<li class="${g.met ? 'is-met' : ''}">${A.icon(Play.GOAL[g.type][0], 28)}<span>${goalText(g)}</span><b>${g.met ? '✓' : ['hearts', 'nocrash', 'calm', 'notools', 'survive'].indexOf(g.type) >= 0 ? '✕' : num(g.value) + '/' + num(g.n)}</b></li>`).join('')}</ul>` : ''}
             <div class="tf-bits">${bits.map(b => `<span class="${b[2] || ''}">${A.icon(b[0], 28)}<b>${typeof b[1] === 'number' ? num(b[1]) : b[1]}</b></span>`).join('')}</div>
-            ${o.debug ? '<p class="tf-warnbox"><b>!</b><span>รอบทดสอบของแอดมิน ไม่บันทึกผล</span></p>' : `<div class="tf-earn"><span>${coin}<b>+${p.coins}</b></span>${p.newStars ? `<span><i class="tf-star">★</i><b>+${p.newStars}</b></span>` : ''}</div>`}
+            ${o.debug ? '<p class="tf-warnbox"><b>!</b><span>รอบทดสอบของแอดมิน ไม่บันทึกผล</span></p>' : `<div class="tf-earn"><span>${coin}<b id="tfEarnCoins">+${p.coins}</b></span>${p.newStars ? `<span><i class="tf-star">★</i><b>+${p.newStars}</b></span>` : ''}</div>`}
             ${tool ? `<div class="tf-unlock">${A.icon(A.TOOL_ICON[tool], 44)}<div><b>ได้เครื่องมือใหม่: ${D.TOOLS[tool].title}</b><span>${D.TOOLS[tool].desc}</span></div></div>` : ''}
             ${p && p.achievements.length ? `<div class="tf-newach">${p.achievements.map(id => { const a = P.ACHIEVEMENTS.find(x => x.id === id); return `<div>${A.icon(ACH_ICON[id] || 'ui_star', 38)}<b>${a.title}</b></div>`; }).join('')}</div>` : ''}
             <p class="tf-save" id="tfSave" role="status"></p>
@@ -290,9 +300,12 @@ document.addEventListener('DOMContentLoaded', function () {
     function countUp(el, to) { if (window.TrafficScene.reduce.matches || to < 50) return; const t0 = performance.now(); (function f(t) { const k = Math.min(1, Math.max(0, (t - t0) / 800)); el.textContent = num(Math.round(to * (1 - Math.pow(1 - k, 3)))); if (k < 1 && el.isConnected) requestAnimationFrame(f); })(t0); }
     function paintSave() {
         const el = $('tfSave'); if (!el || !lastResult || lastResult.debug) return;
-        const s = Store.status[lastResult.meta.runId];
+        const id = lastResult.meta.runId, s = Store.status[id], ranked = lastResult.meta.ranked, real = Store.counted[id];
+        const note = { late: 'ส่งถึงช้าเกิน 60 นาที คะแนนนี้ไม่เข้าอันดับวันนี้', closed: 'รอบจัดอันดับวันนี้ถูกปิดไปก่อนแล้ว คะแนนนี้ไม่เข้าอันดับ', repeat: 'รอบนี้ส่งผลจากอีกแท็บไปแล้ว นับผลแรกเท่านั้น คะแนนนี้ไม่ถูกบันทึก' }[s];
         el.className = 'tf-save' + (s === 'ok' ? ' is-ok' : s === 'offline' ? ' is-wait' : s && s !== 'sending' ? ' is-err' : '');
-        el.textContent = s === 'ok' ? 'บันทึกแล้ว' : s === 'offline' ? 'ยังส่งผลไม่ได้ เก็บไว้ส่งใหม่ให้อัตโนมัติ' : !s || s === 'sending' ? 'กำลังบันทึก…' : `บันทึกไม่ได้: ${s}`;
+        el.textContent = s === 'ok' ? 'บันทึกแล้ว' : s === 'offline' ? (ranked && Store.sendBy() ? sendByText() : Store.copied ? 'ยังส่งผลไม่ได้ เก็บไว้ส่งใหม่ให้อัตโนมัติ' : 'ยังส่งผลไม่ได้ กำลังลองใหม่ อย่าเพิ่งปิดหน้านี้ ผลจะหาย') : !s || s === 'sending' ? 'กำลังบันทึก…' : note || `บันทึกไม่ได้: ${s}`;
+        if (ranked && s === 'ok') $('tfSheetTitle').textContent = 'ส่งคะแนนวันนี้แล้ว'; else if (ranked && note) $('tfSheetTitle').textContent = 'คะแนนไม่เข้าอันดับ';
+        if (s === 'repeat') { $('tfSheetTitle').textContent = 'รอบนี้นับไปแล้ว'; $('tfEarnCoins').closest('.tf-earn').hidden = true; } else if (note && real) $('tfEarnCoins').textContent = '+' + real.coins; // เหรียญที่ได้จริง
     }
     Store.onChange(what => {
         if (what === 'result') paintSave();

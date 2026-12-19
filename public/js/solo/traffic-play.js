@@ -37,7 +37,7 @@
 
     function create(ui) {
         const root = $('tfStage'), scene = Scene.create(root), hand = $('tfHand'), cardEl = $('tfCard'), countEl = $('tfCount');
-        let g = null, meta = null, raf = 0, last = 0, acc = 0, drawn = 0, speed = 1, wanted = 1, ease = 0, slow = 0, slowK = 1, state = 'idle';
+        let g = null, meta = null, raf = 0, last = 0, acc = 0, drawn = 0, speed = 1, wanted = 1, ease = 0, ended = null, slow = 0, slowK = 1, state = 'idle';
         let targeting = null, cards = [], cardTimer = 0, savedAt = 0, hudAt = 0, hint = null, hinted = {}, switches = 0, offerTimer = 0, overTimer = 0, countTimer = 0, tainted = false;
         let cost = 8, slowFrames = 0;
         const shown = {}; // ค่าล่าสุดบน HUD (แตะ DOM เฉพาะตอนเปลี่ยน)
@@ -48,8 +48,8 @@
         function start(cfg) { // cfg = { mode, levelId, seed, tools, toolLevels, ranked, date, skin, resume? }
             stopAll();
             g = cfg.resume ? cfg.resume.g : C.createGame(cfg);
-            meta = cfg.resume ? cfg.resume.meta : { runId: cfg.runId || Store.id(cfg.mode), ranked: Boolean(cfg.ranked), date: cfg.date || null, skin: cfg.skin, cfg: { mode: cfg.mode, levelId: cfg.levelId } };
-            speed = meta.ranked ? 1 : wanted; slow = 0; ease = 0; targeting = null; hint = null; hinted = {}; switches = 0; acc = 0; tainted = false; savedAt = 0;
+            meta = cfg.resume ? cfg.resume.meta : { runId: cfg.runId || Store.id(cfg.mode), ranked: Boolean(cfg.ranked), date: cfg.date || null, sendBase: cfg.sendBase || 0, skin: cfg.skin, cfg: { mode: cfg.mode, levelId: cfg.levelId } };
+            speed = meta.ranked ? 1 : wanted; slow = 0; ease = 0; ended = null; targeting = null; hint = null; hinted = {}; switches = 0; acc = 0; tainted = false; savedAt = 0;
             Object.keys(shown).forEach(k => delete shown[k]);
             $('tfPlay').hidden = false; $('tfHub').hidden = true;
             document.documentElement.classList.add('tf-playing');
@@ -177,7 +177,12 @@
         function banner(html, bad) { const el = $('tfBanner'); el.innerHTML = html; el.className = 'tf-banner is-on' + (bad ? ' is-bad' : ''); clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { el.className = 'tf-banner'; }, 1700); }
 
         function over() {
-            state = 'over'; hand.hidden = true; setTarget(null); Snd.ambience(0, false); Store.saveRun(null);
+            if (ended) return;
+            state = 'over'; hand.hidden = true; setTarget(null); Snd.ambience(0, false);
+            // ส่งผลทันทีที่จบ (รีเฟรชตอนนี้ก็ไม่หาย) หน้าผลค่อยตามมา
+            const result = C.result(g), debug = g.debug || tainted;
+            ended = { result, debug, preview: debug ? null : Store.submit(C.exportRun(g, meta.runId), result, meta) };
+            Store.saveRun(null);
             const win = g.over === 'win', quit = g.overReason === 'quit';
             if (win) { Snd.cue('tada'); Snd.haptic([20, 60, 30, 60, 45]); } else if (!quit) Snd.play('lose');
             updateHud(true);
@@ -185,9 +190,7 @@
         }
         function finish() {
             cancelAnimationFrame(raf); raf = 0; Snd.stop();
-            const result = C.result(g), debug = g.debug || tainted;
-            const preview = debug ? null : Store.submit(C.exportRun(g, meta.runId), result, { ranked: meta.ranked, date: meta.date });
-            ui.result(api, { result, preview, debug, meta, level: g.level });
+            ui.result(api, Object.assign({ meta, level: g.level }, ended));
         }
 
         // ---------- HUD ----------
