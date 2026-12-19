@@ -186,15 +186,22 @@ function conn(base) { return new Promise(r => { const s = io(base, { transports:
         await page.click('.tab-btn[data-tab="stats"]');
         await delay(2500);
 
+        // ตั้งแต่ 41582d8 ตารางหลักแสดงยอดรวม ส่วนสถิติรายโหมดอยู่ในแผง "ดูรายละเอียด" ของผู้เล่นแต่ละคน
+        const statRow = page.locator(`#statsTable tr[data-player-id="${players[0].id}"]`);
+        await statRow.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
+        assert(await statRow.count() === 1, 'ไม่เจอแถวสถิติของผู้เล่น Coup (แท็บอาจไม่เปิด)');
+        await statRow.locator('[data-stat-action="details"]').click();
+        await page.locator('#playerStatsDetailBody .admin-mode-table').waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
         const stats = await page.evaluate(() => {
-            const body = document.body.textContent || '';
-            const m = body.match(/👑 Coup (\d+) เกม/);
-            return { found: !!m, games: m ? Number(m[1]) : 0, hasSpyfallRow: /🕵️ Spyfall \d+ เกม/.test(body) };
+            const rows = Array.from(document.querySelectorAll('#playerStatsDetailBody .admin-mode-table tbody tr'));
+            const coup = rows.find(r => r.querySelector('th')?.textContent.trim() === 'Coup');
+            const games = coup ? Number((coup.querySelector('td')?.textContent || '0').replace(/[^0-9]/g, '')) : 0;
+            return { rows: rows.length, found: !!coup, games };
         });
-        assert(stats.hasSpyfallRow || stats.found, 'ไม่เจอแถวสถิติรายโหมดเลย (แท็บอาจไม่เปิด)');
+        assert(stats.rows > 0, 'ไม่เจอแถวสถิติรายโหมดเลย (แผงรายละเอียดอาจไม่เปิด)');
         assert(stats.found, 'ตารางสถิติผู้เล่นไม่มีแถว Coup');
         assert(stats.games >= 1, `แถว Coup ขึ้นแต่จำนวนเกมเป็น ${stats.games} (ควร >= 1 เพราะเพิ่งเล่นจบ)`);
-        console.log(`3. สถิติผู้เล่นมีแถว "👑 Coup ${stats.games} เกม" ✓`);
+        console.log(`3. รายละเอียดสถิติผู้เล่นมีแถว "Coup ${stats.games} เกม" ✓`);
 
         assert(errors.length === 0, 'มี JS error ในแดชบอร์ด:\n' + errors.join('\n'));
         console.log('\n✅ แดชบอร์ดแอดมินเห็น Coup ครบแล้ว (ไม่มี JS error)');
@@ -202,4 +209,6 @@ function conn(base) { return new Promise(r => { const s = io(base, { transports:
         await browser.close();
         server.kill('SIGKILL');
     }
+    // socket.io-client จะต่อใหม่วนไม่หยุดหลังปิดเซิร์ฟเวอร์ — จบโปรเซสเองไม่ให้ค้าง
+    process.exit(0);
 })().catch(e => { console.error('❌', e.message); process.exit(1); });

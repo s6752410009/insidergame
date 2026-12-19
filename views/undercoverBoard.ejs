@@ -522,9 +522,9 @@ $(function() {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const BACK = '/assets/games/undercover/back.svg';
   const FRONT = '/assets/games/undercover/card-front.svg';
-  const ambience = new Audio('/sound/bgm.mp3');
+  const ambience = new Audio('/static/sound/bgm-loop.mp3');
   ambience.loop = true;
-  ambience.preload = 'auto';
+  ambience.preload = 'none'; // ไฟล์ใหญ่ โหลดเมื่อจะเล่นจริงเท่านั้น
   ambience.volume = 0.1;
   let soundOn = window.partyPlay && typeof window.partyPlay.isSoundEnabled === 'function'
     ? window.partyPlay.isSoundEnabled()
@@ -1023,11 +1023,11 @@ $(function() {
     if (!events.length) return;
     seenFxSeq = events[events.length - 1].seq;
     const last = events[events.length - 1];
-    if (last.kind === 'round') { flashBanner('รอบที่ ' + last.round + ' · เริ่มใบ้'); playCue('/sound/go.mp3', 0.2); }
-    else if (last.kind === 'vote') { flashBanner(last.isRevote ? 'เสมอ! โหวตใหม่' : 'ถึงเวลาโหวต'); playCue('/sound/popup.mp3', 0.18); }
-    else if (last.kind === 'tiebreak') { flashBanner('เสมอ! ใบ้เพิ่มคนละคำ'); playCue('/sound/popup.mp3', 0.22); }
+    if (last.kind === 'round') { flashBanner('รอบที่ ' + last.round + ' · เริ่มใบ้'); playCue('/static/sound/go.mp3', 0.2); }
+    else if (last.kind === 'vote') { flashBanner(last.isRevote ? 'เสมอ! โหวตใหม่' : 'ถึงเวลาโหวต'); playCue('/static/sound/popup.mp3', 0.18); }
+    else if (last.kind === 'tiebreak') { flashBanner('เสมอ! ใบ้เพิ่มคนละคำ'); playCue('/static/sound/popup.mp3', 0.22); }
     else if (last.kind === 'mrwhite') flashBanner(last.correct ? 'Mr. White ทายถูก!' : 'Mr. White ทายผิด');
-    else if (last.kind === 'finish') { flashBanner('จบเกม!'); playCue('/sound/tada.mp3', 0.3); }
+    else if (last.kind === 'finish') { flashBanner('จบเกม!'); playCue('/static/sound/tada.mp3', 0.3); }
     if (window.haptics && typeof window.haptics.tap === 'function' && last.kind !== 'deal') { try { window.haptics.tap(); } catch (e) {} }
   }
   function pingNeed(force) {
@@ -1048,7 +1048,7 @@ $(function() {
     if (!force && previous === opts.key) return;
     try { sessionStorage.setItem(storageKey, opts.key); } catch (error) {}
     if (force && typeof window.partyPlay.resetPing === 'function') window.partyPlay.resetPing();
-    playCue('/sound/ding.mp3', 0.34);
+    playCue('/static/sound/ding.mp3', 0.34);
     window.partyPlay.pingTurn(opts);
   }
 

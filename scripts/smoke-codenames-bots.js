@@ -75,6 +75,15 @@ runSmoke('CODENAMES_BOTS', { CODENAMES_FINISHED_RETURN_MS: '60000' }, async ({ c
         }
         await delay(60);
     }
+    // ใบต้องห้ามอาจโดนเปิดก่อนที่ทั้งสองทีมจะได้เล่นครบ: เกมจบเร็วตามกติกา แต่ยังไม่ได้ทดสอบครบ — เล่นใหม่ทั้งเกม
+    const tries = Number(process.env.CODENAMES_BOTS_TRY) || 1;
+    const played = team => [...clues].some(c => c.startsWith(team + ':'));
+    if ((!restarted || waitedChecks < 1 || !played('red') || !played('blue')) && human.state.phase === 'finished' && tries < 4) {
+        console.log('เกมจบก่อนสองทีมได้เล่นครบ เล่นใหม่ รอบที่ ' + (tries + 1));
+        const again = require('child_process').spawnSync(process.execPath, [__filename], { stdio: 'inherit', env: { ...process.env, CODENAMES_BOTS_TRY: String(tries + 1) } });
+        check.assert(again.status === 0, 'รอบเล่นใหม่ต้องผ่าน');
+        return;
+    }
     check.assert(restarted, 'ได้ทดสอบรีสตาร์ตกลางเกม');
     check.assert(waitedChecks >= 1, 'ได้ทดสอบว่าบอทรอคนจริง');
     const end = human.state;
