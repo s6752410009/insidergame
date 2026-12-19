@@ -100,6 +100,7 @@ async function main() {
         const modes = getAvailableGameModes().filter(mode => !process.env.PLAY_FLOW_MODES || process.env.PLAY_FLOW_MODES.split(',').includes(mode.id));
         for (const mode of modes) {
             const context = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['clipboard-read', 'clipboard-write'] });
+            await context.route('**/sound/bgm*', route => route.abort()); // เพลงพื้นหลังสตรีมค้างตลอดที่เล่น networkidle จะไม่มีวันมา
             const page = await context.newPage();
             page.on('pageerror', e => errors.push(mode.id + ': ' + e.message));
             const id = randomUUID();
