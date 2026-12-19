@@ -1,0 +1,113 @@
+#!/usr/bin/env node
+/**
+ * ศึกปากซอย — ผู้เล่นจำลอง + เครื่องมือจูน/พิสูจน์ความลึก
+ *
+ *   node scripts/soi-autoplayer.js stage 2-4 [expert|clumsy|idle|...] [seeds]
+ *   node scripts/soi-autoplayer.js sweep <district 1-5> [seeds]      ตารางผลทุกโปรไฟล์
+ *   node scripts/soi-autoplayer.js tune <district> [seeds]           หา K ของย่าน แล้วเขียนกลับลง soi-stages.js
+ *   node scripts/soi-autoplayer.js decks <district> [rounds]         หาสำรับที่ชนะดีสุดต่อด่าน → scripts/soi-decks.json
+ *   node scripts/soi-autoplayer.js balance | ablate | tower | daily | hard
+ * รันทีละคำสั่ง ใช้ nice -n 15
+ */
+const fs = require('fs');
+const path = require('path');
+const D = require('../public/js/solo/soi-defs');
+const S = require('../public/js/solo/soi-stages');
+const C = require('../public/js/solo/soi-core');
+const P = require('../public/js/solo/soi-progress');
+const A = require('../public/js/solo/soi-auto');
+
+const DECK_FILE = path.join(__dirname, 'soi-decks.json');
+let DECKS = {};
+try { DECKS = JSON.parse(fs.readFileSync(DECK_FILE, 'utf8')); } catch (e) { /* ยังไม่ได้หา */ }
+
+// ---------- สำรับ ----------
+const foesOf = st => { const n = {}; st.spawns.concat(st.loop ? st.loop.spawns.concat(st.loop.spawns) : []).forEach(s => { n[s.type] = (n[s.type] || 0) + 1; }); return n; };
+/** สำรับตามหลักที่คนเล่นเป็นใช้: ตัวชน 1-2, ยิงไกล 1-2, หนุน 1, แก้ทางศัตรูของด่าน */
+function guessDeck(st, units) {
+    const foes = foesOf(st), types = Object.keys(foes), T = id => D.ENEMIES[id] || D.BOSSES[id];
+    let air = 0, armour = 0, tot = 0; const el = {};
+    types.forEach(id => { const t = T(id), w = foes[id] * Math.sqrt(t.hp); tot += w; if (t.air) air += w; if (t.armour > 5) armour += w; const e = st.el && !t.boss ? st.el : t.el; el[e] = (el[e] || 0) + w; });
+    const val = id => { const u = D.UNITS[id]; let v = A.cardPower(u, 1) / Math.pow(u.cost, 0.75); let e = 0; Object.keys(el).forEach(k => { e += el[k] / tot * C.elemMult(u.el, k); }); v *= e; if (!u.aa) v *= 1 - air / tot * 0.7; if (st.tw.tide && u.clan === 'canal') v *= 1.3; if (u.lanes === 's' && st.lanes > 1) v *= 0.85; return v; };
+    const groups = [['tank', 'melee'], ['ranged', 'splash'], ['tank', 'melee', 'siege'], ['healer', 'support'], ['ranged', 'splash', 'assassin'], null];
+    const deck = [];
+    groups.forEach(g => { const c = units.filter(id => deck.indexOf(id) < 0 && (!g || g.includes(D.UNITS[id].role))).sort((a, b) => val(b) - val(a)); if (c.length) deck.push(c[0]); });
+    units.slice().sort((a, b) => val(b) - val(a)).forEach(id => { if (deck.length < 6 && deck.indexOf(id) < 0) deck.push(id); });
+    return deck;
+}
+function bestDish(st, list) { const want = { fishsauce: ['pot', 'loco'], chilli: ['slime', 'brute', 'splitter'], ice: ['runner', 'slime', 'lantern'], sticky: ['trolley', 'runner', 'thief'], lime: ['lantern', 'kite', 'brute'], durian: ['brute', 'pot'] }, f = foesOf(st); let b = list[0], s = -1; list.forEach(d => { let v = 0.5; (want[d] || []).forEach(x => { v += f[x] || 0; }); if (v > s) { s = v; b = d; } }); return b; }
+/** cfg ที่ผู้เล่นมีได้จริงตอนถึงด่านนี้ */
+function loadout(st, over) {
+    const hard = st.hard, e = P.expected(hard ? 50 : st.index), o = Object.assign({}, over), key = (hard ? 'h' : '') + st.id, rec = DECKS[key] || DECKS[st.id] || {};
+    const cfg = { mode: hard ? 'hard' : 'campaign', stageId: st.id };
+    if (st.kit) { const b = P.buildRun(P.normalize(null), { mode: cfg.mode, stageId: st.id, seed: 'x', deck: [] }); return Object.assign(cfg, b.run, o); }
+    const deck = o.deck || (rec.deck && rec.deck.length ? rec.deck : guessDeck(st, e.units));
+    const units = {};
+    deck.forEach((id, i) => { units[id] = { lv: hard ? 10 : e.lv, evo: hard ? 2 : e.evo, branch: (hard ? 2 : e.evo) >= 2 ? (o.branches && o.branches[id]) || (rec.branches && rec.branches[id]) || 'A' : null }; });
+    const parts = {}; D.PART_IDS.forEach(id => { parts[id] = hard ? 3 : e.part; });
+    return { mode: cfg.mode, stageId: st.id, deck, units, parts, dish: o.dish || rec.dish || bestDish(st, e.dishes), ability: o.ability || rec.ability || 'airhorn', dishLv: hard ? 5 : e.dishLv, off: o.off };
+}
+
+// ---------- โปรไฟล์ ----------
+const PROFILES = {
+    expert: seed => A.createBot({ seed }),
+    /** คนทั่วไป: ช้า เลือกผิดบ้าง เล็งเพี้ยน ไม่ทันท่าบอสครึ่งหนึ่ง */
+    clumsy: seed => A.createBot({ seed, every: 18, jitter: 16, delay: 10, slip: 0.22, aim: 5, notice: 0.45, counter: false }),
+    idle: () => ({ tick() { } }),
+    /** ไม่ใช้เลน คำสั่ง ปืนใหญ่ แต่ส่งตัวเก่งเท่าผู้เล่นเก่ง */
+    plain: seed => A.createBot({ seed, lanes: false, orders: false, cannon: false }),
+    nolanes: seed => A.createBot({ seed, lanes: false }), noorders: seed => A.createBot({ seed, orders: false }), nocannon: seed => A.createBot({ seed, cannon: false }),
+    /** รัวใบถูกสุด / รัวทุกใบที่ซื้อไหว / ตัวเดียวล้วน — สลับเลนไปเรื่อย ยิงปืนมั่ว */
+    cheapest: () => spam(g => [g.deck.map((c, i) => i).sort((a, b) => C.cost(g, a) - C.cost(g, b) || a - b)[0]]),
+    cheapUp: () => spam(g => [g.deck.map((c, i) => i).sort((a, b) => C.cost(g, a) - C.cost(g, b) || a - b)[0]], true),
+    affordable: () => spam(g => g.deck.map((c, i) => i).sort((a, b) => C.cost(g, b) - C.cost(g, a) || a - b)),
+    affordUp: () => spam(g => g.deck.map((c, i) => i).sort((a, b) => C.cost(g, b) - C.cost(g, a) || a - b), true),
+    single: () => spam(() => [0], true)
+};
+const MINDLESS = ['cheapest', 'cheapUp', 'affordable', 'affordUp', 'plain'];
+function spam(pick, up) {
+    let lane = 0, next = 5;
+    return { tick(g) {
+        if (g.offer) { C.act(g, 'relic', 0); return; }
+        if (g.over || g.tick < next) return;
+        next = g.tick + 5;
+        if (up && g.wallet < 3 && g.A.length >= 3) { if (C.act(g, 'upgrade', 0)) return; }
+        const L = pick(g);
+        for (const i of L) { const l = g.lanes > 1 ? (g.tw.twoside ? lane % 3 : lane % 2) : g.tw.twoside ? (lane % 2) * 2 : 0; if (C.act(g, 'deploy', i + 10 * l) || C.act(g, 'deploy', i)) { lane++; return; } }
+    } };
+}
+
+// ---------- เล่น ----------
+function play(cfg, profile, seed) {
+    const g = C.createGame(Object.assign({}, cfg, { seed: String(seed) })), bot = typeof profile === 'string' ? PROFILES[profile](String(seed)) : profile;
+    let guard = 0;
+    while (!g.over && guard++ < 60000) { bot.tick(g); C.step(g); }
+    return { game: g, result: C.result(g) };
+}
+/** margin: ชนะ = 1 + เลือดรถเข็น + ความไว, แพ้ = ความคืบหน้า (ละเอียดกว่าอัตราชนะ ใช้เทียบผล) */
+function margin(g) { return g.over === 'win' ? 1 + Math.max(0, g.cart) / g.cartMax + Math.max(0, 1 - g.tick / (g.stage.time * C.HZ)) : C.progress(g) * 0.9; }
+function trial(cfg, profile, seeds, tag) {
+    const o = { wins: 0, n: seeds, stars: 0, three: 0, goals: [0, 0, 0], margin: 0, sec: 0, cart: 0 };
+    for (let i = 0; i < seeds; i++) { const r = play(cfg, profile, (tag || 's') + i), x = r.result; if (x.win) { o.wins++; o.sec += x.ticks / C.HZ; o.cart += x.cartPct; } o.stars += x.stars; if (x.stars === 3) o.three++; x.goals.forEach((g, k) => { if (g.met) o.goals[k]++; }); o.margin += margin(r.game); }
+    o.margin /= seeds; o.sec = o.wins ? Math.round(o.sec / o.wins) : 0; o.cart = o.wins ? Math.round(o.cart / o.wins) : 0;
+    return o;
+}
+const stagesOf = d => S.STAGES.filter(s => s.district === Number(d));
+const pct = (a, n) => String(Math.round(100 * a / n)).padStart(3);
+
+module.exports = { PROFILES, MINDLESS, loadout, guessDeck, play, trial, margin, DECKS, stagesOf };
+
+// ---------- คำสั่ง ----------
+if (require.main === module) {
+    const [cmd, a1, a2, a3] = process.argv.slice(2), t0 = Date.now();
+    const cmds = {
+        stage() { const st = S.getStage(a1, a3 === 'hard'), n = Number(process.argv[5]) || 8, pr = a2 || 'expert'; const o = trial(loadout(st), pr, n); console.log(a1, pr, loadout(st).deck.join(','), loadout(st).dish, JSON.stringify(o)); },
+        sweep() {
+            const n = Number(a2) || 8, cols = ['expert', 'clumsy', 'idle'].concat(MINDLESS);
+            console.log('stage   K     ' + cols.map(c => c.slice(0, 7).padStart(8)).join('') + '  3star sec cart goals');
+            stagesOf(a1).forEach(st => { const cfg = loadout(st), r = cols.map(c => trial(cfg, c, c === 'idle' ? 1 : n)); console.log(st.id.padEnd(5), String(st.k).padEnd(6), r.map(x => (pct(x.wins, x.n) + (x.three && x !== r[0] && x !== r[1] ? '*' : ' ')).padStart(8)).join(''), ' ', pct(r[0].three, n), r[0].sec, r[0].cart, JSON.stringify(r[0].goals), cfg.deck.join(','), cfg.dish); });
+        }
+    };
+    if (!cmds[cmd]) { console.log('commands: ' + Object.keys(cmds).join(' ')); process.exit(1); }
+    cmds[cmd](); console.log(`${Math.round((Date.now() - t0) / 100) / 10}s`);
+}
