@@ -34,7 +34,7 @@
 
     // K = ความแกร่งของศัตรูต่อด่าน · มาจาก scripts/soi-autoplayer.js tune
     const K = [
-        1, 1.1, 1.32, 1.09, 1.07, 1.18, 1.27, 1.43, 2.25, 1.15,
+        0.9, 1, 1.15, 1.25, 1.1, 1.1, 1.1, 2.1, 2.05, 1.25,
         1.15, 1.15, 1.53, 1.05, 1.35, 1.05, 1.53, 1.64, 0.93, 1.12,
         1.49, 1.49, 1.45, 1.09, 1.45, 1.92, 1.75, 0.99, 1.32, 2.25,
         1.54, 1.16, 1.54, 1.25, 1.16, 1.86, 1.54, 1.54, 1.16, 1.27,
@@ -49,7 +49,7 @@
         { id: '1-3', title: 'คืนลดราคา', base: 1000, tw: { sale: {} }, w: '5:runner*2@s 14:shade*4@s/0.5 26:pot@s 34:shade*3@s 44:pot@s 48:runner*3@s', loop: [58, 18, '0:pot@s 4:shade*3@s 10:runner*2@s'], goals: [G('lost', 12), G('time', 110)], rage: false, tip: 'order' },
         { id: '1-4', title: 'ฝนแรกของคืน', base: 1050, tw: { rain: {} }, w: '5:shade*3@s 15:splitter@s 25:splitter*2@s/3 38:shade*5@s/0.5 46:pot@s', loop: [56, 19, '0:splitter*2@s/2 8:shade*3@s 12:pot@s'], goals: [G('combo', 20), G('cart', 90)] },
         { id: '1-5', title: 'เงินก้อนเดียว', base: 620, money: 560, tw: { noincome: {} }, bounty: 1.4, w: '7:shade*2@s 18:pot@s 28:runner*3@s 40:thief@s 46:shade*3@s 60:splitter*2@s', loop: [76, 22, '0:shade*3@s 8:thief@s'], goals: [G('stolen', 0), G('cart', 90)] },
-        { id: '1-6', title: 'แผงเลื่อนได้', base: 1150, tw: { stalls: { n: 3 } }, w: '5:shade*3@s 14:bomber@s 22:shade*4@s/0.5 30:bomber*2@s/2 42:pot*2@s/2 50:umbrella@s', loop: [62, 20, '0:umbrella@s 2:shade*4@s/0.6 10:bomber*2@s/2'], goals: [G('shells', 47), G('lost', 3)] },
+        { id: '1-6', title: 'แผงเลื่อนได้', base: 1150, tw: { stalls: { n: 3 } }, w: '5:shade*3@s 14:bomber@s 22:shade*4@s/0.5 30:bomber*2@s/2 42:pot*2@s/2 50:umbrella@s', loop: [62, 20, '0:umbrella@s 2:shade*4@s/0.6 10:bomber*2@s/2'], goals: [G('shells', 18), G('lost', 6)] },
         { id: '1-7', title: 'ส่งรถเข็นน้อง', base: 9999, tw: { escort: { hp: 850 } }, w: '8:shade*3@s 20:runner*3@s 32:pot@s 36:shade*3@s 50:bomber@s 56:splitter*2@s 70:brute@s', loop: [84, 18, '0:shade*4@s/0.6 7:pot@s 12:runner*2@s'], goals: [G('escort', 90), G('time', 70)] },
         { id: '1-8', title: 'สำรับยายแก้ว', base: 1000, tw: { puzzle: {} }, kit: { deck: ['turtle', 'cobra', 'otter', 'macaque'], lv: 3, evo: 0, dish: 'chilli', ability: 'airhorn' }, w: '6:shade*3@s 16:brute@s 28:pot*2@s/2 40:medic@s 41:brute@s 56:splitter*2@s', loop: [68, 22, '0:brute@s 3:medic@s 10:shade*4@s/0.6'], goals: [G('combo', 4), G('lost', 2)] },
         { id: '1-9', title: 'ยันให้ถึงเช้า', base: 9999, tw: { survive: {} }, time: 120, w: '5:shade*3@s 13:runner*3@s 22:pot*2@s/2 30:bomber*2@s/2 38:brute@s 46:shade*6@s/0.4 56:medic@s 57:pot*2@s/2 68:thief*2@s 74:brute@s 80:splitter*3@s/1.5 90:bomber*3@s/1.5 96:brute*2@s/3 104:runner*6@s/0.5', loop: null, goals: [G('cart', 90), G('lost', 10)] },

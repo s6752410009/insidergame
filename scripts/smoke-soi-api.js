@@ -59,7 +59,7 @@ const win = (data, stageId, tag) => { for (let i = 1; i < 40; i++) { const r = r
         r = await a.call('POST', api + '/result', body(w.game, 'api-run-0001')); assert.equal(r.status, 200); assert.equal(r.json.data.coins, coins); assert.equal(r.json.data.plays, 1);
         const bad = async (patch, why) => { const x = await a.call('POST', api + '/result', { ...body(w.game, 'api-bad-00' + why.length), ...patch }); assert.equal(x.status, 400, why + ' ' + JSON.stringify(x.json)); assert.ok(!x.json.retry, why); };
         await bad({}, 'same seed under a new runId');
-        await bad({ seed: 'other', log: [[5, 0, 0]] }, 'unfinished log');
+        await bad({ seed: 'other', log: [[5, 0, 0], [6, 0, 0]] }, 'a move the battle refuses');
         await bad({ seed: 'other2', units: Object.fromEntries(data0.deck.map(u => [u, { lv: 10, evo: 2, branch: 'A' }])) }, 'claimed levels');
         await bad({ seed: 'other3', deck: ['elephant'] }, 'unit not owned');
         await bad({ seed: 'other4', stageId: '3-1' }, 'locked stage');
