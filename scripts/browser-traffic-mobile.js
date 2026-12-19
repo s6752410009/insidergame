@@ -45,6 +45,14 @@ const nextTap = page => page.evaluate(() => {
     if (P.state !== 'run') return { state: P.state };
     const box = document.getElementById('tfStage').getBoundingClientRect(), q = { x: 0, y: 0 };
     const at = n => { if (n.type === 'x' || n.type === 't3' || n.type === 'o') { q.x = n.x; q.y = n.y; } else P.scene.nodeBadge(n, q); P.scene.toCss(q.x, q.y, q); return { state: 'run', x: q.x + box.left, y: q.y + box.top }; };
+    const rush = {}; // ชุดรถ/รถพิเศษกำลังถึงแยกไหน: ได้เขียวอยู่ห้ามสลับ, ติดแดงให้รีบเปิด
+    for (const v of g.vehicles) {
+        if (!(v.platoon && !v.platoon.cut) && !v.siren) continue;
+        const seg = g.segs[v.route[v.ri]], c = g.segs[v.route[v.ri + 1]];
+        if (!seg || !c || !(c.node >= 0) || !c.mask) continue;
+        const r = rush[c.node] = rush[c.node] || { green: false, red: false };
+        if ((c.mask >> g.nodes[c.node].phase) & 1) r.green = true; else if (seg.len - v.s < 150) r.red = true;
+    }
     let best = null, gain = 0.8;
     for (const n of g.nodes) {
         if (n.passive || !n.open) continue;
@@ -53,6 +61,8 @@ const nextTap = page => page.evaluate(() => {
         let d = 0;
         if (n.type === 'l') { const eta = P.scene.trainEta(n); if (n.phase === 0 && eta >= 0 && eta < 120) d = 99; else if (n.phase === 1 && eta < 0 && !n.trainIn && n.since > 25) d = 50; }
         else if (n.type === 'p') d = n.phase === 0 ? (n.crowd >= 6 && n.since > 90 ? 30 : 0) : (n.since > 80 ? 40 : 0);
+        else if (rush[n.i] && rush[n.i].green) d = 0;
+        else if (rush[n.i] && rush[n.i].red) d = 20;
         else if (n.since > 55) d = C.pressure(g, n, 1 - n.phase) - C.pressure(g, n, n.phase) * 1.3;
         if (d > gain) { gain = d; best = n; }
     }

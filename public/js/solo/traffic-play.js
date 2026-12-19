@@ -11,7 +11,7 @@
     const GOAL = {
         clear: ['perk_safe_junction', 'ปล่อยรถ'], survive: ['ui_clock', 'รอดจนหมดเวลา'], ambulances: ['event_ambulance', 'ส่งรถพยาบาล'], parades: ['event_parade', 'ส่งขบวนแห่'],
         chases: ['event_police', 'เปิดทางให้ตำรวจ'], trains: ['event_train', 'รถไฟผ่านปลอดภัย'], boats: ['event_boat', 'เปิดทางให้เรือ'], peds: ['event_pedestrians', 'พาคนข้าม'],
-        platoons: ['perk_fast_cars', 'ปล่อยครบชุด'], waves: ['tool_greenwave', 'คลื่นเขียว'], score: ['ui_trophy', 'คะแนน'], combo: ['perk_combo', 'คอมโบ'], hearts: ['ui_heart', 'หัวใจครบ'], buses: ['perk_bus_bonus', 'ส่งรถเมล์'],
+        platoons: ['event_rushhour', 'ปล่อยครบชุด'], waves: ['tool_greenwave', 'คลื่นเขียว'], score: ['ui_trophy', 'คะแนน'], combo: ['perk_combo', 'คอมโบ'], hearts: ['ui_heart', 'หัวใจครบ'], buses: ['perk_bus_bonus', 'ส่งรถเมล์'],
         delivery: ['perk_moto_bonus', 'ส่งไรเดอร์'], nocrash: ['perk_shield', 'ไม่มีรถชน'], calm: ['perk_patience', 'ไม่มีใครหมดความอดทน'], taps: ['tool_officer', 'แตะไม่เกิน'], notools: ['tool_officer', 'ไม่ใช้เครื่องมือ'], time: ['ui_clock', 'เร็วกว่า']
     };
     /** การ์ดของใหม่: ภาพ + ชื่อ + บรรทัดเดียว (โชว์ครั้งแรกครั้งเดียว) */
@@ -26,7 +26,7 @@
         greenwave: ['tool_greenwave', 'คลื่นเขียว', 'ผ่าน 3 แยกไม่หยุด ได้โบนัส'], icecream: ['icecream', 'รถไอติม', 'รถข้างๆ หายหงุดหงิด'], learner: ['learner', 'มือใหม่', 'ไฟเขียวแล้วยังลังเล'],
         scramble: ['ped_b_1', 'ห้าแยกคนข้าม', 'แตะค้าง = แดงหมด ให้คนข้าม'], roadworks: ['event_roadworks', 'ซ่อมถนน', 'คนงานปล่อยรถเป็นชุด'], parade: ['parade_swan', 'ขบวนแห่', 'อย่าให้ไฟแดงตัดขบวน'],
         fog: ['event_fog', 'หมอกลง', 'คนขับมองไม่เห็นกัน'], avenue: ['tool_greenwave', 'ถนนใหญ่', 'ไล่ไฟเขียวตามรถ'], breakdown: ['car_broken', 'รถเสีย', 'แตะรถเพื่อเรียกรถลาก'],
-        platoon: ['perk_fast_cars', 'รถมาเป็นชุด', 'ปล่อยผ่านทั้งชุด อย่าให้หยุด'], market: ['event_market', 'ตลาดนัด', 'ตุ๊กตุ๊กแห่มาจากทางนี้'], needless: ['signal_amber', 'เบรกเก้อ', 'อย่าสลับให้ทางที่ไม่มีรถ'],
+        platoon: ['event_rushhour', 'รถมาเป็นชุด', 'ปล่อยผ่านทั้งชุด อย่าให้หยุด'], market: ['event_market', 'ตลาดนัด', 'ตุ๊กตุ๊กแห่มาจากทางนี้'], needless: ['signal_amber', 'เบรกเก้อ', 'อย่าสลับให้ทางที่ไม่มีรถ'],
         songthaew: ['songthaew_red', 'สองแถว', 'จอดรับคนขวางเลน']
     };
     const TEACH = { 'truck+rain': ['truck', 'rain'], 'boat+train': ['drawbridge', 'train'], rescue: ['onelane', 'ambulance'], floodboss: ['flood', 'drawbridge'], ringparade: ['roundabout', 'parade'], paradeboss: ['parade', 'scramble'], twobridges: ['drawbridge', 'fog'], blackoutfog: ['powercut', 'fog'], chasetrain: ['chase', 'train'], megacross: ['scramble', 'roundabout'], storm: ['rain', 'powercut'], finale: ['train', 'chase'] };
