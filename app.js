@@ -6375,6 +6375,8 @@ soloGames.listSoloGames().forEach(meta => {
         leaderboard: (entryOf, { order = 'desc', limit = 20 } = {}) => soloLeaderboard(game.meta.id, limit, entryOf, order),
         // จด log หลังบ้าน (เริ่ม/จบ/ผลแต่ละตา) ของเกมนี้
         log: (playerId, message, type, meta) => logSoloGame(playerId, game.meta, message, type, meta || {})
+        // การใช้สิทธิ์แอดมินในเกมเดี่ยว → หมวด admin (ขึ้นแท็บแอดมินเหมือนเศรษฐี/สลาฟ)
+        adminLog: (playerId, message, extra) => addServerLog(io, 'admin', null, `${resolveDisplayPlayerName(playerId, playerId)} ${game.meta.title}: ${message}`, 'warning', { gameMode: `solo_${meta.id}`, meta: { playerId, ...(extra || {}) } }),
     });
     app.use(`/api/solo/${meta.id}`, router);
 });

@@ -156,7 +156,7 @@ function logFields(data) {
 }
 
 function registerRoutes(router, helpers) {
-    const { getPlayerId, soloStats, rateLimit, ensurePersistedPlayer, log, isSiteAdmin, leaderboard } = helpers;
+    const { getPlayerId, soloStats, rateLimit, ensurePersistedPlayer, log, adminLog, isSiteAdmin, leaderboard } = helpers;
     router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
     const admin = playerId => Boolean(playerId && typeof isSiteAdmin === 'function' && isSiteAdmin(playerId));
 
@@ -233,7 +233,7 @@ function registerRoutes(router, helpers) {
             data.debugUnlock = body.action === 'unlock';
             soloStats.setData(playerId, GAME_ID, data);
         }
-        log(playerId, `ใช้ /m: ${body.action}${detail ? ` ${detail}` : ''}`, 'warning', { event: 'solo_traffic_admin_debug', action: body.action, detail });
+        adminLog(playerId, `ใช้ /m: ${body.action}${detail ? ` ${detail}` : ''}`, { event: 'solo_traffic_admin_debug', action: body.action, detail });
         return res.json({ success: true, data });
     });
 }

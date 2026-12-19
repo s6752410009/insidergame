@@ -77,8 +77,14 @@ const win = levelId => { for (let i = 1; ; i++) { const r = A.playRun({ mode: 'c
         r = await boss.call('POST', api + '/result', body(g, 'api-admin-1')); assert.equal(r.status, 400); assert.equal((await boss.call('GET', api + '/stats')).json.data.plays, 0);
 
         await new Promise(x => setTimeout(x, 1500));
-        const logs = fs.readdirSync(DATA_DIR, { recursive: true }).filter(f => /log/i.test(String(f))).map(f => { try { return fs.readFileSync(path.join(DATA_DIR, String(f)), 'utf8'); } catch (x) { return ''; } }).join('');
-        assert.ok(logs.includes('solo_traffic_admin_debug'), 'admin log has the /m entry');
+        child.kill('SIGTERM'); await new Promise(x => child.exitCode !== null ? x() : child.once('exit', x));
+        const store = require('../managers/serverLogManager'); await store.init({ useDatabase: false });
+        for (const view of ['admin', 'important']) {
+            const q = await store.query({ view }), hit = (q.logs || q.entries || q.items || []).find(x => x.meta && x.meta.event === 'solo_traffic_admin_debug');
+            assert.ok(hit, '/m must show in the ' + view + ' view'); assert.equal(hit.category, 'admin'); assert.equal(hit.meta.playerId, admin);
+        }
+        const ends = ((await store.query({ view: 'game', limit: 200 })).logs || []).filter(x => x.meta && x.meta.event === 'game_end' && x.gameMode === 'solo_traffic' && x.meta.levelId === '1-1');
+        assert.equal(ends.length, 1, 'a resent result is logged once');
         assert.ok(!/\[solo\] failed to load/.test(out));
         console.log('traffic api: ok');
     } catch (error) { console.error(error, out.slice(-800)); process.exitCode = 1; }
