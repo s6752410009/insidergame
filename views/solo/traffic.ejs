@@ -1,0 +1,77 @@
+<%- contentFor('content') %>
+<% const tfV = encodeURIComponent(typeof buildId !== 'undefined' ? buildId : ''); %>
+<link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/traffic.css?v=<%= tfV %>">
+<link rel="preload" as="image" href="/assets/games/solo/traffic/icons.webp?v=<%= tfV %>">
+<script>document.documentElement.classList.add('tf-active');</script>
+
+<main class="tf" id="tf">
+    <!-- หน้าหลักของเกม -->
+    <section class="tf-hub" id="tfHub" aria-labelledby="tfTitle">
+        <div class="tf-top">
+            <a class="tf-iconbtn" href="/solo" aria-label="กลับหน้าเกมเดี่ยว"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg></a>
+            <h1 class="tf-title" id="tfTitle">สี่แยกวุ่นวาย</h1>
+            <span class="tf-wallet" id="tfStars" aria-label="ดาวสะสม"></span>
+            <span class="tf-wallet" id="tfCoins" aria-label="เหรียญ"></span>
+            <button type="button" class="tf-iconbtn tf-soundbtn" id="tfSound" data-control-icon="sound" aria-label="เสียง"></button>
+        </div>
+        <p class="tf-offline" id="tfPending" hidden role="status"></p>
+        <div class="tf-panels">
+            <section class="tf-panel" id="tfTab-map" role="tabpanel" aria-labelledby="tfNav-map"></section>
+            <section class="tf-panel" id="tfTab-endless" role="tabpanel" aria-labelledby="tfNav-endless" hidden></section>
+            <section class="tf-panel" id="tfTab-daily" role="tabpanel" aria-labelledby="tfNav-daily" hidden></section>
+            <section class="tf-panel" id="tfTab-shop" role="tabpanel" aria-labelledby="tfNav-shop" hidden></section>
+            <section class="tf-panel" id="tfTab-awards" role="tabpanel" aria-labelledby="tfNav-awards" hidden></section>
+        </div>
+        <noscript><p class="tf-offline">เกมนี้ต้องเปิด JavaScript ก่อนเล่น</p></noscript>
+        <div class="tf-nav" id="tfNav" role="tablist" aria-label="เมนูเกม"></div>
+    </section>
+
+    <!-- หน้าเล่น -->
+    <section class="tf-play" id="tfPlay" hidden aria-label="กำลังเล่น">
+        <div class="tf-hud">
+            <button type="button" class="tf-iconbtn" id="tfPause" aria-label="พักเกม"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
+            <div class="tf-hearts" id="tfHearts" role="img"></div>
+            <div class="tf-scorebox"><b id="tfScore">0</b><span id="tfCombo"></span></div>
+            <div class="tf-clock" id="tfTime" role="timer" aria-label="เวลา"></div>
+            <% if (isSiteAdmin) { %><button type="button" class="tf-iconbtn tf-m" id="tfMBtn" aria-label="เครื่องมือแอดมิน">/m</button><% } %>
+        </div>
+        <div class="tf-goals" id="tfGoals"></div>
+        <div class="tf-stage" id="tfStage">
+            <div class="tf-wrap" data-layer="wrap">
+                <canvas data-layer="bg" aria-hidden="true"></canvas>
+                <canvas data-layer="fx" id="tfCanvas" role="img" aria-label="แผนที่เมือง แตะทางแยกเพื่อสลับไฟ"></canvas>
+            </div>
+            <div class="tf-flash" id="tfFlash" aria-hidden="true"></div>
+            <div class="tf-banner" id="tfBanner" role="status"></div>
+            <div class="tf-hand" id="tfHand" hidden aria-hidden="true"><i></i><svg viewBox="0 0 48 56"><path d="M18 28V9a5 5 0 0 1 10 0v13l11 2.4a6 6 0 0 1 4.7 6.7L41.600 45.500A9 9 0 0 1 32.700 53H24a9 9 0 0 1-7-3.300L5.500 35.600a4.300 4.300 0 0 1 6.200-5.900L18 35z" fill="#fff" stroke="#172033" stroke-width="2.4" stroke-linejoin="round"/></svg></div>
+            <div class="tf-card" id="tfCard" hidden></div>
+            <div class="tf-count" id="tfCount" hidden aria-live="assertive"></div>
+            <div class="tf-axis" id="tfAxis" hidden>
+                <button type="button" data-axis="0" aria-label="คลื่นเขียวแนวตั้ง"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 6 6h-4v8h4l-6 6-6-6h4V8H6z"/></svg></button>
+                <button type="button" data-axis="1" aria-label="คลื่นเขียวแนวนอน"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 12 6-6v4h8V6l6 6-6 6v-4H8v4z"/></svg></button>
+            </div>
+            <div class="tf-debugtag" id="tfDebugTag" hidden>โหมดทดสอบ · ไม่บันทึกผล</div>
+        </div>
+        <div class="tf-dock">
+            <div class="tf-tools" id="tfTools"></div>
+            <button type="button" class="tf-speed" id="tfSpeed" aria-pressed="false" aria-label="ความเร็วเกม">×1</button>
+        </div>
+    </section>
+
+    <div class="tf-scrim" id="tfScrim" hidden><div class="tf-sheet" id="tfSheet" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+    <div class="tf-snack" id="tfSnack" role="status"></div>
+</main>
+
+<script>
+    window.TRAFFIC_BOOT = <%- JSON.stringify({
+        data: soloData || null,
+        playerId: (player && player.playerId) || null,
+        build: typeof buildId !== 'undefined' ? String(buildId) : ''
+    }).replace(/</g, '\\u003c') %>;
+</script>
+<% ['defs', 'map', 'levels', 'core', 'progress', 'art', 'city', 'scene', 'sound', 'store', 'play'].forEach(function(name) { %><script src="/js/solo/traffic-<%= name %>.js?v=<%= tfV %>"></script>
+<% }); %><script src="/js/solo/traffic.js?v=<%= tfV %>"></script>
+<% if (isSiteAdmin) { %><script src="/js/solo/traffic-admin.js?v=<%= tfV %>"></script><% } %>
+
+<%- contentFor('footer') %>
