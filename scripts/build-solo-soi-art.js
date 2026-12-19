@@ -3,6 +3,7 @@
  *
  *   node scripts/build-solo-soi-art.js pack  --raw DIR60 --still DIR130   -> public/assets/games/solo/soi/units/
  *   node scripts/build-solo-soi-art.js sheet --still DIR130 --out DIR     -> units-24.png, units-48px.png
+ *   node scripts/build-solo-soi-art.js all   --out DIR                    -> units-24-anim.webp (from the packed atlases)
  *   node scripts/build-solo-soi-art.js strip --raw DIR --unit dog --out DIR   -> dog-strip.png, dog-anim.webp
  *
  * DIR60 = frames rendered with --ppu 60 (2x pixels), DIR130 = stills rendered with --ppu 130. Needs cwebp and img2webp.
@@ -48,6 +49,7 @@ async function pack() {
             const box = JSON.parse(fs.readFileSync(path.join(raw, 'boxes.json'))), B = box.boxes[u], px = (B[0] + box.room[0]) * box.ppu, ph = (B[3] + box.room[3]) * box.ppu;
             man.scale = box.ppu / 30; man.fps = box.fps; const list = Object.entries(f).flatMap(([a, l]) => l.map(x => ({ a, url: uri(x) }))), r = await p.evaluate(l => pack(l), list);
             const n = webp(r.url, path.join(OUT, `${u}-${look}.webp`), 82); total += n; e.atlas = `${u}-${look}.webp`; e.size = [r.w, r.h]; e.anims = {};
+            for (const [i, q] of r.frames.entries()) if (q[4] <= 0 || q[5] <= 0 || q[4] + q[2] >= Math.round((B[0] + B[1] + box.room[0] + box.room[1]) * box.ppu) || q[5] + q[3] >= Math.round((B[2] + B[3] + box.room[2] + box.room[3]) * box.ppu)) console.log('CUT OFF', u, look, list[i].a);
             r.frames.forEach((q, i) => (e.anims[list[i].a] = e.anims[list[i].a] || []).push([q[0], q[1], q[2], q[3], Math.round(q[4] - px), Math.round(q[5] - ph)])); console.log(u, look, r.w + 'x' + r.h, (n / 1024).toFixed(1) + ' KB');
         }
         if (s && fs.existsSync(s)) { cards += webp(await p.evaluate(x => fit(x, 176, 6), uri(s)), path.join(OUT, `${u}-${look}-card.webp`), 84); e.card = `${u}-${look}-card.webp`; }
@@ -76,7 +78,8 @@ async function sheet() {
 async function strip() {
     const dir = arg('--raw'), u = arg('--unit', 'dog'), look = arg('--look', 'base'), out = arg('--out'), f = frames(dir, u, look), name = { idle: 'ยืน', walk: 'เดิน', attack: 'โจมตี', skill: Defs.UNITS[u].A ? Defs.UNITS[u].base.title : 'สกิล', hit: 'โดนตี', death: 'ล้ม' };
     const box = JSON.parse(fs.readFileSync(path.join(dir, 'boxes.json'))), B = box.boxes[u].map((v, i) => v + box.room[i]), K = 72 / box.ppu;
-    await shot(`${FONT}<style>*{margin:0}body{width:max-content;padding:20px;color:#fff;font:600 16px 'Chakra Petch';${NIGHT};background-repeat:no-repeat}div{display:flex;align-items:center}b{width:110px}</style>${Object.entries(f).map(([a, l]) => `<div><b>${name[a]}</b>${l.map(x => `<img src="${uri(x)}" style="height:210px">`).join('')}</div>`).join('')}`, 400, path.join(out, `${u}-strip.png`));
+    await shot(`${FONT}<style>*{margin:0}html{background:#1c2163}body{width:max-content;padding:20px;color:#fff;font:600 16px 'Chakra Petch'}div{display:flex;align-items:center}b{width:110px}</style>${Object.entries(f).map(([a, l]) => `<div><b>${name[a]}</b>${l.map(x => `<img src="${uri(x)}" style="height:210px">`).join('')}</div>`).join('')}`, 400, path.join(out, `${u}-strip.png`));
+    if (argv.includes('--still-only')) return;
     // looping preview: every action side by side, each at its own speed, 20 pictures a second
     const acts = Object.keys(f), W = 250, H = 330, tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'soi-')), b = await chromium.launch(), p = await b.newPage({ viewport: { width: W * acts.length, height: H } });
     await p.setContent(`${FONT}<style>*{margin:0}</style><canvas width="${W * acts.length}" height="${H}"></canvas>`, { waitUntil: 'networkidle' }); await p.addScriptTag({ content: PAGE }); await p.evaluate(() => document.fonts.load('700 22px "Chakra Petch"', 'กขยืน'));
@@ -92,4 +95,21 @@ async function strip() {
     }
     await b.close(); const dst = path.join(out, `${u}-anim.webp`); execFileSync('img2webp', ['-loop', '0', '-lossy', '-q', '86', '-m', '4', ...files.flatMap(x => ['-d', '50', x]), '-o', dst]); fs.rmSync(tmp, { recursive: true }); console.log(dst, (fs.statSync(dst).size / 1024).toFixed(0) + ' KB');
 }
-({ pack, sheet, strip }[argv[0]] || (() => { throw new Error('pack | sheet | strip'); }))().catch(e => { console.error(e); process.exit(1); });
+/** one loop with every unit: walk, attack, rest, skill, rest; each starts at another moment */
+async function all() {
+    const out = arg('--out'), look = arg('--look', 'base'), M = JSON.parse(fs.readFileSync(path.join(OUT, 'units.json'))), K = +arg('--k', .8), W = 216, H = 226, C = 6, order = Object.keys(Defs.CLANS).flatMap(c => ids.filter(u => Defs.UNITS[u].clan === c)), R = Math.ceil(order.length / C);
+    const hold = (a, l) => l.flatMap((n, k) => Array(n).fill([a, k])), idle = n => Array.from({ length: n }, (_, i) => ['idle', Math.floor(i / 3) % 4]);
+    const line = [...Array.from({ length: 24 }, (_, i) => ['walk', Math.floor(i / 2) % 6]), ...hold('attack', [3, 3, 2, 3, 3]), ...idle(12), ...hold('skill', [4, 4, 5, 8]), ...idle(12)], T = line.length;
+    const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'soi-')), b = await chromium.launch(), p = await b.newPage(), files = [];
+    await p.setContent(`${FONT}<canvas width="${W * C}" height="${H * R}"></canvas>`, { waitUntil: 'networkidle' }); await p.addScriptTag({ content: PAGE }); await p.evaluate(() => document.fonts.load('700 16px "Chakra Petch"', 'กขยืน'));
+    await p.evaluate(async d => { window.D = d; for (const u of D.list) u.im = await load(u.url); }, { W, H, C, K, list: order.map(u => ({ n: Defs.UNITS[u].names[Defs.SLOTS.indexOf(look)], a: M.units[u][look].anims, air: Defs.UNITS[u].air, url: 'data:image/webp;base64,' + fs.readFileSync(path.join(OUT, M.units[u][look].atlas)).toString('base64') })) });
+    for (let i = 0; i < T; i++) {
+        const url = await p.evaluate(s => { const c = document.querySelector('canvas'), g = c.getContext('2d'), { W, H, C, K } = D, G = g.createLinearGradient(0, 0, 0, c.height); G.addColorStop(0, '#2b2a86'); G.addColorStop(1, '#1a2068'); g.fillStyle = G; g.fillRect(0, 0, c.width, c.height);
+            D.list.forEach((u, k) => { const x = (k % C) * W, y = Math.floor(k / C) * H, cx = x + W * .46, cy = y + H - 44, [a, n] = s[k], q = u.a[a][n]; g.fillStyle = '#263080'; g.beginPath(); g.roundRect(x + 4, y + 4, W - 8, H - 8, 14); g.fill();
+                g.save(); g.translate(cx, cy + 2); g.scale(1, .2); const S = g.createRadialGradient(0, 0, 4, 0, 0, 56); S.addColorStop(0, 'rgba(8,10,40,.6)'); S.addColorStop(1, 'rgba(8,10,40,0)'); g.fillStyle = S; g.fillRect(-60, -60, 120, 120); g.restore();
+                g.imageSmoothingQuality = 'high'; g.drawImage(u.im, q[0], q[1], q[2], q[3], cx + q[4] * K, cy + q[5] * K - (u.air ? 12 : 0), q[2] * K, q[3] * K); g.fillStyle = '#fff'; g.font = '700 16px "Chakra Petch"'; g.textAlign = 'center'; g.fillText(u.n, x + W / 2, y + H - 16); }); return c.toDataURL(); }, order.map((_, k) => line[(i + k * 17) % T]));
+        const q = path.join(tmp, String(i).padStart(3, '0') + '.png'); save(url, q); files.push(q);
+    }
+    await b.close(); const dst = path.join(out, look === 'base' ? 'units-24-anim.webp' : `units-24-anim-${look}.webp`); execFileSync('nice', ['img2webp', '-loop', '0', '-lossy', '-q', '72', '-m', '3', ...files.flatMap(x => ['-d', '50', x]), '-o', dst]); fs.rmSync(tmp, { recursive: true }); console.log(dst, (fs.statSync(dst).size / 1024 / 1024).toFixed(1) + ' MB');
+}
+({ pack, sheet, strip, all }[argv[0]] || (() => { throw new Error('pack | sheet | strip | all'); }))().catch(e => { console.error(e); process.exit(1); });

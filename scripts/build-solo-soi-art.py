@@ -46,8 +46,8 @@ def material(rough=.45, metal=0, emit=0, glass=0):
 CUR = [Matrix.Identity(4)]
 class F:
     """with F((x,y,z), pit=nose up, yaw=turn to the far side, roll=): everything inside is relative to this joint. Degrees."""
-    def __init__(s, loc=(0, 0, 0), pit=0, yaw=0, roll=0):
-        s.m = Matrix.Translation(loc) @ Euler((math.radians(roll), math.radians(-pit), math.radians(yaw)), 'XYZ').to_matrix().to_4x4()
+    def __init__(s, loc=(0, 0, 0), pit=0, yaw=0, roll=0, zoom=1):
+        s.m = Matrix.Translation(loc) @ Euler((math.radians(roll), math.radians(-pit), math.radians(yaw)), 'XYZ').to_matrix().to_4x4() @ Matrix.Scale(zoom, 4)
     def __enter__(s): CUR.append(CUR[-1] @ s.m); return s
     def __exit__(s, *a): CUR.pop()
 def world(p): return CUR[-1] @ Vector(p)
@@ -182,7 +182,7 @@ def orb(loc, r, col, rot=(0, 0, 0), cut=None, rough=.18, emit=0, sub=4):
 def sheet(pts, col, th=.03, rough=.5, emit=0, bow=0):
     """flat shape in the local xy plane (wings, fins, flags), bent downward by bow"""
     bm = bmesh.new(); c = sum((Vector((*p[:2], 0)) for p in pts), Vector()) / len(pts)
-    vs = [bm.verts.new((p[0], p[1], p[2] if len(p) > 2 else 0)) for p in pts]; f = bm.faces.new(vs); bmesh.ops.triangulate(bm, faces=[f])
+    vs = [bm.verts.new((p[0], p[1], p[2] if len(p) > 2 else 0)) for p in pts]; f = bm.faces.new(vs); bmesh.ops.triangulate(bm, faces=[f], quad_method='BEAUTY', ngon_method='EAR_CLIP')
     r = bmesh.ops.extrude_face_region(bm, geom=bm.faces[:]); up = [v for v in r['geom'] if isinstance(v, bmesh.types.BMVert)]; bmesh.ops.translate(bm, verts=up, vec=(0, 0, th))
     for v in bm.verts: v.co.z -= bow * (v.co.x ** 2 + v.co.y ** 2)
     bm.transform(CUR[-1]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]); me = bpy.data.meshes.new('sheet'); bm.to_mesh(me); bm.free(); Mesh(me, col, (rough, 0, emit, 0))
@@ -202,9 +202,11 @@ def setup():
 TILT = math.radians(11)
 def shoot(S, fn, pose, look, path, box, ppu):
     """box = (left, right, down, up) in world units around the pivot"""
-    OBJ.clear(); CUR[:] = [Matrix.Identity(4)]; fn(pose, look)
+    OBJ.clear(); CUR[:] = [Matrix.Identity(4)]; fn(pose, look); body = len(OBJ)
+    for d in pose.draw: d()                                                     # effects stay put while the body moves
+    still = bpy.data.objects.new('still', None); S.collection.objects.link(still); still.matrix_world = Matrix.Translation((pose.x + .25 if pose.x > .15 else 0, 0, 0)) @ Matrix.Rotation(math.radians(-38), 4, 'Z')   # impacts land in front of a lunging body
     root = bpy.data.objects.new('root', None); S.collection.objects.link(root)
-    for o in list(OBJ): o.build(root)
+    for i, o in enumerate(list(OBJ)): o.build(root if i < body else still)
     root.matrix_world = Matrix.Translation((pose.x, 0, pose.z)) @ Matrix.Rotation(math.radians(-pose.lean), 4, 'Y') @ Matrix.Rotation(math.radians(pose.turn), 4, 'Z') @ Matrix.Diagonal((pose.sx, pose.sx, pose.sz, 1))
     W, H = box[1] + box[0], box[3] + box[2]; R = S.render; R.resolution_x = round(W * ppu); R.resolution_y = round(H * ppu); R.resolution_percentage = 100
     cam = S.camera; cam.data.ortho_scale = max(R.resolution_x, R.resolution_y) / ppu
@@ -224,7 +226,8 @@ class Pose:
         s.feet = [(0, 0)] * 4                                                   # near front, far front, near back, far back (forward, up)
         s.arm = s.arm2 = s.wing = s.fx = s.blink = s.anger = s.prop = 0         # near arm, far arm, flap; skill effect, eyes and prop 0..1
         s.jaw = None                                                            # mouth 0..1, None = the model's own
-        s.t = 0; s.__dict__.update(kw)
+        s.hold = 1; s.spin = s.fx2 = s.ko = 0                                   # thing in the hand, wheels, second effect, knocked out
+        s.draw = []; s.t = 0; s.__dict__.update(kw)
 
 exec(compile(open(os.path.join(HERE, 'build-solo-soi-art.units.py')).read(), 'units', 'exec'))
 
@@ -234,9 +237,9 @@ if __name__ == '__main__':
         fn, box = UNITS[u]
         for look in arg('--looks', 'base').split(','):
             for anim in arg('--anims', 'still').split(','):
-                frames = animate(u, anim); b = box if anim == 'still' else tuple(v + m for v, m in zip(box, (.8, 1.1, .3, 1.1)))   # room to move
+                frames = animate(u, anim); b = box if anim == 'still' else tuple(v + m for v, m in zip(box, (1.4, 1.5, .4, 1.2)))   # room to move
                 for i, pose in enumerate(frames):
                     if arg('--frames') and str(i) not in arg('--frames').split(','): continue
                     t = time.time(); shoot(S, fn, pose, look, os.path.join(OUT, f'{u}-{look}-{anim}-{i}.png'), b, PPU); times.setdefault(u, []).append(time.time() - t)
         print('UNIT', u, 'frames', len(times[u]), 'sec/frame %.1f' % (sum(times[u]) / len(times[u])), flush=True)
-    json.dump(dict(ppu=PPU, boxes={u: UNITS[u][1] for u in UNITS}, room=(.8, 1.1, .3, 1.1), fps=FPS), open(os.path.join(OUT, 'boxes.json'), 'w')); print('TOTAL %.0fs' % (time.time() - t0))
+    json.dump(dict(ppu=PPU, boxes={u: UNITS[u][1] for u in UNITS}, room=(1.4, 1.5, .4, 1.2), fps=FPS), open(os.path.join(OUT, 'boxes.json'), 'w')); print('TOTAL %.0fs' % (time.time() - t0))
