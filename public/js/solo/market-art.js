@@ -85,5 +85,8 @@
     /** แผ่นที่มาทีหลัง (events, cards, duos, stickers, projects ...) · ยังไม่มี = null ให้ผู้เรียกใช้ไอคอนแทน */
     function later(kind, id, size) { const s = M[kind], f = s && s.frames && s.frames[id]; return f ? cut(s, f, size) : null; }
 
-    window.MarketArt = { ready, ROOT, V, image, release, revive, loaded, has, place, placeId, stall, customer, worker, draw, icon, stallPic, stallLook, staffFace, staffFull, custFace, later, cut, get m() { return M; }, get asked() { return asked; } };
+    /** ซุ้มเทศกาล */
+    function festPic(id, size) { const s = M.festivals && M.festivals.sets && M.festivals.sets[id]; return s && s.frames.arch ? cut(s, s.frames.arch, size) : null; }
+
+    window.MarketArt = { festPic, ready, ROOT, V, image, release, revive, loaded, has, place, placeId, stall, customer, worker, draw, icon, stallPic, stallLook, staffFace, staffFull, custFace, later, cut, get m() { return M; }, get asked() { return asked; } };
 })();

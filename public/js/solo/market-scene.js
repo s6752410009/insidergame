@@ -6,6 +6,7 @@
 (function () {
     'use strict';
     const C = window.MarketCore, D = window.MarketDefs, N = window.MarketNum, A = window.MarketArt, L = window.MarketLayout;
+    const STAGES = window.MarketEvents.PROJECT_STAGES.length;
     const CW = 116, CH = 130, TAP = 47, QUALITY = [{ dpr: 2, people: 42 }, { dpr: 1.5, people: 30 }, { dpr: 1, people: 18 }];
     const FONT = "'Mitr', 'Kanit', system-ui, sans-serif", rnd = (a, b) => a + Math.random() * (b - a), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
     const cx = cell => (cell % D.COLS) * CW, cy = cell => -Math.floor(cell / D.COLS) * CH;
@@ -14,7 +15,7 @@
         const [bg, mid, top] = ['bg', 'mid', 'top'].map(n => root.querySelector(`[data-layer="${n}"]`)), g0 = bg.getContext('2d'), g1 = mid.getContext('2d'), g2 = top.getContext('2d');
         let W = 0, H = 0, dpr = 1, z = 1, ox = 0, oy = 0, inset = { t: 0, r: 0, b: 0, l: 0 }, quality = 0;
         let S = null, rates = null, grid = { cols: 3, rows: 4 }, dirty = true, running = false, raf = 0, lastFrame = 0, fps = 30, t0 = performance.now(), frames = 0, cost = 0, slow = 0, drawn = 0;
-        let selected = null, pickCell = -1, arrange = null, offer = null, gold = false, phase = 'peak', marks = [], weather = '', train = 0;
+        let selected = null, pickCell = -1, arrange = null, offer = null, gold = false, phase = 'peak', marks = [], state = '', fest = null, proj = null, stateAt = 0;
         const agents = [], pops = [], bits = [], looks = {}, queues = {}, sellAt = {}, smoothed = {};
         let zoom = 1, panX = 0, panY = 0, fitZ = 1, baseZ = 1, selAt = 0, marksOn = {}; // ซูมและเลื่อนของผู้เล่น
         let walkers = 0, keepStamp = '', wantPeople = [], idleTimer = 0;
@@ -31,9 +32,9 @@
             fitZ = Math.min(aw / (vw - 14), ah / (up + down), 1.35); baseZ = Math.max(fitZ, TAP / CW); // ช่องไม่เล็กกว่าเป้านิ้ว: ล้นจอก็เลื่อนดูเอา
             zoom = clamp(zoom, 1, Math.max(1, 1.35 / baseZ)); z = baseZ * zoom;
             const fw = (vw - 14) * z, fh = (up + down) * z, mx = Math.max(0, (fw - aw) / 2), spare = ah - fh; // เลื่อนได้แค่ขอบตลาด
-            panX = clamp(panX, -mx, mx); panY = clamp(panY, 0, Math.max(0, -spare));
+            panX = clamp(panX, -mx, mx); panY = clamp(panY, -116 * z, Math.max(0, -spare)); // ลากขึ้นดูทางเข้าตลาดได้เสมอ
             ox = inset.l + aw / 2 - (grid.cols - 1) * CW / 2 * z + panX;
-            oy = H - inset.b - down * z - Math.max(0, spare) * .25 + panY;
+            oy = H - inset.b - down * z - Math.max(spare * .25, Math.min(Math.max(0, spare), (fest || proj ? 116 : 34) * z)) + panY;
             dirty = true;
         }
         /** เลื่อนด้วยนิ้ว · คืน true ถ้าขยับจริง */
@@ -53,8 +54,8 @@
         // ---------- ชั้นพื้น ----------
         const sheet = () => A.image(A.m.props.file), pf = n => A.m.props.frames[n];
         function drawStatic() {
-            const pl = A.place(S.loc), floor = A.image(pl.floor.file), back = A.image(pl.back.file), props = sheet();
-            dirty = !(floor.ok && back.ok && props.ok);
+            const pl = A.place(S.loc), floor = A.image(state === 'low' && pl.floorLow ? pl.floorLow.file : pl.floor.file), track = pl.track && A.image(pl.track.file), back = A.image(pl.back.file), props = sheet();
+            dirty = !(floor.ok && back.ok && props.ok && (!track || track.ok) && (!fest || A.image(fest.file).ok));
             screen(g0); g0.globalAlpha = 1; g0.globalCompositeOperation = 'source-over'; g0.fillStyle = '#5a5cf0'; g0.fillRect(0, 0, W, H);
             screen(g2); g2.clearRect(0, 0, W, H);
             if (floor.ok) {
@@ -63,8 +64,9 @@
             }
             const gr = pl.grids.find(x => x.cols === grid.cols && x.rows === grid.rows) || pl.grids[0];
             world(g0);
+            if (track && track.ok) for (let r = Math.floor((oy - H) / z / CH) - 1; r * CH < oy / z + CH; r++) g0.drawImage(track.img, CW * .5, -r * CH - CH / 2, CW, CH);
             if (back.ok) gr.items.forEach(i => { if (i.img === 'back') A.draw(g0, back.img, pl.back.frame, i.x, i.y); });
-            const tint = pl.tint && pl.tint[phase];
+            const tint = (pl.stateTint && pl.stateTint[state]) || (pl.tint && pl.tint[phase]), boats = pl.fx && pl.fx.frames['boat-0'];
             if (tint) { screen(g0); g0.globalAlpha = tint.a; g0.globalCompositeOperation = tint.b; g0.fillStyle = tint.c; g0.fillRect(0, 0, W, H); g0.globalAlpha = 1; g0.globalCompositeOperation = 'source-over'; world(g0); }
             if (!props.ok) return;
             const used = {}; C.placedIds(S).forEach(id => { used[cellOf(id)] = id; });
@@ -73,12 +75,14 @@
                 let pad = m && m.mood === 'stop' ? 'pad-bad' : m && m.mark ? 'pad-mark' : 'pad-plain';
                 if (arrange) { const d = arrange.delta[cell]; if (arrange.over === cell) pad = 'pad-select'; else if (d !== undefined && arrange.id) pad = d > .002 ? 'pad-good' : d < -.002 ? 'pad-bad' : 'pad-plain'; else if (arrange.focus && used[cell] === arrange.focus) pad = 'pad-select'; }
                 else if ((selected && used[cell] === selected) || pickCell === cell) pad = 'pad-select';
+                if (state === 'train' && c === 1 && !arrange) continue; // รถไฟผ่าน: เห็นรางกับแผงที่พับหลบ
+                if (boats && (pad === 'pad-plain' || pad === 'pad-mark')) continue; // ตลาดน้ำ: เรือแทนแท่น
                 g0.globalAlpha = pad === 'pad-plain' ? .8 : 1;
                 A.draw(g0, props.img, pf(pad), x, y);
                 g0.globalAlpha = 1;
             }
             world(g2);
-            gr.items.forEach(i => { if (i.img.indexOf('swag') === 0) A.draw(g2, props.img, pf(i.img), i.x, i.y); });
+            gr.items.forEach(i => { if (i.img.indexOf('swag') !== 0) return; const f = i.img === 'swag' && fest && fest.frames.swag && A.image(fest.file); if (f) { if (f.ok) A.draw(g2, f.img, fest.frames.swag, i.x, i.y); } else A.draw(g2, props.img, pf(i.img), i.x, i.y); });
         }
         const cellOf = id => (arrange && arrange.map[id] !== undefined ? arrange.map[id] : S.stalls[id].cell);
 
@@ -106,7 +110,8 @@
         function bump(id) { if (looks[id]) looks[id].pop = clock(); const c = S && S.stalls[id] ? cellOf(id) : -1; if (c >= 0) burst(cx(c), cy(c) - 60, 'spark', 2); }
 
         // ---------- คน ----------
-        const slotsOf = cell => (cell < D.COLS ? A.m.customers.queueRow0 : A.m.customers.queue), laneOf = cell => cy(cell) + (cell < D.COLS ? A.m.customers.laneRow0 : A.m.customers.lane);
+        const sideStall = cell => { const id = C.placedIds(S).find(x => cellOf(x) === cell); return Boolean(id && A.m.stalls[id] && A.m.stalls[id].side && A.m.customers.queueSide); };
+        const slotsOf = cell => (sideStall(cell) ? A.m.customers.queueSide : cell < D.COLS ? A.m.customers.queueRow0 : A.m.customers.queue), laneOf = cell => cy(cell) + (cell < D.COLS ? A.m.customers.laneRow0 : A.m.customers.lane);
         const sideX = left => (left ? A.m.customers.side.left : (grid.cols - 1) * CW + A.m.customers.side.right);
         function types() {
             const list = wantPeople.filter(id => A.image(A.customer(id).file).ok);
@@ -128,7 +133,7 @@
             a.path = (fromGate ? [[x0, lane]] : []).concat([[p[0], lane], p]);
         }
         function target(id) {
-            const r = rates && rates.stalls[id]; if (!r) return 0;
+            const r = rates && rates.stalls[id]; if (!r || (state === 'train' && cellOf(id) % D.COLS === 1)) return 0;
             const slots = slotsOf(cellOf(id)).length, crowd = QUALITY[quality].people / Math.max(8, C.placedIds(S).length * 3.2);
             return clamp(Math.round((.9 + r.queue * 1.9 + (gold ? 2 : 0)) * Math.min(1.15, crowd)), r.d > 0 ? 1 : 0, slots);
         }
@@ -178,6 +183,7 @@
             Object.keys(queues).forEach(id => {
                 const q = queues[id];
                 if (!S.stalls[id] || S.stalls[id].cell < 0) { q.forEach(leave); delete queues[id]; delete sellAt[id]; return; }
+                if (state === 'train' && cellOf(id) % D.COLS === 1) { q.forEach(leave); queues[id] = []; return; }
                 q.forEach((a, i) => { a.path = [slotPos(id, i)]; a.state = 'walk'; a.rush = true; });
             });
         }
@@ -214,9 +220,11 @@
             const list = [], who = {}, pl = A.place(S.loc), gr = pl.grids.find(x => x.cols === grid.cols && x.rows === grid.rows) || pl.grids[0];
             Object.keys(S.staff).forEach(id => { if (S.staff[id].at) who[S.staff[id].at] = id; });
             if (props.ok) gr.items.forEach(i => { if (i.img !== 'back' && i.img.indexOf('swag') !== 0) list.push({ z: i.z === undefined ? i.y : i.z, f: () => A.draw(g1, props.img, pf(i.img), i.x, i.y) }); });
+            placeParts(list, pl, gr, now);
             C.placedIds(S).forEach(id => {
                 const cell = cellOf(id), o = lookOf(id); if (cell < 0) return;
-                const held = arrange && arrange.id === id, x = held ? (arrange.px - ox) / z : cx(cell), y = held ? (arrange.py - oy) / z + 40 : cy(cell);
+                if (state === 'train' && cell % D.COLS === 1 && folded(list, pl, id, cell)) return;
+                const held = arrange && arrange.id === id, x = held ? (arrange.px - ox) / z : cx(cell), y = held ? (arrange.py - oy) / z + 40 : cy(cell) + bob(pl, cell, now);
                 const t = now - o.pop, s = t < .45 ? 1 + Math.sin(t / .45 * Math.PI) * .09 : 1, sq = s === 1 ? 0 : s, zed = held ? 8000 : y;
                 if (o.img) {
                     list.push({ z: zed + 20, f: () => A.draw(g1, o.img, o.art.back, x, y, false, sq, sq) });
@@ -224,7 +232,7 @@
                 } else if (A.image(A.m.stallIcons.file).ok) { const f = A.m.stallIcons.frames[id] || A.m.stallIcons.frames[standIn(id)], q = 62 / Math.max(f[2], f[3]); list.push({ z: zed + 20, f: () => g1.drawImage(A.image(A.m.stallIcons.file).img, f[0], f[1], f[2], f[3], x - f[2] * q / 2, y - 40 - f[3] * q / 2, f[2] * q, f[3] * q) }); }
                 const def = A.worker(who[id], D.STALLS[id].cat), im = A.image(def.file), m = def.members[0];
                 const busy = (queues[id] || []).some(a => a.state === 'wait'), anim = t < 1.2 || gold ? 'happy' : busy ? 'work' : 'idle', p = o.art ? o.art.person : [4, -11];
-                if (im.ok) list.push({ z: zed + (p[1] > 0 ? p[1] : 21), f: () => { if (p[1] > 0) shade(x + p[0], y + p[1]); A.draw(g1, im.img, frameOf(anim, m[anim], now, cell), x + p[0], y + p[1]); } });
+                if (im.ok && (who[id] || !o.art || o.art.front)) list.push({ z: zed + (p[1] > 0 ? p[1] : 21), f: () => { if (p[1] > 0) shade(x + p[0], y + p[1]); A.draw(g1, im.img, frameOf(anim, m[anim], now, cell), x + p[0], y + p[1]); } });
             });
             agents.forEach(a => {
                 const im = A.image(a.def.file); if (!im.ok) return;
@@ -233,6 +241,28 @@
             });
             list.sort((a, b) => a.z - b.z); for (let i = 0; i < list.length; i++) list[i].f(); drawn = list.length;
             effects(now); overlay(now);
+        }
+        // ---------- ของเฉพาะทำเล เทศกาล โปรเจกต์ (ตามกฎใน manifest.places[].rules) ----------
+        const bob = (pl, cell, now) => (pl.fx && pl.fx.frames['boat-0'] ? Math.sin(now / 3.2 * 6.283 + cell) * 1.5 : 0);
+        function folded(list, pl, id, cell) { const f = pl.fx && pl.fx.frames['folded-' + D.STALLS[id].cat], im = f && A.image(pl.fx.file); if (!im || !im.ok) return false; list.push({ z: cy(cell) + 20, f: () => A.draw(g1, im.img, f, cx(cell), cy(cell)) }); return true; }
+        function placeParts(list, pl, gr, now) {
+            const mid = (grid.cols - 1) * CW / 2, topY = -(grid.rows - 1) * CH, put = (im, f, x, y, zed, flip) => list.push({ z: zed, f: () => A.draw(g1, im.img, f, x, y, flip) });
+            if (fest) { const im = A.image(fest.file), f = fest.frames; if (im.ok) { if (f.arch) put(im, f.arch, mid, 176, 176); if (f.side) { put(im, f.side, -30, 150, 150); put(im, f.side, (grid.cols - 1) * CW + 30, 150, 150); } } }
+            if (proj && A.m.projects) { const im = A.image(A.m.projects.file), f = A.m.projects.frames[proj.id]; if (im.ok && f) list.push({ z: 196, f: () => { g1.globalAlpha = proj.done ? 1 : .5; A.draw(g1, im.img, f, mid + (fest ? 84 : 0), 196); g1.globalAlpha = 1; } }); }
+            if (!pl.fx) return; const im = A.image(pl.fx.file), F = pl.fx.frames; if (!im.ok) return;
+            const step = (n, fps) => (Array.isArray(F[n][0]) ? F[n][Math.floor(now * fps) % F[n].length] : F[n]);
+            (gr.extra || []).forEach(i => { if (i.img === 'campfire' && state === 'day') { put(im, F.campfire[0], i.x, i.y, i.z); return; } put(im, step(i.img, 8), i.x + (i.img.indexOf('rowboat') === 0 ? Math.sin(now * .35 + i.x) * 12 : 0), i.y, i.z); });
+            if (F['boat-0']) for (let r = 0; r < grid.rows; r++) for (let c = 0; c < grid.cols; c++) { const cell = r * D.COLS + c; put(im, F['boat-' + c % 4], c * CW, -r * CH + bob(pl, cell, now), -4990 + r * -.01); }
+            if (F.wave) for (let c = -2; c <= grid.cols + 1; c++) put(im, step('wave', 2), c * CW, topY - 148, -9998);
+            if (F['signal-clear']) put(im, F[state === 'train' ? 'signal-train' : 'signal-clear'], 166, 72, 72);
+            if (state === 'train' && F['train-nose']) { const span = -topY + 900, y = topY - 420 + ((now - stateAt) * 420) % (span + 1400); ['train-nose', 'train-mid', 'train-mid'].forEach((n, i) => { const ty = y - i * 182; if (ty < span) put(im, F[n], CW, ty, ty + 60); }); }
+            if (state === 'landing' && F.plane) { const x = ((now - stateAt) * 200) % ((grid.cols - 1) * CW + 2400) - 500; put(im, F.plane, x, topY - 300, -9997); }
+        }
+        /** ฝนกับลมของดาดฟ้า วาดทับทั้งจอ */
+        function weather(now) {
+            const pl = A.place(S.loc), im = pl.fx && A.image(pl.fx.file); if ((state !== 'rain' && state !== 'wind') || !im || !im.ok) return; const F = pl.fx.frames; world(g1);
+            if (state === 'rain' && F.rain) { const f = F.rain[Math.floor(now * 12) % F.rain.length]; for (let y = Math.floor(-oy / z / CH) * CH; y < (H - oy) / z + CH; y += CH) for (let x = Math.floor(-ox / z / CW) * CW; x < (W - ox) / z + CW; x += CW) A.draw(g1, im.img, f, x, y); for (let i = 0; i < 6; i++) { const k = Math.floor(now * 4 + i * .7), q = Math.sin(k * 91.7 + i * 37) * .5 + .5, w = Math.sin(k * 53.3 + i * 11) * .5 + .5; A.draw(g1, im.img, F.splash, q * grid.cols * CW - CW / 2, -w * grid.rows * CH + CH / 2); } }
+            if (state === 'wind' && F.gust) for (let i = 0; i < 3; i++) { const span = grid.cols * CW + 500; A.draw(g1, im.img, F.gust, (now * 260 + i * span / 3) % span - 250, -((i * 2 + 1) % grid.rows) * CH - 40); }
         }
         function shade(x, y) { const s = A.m.shadow; g1.fillStyle = s.color; g1.beginPath(); g1.ellipse(x, y, s.rx, s.ry, 0, 0, 6.3); g1.fill(); }
         function effects(now) {
@@ -253,8 +283,7 @@
             g1.globalAlpha = 1;
         }
         function overlay(now) {
-            // ฝนกับลมของทำเล (ดาดฟ้า) และฝนจากเหตุการณ์
-            if (weather === 'rain') { g1.strokeStyle = 'rgba(214,232,255,.55)'; g1.lineWidth = 1.5; g1.beginPath(); for (let i = 0; i < 46; i++) { const x = (i * 97 + now * 60) % (W + 40) - 20, y = (i * 173 + now * 620) % (H + 40) - 20; g1.moveTo(x, y); g1.lineTo(x - 4, y + 15); } g1.stroke(); }
+            weather(now); screen(g1);
             if (gold) { const gr = g1.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(255,196,0,.34)'); gr.addColorStop(.35, 'rgba(255,196,0,0)'); gr.addColorStop(1, 'rgba(255,196,0,.2)'); g1.fillStyle = gr; g1.fillRect(0, 0, W, H); if (Math.random() < .3) { const ids = C.placedIds(S); if (ids.length) { const c = cellOf(ids[Math.floor(Math.random() * ids.length)]); burst(cx(c), cy(c) - 50, 'coin', 1); } } }
             const used = {}; C.placedIds(S).forEach(id => { used[cellOf(id)] = id; });
             if (!arrange && offer && offer.cell >= 0 && !used[offer.cell]) { // แผงต่อไปที่เปิดได้: เห็นบนพื้นจริง พร้อมราคา
@@ -289,6 +318,9 @@
                 const o = seen[k], x = (sx(cx(o.a)) + sx(cx(o.b))) / 2, side = Math.floor(o.a / D.COLS) === Math.floor(o.b / D.COLS), y = side ? sy(cy(o.a) + 40) : (sy(cy(o.a)) + sy(cy(o.b))) / 2 + 2 * z, bad = o.bad > 0;
                 dot(x, y, bad);
             });
+            // คู่หูที่ยืนติดกัน: ตราวาดเอง วางกลางทางเดินระหว่างสองแผง
+            const ds = A.m.duos, im = ds && A.image(ds.file), at = {}; Object.keys(S.staff).forEach(p => { if (S.staff[p].at) at[p] = S.staff[p].at; });
+            if (im && im.ok) C.duosOn(S).forEach(d => { const w = D.DUOS[d].who.map(p => at[p]), f = ds.frames[d]; if (!f || !w[0] || !w[1] || (only && !w.includes(only))) return; const a = cellOf(w[0]), b = cellOf(w[1]); if (a < 0 || b < 0) return; const side = Math.floor(a / D.COLS) === Math.floor(b / D.COLS), q = 34 / Math.max(f[2], f[3]), x = (sx(cx(a)) + sx(cx(b))) / 2, y = side ? sy(cy(a) + 40) : (sy(cy(a)) + sy(cy(b))) / 2; g1.drawImage(im.img, f[0], f[1], f[2], f[3], x - f[2] * q / 2, y - f[3] * q / 2, f[2] * q, f[3] * q); });
             void now; void used;
         }
         let hitKey = '', hitMemo = {};
@@ -315,7 +347,7 @@
 
         // ---------- ภาพที่ต้องใช้ ----------
         function files() {
-            const out = [A.place(S.loc).floor.file, A.place(S.loc).back.file];
+            const pl = A.place(S.loc), out = [pl.floor.file, pl.back.file]; ['fx', 'track', 'floorLow'].forEach(k => { if (pl[k] && (k !== 'floorLow' || state === 'low')) out.push(pl[k].file); }); if (fest) out.push(fest.file); if (proj) out.push(A.m.projects.file);
             C.placedIds(S).forEach(id => { const base = A.has('stalls', id) ? id : standIn(id), t = C.tierOf(S.stalls[id].lv); out.push(A.stall(base, t).file); if (looks[id] && looks[id].art && looks[id].shown !== t) out.push(looks[id].art.file); const w = Object.keys(S.staff).find(p => S.staff[p].at === id); out.push(A.worker(w, D.STALLS[id].cat).file); });
             return out;
         }
@@ -341,7 +373,9 @@
         function set(next, r, t) {
             S = next; rates = r;
             const g = C.grid(S); if (g.cols !== grid.cols || g.rows !== grid.rows) { grid = { cols: g.cols, rows: g.rows }; camera(); }
-            const env = C.scene(S, t); phase = env.phase; marks = C.cellEffects(S, t); weather = env.state === 'rain' ? 'rain' : ''; gold = S.buffs.some(b => b.k === 'gold' && b.until > t);
+            const env = C.scene(S, t); phase = env.phase; marks = C.cellEffects(S, t); if (env.state !== state) { state = env.state; stateAt = clock(); stillStamp = ''; hitKey = ''; if (S.loc === 'rail') regroup(); }
+            const f2 = (A.m.festivals && A.m.festivals.sets && A.m.festivals.sets[env.festival]) || null, p2 = S.proj.got > 0 && A.has('projects', C.projectOf(S).id) ? { id: C.projectOf(S).id, done: S.proj.got >= STAGES } : null; if (f2 !== fest || Boolean(p2) !== Boolean(proj)) { fest = f2; proj = p2; stillStamp = ''; camera(); warm(); } else proj = p2;
+            gold = S.buffs.some(b => b.k === 'gold' && b.until > t);
             const stamp = S.loc + Object.keys(S.stalls).map(id => id + S.stalls[id].cell).join(); if (stamp !== cellStamp) { const first = !cellStamp; cellStamp = stamp; dirty = true; if (!first) regroup(); }
             const still = phase + S.loc + marks.map(m => m.mood[0]).join(''); if (still !== stillStamp) { stillStamp = still; dirty = true; }
         }
