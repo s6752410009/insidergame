@@ -1,0 +1,55 @@
+<%- contentFor('content') %>
+<% const mkV = encodeURIComponent(typeof buildId !== 'undefined' ? buildId : ''); %>
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/market.css?v=<%= mkV %>">
+<link rel="preload" as="image" href="/assets/games/solo/market/ui/icons.webp?v=<%= mkV %>">
+<script>document.documentElement.classList.add('mk-active');</script>
+
+<main class="mk" id="mk" aria-labelledby="mkTitle">
+    <h1 class="mk-sr" id="mkTitle">ตลาดนัดไม่มีวันหลับ</h1>
+    <div class="mk-stage" id="mkStage">
+        <canvas data-layer="bg" aria-hidden="true"></canvas>
+        <canvas data-layer="mid" id="mkCanvas" role="img" aria-label="ตลาดของคุณ แตะแผงเพื่อเลือก แตะพื้นเพื่อเรียกลูกค้า"></canvas>
+        <canvas data-layer="top" aria-hidden="true"></canvas>
+    </div>
+
+    <header class="mk-hud" id="mkHud">
+        <button type="button" class="mk-cash" data-go="open" data-p="income" aria-label="เงินและรายได้">
+            <span id="mkCashPic"></span><span class="mk-cashtext"><b id="mkCash">0</b><small id="mkRate"></small></span>
+        </button>
+        <button type="button" class="mk-loc" data-go="open" data-p="place" aria-label="ทำเลและช่วงเวลา"><b id="mkLoc"></b><small id="mkPhase"></small></button>
+        <div class="mk-chips" id="mkChips"></div>
+    </header>
+    <div class="mk-side" id="mkSide">
+        <button type="button" class="mk-event" id="mkEvent" data-go="open" data-p="event" hidden></button>
+        <span class="mk-net" id="mkNet" role="status" hidden></span>
+        <% if (isSiteAdmin) { %><button type="button" class="mk-m" id="mkM" data-go="admin" aria-label="เครื่องมือแอดมิน">/m</button><% } %>
+    </div>
+
+    <section class="mk-dock" id="mkDock" aria-label="คำสั่งตลาด">
+        <div class="mk-row" id="mkGoalRow"></div>
+        <div class="mk-card" id="mkCard"></div>
+        <nav class="mk-nav" id="mkNav" aria-label="เมนูเกม"></nav>
+    </section>
+    <section class="mk-dock mk-arrange" id="mkArrange" aria-label="จัดผัง" hidden></section>
+
+    <div class="mk-scrim" id="mkScrim" hidden><div class="mk-sheet" id="mkSheet" role="dialog" aria-modal="true" aria-labelledby="mkSheetTitle" tabindex="-1"></div></div>
+    <div class="mk-toast" id="mkToast" role="status" hidden></div>
+    <div class="mk-snack" id="mkSnack" role="status"></div>
+    <div class="mk-cover" id="mkCover"><div class="mk-coverbox"><b>ตลาดนัดไม่มีวันหลับ</b><p id="mkCoverText">กำลังเปิดไฟตลาด</p><div class="mk-load" id="mkLoad"><i></i></div><button type="button" class="mk-btn" id="mkCoverBtn" hidden></button><a class="mk-btn mk-btn--soft" href="/solo">กลับหน้าเกมเดี่ยว</a></div></div>
+    <noscript><p>เกมนี้ต้องเปิด JavaScript ก่อนเล่น</p></noscript>
+</main>
+
+<script>
+    window.MARKET_BOOT = <%- JSON.stringify({
+        data: soloData || null,
+        playerId: (player && player.playerId) || null,
+        admin: isSiteAdmin ? true : undefined,
+        build: typeof buildId !== 'undefined' ? String(buildId) : ''
+    }).replace(/</g, '\\u003c') %>;
+</script>
+<% ['num', 'defs', 'events', 'layout', 'race', 'core', 'art', 'sound', 'store', 'scene', 'ui', 'panels', 'album', 'contest'].forEach(function(name) { %><script src="/js/solo/market-<%= name %>.js?v=<%= mkV %>"></script>
+<% }); %><% if (isSiteAdmin) { %><script src="/js/solo/market-admin.js?v=<%= mkV %>"></script>
+<% } %><script src="/js/solo/market.js?v=<%= mkV %>"></script>
+
+<%- contentFor('footer') %>
