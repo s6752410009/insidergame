@@ -165,6 +165,11 @@ async function fits(page, label) {
         await desk.evaluate(() => window.SoiUI.playStage('1-1')); await waitState(desk, 'run'); await delay(400); await desk.keyboard.press('1'); await delay(300);
         assert.equal(await desk.evaluate(() => window.SoiPlay.game.stats.deployed), 1, 'ปุ่ม 1 ต้องส่งตัวแรก'); await desk.click('[data-card="0"]', { force: true }); await delay(2500); await fits(desk, '1280x800'); await shot(desk, 'battle-1280');
         await desk.setViewportSize({ width: 1920, height: 1000 }); await delay(400); await fits(desk, '1920x1000'); await shot(desk, 'battle-1920');
+        // /m: คำสั่งผ่าน server ก่อน, รอบที่ใช้ไม่ถูกบันทึก, ปลดล็อกแล้วเล่นโหมดยากได้ · โหมดยากส่งผลจริงไม่ได้ถ้าใช้ /m
+        const before = (await serverState(desk)).data.plays; await desk.setViewportSize({ width: 1280, height: 800 }); await desk.click('#soMBtn'); assert.equal(await desk.evaluate(() => window.SoiPlay.state), 'pause'); await fits(desk, '/m'); await shot(desk, 'admin-1280');
+        await desk.click('[data-m="money"]'); await waitState(desk, 'run'); assert.ok(await desk.evaluate(() => window.SoiPlay.game.money > 400 && window.SoiPlay.game.debug)); assert.equal(await desk.locator('#soDebugTag').isVisible(), true);
+        await desk.click('#soMBtn'); await desk.click('[data-m="win"]'); await desk.waitForSelector('.so-over', { timeout: 8000 }); await delay(900); assert.equal((await serverState(desk)).data.plays, before, 'รอบที่ใช้ /m ต้องไม่ถูกบันทึก'); await desk.click('[data-go="home"]');
+        await desk.click('#soMHub'); await desk.click('[data-m="unlock"]'); await desk.waitForFunction(() => window.SoiStore.data().debugUnlock); await desk.click('.so-sheet [data-go="close"]'); await desk.evaluate(() => window.SoiUI.playStage('1-1', true)); await waitState(desk, 'run'); assert.equal(await desk.evaluate(() => window.SoiPlay.game.mode), 'hard'); await delay(800); await shot(desk, 'hard-1280');
 
         assert.deepEqual(errors, []);
         console.log('browser-soi-mobile: ผ่าน');
