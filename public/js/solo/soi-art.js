@@ -1,13 +1,11 @@
 /**
  * ศึกปากซอย — ภาพทั้งหมดของเกม: manifest เดียว, atlas โหลดเมื่อใช้, ไอคอน SVG
  *
- * สลับภาพ: แก้ SOURCES ที่เดียว · ไฟล์ท้ายรายการทับไฟล์ก่อนหน้าทีละตัวละคร
- *   interim/  = ภาพชั่วคราวจากร่างของฝ่ายศิลป์ (ลบได้เมื่อ soi/manifest.json มาครบ)
  */
 (function () {
     'use strict';
     const D = window.SoiDefs, ROOT = '/assets/games/solo/soi/', V = '?v=' + encodeURIComponent((window.SOI_BOOT || {}).build || '');
-    const SOURCES = ['interim/manifest.json', 'manifest.json'];
+    const SOURCES = ['manifest.json'];
     const sets = { units: {}, enemies: {}, bosses: {}, props: {} }, fps = { idle: 6, walk: 10, attack: 10, skill: 8, hit: 10, death: 8 };
     const scenes = { items: {}, w: 1688, h: 960, street: 600, roof: 346, order: ['sky', 'skyline', 'shops', 'roof', 'street', 'front'] };
     let cart = { mount: { s0: [41, -69], s1: [43, -68], s2: [47, -65] }, muzzle: 40 };
@@ -27,7 +25,7 @@
     }
     /** เวอร์ชันไฟล์ที่ไม่มีถือว่าไม่มี ไม่ใช่ error */
     const ready = Promise.all(SOURCES.map(f => fetch(ROOT + f + V, { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).catch(() => null)))
-        .then(all => { all.forEach((m, i) => { if (m) take(m, SOURCES[i].includes('interim/') ? 'interim/' : ''); }); });
+        .then(all => { all.forEach(m => { if (m) take(m, ''); }); });
 
     // ---------- atlas ----------
     const cache = new Map();
