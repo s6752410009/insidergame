@@ -61,7 +61,7 @@ def thing(n, p, c=None):
         elif n == 'note': slab((.04, 0, .1), (.03, .13, .17), RED, r=.02); slab((.005, 0, .1), (.01, .11, .15), W, r=.005)
         elif n == 'book': slab((.04, 0, .1), (.05, .15, .19), VIO, r=.02); orb((.1, 0, .12), (.02, .07, .07), GOLD)
         elif n == 'cane': rod((.04, 0, .06), (.06, 0, -.5), .03, RED)
-        elif n == 'selfie': rod((0, 0, 0), (.42, 0, .62), .02, STEEL); slab((.46, 0, .7), (.03, .09, .16), K, r=.02); slab((.425, 0, .7), (.01, .07, .13), AQUA, r=.004, emit=.8)
+        elif n == 'selfie': a = -.34; rod((0, 0, 0), (.3, a, .55), .02, STEEL); slab((.33, a, .64), (.03, .09, .16), K, r=.02); slab((.295, a, .64), (.01, .07, .13), AQUA, r=.004, emit=.8); orb((.365, a + .04, .73), (.01, .025, .025), AQUA, emit=.6, sub=2)
         elif n == 'plush': orb((.08, 0, .06), (.17, .17, .17), PINK, rough=.8); orb((.1, 0, .28), (.14, .14, .13), PINK, rough=.8); [orb((.08, q * .11, .4), (.05, .05, .06), PINK, rough=.8) for q in (-1, 1)]; [orb((.22, q * .05, .3), (.02, .02, .03), K) for q in (-1, 1)]
         elif n == 'mic': rod((0, 0, -.05), (.05, 0, .16), .035, K); orb((.06, 0, .22), (.07,) * 3, STEEL)
         elif n == 'camera': slab((.08, .1, .12), (.07, .17, .11), K, r=.03); cyl((.17, .1, .12), .08, .05, STEEL, rot=(0, 90, 0))
@@ -184,6 +184,6 @@ def set_faces():
             def fn(l=l):
                 n = len(l)
                 for j, d in enumerate(l):
-                    with F(((j - (n - 1) / 2) * .78, (.0, .25, -.2)[j], 0), yaw=-76): body(d, arm=.3 if d['item'] else .15, far=.1)
+                    with F(((j - (n - 1) / 2) * .78, (.0, .25, -.2)[j], 0), yaw=-76): body(d, arm=-.1 if d['item'] == 'selfie' else .3 if d['item'] else .15, far=.1, look=0)
             yield u, f'face.{kind}.{u}', fn, (1.3 + .3 * len(l), 1.3 + .3 * len(l), .2, 2.9), dict(shadow=False, el=12, ppu=100, studio=True)
 SETS['people'] = set_people; SETS['faces'] = set_faces
