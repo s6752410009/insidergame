@@ -547,7 +547,7 @@ const rest = () => new Promise(r => setTimeout(r, 40));
 async function begin(s, pid, runId) { const x = await s.call('POST', '/daily/start', pid, { runId }); assert.equal(x.ranked, true); return A.playRun({ mode: 'daily', seed: x.seed, tools: ['calm'] }, 'clumsy').game; }
 const cpAt = (g, runId, tick, from = 0) => ({ runId, tools: ['calm'], tick, from, log: g.log.filter(e => e[0] < tick).slice(from) });
 const pointScore = (g, tick) => C.replay({ mode: 'daily', seed: g.seed, tools: ['calm'], toolLevels: {}, log: g.log.filter(e => e[0] < tick).concat([[tick, 6, 0]]) });
-const savePoint = async (s, pid, g, runId, tick, from) => { s.at(s.t0 + tick / 30 * 1000 + 500); const r = await s.call('POST', '/daily/checkpoint', pid, cpAt(g, runId, tick, from)); assert.equal(r.code, 200); await rest(); return r; };
+const savePoint = async (s, pid, g, runId, tick, from) => { s.at(s.t0 + tick / 30 * 1000 + 500); const r = await s.call('POST', '/daily/checkpoint', pid, cpAt(g, runId, tick, from)); assert.equal(r.code, 200); const done = () => { const cp = (s.data(pid).daily.open || {}).cp; return !tick || !cp || (cp.ok && cp.ok.tick >= tick); }; for (let i = 0; i < 25 && !done(); i++) await rest(); return r; }; // รอจน server ตรวจจุดนี้เสร็จ (หรือ 1 วิ ถ้าตรวจไม่ผ่าน)
 
 svcTest('daily I1: the server never closes before the deadline the player was shown', '2026-12-19T05:00:00Z', async s => {
     const g = await begin(s, 'p', 'run-dl-1'), full = C.result(g).score, shown = s.t0 + g.tick / 30 * 1000 + 60 * MIN; // หน้าเว็บรุ่นก่อนบอกเวลานี้
