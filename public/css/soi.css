@@ -87,6 +87,7 @@ html.so-playing .container-fluid { padding-bottom: 0 !important; min-height: 0 !
 @keyframes so-up { from { transform: translateY(40px); opacity: 0; } }
 .so-sheet--stage > .so-btn--xl { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 0 0 8px #202a70, 0 -14px 18px 4px #202a70; }
 .so-sheethead { display: flex; align-items: center; gap: 10px; } .so-sheethead h2 { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 1.35rem; } .so-sheethead .so-iconbtn { margin: -6px -8px -6px 0; }
+.so-stagecols, .so-stagecols > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
 .so-foes { display: flex; gap: 6px; overflow-x: auto; padding: 8px; border-radius: 16px; background: rgba(12, 14, 58, .5); } .so-foes img { width: 58px; height: 58px; object-fit: contain; flex: none; } .so-foes .is-boss { width: 84px; height: 84px; margin-block: -8px; }
 .so-twist { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 14px; background: #48309c; font-size: .95rem; } .so-twist b { display: block; } .so-twist span { min-width: 0; }
 .so-goallist { display: grid; gap: 8px; } .so-goallist li { display: flex; align-items: center; gap: 8px; font-weight: 600; } .so-goallist span { flex: 1; } .so-goallist b { font-family: var(--num); } .so-goallist li > .so-i + .so-i { color: #c9d3ff; }
@@ -161,3 +162,4 @@ html.so-playing .container-fluid { padding-bottom: 0 !important; min-height: 0 !
 @media (min-width: 720px) { .so-scrim { place-items: center; } .so-sheet { border-radius: 28px; padding: 24px; } .so .so-stages button { aspect-ratio: 1.5; } .so-stages { gap: 14px; } .so-stages .is-boss b { margin-top: 30%; } .so .so-dists button { min-height: 56px; font-size: .95rem; } .so-hub .so-btn--xl { max-width: 420px; justify-self: center; } }
 @media (max-width: 380px) { .so-title { font-size: 1.12rem; } .so-wallet { padding: 0 8px 0 6px; } .so-stages { gap: 7px; } }
 @media (prefers-reduced-motion: reduce) { .so *, .so *::before { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition: none !important; } }
+@media (max-height: 480px) and (min-width: 600px) { .so-sheet--stage { width: min(96%, 760px); padding: 12px 20px 14px; gap: 10px; } .so-stagecols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; } .so .so-sheet--stage .so-btn--xl { max-width: none; } .so-twist { padding: 8px 12px; font-size: .88rem; } }

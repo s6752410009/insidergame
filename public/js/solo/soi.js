@@ -11,10 +11,11 @@
     const unitCard = (id, u) => A.cardUrl(id, A.lookOf(u ? u.evo : 0, u && u.branch));
 
     // ---------- แผ่น + แถบแจ้ง ----------
-    let sheetOpts = null, backTo = null;
+    let sheetOpts = null, backTo = null, readyAt = 0; const GUARD_MS = 700; // แผ่นที่เด้งขึ้นเองกลางการแตะรัว: ยังไม่รับแตะจนกว่าจะได้เห็น
+    sheetEl.addEventListener('click', e => { if (performance.now() < readyAt) { e.stopPropagation(); e.preventDefault(); } }, true);
     function sheet(html, opts) {
         const was = !scrim.hidden; sheetOpts = opts || {}; if (!was) backTo = document.activeElement;
-        sheetEl.className = 'so-sheet so-scroll ' + (sheetOpts.cls || ''); sheetEl.innerHTML = html; scrim.hidden = false; sheetEl.scrollTop = 0;
+        sheetEl.className = 'so-sheet so-scroll ' + (sheetOpts.cls || ''); sheetEl.innerHTML = html; scrim.hidden = false; sheetEl.scrollTop = 0; readyAt = sheetOpts.guard ? performance.now() + GUARD_MS : 0;
         sheetEl.focus({ preventScroll: true });
     }
     function closeSheet(quiet) { if (scrim.hidden) return; const o = sheetOpts || {}; scrim.hidden = true; sheetEl.innerHTML = ''; sheetOpts = null; if (backTo && backTo.isConnected && backTo.focus) backTo.focus({ preventScroll: true }); if (!quiet && o.onClose) o.onClose(); }
@@ -83,10 +84,10 @@
         if (!open(d, id, h)) { const z = S.DISTRICTS[s.district - 1]; snack(d.totalStars < z.need ? `ต้องมี ${z.need} ดาวก่อน` : 'ผ่านด่านก่อนหน้าก่อน'); Snd.play('no'); return; }
         const r = (h ? d.hard : d.stages)[id] || {}, tw = Object.keys(s.tw).filter(k => D.TWISTS[k]), deck = s.kit ? s.kit.deck : d.deck, z = S.DISTRICTS[s.district - 1];
         sheet(`<div class="so-sheethead"><h2>${h ? icon('skull', 20) : ''}${id} ${s.title}</h2><button type="button" class="so-iconbtn" data-go="close" aria-label="ปิด">${icon('close', 22)}</button></div>
-            <div class="so-foes">${foesOf(s).map(t => `<img src="${A.cardUrl(t, D.BOSSES[t] ? 'p1' : 'base')}" alt="${(D.ENEMIES[t] || D.BOSSES[t]).title}" title="${(D.ENEMIES[t] || D.BOSSES[t]).title}" class="${D.BOSSES[t] ? 'is-boss' : ''}">`).join('')}</div>
-            ${tw.map(k => `<p class="so-twist">${icon(TW[k] || 'combo', 22)}<span><b>${D.TWISTS[k].title}</b>${D.TWISTS[k].desc}</span></p>`).join('')}${h ? `<p class="so-twist">${icon('skull', 22)}<span><b>${z.hard.title}</b>${z.hard.desc}</span></p>` : ''}
-            <ul class="so-goallist">${s.goals.map((x, i) => `<li class="${(r.goals || 0) >> i & 1 ? 'is-met' : ''}">${icon('star', 22, (r.goals || 0) >> i & 1 ? 'so-gold' : 'so-off')}${icon(Play.goalIcon(x), 18)}<span>${Play.goalText(x)}</span></li>`).join('')}</ul>
-            <div class="so-decrow">${deck.map(u => `<img src="${unitCard(u, s.kit ? null : d.units[u])}" alt="${D.UNITS[u].title}">`).join('')}${s.kit ? '<em>สำรับของด่าน</em>' : UI.editDeck ? `<button type="button" class="so-btn so-btn--tonal" data-go="deck">จัดทีม</button>` : ''}</div>
+            <div class="so-stagecols"><div><div class="so-foes">${foesOf(s).map(t => `<img src="${A.cardUrl(t, D.BOSSES[t] ? 'p1' : 'base')}" alt="${(D.ENEMIES[t] || D.BOSSES[t]).title}" title="${(D.ENEMIES[t] || D.BOSSES[t]).title}" class="${D.BOSSES[t] ? 'is-boss' : ''}">`).join('')}</div>
+            ${tw.map(k => `<p class="so-twist">${icon(TW[k] || 'combo', 22)}<span><b>${D.TWISTS[k].title}</b>${D.TWISTS[k].desc}</span></p>`).join('')}${h ? `<p class="so-twist">${icon('skull', 22)}<span><b>${z.hard.title}</b>${z.hard.desc}</span></p>` : ''}</div>
+            <div>            <ul class="so-goallist">${s.goals.map((x, i) => `<li class="${(r.goals || 0) >> i & 1 ? 'is-met' : ''}">${icon('star', 22, (r.goals || 0) >> i & 1 ? 'so-gold' : 'so-off')}${icon(Play.goalIcon(x), 18)}<span>${Play.goalText(x)}</span></li>`).join('')}</ul>
+            <div class="so-decrow">${deck.map(u => `<img src="${unitCard(u, s.kit ? null : d.units[u])}" alt="${D.UNITS[u].title}">`).join('')}${s.kit ? '<em>สำรับของด่าน</em>' : UI.editDeck ? `<button type="button" class="so-btn so-btn--tonal" data-go="deck">จัดทีม</button>` : ''}</div></div></div>
             <button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="play" data-id="${id}" data-h="${h ? 1 : ''}">${icon('play', 22)}เริ่ม</button>`, { cls: 'so-sheet--stage' });
     }
     const freshGame = built => C.createGame(built.run);
@@ -127,13 +128,13 @@
             ${o.debug ? '<p class="so-send">รอบทดสอบ ไม่บันทึกผล</p>' : `<p class="so-send" id="soSend">${esc(sendLine())}</p>`}</div>
             <div class="so-overside">${camp ? `<ul class="so-goallist">${g.stage.goals.map((x, i) => { const v = r.goals[i] || {}; return `<li class="${v.met ? 'is-met' : ''}">${icon('star', 20, v.met ? 'so-gold' : 'so-off')}${icon(Play.goalIcon(x), 18)}<span>${Play.goalText(x)}</span>${x.t === 'win' ? '' : `<b>${v.value}</b>`}</li>`; }).join('')}</ul>` : `<div class="so-statrow"><span>${icon('skull', 18)}<b>${r.stats.killed}</b></span><span>${icon('combo', 18)}<b>${r.stats.combos}</b></span><span>${icon('cannon', 18)}<b>${r.stats.shellHits}</b></span></div>`}
             ${canNext ? `<button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="next" data-id="${next.id}" data-h="${r.mode === 'hard' ? 1 : ''}">${icon('play', 22)}ด่าน ${next.id}</button>` : camp && !r.win ? `<button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="again">${icon('rotate', 22)}ลองใหม่</button>` : ''}
-            <div class="so-btnrow">${camp && r.win ? `<button type="button" class="so-btn so-btn--tonal" data-go="again">${icon('rotate', 20)}เล่นอีกครั้ง</button>` : ''}${!r.win && UI.editDeck && camp ? `<button type="button" class="so-btn so-btn--tonal" data-go="crew">${icon('paw', 20)}อัปเกรดทีม</button>` : ''}<button type="button" class="so-btn so-btn--tonal" data-go="home">${icon('back', 20)}หน้าหลัก</button></div></div></div>`, { locked: true, cls: 'so-sheet--over' });
+            <div class="so-btnrow">${camp && r.win ? `<button type="button" class="so-btn so-btn--tonal" data-go="again">${icon('rotate', 20)}เล่นอีกครั้ง</button>` : ''}${!r.win && UI.editDeck && camp ? `<button type="button" class="so-btn so-btn--tonal" data-go="crew">${icon('paw', 20)}อัปเกรดทีม</button>` : ''}<button type="button" class="so-btn so-btn--tonal" data-go="home">${icon('back', 20)}หน้าหลัก</button></div></div></div>`, { locked: true, guard: true, cls: 'so-sheet--over' });
         if (r.win) [0, 1, 2].forEach(i => { if (i < r.stars) setTimeout(() => Snd.play('star', i), 250 + i * 260); });
         sheetEl._again = { mode: r.mode, id: r.stageId };
     }
     function relicSheet(g) {
         const pick = g.offer || [];
-        sheet(`<div class="so-relichead"><h2>ผ่านชั้น ${g.floor}</h2><b>เลือก 1 อย่าง</b></div><div class="so-relics">${pick.map((id, i) => { const r = D.RELICS[id]; return `<button type="button" data-relic="${i}" data-tier="${r.tier}"><span>${icon(UI.relicIcon ? UI.relicIcon(r) : 'bag', 34)}</span><b>${r.title}</b><em>${r.desc}</em></button>`; }).join('')}<button type="button" data-relic="3" data-tier="0"><span>${icon('heal', 34)}</span><b>ซ่อมรถเข็น</b><em>เลือดเหลือ ${Math.ceil(100 * g.cart / g.cartMax)}%</em></button></div>`, { locked: true, cls: 'so-sheet--relic' });
+        sheet(`<div class="so-relichead"><h2>ผ่านชั้น ${g.floor}</h2><b>เลือก 1 อย่าง</b></div><div class="so-relics">${pick.map((id, i) => { const r = D.RELICS[id]; return `<button type="button" data-relic="${i}" data-tier="${r.tier}"><span>${icon(UI.relicIcon ? UI.relicIcon(r) : 'bag', 34)}</span><b>${r.title}</b><em>${r.desc}</em></button>`; }).join('')}<button type="button" data-relic="3" data-tier="0"><span>${icon('heal', 34)}</span><b>ซ่อมรถเข็น</b><em>เลือดเหลือ ${Math.ceil(100 * g.cart / g.cartMax)}%</em></button></div>`, { locked: true, guard: true, cls: 'so-sheet--relic' });
     }
     Play.on({ pause: pauseSheet, over: overSheet, offer: relicSheet });
 

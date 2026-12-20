@@ -99,7 +99,9 @@ async function fits(page, label) {
         await fight(page);
         const end = await page.evaluate(() => ({ state: window.SoiPlay.state, over: window.SoiPlay.game && window.SoiPlay.game.over }));
         assert.equal(end.over, 'win', 'ต้องชนะ 1-1 ' + JSON.stringify(end));
-        await page.waitForSelector('.so-over', { timeout: 6000 }); await delay(900); await shot(page, 'win-390'); await fits(page, 'ผล 390x844');
+        // แตะรัวค้างจากตอนสู้: แผ่นผลต้องไม่รับแตะทันทีที่ขึ้น
+        await page.waitForSelector('.so-over', { timeout: 6000 }); for (let i = 0; i < 4; i++) { await tap(page, '[data-go="next"]'); await delay(60); }
+        assert.equal(await page.locator('.so-over').count(), 1, 'แผ่นผลต้องยังอยู่แม้แตะรัวตอนเพิ่งขึ้น'); await delay(900); await shot(page, 'win-390'); await fits(page, 'ผล 390x844');
         await page.waitForFunction(() => window.SoiStore.pending() === 0, null, { timeout: 15000 });
         let s = await serverState(page); assert.equal(s.data.stages['1-1'].wins, 1); assert.ok(s.data.stages['1-1'].stars >= 1 && s.data.coins > 0); assert.ok(failed >= 2, 'ต้องส่งซ้ำเอง');
         assert.equal(await page.evaluate(() => Object.values(window.SoiStore.status)[0]), 'ok');
@@ -121,8 +123,9 @@ async function fits(page, label) {
         await page.evaluate(() => { delete document.hidden; });
 
         // 4) ขนาดจออื่น
-        for (const [w, h] of [[640, 360], [740, 360], [360, 640]]) {
+        for (const [w, h] of [[640, 360], [740, 360], [844, 390], [360, 640]]) {
             await page.evaluate(() => window.SoiUI.home(true)); await page.setViewportSize({ width: w, height: h }); await delay(150); await fits(page, `หน้าหลัก ${w}x${h}`); await shot(page, `hub-${w}x${h}`);
+            for (const id of ['1-1', '1-2']) { await page.evaluate(x => window.SoiUI.stageSheet(x), id); await delay(260); const over = await page.evaluate(() => { const e = document.getElementById('soSheet'); return e.scrollHeight - e.clientHeight; }); assert.ok(over <= 1, `แผ่นด่าน ${id} ${w}x${h} ต้องไม่ต้องเลื่อน (${over}px)`); await shot(page, `stage-${id}-${w}x${h}`); await page.evaluate(() => window.SoiUI.closeSheet()); }
             await page.evaluate(() => window.SoiUI.playStage('1-1')); await waitState(page, 'run'); await fight(page, 130); await fits(page, `สนาม ${w}x${h}`); await shot(page, `battle-${w}x${h}`);
         }
         await page.evaluate(() => window.SoiPlay.setUpright(true)); await delay(400); await fits(page, 'แนวตั้ง 360x640'); await shot(page, 'upright-360x640');
