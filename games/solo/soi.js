@@ -17,7 +17,7 @@ const MAX_ACTIVE = 2, MAX_WAITING = 24;
 const START_RETRY_MS = 60 * 1000;       // /daily/start ซ้ำด้วย runId เดิมในช่วงนี้ = เน็ตหลุด ไม่ใช่โหลดหน้าใหม่
 const PAUSE_BUDGET_MS = 60 * 60 * 1000; // รอบรายวัน: เวลาพัก + เวลาส่งผลซ้ำ รวมกันได้ไม่เกินนี้
 const TOWER_TTL_MS = 12 * 60 * 60 * 1000;
-const MAX_SPEED = 2;                    // หน้าเว็บเร่งได้ x2
+const MAX_SPEED = 8;                    // หน้าเว็บเร่งได้ถึง x8
 const DAILY_SECRET = process.env.SOI_DAILY_SECRET || process.env.SESSION_SECRET || 'soi-daily';
 const DEBUG_ACTIONS = ['reveal', 'unlock', 'lock', 'money', 'killall', 'spawn', 'skip', 'freeze', 'bosshp', 'relic', 'win'];
 const RUN_ID = /^[a-z0-9-]{6,40}$/;
