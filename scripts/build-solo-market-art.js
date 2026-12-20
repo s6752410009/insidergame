@@ -2,6 +2,7 @@
  * ตลาดนัดไม่มีวันหลับ (solo "market") art, step 2 of 2: trims and packs the pictures of build-solo-market-art.py and writes the manifest.
  *
  *   node scripts/build-solo-market-art.js pack --raw DIR [--only stalls,people,ui,fx,props,places,faces]
+ *   node scripts/build-solo-market-art.js check
  *   node scripts/build-solo-market-art.js mock --out FILE.png [--scene scene.json]     a 390x844 screen drawn only from the packed files
  *
  * Needs cwebp. The contract for the game is documented in public/assets/games/solo/market/manifest.json ("about" and "draw").
@@ -17,13 +18,13 @@ const CELL = { w: 116, h: 130 }, uri = f => `data:image/${f.endsWith('png') ? 'p
 const PAGE = `
   window.load = u => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u; });
   window.trim = (i, haze) => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(i, 0, 0); const im = x.getImageData(0, 0, c.width, c.height), d = im.data; let a = c.width, b = c.height, r = 0, e = 0;
-    for (let y = 0; y < c.height; y++) for (let q = 0; q < c.width; q++) { const k = (y * c.width + q) * 4 + 3; if (haze && d[k] < 90) d[k] = Math.max(0, (d[k] - haze) * 90 / (90 - haze)); if (d[k] > 6) { if (q < a) a = q; if (q > r) r = q; if (y < b) b = y; if (y > e) e = y; } }
-    x.putImageData(im, 0, 0); return { c, x: a, y: b, w: Math.max(1, r - a + 1), h: Math.max(1, e - b + 1), cut: a === 0 || b === 0 || r === i.width - 1 || e === i.height - 1 }; };
+    for (let y = 0; y < c.height; y++) for (let q = 0; q < c.width; q++) { const k = (y * c.width + q) * 4 + 3; if (haze && d[k] < 120) d[k] = Math.max(0, (d[k] - haze) * 120 / (120 - haze)); if (d[k] > 6) { if (q < a) a = q; if (q > r) r = q; if (y < b) b = y; if (y > e) e = y; } }
+    x.putImageData(im, 0, 0); let m = 0; for (let y = 0; y < c.height; y++) for (const q of [0, c.width - 1]) m = Math.max(m, d[(y * c.width + q) * 4 + 3]); for (let q = 0; q < c.width; q++) for (const y of [0, c.height - 1]) m = Math.max(m, d[(y * c.width + q) * 4 + 3]); return { edge: m, c, x: a, y: b, w: Math.max(1, r - a + 1), h: Math.max(1, e - b + 1), cut: a === 0 || b === 0 || r === i.width - 1 || e === i.height - 1 }; };
   window.pack = async (list, haze) => { const t = (await Promise.all(list.map(load))).map(i => trim(i, haze)); const area = t.reduce((s, b) => s + (b.w + 2) * (b.h + 2), 0);
     const W = Math.max(Math.ceil(Math.sqrt(area) * 1.06), ...t.map(b => b.w + 2)), ord = t.map((b, i) => i).sort((p, q) => t[q].h - t[p].h), at = []; let x = 0, y = 0, h = 0;
     for (const i of ord) { if (x + t[i].w + 2 > W) { x = 0; y += h; h = 0; } at[i] = { x: x + 1, y: y + 1 }; x += t[i].w + 2; h = Math.max(h, t[i].h + 2); }
     const c = document.createElement('canvas'); c.width = W; c.height = y + h; const g = c.getContext('2d'); t.forEach((b, i) => g.drawImage(b.c, b.x, b.y, b.w, b.h, at[i].x, at[i].y, b.w, b.h));
-    return { url: c.toDataURL(), size: [W, y + h], frames: t.map((b, i) => [at[i].x, at[i].y, b.w, b.h, b.x, b.y]), cut: t.map(b => b.cut) }; };`;
+    return { url: c.toDataURL(), size: [W, y + h], frames: t.map((b, i) => [at[i].x, at[i].y, b.w, b.h, b.x, b.y]), cut: t.map(b => b.edge > 10 && b.edge) }; };`;
 async function page(w = 800, h = 600, k = 1) { const b = await chromium.launch(), p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: k }); await p.setContent('<body style="margin:0"></body>'); await p.addScriptTag({ content: PAGE }); return { b, p }; }
 function webp(url, f, q) { const t = f + '.png'; fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(t, Buffer.from(url.split(',')[1], 'base64')); execFileSync('cwebp', ['-quiet', '-q', String(q), '-alpha_q', '85', '-m', '6', '-sharp_yuv', t, '-o', f]); fs.unlinkSync(t); return fs.statSync(f).size; }
 
@@ -51,7 +52,7 @@ async function pack() {
     const base = n => meta[n] || meta[n.replace(/\.(back|front)$/, '')];
     async function atlas(file, names, q, haze = 0, anchored = true) {
         const r = await p.evaluate(([l, h]) => pack(l, h), [names.map(n => uri(path.join(raw, n + '.png'))), haze]); sum[file.split('/')[0]] = (sum[file.split('/')[0]] || 0) + webp(r.url, path.join(ROOT, file), q);
-        r.cut.forEach((c, i) => c && !/floor|back/.test(names[i]) && console.log('CUT OFF', names[i])); const o = { file, size: r.size, frames: {} };
+        r.cut.forEach((c, i) => c && !/floor|back/.test(names[i]) && console.log('CUT OFF', names[i], c)); const o = { file, size: r.size, frames: {} };
         names.forEach((n, i) => { const f = r.frames[i], a = base(n); o.frames[n] = anchored ? [...f.slice(0, 4), Math.round(f[4] - a.ax), Math.round(f[5] - a.ay)] : f.slice(0, 4); }); return o;
     }
     if (want.includes('stalls')) {
@@ -59,7 +60,7 @@ async function pack() {
         for (const id of D.STALL_IDS) {
             const e = { tiers: [] };
             for (let t = 0; t < D.TIERS.length; t++) {
-                const n = all.filter(x => x === `stall.${id}.${t}` || x.startsWith(`stall.${id}.${t}.`)); if (!n.length) break; const a = await atlas(`stalls/${id}-${t}.webp`, n, 78, 16);
+                const n = all.filter(x => x === `stall.${id}.${t}` || x.startsWith(`stall.${id}.${t}.`)); if (!n.length) break; const a = await atlas(`stalls/${id}-${t}.webp`, n, 78, 42);
                 e.tiers.push({ file: a.file, size: a.size, back: a.frames[`stall.${id}.${t}.back`] || a.frames[`stall.${id}.${t}`], ...(a.frames[`stall.${id}.${t}.front`] ? { front: a.frames[`stall.${id}.${t}.front`] } : {}) });
             }
             if (e.tiers.length) M.stalls[id] = Object.assign(e, e.tiers[0].front ? { person: [4, -11] } : { person: [44, 30] }, SPOT[id] || {});
@@ -75,17 +76,21 @@ async function pack() {
     const flat = async (key, re, file, q, anchored, name, haze) => { const n = all.filter(x => re.test(x)).sort(); if (!n.length) return; const a = await atlas(file, n, q, haze, anchored), o = { file: a.file, size: a.size, frames: {} }; for (const x of n) { const [k, i] = name(x); if (i === undefined) o.frames[k] = a.frames[x]; else (o.frames[k] = o.frames[k] || [])[i] = a.frames[x]; } M[key] = o; };
     if (want.includes('ui')) { await flat('icons', /^icon\.ui\./, 'ui/icons.webp', 84, false, x => [x.split('.')[2]]); await flat('stallIcons', /^icon\.stall\./, 'ui/stalls.webp', 84, false, x => [x.split('.')[2]]); }
     if (want.includes('fx')) await flat('fx', /^fx\./, 'ui/fx.webp', 84, true, x => [x.split('.')[1], +x.split('.')[2]]);
-    if (want.includes('props')) await flat('props', /^(pad|prop)\./, 'ui/props.webp', 80, true, x => [x.startsWith('pad') ? 'pad-' + x.split('.')[1] : x.split('.')[1]], 16);
+    if (want.includes('props')) await flat('props', /^(pad|prop)\./, 'ui/props.webp', 80, true, x => [x.startsWith('pad') ? 'pad-' + x.split('.')[1] : x.split('.')[1]], 42);
     if (want.includes('faces')) for (const k of ['staff', 'customer']) await flat('faces' + k[0].toUpperCase() + k.slice(1), new RegExp(`^face\\.${k}\\.`), `ui/faces-${k}.webp`, 82, false, x => [x.split('.')[2]]);
     if (want.includes('places')) {
         M.places = M.places || {};
-        for (const id of D.LOC_IDS) { if (!all.includes(`place.${id}.floor`)) continue; const fl = await atlas(`places/${id}-floor.webp`, [`place.${id}.floor`], 80), bk = await atlas(`places/${id}-back.webp`, [`place.${id}.back`], 78, 16);
+        for (const id of D.LOC_IDS) { if (!all.includes(`place.${id}.floor`)) continue; const ff = `places/${id}-floor.webp`, fl = { file: ff, size: [232, 260] }; webp(uri(path.join(raw, `place.${id}.floor.png`)), path.join(ROOT, ff), 84); const bk = await atlas(`places/${id}-back.webp`, [`place.${id}.back`], 78, 42);
             M.places[id] = { floor: { file: fl.file, size: fl.size }, back: { file: bk.file, size: bk.size, frame: Object.values(bk.frames)[0] }, tint: TINT, grids: D.GRID.map(g => ({ cols: g.cols, rows: g.rows, ...dressing(id, g.cols, g.rows) })) }; }
     }
-    Object.assign(M, LAYOUT, { ready: { stalls: Object.keys(M.stalls || {}), customers: Object.keys((M.people || {}).customer || {}), staff: Object.keys((M.people || {}).staff || {}), places: Object.keys(M.places || {}) } });
+    for (const k of ['stalls', 'places']) PLAN[k].ids = (k === 'stalls' ? D.STALL_IDS : D.LOC_IDS).filter(i => !(M[k] || {})[i]);
+    const first = { always: ['ui/icons.webp', 'ui/stalls.webp', 'ui/fx.webp', 'ui/props.webp'], place: ['floor', 'back'], stalls: 'only the current tier of every stall that is placed', people: 'keepers and hired staff on stalls, then 6 customers; the rest one by one when the page is idle', later: ['ui/faces-staff.webp', 'ui/faces-customer.webp'] };
+    Object.assign(M, LAYOUT, { plan: PLAN, load: first, ready: { stalls: Object.keys(M.stalls || {}), customers: Object.keys((M.people || {}).customer || {}), staff: Object.keys((M.people || {}).staff || {}), places: Object.keys(M.places || {}) } });
     fs.writeFileSync(MAN, JSON.stringify(M)); console.log(Object.entries(sum).map(([k, v]) => k + ' ' + (v / 1024).toFixed(0) + ' KB').join(', ')); await b.close();
 }
 const SPOT = {};
+const EVENT_IDS = 'rain powercut wind heat celeb viral critic busker lostchild wallet oldcouple student rival inspector landlord copycat tour wedding bulk supplier film contest birthday quarrel cat grandma gamble influencerask charity repair traindelay boatjam rooftopparty turtle delay walletback tourdeal kittens criticreturn weddingback graduate firstshop letter library truce'.split(' ');
+const FESTIVAL_IDS = 'newyear kidsday chinesenewyear valentine songkran holiday vegfest halloween loykrathong mothersday fathersday'.split(' ');
 /** colour over the floor and scenery per night phase */
 const TINT = { dusk: { c: '#ff7ab8', a: .1, b: 'soft-light' }, peak: null, late: { c: '#2a1f9c', a: .28, b: 'multiply' }, dawn: { c: '#7fc8ff', a: .22, b: 'soft-light' } };
 const LAYOUT = {
@@ -124,10 +129,24 @@ async function mock() {
         for (let r = -4; r < g.rows + 4; r++) for (let q = -2; q < g.cols + 2; q++) c.drawImage(im[floor], q * 116 - 58, -r * 130 - 65, 116, 130);
         draw.sort((a, b) => a.z - b.z); let sh = 0; for (const d of draw) { if (!sh && d.z > -4000) { sh = 1; if (tint) { c.save(); c.globalAlpha = tint.a; c.globalCompositeOperation = tint.b; c.fillStyle = tint.c; c.fillRect(-ox, -oy, 390, 844); c.restore(); } c.fillStyle = 'rgba(22,20,90,.28)'; for (const [x, y] of shadow) { c.beginPath(); c.ellipse(x, y, 12, 5, 0, 0, 7); c.fill(); } }
             const [x, y, w, h, a, b] = d.r; c.save(); c.translate(d.x, d.y); if (d.flip) c.scale(-1, 1); c.drawImage(im[d.f], x, y, w, h, a / S, b / S, w / S, h / S); c.restore(); }
-        await document.fonts.ready;
+        await Promise.all([400, 500, 600].map(w => document.fonts.load(w + ' 16px Mitr', 'กa1'))); if (!document.fonts.check('600 16px Mitr', 'ก')) console.warn('Mitr not loaded');
     }, { files, draw, shadow, ox, oy, S, floor: pl.floor.file, tint: pl.tint[sc.phase], g, hud });
     await p.waitForTimeout(1500); await p.screenshot({ path: arg('--out', 'mock.png') }); await b.close();
     const kb = [...used].map(f => [f, fs.statSync(path.join(ROOT, f)).size]); console.log('files', kb.length, 'total', (kb.reduce((s, v) => s + v[1], fs.statSync(MAN).size) / 1024).toFixed(0), 'KB with the manifest');
+}
+/** every frame inside its file and not empty, every id of the game either ready or planned, size of a first screen */
+async function check() {
+    const M = JSON.parse(fs.readFileSync(MAN)), { b, p } = await page(), bad = []; let n = 0; const list = {}, add = (f, size, fr, name) => (list[f] = list[f] || { size, fr: [] }).fr.push([name, ...fr]);
+    for (const [id, e] of Object.entries(M.stalls)) { if (e.tiers.length !== D.TIERS.length) bad.push(id + ' tiers'); e.tiers.forEach((t, i) => ['back', 'front'].forEach(k => t[k] && add(t.file, t.size, t[k], id + i + k))); }
+    for (const k in M.people) for (const [id, e] of Object.entries(M.people[k])) e.members.forEach((m, j) => { for (const a of k === 'customer' ? ['side', 'up', 'down', 'wait', 'happy'] : ['idle', 'work', 'happy']) { if (!m[a]) bad.push(`${k} ${id} ${a}`); else m[a].forEach((f, i) => add(e.file, e.size, f, `${id}${j}${a}${i}`)); } });
+    for (const k of ['icons', 'stallIcons', 'fx', 'props', 'facesStaff', 'facesCustomer']) for (const [i, f] of Object.entries(M[k].frames)) (Array.isArray(f[0]) ? f : [f]).forEach(v => add(M[k].file, M[k].size, v, k + i));
+    for (const pl of Object.values(M.places)) add(pl.back.file, pl.back.size, pl.back.frame, 'back');
+    for (const [f, { size, fr }] of Object.entries(list)) { n += fr.length; bad.push(...await p.evaluate(async ([u, size, fr]) => { const i = await load(u), c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); if (i.width !== size[0] || i.height !== size[1]) return ['size ' + fr[0][0]];
+        return fr.filter(([, a, b, w, h]) => a < 0 || b < 0 || a + w > i.width || b + h > i.height || !x.getImageData(a, b, w, h).data.some((v, q) => q % 4 === 3 && v > 60)).map(v => v[0]); }, [uri(path.join(ROOT, f)), size, fr])); }
+    for (const i of D.STALL_IDS) if (!M.stalls[i] && !M.plan.stalls.ids.includes(i)) bad.push('stall ' + i); for (const i in D.CUSTOMERS) if (!M.people.customer[i]) bad.push('customer ' + i); for (const i in D.STAFF) if (!M.people.staff[i]) bad.push('staff ' + i);
+    const kb = l => (l.reduce((s, f) => s + fs.statSync(path.join(ROOT, f)).size, 0) / 1024).toFixed(0) + ' KB', cu = Object.values(M.people.customer).map(v => v.file), ke = Object.values(M.people.keeper).map(v => v.file), base = ['manifest.json', ...M.load.always, M.places.fair.floor.file, M.places.fair.back.file];
+    const big = Object.values(M.stalls).map(s => s.tiers.map(t => t.file).sort((a, c) => fs.statSync(path.join(ROOT, c)).size - fs.statSync(path.join(ROOT, a)).size)[0]);
+    console.log(n, 'frames,', bad.length ? 'PROBLEMS ' + bad.join(', ') : 'no problems'); console.log('new player', kb([...base, M.stalls.meatball.tiers[0].file, ke[0], ...cu.slice(0, 6)]), '| full 3x4 with the heaviest looks, 5 keepers, 6 customers', kb([...base, ...big, ...ke, ...cu.slice(0, 6)]), '| same with all customers', kb([...base, ...big, ...ke, ...cu])); await b.close(); if (bad.length) process.exitCode = 1;
 }
 /** sample interface: layout after Material Design 3 (Apache-2.0), font Mitr (OFL-1.1). Words and numbers are samples, not part of the pictures */
 function HUD(M, src) {
@@ -141,4 +160,15 @@ function HUD(M, src) {
 <div class="a g" style="left:222px;top:604px">${ic('coin', 18)}+240</div><div class="a g" style="left:12px;top:470px;font-size:15px">+130</div><div class="a g" style="left:326px;top:452px;font-size:15px">+95</div>
 <div class="a sheet"><div class="c st"><div class="pic">${ic('meatball', 54, 'stallIcons')}</div><div style="flex:1"><h3>ลูกชิ้นปิ้ง</h3><div class="lv"><span>ระดับ 62</span><span>อีก 38 ร้านใหม่</span></div><div class="bar"><u></u></div></div><div class="btn">อัปเกรด<small>${ic('coin', 16)}34,200</small></div></div><nav>${[['storage', 'แผง', 1], ['staff', 'ลูกทีม'], ['layout', 'จัดผัง'], ['order', 'ออร์เดอร์'], ['skill', 'ความสามารถ']].map(([i, t, on]) => `<div class="${on ? 'on' : ''}"><span>${ic(i, 28)}</span>${t}</div>`).join('')}</nav></div>`;
 }
-if (require.main === module) ({ pack, mock })[argv[0]]().catch(e => { console.error(e); process.exit(1); });
+/** names and sizes of everything that follows in milestone 2, so the game can be built against it. cell = size of one square frame in picture px */
+const atlasPlan = (file, cell, ids) => ({ file, cell, ids });
+const PLAN = {
+    note: 'Not drawn yet. Files appear with exactly these names; their frames are added to this manifest in the same form as the finished ones. Until an id is in "ready" use "fallback".',
+    stalls: { files: 'stalls/<stall>-<tier 0..5>.webp', ids: [], form: 'like the finished ones: back + front, or back alone for machines' },
+    folded: { files: 'stalls/folded.webp', ids: ['food', 'drink', 'fashion', 'games', 'service'], form: 'a folded stall per category for the railway while the train passes, drawn in place of back + front' },
+    spec: atlasPlan('ui/spec.webp', 96, D.STALL_IDS.flatMap(i => [i + '-1', i + '-2'])),
+    places: { files: 'places/<place>-floor.webp, places/<place>-back.webp', ids: [], extra: { rail: ['train (3 cars, moves along column 2)', 'track (tile laid over the cells of column 2)', 'signal clear / train'], float: ['water high / low (two floor tiles)', 'boat (under each stall)'], roof: ['awning (column 1)', 'rain sheet'], beach: ['wave 4 frames', 'campfire'], air: ['plane (flies over)', 'trolley'] }, files2: 'places/<place>-fx.webp' },
+    events: atlasPlan('ui/events.webp', 240, EVENT_IDS), duos: atlasPlan('ui/duos.webp', 128, D.DUO_IDS), cards: atlasPlan('ui/cards.webp', 192, D.CARD_IDS),
+    festivals: atlasPlan('places/festival-<id>.webp', null, FESTIVAL_IDS), projects: atlasPlan('places/projects.webp', null, ['stage', 'bench', 'arch', 'playground', 'mural', 'tower']), stickers: atlasPlan('ui/stickers.webp', 160, Object.keys(D.CUSTOMERS))
+};
+if (require.main === module) ({ pack, mock, check })[argv[0]]().catch(e => { console.error(e); process.exit(1); });

@@ -234,7 +234,7 @@ def setup():
     R.film_transparent = True; R.image_settings.file_format = 'PNG'; R.image_settings.color_mode = 'RGBA'; S.view_settings.view_transform = 'Standard'
     w = bpy.data.worlds.new('w'); S.world = w; w.use_nodes = True; b = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND'); b.inputs[0].default_value = (.42, .5, 1, 1); b.inputs[1].default_value = .8
     def sun(v, e, c, a): d = bpy.data.lights.new('s', 'SUN'); d.energy = e; d.color = c; d.angle = a; o = bpy.data.objects.new('s', d); S.collection.objects.link(o); o.rotation_euler = Vector(v).to_track_quat('Z', 'Y').to_euler()
-    sun((-.34, -.5, 1), 2.5, (1, .84, .80), .12); sun((.9, .5, .5), 1.2, (1, .4, .75), .3)
+    sun((-.2, -.42, 1), 2.5, (1, .84, .80), .12); sun((.9, .5, .5), 1.2, (1, .4, .75), .3)
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); S.collection.objects.link(cam); S.camera = cam; cam.data.type = 'ORTHO'; cam.data.clip_end = 300; cam.rotation_euler = (math.pi / 2 - EL, 0, 0)
 KEEP = []
 def shot(name, fn, box, ppu=2 * UNIT, shadow=True, split=False, el=None, studio=False):

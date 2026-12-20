@@ -123,6 +123,7 @@ def head(d, sk, hc, glad=0):
     elif hs == 'buns': [h.ell((-.08, q * .3, .3), .15, hc) for q in (-1, 1)]
     elif hs == 'bun': h.ell((-.2, 0, .38), .17, hc)
     elif hs == 'pony': h.tube([(-.32, 0, .18), (-.54, 0, .1), (-.56, 0, -.26)], [.11, .13, .04], hc)
+    elif hs == 'curl' and hat: [h.ell((-.12, q * .36, -.06 - .14 * j), .14, hc) for q in (-1, 1) for j in (0, 1)]
     elif hs == 'curl': [h.ell((-.06 + math.cos(a) * .2, math.sin(a) * .3, .22 + .1 * math.cos(a * 2)), .17, hc) for a in (0.6, 1.6, 2.6, 3.7, 4.7, 5.7)]; [h.ell((-.12, q * .34, -.02), .15, hc) for q in (-1, 1)]; h.ell((-.06, 0, .38), .18, hc)
     elif hs == 'spike' and hat not in ('helmet', 'cap'): [h.tube([(-.05 + .1 * i, q * .12, .25), (.0 + .13 * i, q * .2, .46)], [.12, .02], hc) for i in (-1, 0, 1) for q in (-1, 1)]
     elif hs == 'bowl': h.ell((.02, 0, .12), (.37, .4, .25), hc, clip=((-9, -9, -.02), (9, 9, 9)), k=.02)
@@ -183,6 +184,6 @@ def set_faces():
             def fn(l=l):
                 n = len(l)
                 for j, d in enumerate(l):
-                    with F(((j - (n - 1) / 2) * .78, (.0, .25, -.2)[j], 0), yaw=-76): body(d, arm=.8 if d['item'] else .2, far=.1)
+                    with F(((j - (n - 1) / 2) * .78, (.0, .25, -.2)[j], 0), yaw=-76): body(d, arm=.3 if d['item'] else .15, far=.1)
             yield u, f'face.{kind}.{u}', fn, (1.3 + .3 * len(l), 1.3 + .3 * len(l), .2, 2.9), dict(shadow=False, el=12, ppu=100, studio=True)
 SETS['people'] = set_people; SETS['faces'] = set_faces
