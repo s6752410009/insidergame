@@ -144,6 +144,11 @@ const CASES = {
         await other.waitForFunction(d => window.TrafficStore.daily.date !== d, was, { timeout: 30000 }); await delay(300);
         const day = await other.evaluate(() => Number(window.TrafficStore.daily.date.slice(8))); assert.ok((await other.locator('#tfTab-daily h2').innerText()).includes(`รายวัน ${day} `));
     },
+    async 'used-id'() { // runId ที่เล่นไปแล้วค้างอยู่ในเครื่อง: server ไม่รับ หน้าเว็บขอใหม่เอง ผู้เล่นไม่ติด
+        const page = await newPlayer(); await playRanked(page); const runId = await page.evaluate(() => window.TrafficUI.play.meta.runId); await end(page); await untilSave(page, '^บันทึกแล้ว$');
+        clock(86400000); await page.evaluate(id => localStorage.setItem('traffic:start:v1', JSON.stringify(id)), runId); await open(page); await tapDaily(page);
+        assert.equal(await ranked(page), true); assert.notEqual(await page.evaluate(() => window.TrafficUI.play.meta.runId), runId);
+    },
     async 'old-hub'() { // M2: หน้ารายวันที่เปิดทิ้งไว้ก่อนเริ่มบนมือถือ
         const id = randomUUID(), laptop = await newPlayer(null, id); await laptop.locator('#tfNav-daily').tap(); await laptop.waitForSelector('[data-act="daily"]');
         const phone = await newPlayer(null, id); await playRanked(phone); await hide(phone); await delay(600);

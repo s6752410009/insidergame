@@ -129,7 +129,7 @@
         return daily.canRestart || daily.openAgeMs + (performance.now() - dailyAt) < 50000 ? 'open' : 'stale';
     }
     /** drop = ผู้เล่นยืนยันแล้วว่าให้ปิดรอบที่ค้าง · ไม่ยืนยันแล้วมีรอบค้าง → { confirm: true } */
-    async function startDaily(drop, practice) {
+    async function startDaily(drop, practice, again) {
         if (!practice && !startPending()) { startId = id('daily'); startCopied = save(KEY.start, startId); }
         const runId = practice ? id('daily') : startId; // ซ้อม = รอบของตัวเอง ไม่ยุ่งกับการเริ่มจัดอันดับที่ค้าง
         let r = null, sent = 0;
@@ -139,7 +139,8 @@
             try { r = await call('POST', '/daily/start', { runId, drop: Boolean(drop), practice: Boolean(practice) }, 6000); } catch (e) { r = null; }
             if (r && r.status < 500) break;
         }
-        if (r && r.status === 409 && r.json.daily) { setDaily(r.json.daily); return { ok: false, confirm: Boolean(r.json.confirm), newDay: Boolean(r.json.newDay) }; }
+        if (r && r.status === 409 && r.json.used && !again) { startId = null; save(KEY.start, null); return startDaily(drop, practice, true); } // runId ค้างจากรอบที่เล่นไปแล้ว: ขอใหม่ครั้งเดียว
+        if (r && r.status === 409 && r.json.daily && !r.json.used) { setDaily(r.json.daily); return { ok: false, confirm: Boolean(r.json.confirm), newDay: Boolean(r.json.newDay) }; }
         if (!r || !r.ok) { await refresh(); return { ok: false, error: r ? r.json.error || 'เริ่มไม่ได้ ลองใหม่อีกครั้ง' : 'ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง' }; }
         startId = null; save(KEY.start, null);
         setDaily(Object.assign({}, daily, r.json.daily));
