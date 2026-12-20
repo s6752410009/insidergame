@@ -16,6 +16,8 @@
         if (sec < 86400) { const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); return h + ' ชม.' + (m ? ' ' + m + ' น.' : ''); }
         return Math.floor(sec / 86400) + ' วัน' + (Math.floor(sec % 86400 / 3600) ? ' ' + Math.floor(sec % 86400 / 3600) + ' ชม.' : '');
     }
+    /** ความยาวแบบอ่านเป็นคำ: 45 วิ / 18 นาที / 3 ชม. */
+    const dur = sec => (sec < 60 ? Math.round(sec) + ' วิ' : sec < 3600 ? Math.round(sec / 60) + ' นาที' : clock(sec));
     const until = at => clock((at - St.gameNow()) / 1000);
 
     // ---------- แก้ DOM เฉพาะจุดที่เปลี่ยน (ปุ่มที่กำลังกดค้างไม่หาย ไม่เลื่อนกลับบน) ----------
@@ -93,6 +95,7 @@
     /** { pic, title, text, go, sound, big } เรียงคิวทีละใบ แตะแล้วพาไปที่เกี่ยวข้อง */
     function toast(t) { if (toasts.length > 7) toasts.splice(1, 1); toasts.push(t); if (!toastT) nextToast(); }
     function nextToast() {
+        if (now) { toastEl.hidden = true; toastT = setTimeout(nextToast, 500); return; } // แผ่นเปิดอยู่: รอให้ปิดก่อน ไม่บังหัวแผ่น
         const t = toasts.shift(); if (!t) { toastT = 0; toastEl.hidden = true; return; }
         toastEl.innerHTML = `<button type="button" class="mk-toastbox${reduced ? '' : ' mk-drop'}" ${t.go || 'data-go="dismiss"'}>${t.pic || ''}<span><b>${esc(t.title)}</b>${t.text ? `<small>${esc(t.text)}</small>` : ''}</span></button>`; toastEl.hidden = false;
         if (t.sound) Snd.play(t.sound); if (t.big) Snd.haptic([18, 50, 24]); toastT = setTimeout(nextToast, toasts.length > 3 ? 1500 : t.big ? 3200 : 2300);
@@ -106,7 +109,7 @@
     };
 
     // ---------- แถบบน ----------
-    let shown = null, rates = null, lastRate = 0;
+    let shown = null, rates = null, lastRate = 0, evSeen = -1;
     const FEATURE = { staff: ['ลูกทีม', 'จ้างคนยืนแผง แต่ละคนเก่งไม่เหมือนกัน', 'staff', 'staff'], events: ['เหตุการณ์', 'ตัดสินใจเรื่องไม่คาดฝัน ได้รางวัลทุกแบบ', 'event', 'place'], golden: ['นาทีทอง', 'เรียกแขกจนไฟเต็ม แล้วรายได้พุ่งสามเท่า', 'golden', 'level'], skills: ['ความสามารถ', 'ได้แต้มทุกเลเวลตลาด เลือกสายของคุณเอง', 'skill', 'skills'], orders: ['ออร์เดอร์', 'งานประจำวันสามใบ ได้ตั๋วกับเงินก้อน', 'order', 'orders'], race: ['ตลาดจิ๋ว', 'แข่งจัดตลาดประจำสัปดาห์ ทุกคนเริ่มเท่ากัน', 'race', 'race'], twist: ['ธีมสัปดาห์', 'ทุกวันจันทร์ตลาดเปลี่ยนกติกาเล็กน้อย', 'festival', 'place'], project: ['โปรเจกต์ย่าน', 'ช่วยกันสร้างของให้ย่าน ได้โบนัสถาวร', 'gift', 'orders'] };
     function hud() {
         const S = St.S, t = St.gameNow(), real = S.cash;
@@ -120,14 +123,14 @@
             <button type="button" class="mk-chip" data-go="open" data-p="tickets" aria-label="ตั๋วตลาด ${S.tix} ใบ">${icon('ticket', 24)}<b>${S.tix}</b></button>
             ${list.length ? `<button type="button" class="mk-chip mk-buff${good ? '' : ' mk-buff--bad'}" data-go="open" data-p="buffs" aria-label="โบนัสที่กำลังทำงาน">${icon('hype', 20)}<b>${mul > 1.01 ? '×' + (Math.round(mul * 10) / 10) : list.length}</b><small>${until(soon)}</small></button>` : ''}
             <span class="mk-gap"></span>
-            <button type="button" class="mk-chip mk-chip--ib" data-go="open" data-p="album" aria-label="สมุดสะสม">${icon('album', 26)}</button>
+            ${S.ev ? `<button type="button" class="mk-chip mk-chip--ib mk-event" id="mkEvent" data-key="ev" data-go="open" data-p="event" aria-label="เหตุการณ์: ${E.EVENTS[S.ev.id].title}">${icon('event', 32)}</button>` : ''}
             <button type="button" class="mk-chip mk-chip--ib" data-go="open" data-p="menu" aria-label="เมนู">${svg.menu}</button>`);
     }
     function place() {
         const S = St.S, t = St.gameNow(), sc = C.scene(S, t), ph = C.phaseAt(t), st = D.LOCS[S.loc].states[sc.state];
         put($('mkLoc'), D.LOCS[S.loc].name); put($('mkPhase'), `${S.loc === 'fair' || S.loc === 'air' && sc.state === 'calm' ? ph.name : st.name} ${until(sc.next)}`);
         const r = rates ? rates.total : 0; if (Math.abs(r - lastRate) > 0) { lastRate = r; put($('mkRate'), r ? `+${fmt(r)} ต่อวินาที` : 'เปิดแผงแรกได้เลย'); } else if (!r) put($('mkRate'), 'เปิดแผงแรกได้เลย');
-        const ev = $('mkEvent'); if (S.ev) { const e = E.EVENTS[S.ev.id]; put(ev, `${icon('event', 30)}<b>${e.title}</b>`); if (ev.hidden) { ev.hidden = false; if (!now) { Snd.play('bell'); Snd.haptic(20); } } } else ev.hidden = true;
+        if (S.ev) { if (evSeen !== S.ev.n) { evSeen = S.ev.n; if (!now) { Snd.play('bell'); Snd.haptic(20); } } }
     }
 
     // ---------- ซื้อ ----------
@@ -175,8 +178,8 @@
     function card() {
         const id = current(), S = St.S, st = D.STALLS[id], me = S.stalls[id], m = milestone(id), r = rates && rates.stalls[id];
         const spec = me && me.lv >= D.SPEC_LEVEL && !me.spec, full = !me && C.freeCell(S) < 0;
-        return `<button type="button" class="mk-pick" data-go="open" data-p="stall" data-s="${id}" data-key="p${id}" aria-label="ดู${st.name}">${A.stallPic(id, 52)}<em>${svg.menu}</em></button>
-            <button type="button" class="mk-info" data-go="open" data-p="stall" data-s="${id}"><b>${st.name}</b>${me ? `<span><i>ระดับ ${me.lv}</i><i>${r ? '+' + fmt(r.inc) + '/วิ' : 'อยู่ในคลัง'}</i></span><u class="mk-bar"><i style="width:${Math.round(m.part * 100)}%"></i></u><small>${spec ? 'เลือกทางพิเศษได้แล้ว' : `อีก ${m.left} ${m.look ? 'โฉมใหม่' : 'เลเวล'} รายได้ ×2`}</small>` : `<span>${D.CATS[st.cat]}</span><small>${full ? 'ช่องเต็ม ขยายตลาดก่อน' : pickedCell >= 0 ? 'เปิดที่ช่องที่เลือก' : 'แผงใหม่ คนมาเพิ่ม'}</small>`}</button>
+        return `<button type="button" class="mk-pick" data-go="open" data-p="stall" data-s="${id}" data-key="p${id}" aria-label="ดู${st.name}">${A.stallPic(id, 52)}${me ? `<em>ระดับ ${me.lv}</em>` : ''}</button>
+            <button type="button" class="mk-info" data-go="open" data-p="stall" data-s="${id}"><b>${st.name}</b>${me ? `<span class="mk-inc">${r ? '+' + fmt(r.inc) + '/วิ' : 'อยู่ในคลัง'}</span><u class="mk-bar"><i style="width:${Math.round(m.part * 100)}%"></i></u><small>${spec ? 'เลือกทางพิเศษได้แล้ว' : `อีก ${m.left} ${m.look ? 'โฉมใหม่' : 'รายได้'} ×2`}</small>` : `<span>${D.CATS[st.cat]}</span><small>${full ? 'ช่องเต็ม ขยายตลาดก่อน' : pickedCell >= 0 ? 'เปิดที่ช่องที่เลือก' : 'แผงใหม่ คนมาเพิ่ม'}</small>`}</button>
             ${me ? `<button type="button" class="mk-qty" data-go="qtyNext" aria-label="เปลี่ยนจำนวนที่อัปเกรด">${{ 1: '×1', 10: '×10', next: 'โฉม<br>ใหม่', max: 'สูง<br>สุด' }[qtyNow()]}</button>` : ''}${full ? '<button type="button" class="mk-buy" data-go="arrange"><b>ขยาย</b><span>ดูผัง</span></button>' : buyBtn(id, { cell: pickedCell })}`;
     }
     /** ก้าวต่อไปที่คุ้มที่สุด → { pic, title, sub, part, go } */
@@ -234,5 +237,5 @@
     /** เพิ่งกดอะไรไป: อัปเดตทุกส่วนทันที */
     function pulse() { if (hooks.state) hooks.state(); hud(); chips(); place(); dock(); refresh(); }
     const hooks = {};
-    window.MarketUI = { $, esc, fmt, icon, clock, until, put, panel(name, def) { panels[name] = def; }, actions, open, close, refresh, snack, toast, svg, hooks, hud, chips, place, dock, nav, pulse, quote, buy, buyBtn, qtyBar, qtyNow, milestone, goal, pick, shoutOut, nextStall, FEATURE, reduced, sheetEl, setRates(r) { rates = r; }, get rates() { return rates; }, get current() { return St.S ? current() : null; }, get pickedCell() { return pickedCell; }, get now() { return now; } };
+    window.MarketUI = { $, esc, fmt, icon, clock, dur, until, put, panel(name, def) { panels[name] = def; }, actions, open, close, refresh, snack, toast, svg, hooks, hud, chips, place, dock, nav, pulse, quote, buy, buyBtn, qtyBar, qtyNow, milestone, goal, pick, shoutOut, nextStall, FEATURE, reduced, sheetEl, setRates(r) { rates = r; }, get rates() { return rates; }, get current() { return St.S ? current() : null; }, get pickedCell() { return pickedCell; }, get now() { return now; } };
 })();

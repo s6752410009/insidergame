@@ -216,7 +216,6 @@
                 const def = A.worker(who[id], D.STALLS[id].cat), im = A.image(def.file), m = def.members[0];
                 const busy = (queues[id] || []).some(a => a.state === 'wait'), anim = t < 1.2 || gold ? 'happy' : busy ? 'work' : 'idle', p = o.art ? o.art.person : [4, -11];
                 if (im.ok) list.push({ z: zed + (p[1] > 0 ? p[1] : 21), f: () => { if (p[1] > 0) shade(x + p[0], y + p[1]); A.draw(g1, im.img, frameOf(anim, m[anim], now, cell), x + p[0], y + p[1]); } });
-                if (o.soon) list.push({ z: zed + 23, f: () => { world(g1); pill(g1, x, y - 104, D.STALLS[id].name, { size: 12, bg: '#fff' }); } });
             });
             agents.forEach(a => {
                 const im = A.image(a.def.file); if (!im.ok) return;
@@ -256,7 +255,7 @@
             }
             if (!arrange) C.placedIds(S).forEach(id => { // เลเวล + ลูกศรเมื่อใกล้โฉมใหม่และซื้อถึงได้เลย
                 const c = cellOf(id), up = hooks.canJump && hooks.canJump(id), x = sx(cx(c) - 44), y = sy(cy(c) + 22);
-                pill(g1, x + 8, y, String(S.stalls[id].lv), { size: z < .6 ? 10 : 11, pad: 6, bg: id === selected ? '#ef2b45' : 'rgba(255,255,255,.94)', color: id === selected ? '#fff' : '#1b2150' });
+                const soon = z > .55 && looks[id] && looks[id].soon; pill(g1, soon ? sx(cx(c)) : x + 8, y, S.stalls[id].lv + (soon ? ' ' + D.STALLS[id].name : ''), { size: z < .6 ? 10 : 11, pad: 6, bg: id === selected ? '#ef2b45' : 'rgba(255,255,255,.94)', color: id === selected ? '#fff' : '#1b2150' });
                 if (up) { const by = y - 22 - Math.abs(Math.sin(now * 3.2)) * 4; g1.fillStyle = '#ef2b45'; g1.beginPath(); g1.arc(x + 8, by, 10, 0, 6.3); g1.fill(); g1.fillStyle = '#fff'; g1.beginPath(); g1.moveTo(x + 8, by - 6); g1.lineTo(x + 13.5, by + 1); g1.lineTo(x + 2.500, by + 1); g1.closePath(); g1.fill(); g1.fillRect(x + 6, by, 4, 5); }
             });
             if (arrange) links(now, used);
