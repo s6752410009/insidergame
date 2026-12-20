@@ -54,8 +54,8 @@
         if (g.stage && g.stage.fx) put(g.stage.fx);
         if (g.syn.market >= 2) m.income *= 1.15;
         if (g.syn.market >= 4) m.cost *= 0.88;
-        if (g.syn.temple >= 2) m.startShield += 0.4;
-        if (g.syn.night >= 2) m.lifesteal += 0.18;
+        if (g.syn.temple >= 2) m.startShield += 0.7;
+        if (g.syn.night >= 2) m.lifesteal += 0.3;
         g.m = m;
         g.shotMax = m.shots || D.SHOT.max;
         if (g.shots > g.shotMax) g.shots = g.shotMax;
@@ -238,7 +238,7 @@
         const boss = v.boss, scale = src && src.atk ? src.atk : power || 20;
         if (boss && (kind === 'stun' || kind === 'root' || kind === 'fear')) { addPoise(g, v, kind === 'stun' ? 16 : kind === 'root' ? 13 : 11); }
         if (kind === 'burn') {
-            if (v.chill > 0 && combo(g, v, 'steam', src)) { v.chill = 0; blast(g, 1 - v.side, v.lane, v.x, 100, scale * 6 * cm(g, v), src, 'combo'); return; }
+            if (v.chill > 0 && combo(g, v, 'steam', src)) { v.chill = 0; blast(g, 1 - v.side, v.lane, v.x, 100, scale * 10 * cm(g, v), src, 'combo'); return; }
             if (v.poisonN > 0 && combo(g, v, 'toxic', src)) { const n = v.poisonN, d = v.poisonD; v.poisonN = 0; v.poison = 0; blast(g, 1 - v.side, v.lane, v.x, 95, n * d * 10 * cm(g, v), src, 'combo'); }
             if (v.root > 0 && combo(g, v, 'crisp', src)) { v.root = 0; apply(g, v, 'stun', 26, 0, src); hurt(g, v, scale * 5 * cm(g, v), src, 'combo'); }
             if (g.fx.rain) dur *= 0.5; if (g.fx.heat) dur *= 1.8;
@@ -251,7 +251,7 @@
             return;
         }
         if (kind === 'chill') {
-            if (v.burn > 0 && combo(g, v, 'steam', src)) { v.burn = 0; blast(g, 1 - v.side, v.lane, v.x, 100, scale * 6 * cm(g, v), src, 'combo'); return; }
+            if (v.burn > 0 && combo(g, v, 'steam', src)) { v.burn = 0; blast(g, 1 - v.side, v.lane, v.x, 100, scale * 10 * cm(g, v), src, 'combo'); return; }
             if (v.wet > 0 && combo(g, v, 'freeze', src)) { v.wet = 0; v.chill = 40; if (boss) addPoise(g, v, 24); else v.stun = max(v.stun, floor(56 * (v.side ? (1 + (g.m.combo - 1) * 0.3) : 1))); hurt(g, v, scale * 2.2 * cm(g, v), src, 'combo'); return; }
             v.chill = max(v.chill, floor(dur * (v.side ? g.m.chillDur : 1) * (boss ? 0.6 : 1)));
             return;
@@ -365,7 +365,7 @@
         if (v.mark > 0) d *= 1.25;
         if (v.panic > 0) d *= 2;
         if (v.stagger > 0) d *= 1.6;
-        if (v.side) { if (g.fx.dark && !v.boss && !v.fort) d *= v.lit > 0 ? 1 : 0.6; if (v.chill > 0) d *= g.m.vsChill; if (v.wet > 0 && g.syn.canal >= 2 && src && src.side === 0) d *= 1.4; }
+        if (v.side) { if (g.fx.dark && !v.boss && !v.fort) d *= v.lit > 0 ? 1 : 0.6; if (v.chill > 0) d *= g.m.vsChill; if (v.wet > 0 && g.syn.canal >= 2 && src && src.side === 0) d *= 1.55; }
         else {
             const o = g.order;
             if (t.guard && o !== 2) d *= t.guard.always;
@@ -476,6 +476,7 @@
     }
     function onKill(g, s, v) {
         const t = s.tr;
+        if (g.syn.night >= 4 && s.side === 0 && s.T && s.T.clan === 'night') { s.first = 1; s.hide = max(s.hide, 20); }
         if (t.eatAll) heal(g, s, s.maxHp * t.eatAll.heal, s);
         if (t.shadow) { s.hide = t.shadow.hide; s.first = 1; }
         if (t.relentless) { s.hp = min(s.maxHp, s.hp + s.maxHp * t.relentless.heal); let w = null; near(g, 1 - s.side, s.lane, s.x, t.relentless.dash, function (z) { if (z !== v && !z.fort && !z.air && (!w || abs(z.x - s.x) < abs(w.x - s.x))) w = z; }); if (w) { s.x = w.x - 26 * s.dir; s.atkT = 0; emit(g, { t: 'dashTo', id: s.id, x: s.x, lane: s.lane }); } }
@@ -490,7 +491,7 @@
     // ---------- ตีเป้า ----------
     function atkMult(g, u) {
         let m = u.atkBT > 0 ? 1 + u.atkB : 1;
-        if (u.gloat) m *= 1 + u.gloat * 0.1;
+        if (u.gloat) m *= 1 + u.gloat * 0.2;
         if (u.side) return m * (g.shrine && g.shrine.owner === -1 ? 1.3 : 1);
         m *= g.m.atk;
         if (g.order === 1) m *= D.ORDER.charge.atk * g.m.charge;
@@ -521,9 +522,10 @@
                 u.first = 0;
                 if (t.backstab) m *= t.backstab.mult;
                 if (t.lunge) { m *= t.lunge.mult; apply(g, v, 'chill', t.lunge.chill, 0, u); apply(g, v, 'stun', t.lunge.stun, 0, u); if (v.dead) return; }
-                if (g.syn.night >= 4 && u.T.clan === 'night') { m *= 4; knock(g, v, 40, u); }
+                if (g.syn.night >= 4 && u.T.clan === 'night') { m *= 5; knock(g, v, 40, u); }
             }
-            if (u.last !== v.id) { if (g.syn.rooftop >= 4 && u.T.clan === 'rooftop') { apply(g, v, 'stun', 14, 0, u); if (v.dead) return; } if (g.syn.canal >= 2 && u.T.clan === 'canal') { apply(g, v, 'wet', 100, 0, u); if (v.dead) return; } u.last = v.id; u.stack = t.champion || t.frenzy ? u.stack : 0; u.c1 = t.bleed ? floor(u.c1 / 2) + 1 : 0; if (t.swoop) apply(g, v, 'fear', t.swoop.fear, 0, u); } else u.c1++;
+            if (g.syn.canal >= 2 && u.T.clan === 'canal' && v.wet <= 0) { apply(g, v, 'wet', 100, 0, u); if (v.dead) return; }
+            if (u.last !== v.id) { if (g.syn.rooftop >= 4 && u.T.clan === 'rooftop') { apply(g, v, 'stun', 14, 0, u); if (v.dead) return; } u.last = v.id; u.stack = t.champion || t.frenzy ? u.stack : 0; u.c1 = t.bleed ? floor(u.c1 / 2) + 1 : 0; if (t.swoop) apply(g, v, 'fear', t.swoop.fear, 0, u); } else u.c1++;
             if (t.bleed) m *= 1 + t.bleed.step * min(t.bleed.max, u.c1);
             if (t.scales) m *= 1 + t.scales.atk * (1 - u.hp / u.maxHp);
             if (t.frenzy) u.stack = min(t.frenzy.max, u.stack + 1);
@@ -779,7 +781,7 @@
         for (let i = 0; i < g.A.length; i++) {
             const w = g.A[i];
             if (w.dead || w.ride || w.climb > 0 || tl.lane !== REAR && w.lane !== tl.lane || w.x < tl.x0 || w.x > tl.x1) continue;
-            hurt(g, w, b.atk * m.mult * (1 + b.gloat * 0.1), b, 'slam', b.el);
+            hurt(g, w, b.atk * m.mult * (1 + b.gloat * 0.2), b, 'slam', b.el);
             if (!w.dead && fn) fn(w);
         }
         emit(g, { t: 'slam', kind: m.id, lane: tl.lane, x0: tl.x0, x1: tl.x1 });
@@ -834,7 +836,7 @@
             }
         }
         else if (m.id === 'overload') { emit(g, { t: 'overload', id: b.id }); hitCart(g, g.cartMax * m.cart); near(g, 0, -1, b.x, 400, function (w) { apply(g, w, 'stun', 30, 0, b); }); }
-        else if (m.id === 'express') { b.lane = b.toLane = tl.lane; b.homeX = b.x; b.mass = 0; startDash(b, b.x - g.cartX - 30, 1, m.mult * (1 + b.gloat * 0.1), 110); b.dashV = 24; b.express = m; emit(g, { t: 'express', id: b.id, lane: b.lane }); }
+        else if (m.id === 'express') { b.lane = b.toLane = tl.lane; b.homeX = b.x; b.mass = 0; startDash(b, b.x - g.cartX - 30, 1, m.mult * (1 + b.gloat * 0.2), 110); b.dashV = 24; b.express = m; emit(g, { t: 'express', id: b.id, lane: b.lane }); }
         else if (m.id === 'steamvent') { b.vent = m.dur; emit(g, { t: 'vent', id: b.id, r: m.span }); }
         else if (m.id === 'escalate') for (let i = 0; i < g.A.length; i++) { const w = g.A[i]; if (w.dead || w.ride || w.x < tl.x0 || w.x > tl.x1) continue; if (w.T.lanes !== 's' && !w.still && w.anchor <= 0) { w.toLane = 1 - w.lane; w.climb = CLIMB; } apply(g, w, 'stun', m.stun, 0, b); }
         else if (m.id === 'surge') { let c = null; g.deck.forEach(function (x) { if (!c || x.used > c.used) c = x; }); if (c) { g.surge = { card: c.i, until: g.stageTick + m.dur, mult: m.mult }; emit(g, { t: 'surge', card: c.i }); } }
@@ -1164,7 +1166,7 @@
         }
         if (g.rage >= D.RAGE_MAX && !g.off.rage) {
             g.rage -= D.RAGE_MAX; g.stats.avengers++;
-            const u = foe(g, 'brute', pickLane(g, 'w'), { elite: true, k: 1.7 * g.m.avenger, ka: 1.4 }); u.speed *= 1.6; u.shield = u.maxHp * 0.25;
+            const u = foe(g, 'brute', pickLane(g, 'w'), { elite: true, k: 2.3 * g.m.avenger, ka: 1.6 }); u.speed *= 1.6; u.shield = u.maxHp * 0.25;
             emit(g, { t: 'avenger', id: u.id, lane: u.lane });
         }
     }

@@ -240,7 +240,7 @@ if (require.main === module) {
      * ผ่านเมื่อ |t| >= 2.8 ในตัววัดใดตัววัดหนึ่ง: m = ผลการรบ (margin) · k = ล้มศัตรูลบเสียพวก · placebo ต้องไม่ผ่าน
      */
     const ablate = (kind, n, filter) => {
-        const weak = [], rows = [], T0 = 2.8, K7 = C.statMult(7, 2) * 1.7;
+        const weak = [], rows = [], T0 = 2.8, K7 = C.statMult(7, 2) * 2.4;
         const stat2 = l => { const m = l.reduce((s, x) => s + x, 0) / l.length, v = l.reduce((s, x) => s + (x - m) * (x - m), 0) / Math.max(1, l.length - 1); return { m, t: v ? m / Math.sqrt(v / l.length) : 0 }; };
         const run = (cfg, seed, bot) => { const st = S.getStage(cfg.stageId, cfg.mode === 'hard'), k = st && st.k; if (cfg.k) st.k = cfg.k; const sp = st && st.spawns, lp = st && st.loop, put = l => l.map((x, i) => i % 3 === 2 || D.BOSSES[x.type] ? x : Object.assign({}, x, { type: cfg.only })); if (cfg.only) { st.spawns = put(sp); if (lp) st.loop = Object.assign({}, lp, { spawns: put(lp.spawns) }); } const r = play(cfg, A.createBot(Object.assign({ seed }, bot)), seed); if (st) { st.k = k; st.spawns = sp; st.loop = lp; } return r; };
         const pair = (name, runs, o) => { // runs = [[cfgเปิด, cfgปิด, seed, optsของบอท]]
@@ -258,7 +258,7 @@ if (require.main === module) {
         const FOE_K = { brute: 0.5, trolley: 0.6, pot: 0.7, umbrella: 0.7, moth: 2.2, shade: 1.6, slime: 0.8 };
         const VERSUS = { shell: 'weaver', grab: 'weaver', cleanse: 'lantern', spiky: 'runner', reflect: 'runner', anchor: 'bomber', scales: 'runner', swampy: 'runner', sweep: 'shade', stomp: 'shade', glue: 'shade', droppings: 'brute', acid: 'umbrella', neuro: 'brute', heckle: 'brute', horns: 'shade', plow: 'runner', curl: 'runner', roll: 'shade', barricade: 'runner', pickpocket: 'shade', backstab: 'medic', trumpet: 'runner' };
         /** คู่สถานะที่ทำให้คอมโบเกิดบ่อย */
-        const COMBO_RIG = { steam: ['chilli', ['dog', 'monitor'], { monitor: 'B' }], flambe: ['chilli', ['pigeon', 'macaque']], toxic: ['chilli', ['cobra']], crisp: ['chilli', ['gecko'], { gecko: 'A' }], freeze: ['ice', ['frog', 'otter', 'monitor'], { otter: 'B', monitor: 'B' }], shatter: ['ice', ['rooster', 'dog', 'frog'], { frog: 'B' }], shock: ['lime', ['rooster', 'frog'], { frog: 'B' }], panic: ['durian', ['gecko', 'crow'], { gecko: 'B' }] };
+        const COMBO_RIG = { steam: ['chilli', ['dog', 'monitor'], { monitor: 'B' }], flambe: ['chilli', ['crow']], toxic: ['chilli', ['cobra']], crisp: ['chilli', ['gecko'], { gecko: 'A' }], freeze: ['ice', ['frog', 'otter', 'monitor'], { otter: 'B', monitor: 'B' }], shatter: ['ice', ['rooster', 'dog', 'frog'], { frog: 'B' }], shock: ['lime', ['rooster', 'frog'], { frog: 'B' }], panic: ['durian', ['gecko', 'crow'], { gecko: 'B' }] };
         const comboCfg = (id, i, extra) => { const q = COMBO_RIG[id]; return rig(q[1], q[2], i, Object.assign({ dish: q[0], ability: id === 'shock' || id === 'shatter' ? 'neon' : 'airhorn' }, extra)); };
         const COMBO_RELIC = { thunderJar: 1, comboBook: 1, chilliOil: 1, iceBucket: 1 }, TOWER_RELIC = { repairKit: 1, nightPass: 1 };
         /**
@@ -283,7 +283,7 @@ if (require.main === module) {
         const arena = (name, id, u, br, placebo) => {
             if (filter && !filter.split(',').some(f => name.includes(f))) return;
             const d = [], vs = VERSUS[id], groups = GROUPS.concat(vs ? [`1:${vs}*3@s/1 6:shade*2@s 14:${vs}*3@s/1`] : []), N = n || 14, by = groups.map(() => []);
-            groups.forEach((gr, q) => [0.8, 1.4, 2.3].forEach((f, z) => { for (let i = 0; i < N; i++) { const c = squad(u, br, i + z), k = K7 * f * (q === 3 ? FOE_K[vs] || 1 : 1), v = skirmish(c, 'a' + i, gr, k) - skirmish(placebo ? c : off(c, id), placebo ? 'p' + i : 'a' + i, gr, k); d.push(v); by[q].push(v); } }));
+            groups.forEach((gr, q) => [0.57, 1, 1.63].forEach((f, z) => { for (let i = 0; i < N; i++) { const c = squad(u, br, i + z), k = K7 * f * (q === 3 ? FOE_K[vs] || 1 : 1), v = skirmish(c, 'a' + i, gr, k) - skirmish(placebo ? c : off(c, id), placebo ? 'p' + i : 'a' + i, gr, k); d.push(v); by[q].push(v); } }));
             const A1 = stat2(d), B1 = by.map(stat2), top = B1.reduce((a, b) => Math.abs(b.t) > Math.abs(a.t) && Math.abs(b.m) >= 0.04 ? b : a, A1), ok = Math.abs(A1.t) >= T0 && Math.abs(A1.m) >= 0.03 || Math.abs(top.t) >= 3.8 && Math.abs(top.m) >= 0.04;
             rows.push(name); if (!ok) weak.push(name); console.log(name.padEnd(26), 'mean', A1.m.toFixed(3).padStart(6), 't' + A1.t.toFixed(1), ' per group', B1.map(x => x.m.toFixed(2)).join(' '), ok ? '' : '<<<', A1.m < -0.02 ? 'HURTS' : '');
         };
