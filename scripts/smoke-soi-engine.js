@@ -127,6 +127,17 @@ D.BOSS_IDS.forEach(id => D.BOSSES[id].phases.slice(1).forEach(p => { assert.ok(p
 }
 step('boss phases');
 
+// ---------- ลม ไฟดับ สายไฟ: มีทางแก้ที่เห็นผล ----------
+{
+    const run = (id, off, until, act) => { const g = C.createGame(Object.assign(A.loadout(S.getStage(id)), { seed: 'tw', off: ['pick'].concat(off) })), ev = []; while (g.tick < until && !g.over) { g.money = 600; g.cart = g.cartMax; if (g.tick % 25 === 0) for (let i = 0; i < 6; i++) C.act(g, 'deploy', i + 10 * (i % 2)); if (act) act(g); C.step(g); ev.push(...g.events); } return { g, ev }; };
+    const loose = run('2-4', [], 1500), tight = run('2-4', [], 1500, g => { if (g.fx.windIn && g.fx.windNext < 0 && g.order !== 2) C.act(g, 'order', 2); });
+    assert.ok(loose.g.stats.blownOurs > 0 && tight.g.stats.blownOurs < loose.g.stats.blownOurs / 2, 'holding braces against the gust'); assert.ok(tight.ev.some(e => e.t === 'brace'));
+    const warns = loose.ev.filter(e => e.t === 'warn' && e.kind === 'wind'), gusts = loose.ev.filter(e => e.t === 'wind').slice(1); assert.ok(gusts.length); gusts.forEach((e, i) => assert.equal(e.v, warns[i].v, 'the forecast is true'));
+    const shoot = g => { if (g.shots && g.wires && !g.wires.cool && g.B.some(u => u.lane === 1 && u.x > g.wires.x0 && u.x < g.wires.x1)) { const a = C.solveAim(g, 1, (g.wires.x0 + g.wires.x1) / 2); if (a) C.act(g, 'fire', C.encodeFire(a.angle, a.power)); } };
+    const w = run('3-1', [], 1500, shoot); assert.ok(w.g.stats.zaps > 0 && w.ev.some(e => e.t === 'zap' && e.shot) && w.ev.some(e => e.t === 'wireReady'), 'shooting the wires sets them off, then they recharge');
+}
+step('wind, wires');
+
 // ---------- ของปลอม ----------
 const day = new Date('2026-12-20T05:00:00Z'), ctx = { now: day };
 const fresh = P.normalize(null), campaign = (data, stageId, seed, bot) => A.play(P.buildRun(data, { mode: 'campaign', stageId, seed, deck: data.deck, dish: 'chilli', ability: 'airhorn' }).run, bot || 'expert', seed);

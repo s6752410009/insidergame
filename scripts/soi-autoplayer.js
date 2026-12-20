@@ -58,7 +58,7 @@ function ranked(mode, seed, i) {
 }
 
 // ---------- โปรไฟล์ ----------
-const CLUMSY = { every: 24, jitter: 26, delay: 12, slip: 0.35, aim: 9, notice: 0.4, counter: false, w: { upNeed: 40, saveNeed: -20 } };
+const CLUMSY = { heed: false, every: 24, jitter: 26, delay: 12, slip: 0.35, aim: 9, notice: 0.4, counter: false, w: { upNeed: 40, saveNeed: -20 } };
 const PROFILES = {
     expert: seed => A.createBot({ seed }),
     /** คนทั่วไป: ช้า เลือกผิดบ้าง เล็งเพี้ยน ไม่ทันท่าบอสเกินครึ่ง และจัดสำรับไม่ตรงทาง (ดู clumsyDeck) */
@@ -313,6 +313,8 @@ if (require.main === module) {
             bosses: () => S.STAGES.forEach(st => { const b = [...new Set(st.spawns.map(s => s.type).filter(t => D.BOSSES[t]))]; b.forEach(id => D.BOSSES[id].phases.forEach((p, k) => { const c = Object.assign(tight(st, 1.15), { keep: true }); pair(`${st.id} ${id}:${k + 1}`, seeds(n || 30).map(s => [c, off(c, id + ':' + (k + 1)), s])); })); }),
             /** เหมือน bosses แต่สำรับกับฝีมือของคนทั่วไป ผ่อนความยากลงให้ได้เห็นทุกเฟส */
             typical: () => S.STAGES.filter(s => s.boss).forEach(st => { [...new Set(st.spawns.map(s => s.type).filter(t => D.BOSSES[t]))].forEach(id => D.BOSSES[id].phases.forEach((p, k) => pair(`${st.id} ${id}:${k + 1}`, seeds(n || 40).map((s, i) => { const c = Object.assign(typical(st, i), { k: st.k * 0.75, keep: true }); return [c, off(c, id + ':' + (k + 1)), s, CLUMSY]; })))); }),
+            /** ทางแก้ของลูกเล่นคุ้มไหม: ตั้งรับตอนลมสวน · ยิงรถเข็นส่องไฟ · ยิงสายไฟ เทียบกับโลกที่ทางแก้นั้นไม่ได้ผล */
+            answers: () => [['wind', 'brace'], ['dark', 'flare'], ['wires', 'wireshot']].forEach(([t, key]) => S.STAGES.filter(s => s.tw[t] && !s.kit).forEach(st => [['typical', 1], ['strong', 1.9]].forEach(([who, f]) => pair(`${st.id} ${key} ${who}`, seeds(n || 60).map((s, i) => { const c = Object.assign(typical(st, who === 'typical' ? i : null), { k: st.k * f, keep: true }); return [c, off(c, key), s, Object.assign({}, who === 'typical' ? CLUMSY : {}, { heed: true })]; }))))),
             combos: () => Object.keys(D.COMBOS).forEach(id => pair('combo ' + id, seeds(n || 80).map((s, i) => { const c = comboCfg(id, i); return [c, off(c, id), s, { love: COMBO_RIG[id][1][0] }]; }))),
             // สนามซ้อมก่อน ตัวที่ไม่เห็นผล (เรื่องเงิน กระสุน คูลดาวน์) วัดในศึกเต็มอีกที
             skills: () => {
@@ -365,6 +367,8 @@ if (require.main === module) {
         })));
         console.log(`${weak.length} without effect: ${weak.join(', ')}`); return weak;
     };
+    /** heed [seeds] [กรอง] [คูณ K] [typical]: เล่นตามลูกเล่นของด่าน (อ่านลม ส่องไฟ ยิงสายไฟ) เทียบกับเล่นเหมือนด่านธรรมดา คู่ seed เดียวกัน */
+    cmds.heed = () => { const n = Number(a1) || 40; let sum = {}; S.STAGES.forEach(s => ['wind', 'dark', 'wires'].filter(t => s.tw[t] && (!a2 || t === a2) && !s.kit).forEach(t => { const st = S.getStage(s.id), k0 = st.k, d = []; let w1 = 0, w2 = 0; st.k = k0 * (Number(a3) || 1.9); const cfg = loadout(st); for (let i = 0; i < n; i++) { const who = process.argv[6] === 'typical' ? CLUMSY : {}, c2 = who === CLUMSY ? typical(st, i) : cfg, x = play(c2, A.createBot(Object.assign({ seed: 'h' + i }, who, { heed: process.argv[7] || true })), 'h' + i), y = play(c2, A.createBot(Object.assign({ seed: 'h' + i }, who, { heed: false })), 'h' + i); if (x.result.win) w1++; if (y.result.win) w2++; d.push(margin(x.game) - margin(y.game)); } st.k = k0; const m = d.reduce((a, b) => a + b, 0) / n, sd = Math.sqrt(d.reduce((a, b) => a + (b - m) * (b - m), 0) / (n - 1)); sum[t] = (sum[t] || []).concat(d); console.log(s.id, t.padEnd(6), `heed ${w1}/${n} ignore ${w2}/${n}`, 'm', m.toFixed(2), 't' + (m / (sd / Math.sqrt(n))).toFixed(1)); })); Object.keys(sum).forEach(t => { const d = sum[t], m = d.reduce((a, b) => a + b, 0) / d.length, sd = Math.sqrt(d.reduce((a, b) => a + (b - m) * (b - m), 0) / d.length); console.log('all', t, m.toFixed(2), 't' + (m / (sd / Math.sqrt(d.length))).toFixed(1)); }); };
     cmds.phases = () => phases(a1 || 'typical', Number(a2) || 40, a3);
     cmds.ablate = () => ablate(a1, Number(a2), a3);
     cmds.learn = () => { // ไต่หาน้ำหนักของบอท: learn <รอบ> <seeds>
