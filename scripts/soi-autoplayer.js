@@ -68,7 +68,8 @@ const PROFILES = {
     nolanes: seed => A.createBot({ seed, lanes: false }), noorders: seed => A.createBot({ seed, orders: false }), nocannon: seed => A.createBot({ seed, cannon: false }),
     /** เลือกของมั่ว / ไม่เอาของเลย (ซ่อมรถเข็น) */
     firstpick: seed => A.createBot({ seed, pickRelic: () => 0 }), nopick: seed => A.createBot({ seed, pickRelic: () => 3 }),
-    nocast: seed => A.createBot({ seed, cast: false }), mash: seed => A.createBot({ seed, mash: true }),
+    /** ไม่ใช้เครื่องมือใหม่เลยสักอย่าง */
+    notools: seed => A.createBot({ seed, cast: false, swap: false, upgrade: false, pickRelic: () => 3 }), nocast: seed => A.createBot({ seed, cast: false }), mash: seed => A.createBot({ seed, mash: true }),
     noswap: seed => A.createBot({ seed, swap: false }), noup: seed => A.createBot({ seed, upgrade: false }), greedup: seed => A.createBot({ seed, greedUp: true }),
     x1: seed => A.createBot({ seed, fore: false }), x2: seed => A.createBot({ seed, smart: false }), x3: seed => A.createBot({ seed, counter: false }), x4: seed => A.createBot({ seed, every: 18, jitter: 16 }),
     /** รัวใบถูกสุด / รัวทุกใบที่ซื้อไหว / ตัวเดียวล้วน — สลับเลนไปเรื่อย ยิงปืนมั่ว */
