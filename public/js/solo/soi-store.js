@@ -185,7 +185,7 @@
 
     window.SoiStore = {
         data, refresh, submit, flush, status, counted, id, shop, startDaily, startTower, towerPending, startState, board, debug, prefs, seen, learn, saveRun, loadRun,
-        savePrefs: () => save(KEY.prefs, prefs), hasSavedRun: () => Boolean(load(KEY.run, null)),
+        savePrefs: () => save(KEY.prefs, prefs), hasSavedRun: () => Boolean(load(KEY.run, null)), savedMeta: () => { const s = load(KEY.run, null); return s && s.meta || null; },
         get daily() { return daily; }, get copied() { return copied; }, pending: () => queue().length, startPending, rankedPending: () => queue().some(x => x.ranked),
         /** เวลาสุดท้ายที่คะแนนจัดอันดับที่ค้างอยู่ต้องถึง server (ms) · 0 = ไม่มี */
         sendBy: () => { const it = queue().find(x => x.ranked); return it ? it.sendBy || 0 : 0; }, onChange: fn => listeners.push(fn)

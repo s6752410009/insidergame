@@ -92,6 +92,10 @@
     }
     const freshGame = built => C.createGame(built.run);
     function playStage(id, h) {
+        if (UI.guardSaved && !Play.game) { UI.guardSaved(() => startStage(id, h)); return; }
+        startStage(id, h);
+    }
+    function startStage(id, h) {
         const d = St.data(), built = P.buildRun(d, { mode: h ? 'hard' : 'campaign', stageId: id, seed: St.id('run'), deck: d.deck, dish: d.dish, ability: d.ability });
         if (built.error) { snack(built.error); return; }
         closeSheet(true); launch(freshGame(built), { runId: St.id('run'), mode: h ? 'hard' : 'campaign', stageId: id }, { title: `${id} ${S.getStage(id).title}` });
@@ -127,7 +131,7 @@
             <div class="so-gain">${earned ? `<span class="so-coinsgot">${icon('coin', 26, 'so-gold')}<b>+${num(earned)}</b></span>` : ''}${news.map(id => `<span class="so-newunit"><img src="${A.cardUrl(id, 'base')}" alt=""><b>${D.UNITS[id].title}</b><em>ตัวใหม่</em></span>`).join('')}${pv && pv.achievements ? pv.achievements.map(id => { const a = P.ACHIEVEMENTS.find(x => x.id === id); return a ? `<span class="so-badge">${icon('trophy', 20, 'so-gold')}<b>${a.title}</b></span>` : ''; }).join('') : ''}</div>
             ${o.debug ? '<p class="so-send">รอบทดสอบ ไม่บันทึกผล</p>' : `<p class="so-send" id="soSend">${esc(sendLine())}</p>`}</div>
             <div class="so-overside">${camp ? `<ul class="so-goallist">${g.stage.goals.map((x, i) => { const v = r.goals[i] || {}; return `<li class="${v.met ? 'is-met' : ''}">${icon('star', 20, v.met ? 'so-gold' : 'so-off')}${icon(Play.goalIcon(x), 18)}<span>${Play.goalText(x)}</span>${x.t === 'win' ? '' : `<b>${v.value}</b>`}</li>`; }).join('')}</ul>` : `<div class="so-statrow"><span>${icon('skull', 18)}<b>${r.stats.killed}</b></span><span>${icon('combo', 18)}<b>${r.stats.combos}</b></span><span>${icon('cannon', 18)}<b>${r.stats.shellHits}</b></span></div>`}
-            ${canNext ? `<button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="next" data-id="${next.id}" data-h="${r.mode === 'hard' ? 1 : ''}">${icon('play', 22)}ด่าน ${next.id}</button>` : camp && !r.win ? `<button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="again">${icon('rotate', 22)}ลองใหม่</button>` : ''}
+            ${!camp ? `<button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="tomodes">${icon('trophy', 22)}ดูอันดับ</button>` : ''}${canNext ? `<button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="next" data-id="${next.id}" data-h="${r.mode === 'hard' ? 1 : ''}">${icon('play', 22)}ด่าน ${next.id}</button>` : camp && !r.win ? `<button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="again">${icon('rotate', 22)}ลองใหม่</button>` : ''}
             <div class="so-btnrow">${camp && r.win ? `<button type="button" class="so-btn so-btn--tonal" data-go="again">${icon('rotate', 20)}อีกครั้ง</button>` : ''}${UI.canUpgrade && UI.canUpgrade(d) ? `<button type="button" class="so-btn so-btn--gold" data-go="crew">${icon('up', 18)}อัปเกรด</button>` : ''}<button type="button" class="so-btn so-btn--tonal" data-go="home">${icon('back', 20)}หน้าหลัก</button></div></div></div>`, { locked: true, guard: true, cls: 'so-sheet--over' });
         if (r.win) [0, 1, 2].forEach(i => { if (i < r.stars) setTimeout(() => Snd.play('star', i), 250 + i * 260); });
         sheetEl._again = { mode: r.mode, id: r.stageId };
@@ -155,7 +159,7 @@
         case 'resume': closeSheet(true); Play.resume(); break;
         case 'restart': playStage(m.stageId, m.mode === 'hard'); break;
         case 'again': if (ag) playStage(ag.id, ag.mode === 'hard'); break;
-        case 'leave': home(false); break; case 'home': home(false); break;
+        case 'tomodes': home(false); go('modes'); break; case 'leave': home(false); break; case 'home': home(false); break;
         case 'endrun': closeSheet(true); Play.endRun(); break;
         case 'upright': Play.setUpright(!St.prefs.upright); pauseSheet(Play.game, m); break;
         case 'sound': if (window.partyPlay && window.partyPlay.setSoundEnabled) window.partyPlay.setSoundEnabled(!Snd.enabled()); else $('soSound').click(); pauseSheet(Play.game, m); break;

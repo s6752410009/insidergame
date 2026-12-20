@@ -68,6 +68,7 @@
 <% ['defs', 'stages', 'core', 'progress', 'art', 'scene', 'sound', 'store', 'play'].forEach(function(name) { %><script src="/js/solo/soi-<%= name %>.js?v=<%= soV %>"></script>
 <% }); %><script src="/js/solo/soi.js?v=<%= soV %>"></script>
 <script src="/js/solo/soi-crew.js?v=<%= soV %>"></script>
+<script src="/js/solo/soi-modes.js?v=<%= soV %>"></script>
 <% if (isSiteAdmin) { %><script src="/js/solo/soi-admin.js?v=<%= soV %>"></script><% } %>
 
 <%- contentFor('footer') %>
