@@ -58,10 +58,11 @@ function ranked(mode, seed, i) {
 }
 
 // ---------- โปรไฟล์ ----------
+const CLUMSY = { heed: false, every: 24, jitter: 26, delay: 12, slip: 0.35, aim: 9, notice: 0.4, counter: false, w: { upNeed: 40, saveNeed: -20 } };
 const PROFILES = {
     expert: seed => A.createBot({ seed }),
     /** คนทั่วไป: ช้า เลือกผิดบ้าง เล็งเพี้ยน ไม่ทันท่าบอสเกินครึ่ง และจัดสำรับไม่ตรงทาง (ดู clumsyDeck) */
-    clumsy: seed => A.createBot({ seed, every: 24, jitter: 26, delay: 12, slip: 0.35, aim: 9, notice: 0.4, counter: false, w: { upNeed: 40, saveNeed: -20 } }),
+    clumsy: seed => A.createBot(Object.assign({ seed }, CLUMSY)),
     idle: () => ({ tick(g) { if (g.offer) C.act(g, 'relic', 0); } }),
     /** ไม่ใช้เลน คำสั่ง ปืนใหญ่ ท่า แต่ส่งตัวเก่งเท่าผู้เล่นเก่ง */
     plain: seed => A.createBot({ seed, lanes: false, orders: false, cannon: false, cast: false }),
@@ -110,6 +111,8 @@ function clumsyKit(cfg, i) {
     for (let n = 0; n < 2 && pool.length; n++) { const u = pool.splice((h >>> (n * 5)) % pool.length, 1)[0]; if (deck.length < 6) deck.push(u); else deck[(h >>> (n * 3 + 2)) % 6] = u; units[u] = Object.assign({}, cfg.units[any]); }
     return Object.assign({}, cfg, { deck: deck.filter((u, k) => deck.indexOf(u) === k), units, dish: dishes[(h >>> 9) % dishes.length], dish2: undefined });
 }
+/** สำรับที่คนทั่วไปน่าจะมีตอนถึงด่านนี้ (จัดตามหลัก ไม่ใช่สำรับที่ค้นหามา) · i = null คือสำรับแรง */
+const typical = (st, i) => i === null ? loadout(st) : clumsyKit(loadout(st, st.kit ? null : { deck: guessDeck(st, P.expected(st.index).units) }), i);
 function trial(cfg, profile, seeds, tag) {
     const o = { wins: 0, n: seeds, stars: 0, three: 0, goals: [0, 0, 0], margin: 0, sec: 0, cart: 0 };
     for (let i = 0; i < seeds; i++) { const r = play(profile === 'clumsy' ? clumsyKit(cfg, i) : cfg, profile, (tag || 's') + i), x = r.result; if (x.win) { o.wins++; o.sec += x.ticks / C.HZ; o.cart += x.cartPct; } o.stars += x.stars; if (x.stars === 3) o.three++; x.goals.forEach((g, k) => { if (g.met) o.goals[k]++; }); o.margin += margin(r.game); }
@@ -308,6 +311,10 @@ if (require.main === module) {
             placebo: () => { for (let q = 0; q < 12; q++) pair('placebo ' + q, seeds(n || 60).map((s, i) => { const c = rig([], null, i); return [c, c, s, {}, { seed: s + 'p' + q }]; })); },
             twists: () => S.STAGES.forEach(st => Object.keys(st.tw).forEach(t => { if (t === 'puzzle' || t === 'bossrush') return; pair(st.id + ' ' + t, seeds(n || 30).map((s, i) => { const c = tight(st, (st.kit ? [0.95, 1.2] : [1.15, 1.6])[i % 2]); return [c, off(c, t), s]; })); })),
             bosses: () => S.STAGES.forEach(st => { const b = [...new Set(st.spawns.map(s => s.type).filter(t => D.BOSSES[t]))]; b.forEach(id => D.BOSSES[id].phases.forEach((p, k) => { const c = Object.assign(tight(st, 1.15), { keep: true }); pair(`${st.id} ${id}:${k + 1}`, seeds(n || 30).map(s => [c, off(c, id + ':' + (k + 1)), s])); })); }),
+            /** เหมือน bosses แต่สำรับกับฝีมือของคนทั่วไป ผ่อนความยากลงให้ได้เห็นทุกเฟส */
+            typical: () => S.STAGES.filter(s => s.boss).forEach(st => { [...new Set(st.spawns.map(s => s.type).filter(t => D.BOSSES[t]))].forEach(id => D.BOSSES[id].phases.forEach((p, k) => pair(`${st.id} ${id}:${k + 1}`, seeds(n || 40).map((s, i) => { const c = Object.assign(typical(st, i), { k: st.k * 0.75, keep: true }); return [c, off(c, id + ':' + (k + 1)), s, CLUMSY]; })))); }),
+            /** ทางแก้ของลูกเล่นคุ้มไหม: ตั้งรับตอนลมสวน · ยิงรถเข็นส่องไฟ · ยิงสายไฟ เทียบกับโลกที่ทางแก้นั้นไม่ได้ผล */
+            answers: () => [['wind', 'brace'], ['dark', 'flare'], ['wires', 'wireshot']].forEach(([t, key]) => S.STAGES.filter(s => s.tw[t] && !s.kit).forEach(st => [['typical', 1], ['strong', 1.9]].forEach(([who, f]) => pair(`${st.id} ${key} ${who}`, seeds(n || 60).map((s, i) => { const c = Object.assign(typical(st, who === 'typical' ? i : null), { k: st.k * f, keep: true }); return [c, off(c, key), s, Object.assign({}, who === 'typical' ? CLUMSY : {}, { heed: true })]; }))))),
             combos: () => Object.keys(D.COMBOS).forEach(id => pair('combo ' + id, seeds(n || 80).map((s, i) => { const c = comboCfg(id, i); return [c, off(c, id), s, { love: COMBO_RIG[id][1][0] }]; }))),
             // สนามซ้อมก่อน ตัวที่ไม่เห็นผล (เรื่องเงิน กระสุน คูลดาวน์) วัดในศึกเต็มอีกที
             skills: () => {
@@ -334,6 +341,35 @@ if (require.main === module) {
         kinds[kind](); console.log(`${rows.length} tested, ${weak.length} without effect: ${weak.join(', ')}`);
         return { tested: rows.length, weak };
     };
+    /**
+     * phases <typical|strong|ignored> [seeds] [ด่าน]: เฟสนั้นทำอะไรกับผู้เล่นใน 15 วินาทีแรก
+     * เล่นคู่ seed เดียวกัน เปิด/ปิดท่าของเฟสนั้น (การ์ดยังอยู่) → สองเกมเหมือนกันทุกอย่างจนถึงต้นเฟส แล้ววัดผลต่างตรงๆ
+     * typical = สำรับกับฝีมือคนทั่วไป · strong = สำรับที่ค้นหามา เล่นเก่ง · ignored = เหมือน strong แต่บอสขัดไม่ได้ (ท่าทำอะไรถ้าไม่แก้)
+     * squad = มูลค่าทีมที่เหลือ (บาท) · cart = เลือดรถเข็น (%) · foes = ลูกน้องบนสนาม · boss = เลือดบอส (%) · ผ่านเมื่อ |t| >= 3 อย่างน้อยหนึ่งช่อง
+     */
+    const phases = (who, n, only) => {
+        const weak = [], T = 15 * C.HZ;
+        S.STAGES.filter(s => s.boss && (!only || s.id === only)).forEach(st => [...new Set(st.spawns.map(s => s.type).filter(t => D.BOSSES[t]))].forEach(type => D.BOSSES[type].phases.forEach((p, q) => {
+            const d = [[], [], [], []], how = { hit: 0, break: 0, time: 0 };
+            for (let i = 0; i < n; i++) {
+                const base = typical(st, who === 'typical' ? i : null), see = off0 => {
+                    const g = C.createGame(Object.assign({}, base, { seed: 'ph' + i, off: off0.concat(who === 'ignored' ? ['poise'] : []) })), bot = PROFILES[who === 'typical' ? 'clumsy' : 'expert']('ph' + i); let at = 0, end = null;
+                    while (!g.over && g.tick < (at ? at + T : 1e9)) { bot.tick(g); C.step(g); if (!at && !q) { const b = g.B.find(u => u.type === type); if (b && g.A.some(u => !u.still && !u.escort && !u.ride && Math.abs(u.x - b.x) <= D.GUARD.meet)) at = g.tick; } g.events.forEach(e => { const u = e.id && g.units.find(x => x.id === e.id); if (!at && u && u.type === type && q && e.t === 'phase' && e.n === q + 1) at = g.tick; if (at && e.t === 'guardEnd' && e.n === q + 1 && !end) end = e.how; }); }
+                    const b = g.B.find(u => u.type === type);
+                    return at && { end, v: [g.A.reduce((s, u) => s + (u.dead || u.escort ? 0 : (u.T.cost || 0) * u.hp / u.maxHp), 0), 100 * Math.max(0, g.cart) / g.cartMax, g.B.filter(u => !u.dead && !u.boss && !u.fort).length, b ? 100 * b.hp / b.maxHp : 0] };
+                };
+                const a = see([]), b = a && see([type + ':' + (q + 1)]); if (!a || !b) continue;
+                if (a.end) how[a.end]++; a.v.forEach((x, k) => d[k].push(x - b.v[k]));
+            }
+            const r = d.map(l => { const m = l.reduce((s, x) => s + x, 0) / (l.length || 1), v = l.reduce((s, x) => s + (x - m) * (x - m), 0) / Math.max(1, l.length - 1); return { m, t: v ? m / Math.sqrt(v / l.length) : 0 }; }), ok = r.some(x => Math.abs(x.t) >= 3), name = `${st.id} ${type}:${q + 1}`;
+            if (!ok) weak.push(name);
+            console.log(name.padEnd(16), `seen ${d[0].length}/${n}`.padEnd(13), q ? `hit ${how.hit} broken ${how.break} timeout ${how.time}`.padEnd(32) : ''.padEnd(32), ['squad', 'cart', 'foes', 'boss'].map((k, x) => `${k} ${r[x].m.toFixed(1)} t${r[x].t.toFixed(1)}`.padEnd(19)).join(''), ok ? '' : '<<<');
+        })));
+        console.log(`${weak.length} without effect: ${weak.join(', ')}`); return weak;
+    };
+    /** heed [seeds] [กรอง] [คูณ K] [typical]: เล่นตามลูกเล่นของด่าน (อ่านลม ส่องไฟ ยิงสายไฟ) เทียบกับเล่นเหมือนด่านธรรมดา คู่ seed เดียวกัน */
+    cmds.heed = () => { const n = Number(a1) || 40; let sum = {}; S.STAGES.forEach(s => ['wind', 'dark', 'wires'].filter(t => s.tw[t] && (!a2 || t === a2) && !s.kit).forEach(t => { const st = S.getStage(s.id), k0 = st.k, d = []; let w1 = 0, w2 = 0; st.k = k0 * (Number(a3) || 1.9); const cfg = loadout(st); for (let i = 0; i < n; i++) { const who = process.argv[6] === 'typical' ? CLUMSY : {}, c2 = who === CLUMSY ? typical(st, i) : cfg, x = play(c2, A.createBot(Object.assign({ seed: 'h' + i }, who, { heed: process.argv[7] || true })), 'h' + i), y = play(c2, A.createBot(Object.assign({ seed: 'h' + i }, who, { heed: false })), 'h' + i); if (x.result.win) w1++; if (y.result.win) w2++; d.push(margin(x.game) - margin(y.game)); } st.k = k0; const m = d.reduce((a, b) => a + b, 0) / n, sd = Math.sqrt(d.reduce((a, b) => a + (b - m) * (b - m), 0) / (n - 1)); sum[t] = (sum[t] || []).concat(d); console.log(s.id, t.padEnd(6), `heed ${w1}/${n} ignore ${w2}/${n}`, 'm', m.toFixed(2), 't' + (m / (sd / Math.sqrt(n))).toFixed(1)); })); Object.keys(sum).forEach(t => { const d = sum[t], m = d.reduce((a, b) => a + b, 0) / d.length, sd = Math.sqrt(d.reduce((a, b) => a + (b - m) * (b - m), 0) / d.length); console.log('all', t, m.toFixed(2), 't' + (m / (sd / Math.sqrt(d.length))).toFixed(1)); }); };
+    cmds.phases = () => phases(a1 || 'typical', Number(a2) || 40, a3);
     cmds.ablate = () => ablate(a1, Number(a2), a3);
     cmds.learn = () => { // ไต่หาน้ำหนักของบอท: learn <รอบ> <seeds>
         const list = (process.argv[5] || '1-3,1-6,1-10,2-1,2-3,2-5,2-9,2-10,3-1,3-4,3-7,3-10,4-1,4-5,4-7,4-10,5-1,5-3,5-5,5-10').split(','), n = Number(a2) || 3;
