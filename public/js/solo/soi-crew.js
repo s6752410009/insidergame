@@ -73,7 +73,7 @@
         const clans = {}; d.deck.forEach(id => { const k = D.UNITS[id].clan; clans[k] = (clans[k] || 0) + 1; });
         el.innerHTML = `<div class="so-team"><div class="so-teamhead"><h2>ทีม ${d.deck.length}/${D.DECK_SIZE}</h2>${Object.keys(clans).filter(k => clans[k] >= 2).map(k => `<span class="so-clan" title="${D.CLANS[k].title}: ${D.CLANS[k].two}">${icon(k, 16)}${D.CLANS[k].title}</span>`).join('')}</div>
             <div class="so-deck">${d.deck.map(id => unitTile(d, id)).join('')}${Array.from({ length: D.DECK_SIZE - d.deck.length }, () => '<span class="so-slot"></span>').join('')}</div>
-            <div class="so-loads"><button type="button" data-go="pickdish" style="--dish:${A.DISH_COLOR[d.dish]}"><i>${icon(d.dish, 26)}</i><span><em>กระสุน</em><b>${D.DISHES[d.dish].title}</b></span></button><button type="button" data-go="pickability"><i>${icon(d.ability, 26)}</i><span><em>ท่าไม้ตาย</em><b>${D.ABILITIES[d.ability].title}</b></span></button></div></div>
+            <div class="so-loads"><button type="button" data-go="pickdish" style="--dish:${A.DISH_COLOR[d.dish]}"><i>${icon(d.dish, 26)}</i><span><em>กระสุน</em><b>${D.DISHES[d.dish].title}</b></span></button><button type="button" data-go="pickdish2" ${d.dish2 ? `style="--dish:${A.DISH_COLOR[d.dish2]}"` : ''}><i>${icon(d.dish2 || 'lock', 26)}</i><span><em>กระสุนสำรอง</em><b>${d.dish2 ? D.DISHES[d.dish2].title : `ผ่าน ${D.DISHES.ice.unlock} ด่าน`}</b></span></button><button type="button" data-go="pickability"><i>${icon(d.ability, 26)}</i><span><em>ท่าไม้ตาย</em><b>${D.ABILITIES[d.ability].title}</b></span></button></div></div>
             <div class="so-units">${rest.map(id => unitTile(d, id)).join('')}</div>`;
     }
 
@@ -103,9 +103,12 @@
         const d = St.data(); open = { type: 'swap', id };
         UI.sheet(`<div class="so-sheethead"><h2>เปลี่ยนกับใคร</h2><button type="button" class="so-iconbtn" data-go="close" aria-label="ปิด">${icon('close', 22)}</button></div><div class="so-swapnew"><img src="${lookU(d, id)}" alt=""><b>${D.UNITS[id].title}</b></div><div class="so-deck">${d.deck.map(x => `<button type="button" class="so-unit" data-go="swap" data-id="${id}" data-out="${x}" aria-label="แทน ${D.UNITS[x].title}"><i class="so-el" data-el="${D.UNITS[x].el}">${icon(D.UNITS[x].el, 13)}</i><img src="${lookU(d, x)}" alt=""><b>Lv ${d.units[x].lv}</b></button>`).join('')}</div>`, { onClose: () => { open = null; } });
     }
+    /** ชื่อคอมโบที่สองจานนี้ทำด้วยกันได้ */
+    function mix(a, b) { const s = [D.DISHES[a].status, D.DISHES[b].status], c = Object.keys(D.COMBOS).find(k => D.COMBOS[k].mix.every(x => s.indexOf(x) >= 0)); return c ? D.COMBOS[c].title : null; }
+    UI.mix = mix;
     function pickSheet(kind) {
-        const d = St.data(), dish = kind === 'dish', ids = dish ? D.DISH_IDS : D.ABILITY_IDS, T = dish ? D.DISHES : D.ABILITIES, ok = dish ? P.dishUnlocked : P.abilityUnlocked; open = { type: 'pick', id: kind };
-        UI.sheet(`<div class="so-sheethead"><h2>${dish ? 'กระสุน' : 'ท่าไม้ตาย'}</h2><button type="button" class="so-iconbtn" data-go="close" aria-label="ปิด">${icon('close', 22)}</button></div><div class="so-picks">${ids.map(id => `<button type="button" data-go="pick" data-kind="${kind}" data-id="${id}" aria-pressed="${d[kind] === id}" class="${ok(d, id) ? '' : 'is-locked'}" ${dish ? `style="--dish:${A.DISH_COLOR[id]}"` : ''}><i>${icon(id, 30)}</i><span><b>${T[id].title}</b><em>${ok(d, id) ? T[id].desc : `ผ่านครบ ${T[id].unlock} ด่าน`}</em></span>${dish && ok(d, id) ? pips(d.dishes[id], D.DISH_LEVEL_MAX) : ok(d, id) ? '' : icon('lock', 20)}</button>`).join('')}</div>`, { onClose: () => { open = null; } });
+        const d = St.data(), dish = kind !== 'ability', other = kind === 'dish' ? d.dish2 : d.dish, mate = id => dish && other && id !== other ? mix(id, other) : null, ids = dish ? D.DISH_IDS : D.ABILITY_IDS, T = dish ? D.DISHES : D.ABILITIES, ok = dish ? P.dishUnlocked : P.abilityUnlocked; open = { type: 'pick', id: kind };
+        UI.sheet(`<div class="so-sheethead"><h2>${kind === 'dish' ? 'กระสุน' : dish ? 'กระสุนสำรอง' : 'ท่าไม้ตาย'}</h2><button type="button" class="so-iconbtn" data-go="close" aria-label="ปิด">${icon('close', 22)}</button></div><div class="so-picks">${ids.map(id => `<button type="button" data-go="pick" data-kind="${kind}" data-id="${id}" aria-pressed="${d[kind] === id}" class="${ok(d, id) ? '' : 'is-locked'}" ${dish ? `style="--dish:${A.DISH_COLOR[id]}"` : ''}><i>${icon(id, 30)}</i><span><b>${T[id].title}${mate(id) ? `<span class="so-mate">${icon('combo', 12)}${mate(id)}</span>` : ''}</b><em>${ok(d, id) ? T[id].desc : `ผ่านครบ ${T[id].unlock} ด่าน`}</em></span>${dish && ok(d, id) ? pips(d.dishes[id], D.DISH_LEVEL_MAX) : ok(d, id) ? '' : icon('lock', 20)}</button>`).join('')}</div>`, { onClose: () => { open = null; } });
     }
 
     // ---------- แท็บรถเข็น ----------
@@ -154,7 +157,7 @@
         equip(b, x) { const deck = St.data().deck; if (deck.length < D.DECK_SIZE) deckTo(deck.concat(x.id), x.id); else swapSheet(x.id); },
         unequip(b, x) { deckTo(St.data().deck.filter(i => i !== x.id), x.id); },
         swap(b, x) { deckTo(St.data().deck.map(i => i === x.out ? x.id : i)); },
-        pickdish: () => pickSheet('dish'), pickability: () => pickSheet('ability'),
+        pickdish: () => pickSheet('dish'), pickdish2: () => { if (!St.data().dish2) { Snd.play('no'); UI.snack(`ผ่าน ${D.DISHES.ice.unlock} ด่านก่อน`); return; } pickSheet('dish2'); }, pickability: () => pickSheet('ability'),
         pick(b, x) { if (b.classList.contains('is-locked')) { Snd.play('no'); return; } send('/equip', { [x.kind]: x.id }, 'ui').then(ok => { if (ok) UI.closeSheet(); }); },
         sel(b, x) { sel = { kind: x.kind, id: x.id }; UI.render(); }
     });

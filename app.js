@@ -6505,7 +6505,8 @@ app.get('/how-to-play', function(req, res) {
         pokerRankGuide: rankGuideForClient(),
         werewolfRoleGallery,
         gameLimits,
-        setthiGuide: howToSetthiGuide()
+        setthiGuide: howToSetthiGuide(),
+        soloOpen: soloGames.listSoloGames().map(game => game.id) // เกมเดี่ยวที่ยังไม่เปิดไม่มีในคู่มือ
     });
 });
 

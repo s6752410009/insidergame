@@ -367,6 +367,7 @@
             case 'train': trainT = now; trainX = e.x; shake(0.8, 4); break;
             case 'zap': zapT = now; for (let i = 0; i < 6; i++) burst(px(e.x0 + (e.x1 - e.x0) * (i + 0.5) / 6), ly(1) - 12 * k, 4, ['#ffe14a', '#ffffff'], 130, 4); break;
             case 'wind': windV = e.v; break;
+            case 'swap': burst(px(g.cartX) + 30 * k, ly(0) - 110 * k, 8, [A.DISH_COLOR[e.dish], '#ffffff'], 110, 4); break;
             case 'upgrade': upT = now; word(px(g.cartX) + 10 * k, ly(0) - 150 * k, e.title, '#ffd23a', true); for (let i = 0; i < 2; i++) ring(px(g.cartX), ly(0) - 50 * k, (90 + i * 60) * k, '#ffd23a', false, 0.5 + i * 0.12); burst(px(g.cartX), ly(0) - 70 * k, 16, ['#ffe14a', '#ffffff', '#ff5fb0'], 190, 5); break;
             case 'gun': { const K = k * CART_K, x0 = px(g.cartX) + GUN[0] * K, y0 = sy(0) + GUN[1] * K, x1 = v.x || px(e.x), y1 = v.id ? v.y - v.h * 0.45 : ly(e.lane) - 26 * k; gunT = now; gunA = Math.atan2(y1 - y0, x1 - x0); for (let i = 0; i < (e.n || 1); i++) shots2.push({ x0: x0 + Math.cos(gunA) * 34 * K, y0: y0 + Math.sin(gunA) * 34 * K, x1, y1: y1 + (i ? 9 * k : 0), t: -i * 0.06 }); break; }
             case 'bolt': { const x = v.x; bolts.push({ x, y: v.y, t: 0 }); burst(x, v.y - v.h * 0.3, 6, ['#ffe14a', '#ffffff'], 140, 4); break; }

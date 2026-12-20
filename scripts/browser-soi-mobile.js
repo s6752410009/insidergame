@@ -126,6 +126,10 @@ async function fits(page, label) {
         for (let i = 0; i < 6; i++) { await page.tap('.so-partinfo [data-go="buy"]'); await delay(250); } s = await serverState(page); assert.ok(s.data.parts.barrel >= 1 && s.data.coins >= 0, JSON.stringify([s.data.parts, s.data.coins]));
         await page.tap('[data-tab="map"]');
 
+        // สองจาน: สลับแล้วยิงเป็นจานใหม่ และผลยังตรงกับ server (ด่าน 1-5 ขึ้นไป ใช้รอบทดสอบในเครื่อง)
+        assert.equal(await page.evaluate(() => { const d = window.SoiStore.data(), run = { mode: 'campaign', stageId: '1-5', seed: 'swap-test', deck: d.deck, dish: 'chilli', dish2: 'ice', dishLv: 1, dishLv2: 1, ability: 'airhorn', units: {}, parts: {} }; d.deck.forEach(u => { run.units[u] = { lv: 1, evo: 0, branch: null }; }); const g = window.SoiCore.createGame(run); g.debug = true; window.SoiUI.launch(g, { runId: 'swap-test-1', mode: 'campaign', stageId: '1-5' }, {}); return g.dishes.length; }), 2);
+        await waitState(page, 'run'); await fits(page, 'ปุ่มสลับจาน'); await tap(page, '#soSwap'); assert.equal(await page.evaluate(() => window.SoiPlay.game.dish.id), 'ice'); await page.evaluate(() => window.SoiUI.home(true));
+
         // โหมดอื่น: หอคอยเริ่มได้ ออกแล้วมีทางกลับ ไม่โดนด่านอื่นทับเงียบๆ · รายวันเริ่มเป็นรอบจัดอันดับ
         await page.tap('[data-tab="modes"]'); await page.waitForSelector('[data-go="daily"]'); await fits(page, 'ท้าทาย'); await page.tap('.is-tower [data-go="tower"]'); await fits(page, 'ทีมหอคอย'); await page.tap('[data-go="towergo"]'); await waitState(page, 'run'); await fits(page, 'หอคอย');
         await page.evaluate(() => { window.SoiUI.home(false); window.SoiUI.playStage('1-1'); }); await page.waitForSelector('[data-go="dropsaved"]'); await page.tap('.so-sheet [data-go="continue"]'); await waitState(page, 'run'); assert.equal(await page.evaluate(() => window.SoiPlay.game.mode), 'tower');

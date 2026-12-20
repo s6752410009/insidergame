@@ -1525,6 +1525,22 @@
           <li><i>🏙️</i><span>ไม่รู้จบ: เมืองโตขึ้น เลือกเพิร์กทุก 45 วินาที · <strong>รายวัน</strong>: เมืองเดียวกันทุกคน รอบแรกที่กดเริ่มคือรอบที่นับ</span></li>
         </ul>
       </section>
+      <% if (typeof soloOpen !== 'undefined' && soloOpen.includes('soi')) { %>
+      <section class="solo-game" id="soi">
+        <h3 class="guide-sub">🐕 ศึกปากซอย <a class="hp-more" href="/solo/soi">เล่นเลย →</a></h3>
+        <div class="hp-cards hp-wide is-small" style="--hp-art: 1 / 1">
+          <figure class="hp-card" tabindex="0" role="button" aria-label="ดูภาพแตะการ์ดขนาดใหญ่"><div class="hp-card-art"><img src="/assets/games/solo/soi/how/send.jpg" alt="ปุ่มอัปเกรดสีแดงและการ์ดหมาใต้รถเข็น" width="400" height="400" loading="lazy" decoding="async"></div><figcaption><b>แตะการ์ด</b><span class="hp-does">ส่งเพื่อนลงสนาม</span></figcaption></figure>
+          <figure class="hp-card" tabindex="0" role="button" aria-label="ดูภาพลากปืนขนาดใหญ่"><div class="hp-card-art"><img src="/assets/games/solo/soi/how/aim.jpg" alt="วงเล็งกระสุนบนถนนหน้าฝูงผี" width="400" height="400" loading="lazy" decoding="async"></div><figcaption><b>ลากปืน</b><span class="hp-does">เล็งแล้วปล่อยเพื่อยิง</span></figcaption></figure>
+          <figure class="hp-card" tabindex="0" role="button" aria-label="ดูภาพอัปเกรดรถขนาดใหญ่"><div class="hp-card-art"><img src="/assets/games/solo/soi/how/cart.jpg" alt="รถเข็นขายของกินติดปืนใหญ่" width="400" height="400" loading="lazy" decoding="async"></div><figcaption><b>อัปเกรดรถ</b><span class="hp-does">แรงขึ้น อึดขึ้น ได้เงินไวขึ้น</span></figcaption></figure>
+          <figure class="hp-card" tabindex="0" role="button" aria-label="ดูภาพล้มบอสขนาดใหญ่"><div class="hp-card-art"><img src="/assets/games/solo/soi/how/boss.jpg" alt="บอสผีถือตาชั่งยืนหน้าประตูผี" width="400" height="400" loading="lazy" decoding="async"></div><figcaption><b>ล้มบอส</b><span class="hp-does">แล้วพังประตูผีให้ได้</span></figcaption></figure>
+        </div>
+        <ul class="hp-points">
+          <li><i>💥</i><span>ยิงกระสุนสองแบบใส่ตัวเดียวกันได้<strong>คอมโบ</strong> เช่น น้ำแข็ง + พริก = ไอน้ำระเบิด</span></li>
+          <li><i>⭐</i><span>50 ด่านใน 5 ย่าน ด่านละ 3 ดาว · ใช้เหรียญอัปเลเวล วิวัฒนาการ และเลือกสาย A หรือ B</span></li>
+          <li><i>🗼</i><span>หอคอย: ใช้ได้ครบ 24 ตัว เลือกของขลังทุกชั้น · <strong>รายวัน</strong>: ทีมเดียวกันทุกคน รอบแรกที่กดเริ่มคือรอบที่นับ</span></li>
+        </ul>
+      </section>
+      <% } %>
       <%- guideNav('solo') %>
     </article>
   </div>

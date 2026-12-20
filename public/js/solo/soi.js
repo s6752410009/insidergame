@@ -96,7 +96,7 @@
         startStage(id, h);
     }
     function startStage(id, h) {
-        const d = St.data(), built = P.buildRun(d, { mode: h ? 'hard' : 'campaign', stageId: id, seed: St.id('run'), deck: d.deck, dish: d.dish, ability: d.ability });
+        const d = St.data(), built = P.buildRun(d, { mode: h ? 'hard' : 'campaign', stageId: id, seed: St.id('run'), deck: d.deck, dish: d.dish, dish2: d.dish2, ability: d.ability });
         if (built.error) { snack(built.error); return; }
         closeSheet(true); launch(freshGame(built), { runId: St.id('run'), mode: h ? 'hard' : 'campaign', stageId: id }, { title: `${id} ${S.getStage(id).title}` });
     }
