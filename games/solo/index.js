@@ -29,16 +29,18 @@ const fs = require('fs');
 const path = require('path');
 
 const GAMES = new Map();
-// เกมที่ meta.preview = true ยังไม่เปิดให้ผู้เล่น: ไม่มีในหน้า /solo, ไม่มี URL, ไม่มี API
-// เปิดเฉพาะเครื่องที่ตั้ง SOLO_PREVIEW=<id>[,<id>...]
+// เกมที่ยังไม่เปิดให้ผู้เล่น (meta.preview = true หรืออยู่ใน HELD): ไม่มีในหน้า /solo, ไม่มี URL, ไม่มี API
+// เปิดเฉพาะเครื่องที่ตั้ง SOLO_PREVIEW=<id>[,<id>...] · จะเปิดจริง = เอา id ออกจาก HELD
+const HELD = ['market'];
 const PREVIEW = String(process.env.SOLO_PREVIEW || '').split(',').map(id => id.trim()).filter(Boolean);
+const open = meta => PREVIEW.includes(meta.id) || !(meta.preview || HELD.includes(meta.id));
 
 fs.readdirSync(__dirname)
     .filter(file => file.endsWith('.js') && file !== 'index.js')
     .forEach(file => {
         try {
             const mod = require(path.join(__dirname, file));
-            if (mod && mod.meta && mod.meta.id && (!mod.meta.preview || PREVIEW.includes(mod.meta.id))) GAMES.set(mod.meta.id, mod);
+            if (mod && mod.meta && mod.meta.id && open(mod.meta)) GAMES.set(mod.meta.id, mod);
         } catch (error) {
             // เกมเดียวพัง ต้องไม่ทำทั้งเว็บล่ม
             console.error(`[solo] failed to load ${file}:`, error.message);

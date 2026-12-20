@@ -135,7 +135,7 @@
     function won(d, id) { return Boolean(d.levels[id] && d.levels[id].wins); }
 
     // ---------- รวมผลรอบเล่น ----------
-    /** run = { runId, result (จาก TrafficCore.result ที่ server เล่นซ้ำเอง), ranked, date } */
+    /** run = { runId, result (จาก TrafficCore.result ที่ server เล่นซ้ำเอง), ranked, date, cut } · cut = นับจากจุดเก็บล่าสุด ไม่ใช่ผลจบรอบ */
     function mergeRun(prev, run, nowIso) {
         const data = normalize(prev), r = run.result, s = r.stats, day = bangkokDate(new Date(nowIso));
         const out = { runId: run.runId, mode: r.mode, levelId: r.levelId, win: r.win, reason: r.reason, score: r.score, stars: r.stars, goals: r.goals, ticks: r.ticks, stage: r.stage, stats: s, ranked: false, isBest: false, newStars: 0, coins: 0, achievements: [], at: nowIso };
@@ -171,6 +171,7 @@
             d.bestStreak = Math.max(d.bestStreak, d.streak);
             d.lastDate = run.date;
             d.last = { date: run.date, score: r.score, ticks: r.ticks, stage: r.stage, cleared: s.cleared };
+            if (run.cut) d.last.cut = out.cut = true;
             d.best = Math.max(d.best, r.score);
             out.ranked = true;
             first = COINS.dailyRanked; repeat = Math.min(60, Math.floor(r.score / 300));
@@ -186,7 +187,7 @@
         });
         out.coins = first + repeat;
         data.coins += out.coins; data.coinsEarned += out.coins;
-        data.recent.push({ runId: run.runId, seed: r.seed, mode: r.mode, score: r.score, ticks: r.ticks, ranked: out.ranked }); // คะแนนที่นับจริงของ runId นี้ (ส่งซ้ำจากอีกแท็บแล้วไม่ตรงกัน client ต้องบอกผู้เล่น)
+        data.recent.push({ runId: run.runId, seed: r.seed, mode: r.mode, score: r.score, ticks: r.ticks, ranked: out.ranked, cut: Boolean(out.cut) }); // คะแนนที่นับจริงของ runId นี้ (ส่งซ้ำจากอีกแท็บแล้วไม่ตรงกัน client ต้องบอกผู้เล่น)
         data.recent = data.recent.slice(-RECENT_KEEP);
         data.lastResult = out;
         return data;

@@ -6,7 +6,7 @@
  *   - เปิดเครื่องใหม่ = sid ใหม่ · ชุดที่ค้างของเครื่องเก่ายังรับอีกหนึ่งชุดใน 1 นาที แล้วบอกให้หยุด
  * ไม่แตะกระเป๋าชิป/เหรียญทองของเว็บ
  *
- * ยังไม่มีหน้า UI: เกมนี้ไม่ถูกลงทะเบียนจนกว่าจะตั้ง SOLO_PREVIEW=market (หรือลบ meta.preview ตอนเปิดตัว)
+ * ยังไม่เปิดให้ผู้เล่น: ลงทะเบียนเฉพาะเมื่อตั้ง SOLO_PREVIEW=market · เปิดจริง = เอา market ออกจาก HELD ใน games/solo/index.js
  */
 const crypto = require('crypto');
 const C = require('../../public/js/solo/market-core');
@@ -314,8 +314,7 @@ module.exports = {
         emoji: '🏮',
         tagline: 'จัดแผง เลือกคน แล้วปล่อยให้ตลาดทำเงินทั้งคืน',
         accent: '#e11d48',
-        cover: '/assets/games/solo/market/cover.jpg',
-        preview: true // ยังไม่มีหน้าเล่น: ลงทะเบียนเฉพาะเมื่อ SOLO_PREVIEW มี "market"
+        cover: '/assets/games/solo/market/cover.jpg'
     },
     recordResult() { throw new Error('เกมนี้บันทึกผ่าน /sync'); },
     publicData,

@@ -6282,6 +6282,13 @@ app.get('/solo', function(req, res) {
     res.render('solo.ejs', { player, soloGames: soloSummaries(req.playerId) });
 });
 
+/** ข้อมูลเกมเดี่ยวที่ส่งให้เบราว์เซอร์ได้ (เกมที่เก็บของภายในไว้ตัดออกเองด้วย clientData) */
+function soloClientData(game, data) {
+    // publicData: เกมที่เซฟมีของที่ผู้เล่นไม่ควรเห็น (เช่น seed) ตัดออกก่อนส่งเข้าหน้า
+    if (typeof game.publicData === 'function') return game.publicData(data);
+    return data && typeof game.clientData === 'function' ? game.clientData(data) : data;
+}
+
 app.get('/solo/:gameId', function(req, res, next) {
     const game = soloGames.getSoloGame(req.params.gameId);
     if (!game) return next();
@@ -6290,8 +6297,8 @@ app.get('/solo/:gameId', function(req, res, next) {
     res.render(`solo/${game.meta.id}.ejs`, {
         player,
         soloGame: game.meta,
-        // publicData: เกมที่เซฟมีของที่ผู้เล่นไม่ควรเห็น (เช่น seed) ตัดออกก่อนส่งเข้าหน้า
-        soloData: typeof game.publicData === 'function' ? game.publicData(soloData) : soloData,
+        soloData: req.playerId ? soloClientData(game, soloStats.getData(req.playerId, game.meta.id)) : null,
+        soloPage: game.pageData ? game.pageData() : null, // ข้อมูลของหน้าเกมนั้นเอง (ศึกปากซอย: รุ่นของเครื่องเกม)
         isSiteAdmin: isSiteAdminPlayer(req.playerId)
     });
 });
@@ -6354,7 +6361,7 @@ soloApi.post('/result', async function(req, res) {
         });
         return res.json({
             success: true,
-            data: next,
+            data: soloClientData(game, next),
             summary: typeof game.summary === 'function' ? game.summary(next) : null
         });
     } catch (error) {
@@ -6366,7 +6373,7 @@ soloApi.post('/result', async function(req, res) {
 soloApi.get('/stats', function(req, res) {
     res.set('Cache-Control', 'no-store');
     const playerId = getTrustedPlayerId(req);
-    res.json({ success: true, data: playerId ? soloStats.getData(playerId, req.soloGame.meta.id) : null });
+    res.json({ success: true, data: playerId ? soloClientData(req.soloGame, soloStats.getData(playerId, req.soloGame.meta.id)) : null });
 });
 soloApi.get('/leaderboard', function(req, res) {
     res.set('Cache-Control', 'no-store');
@@ -6507,7 +6514,8 @@ app.get('/how-to-play', function(req, res) {
         pokerRankGuide: rankGuideForClient(),
         werewolfRoleGallery,
         gameLimits,
-        setthiGuide: howToSetthiGuide()
+        setthiGuide: howToSetthiGuide(),
+        soloOpen: soloGames.listSoloGames().map(game => game.id) // เกมเดี่ยวที่ยังไม่เปิดไม่มีในคู่มือ
     });
 });
 

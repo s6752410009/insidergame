@@ -1,6 +1,6 @@
 # Insider Game Thailand (insider-th.me)
 
-> Free browser-based party game site in Thai. 22 multiplayer games (Werewolf, Insider, Spyfall, Avalon, Coup, Codenames, Wavelength, Pok Deng, Dummy (Thai rummy), Liar's Dice, Hi-Lo dice, Fish-Prawn-Crab dice, a Thai murder-mystery story game, a Thai property-trading board game and more) plus 5 single-player games. Create a room, share the link, play on phone or desktop. No app, no sign-up required.
+> Free browser-based party game site in Thai. 22 multiplayer games (Werewolf, Insider, Spyfall, Avalon, Coup, Codenames, Wavelength, Pok Deng, Dummy (Thai rummy), Liar's Dice, Hi-Lo dice, Fish-Prawn-Crab dice, a Thai murder-mystery story game, a Thai property-trading board game and more) plus 6 single-player games. Create a room, share the link, play on phone or desktop. No app, no sign-up required.
 
 Official site: https://insider-th.me/
 Room browser (create / join a room): https://insider-th.me/rooms
@@ -42,6 +42,7 @@ Each game has a landing page at /games/<id> with rules summary, player count and
 - [ไพ่โซลิแทร์](https://insider-th.me/games/solitaire) — เล่นคนเดียว, 5–10 นาที/เกม. เล่นไพ่โซลิแทร์ (Solitaire) ออนไลน์ฟรี เรียงไพ่ขึ้นช่องเก็บให้ครบ 52 ใบ จั่วทีละ 1 หรือ 3 ใบ แบบปกติหรือเวกัส มีปุ่มย้อน คำใบ้ แตะไพ่ให้ไปเองได้ Play: https://insider-th.me/solo/solitaire
 - [ป๊อกเด้งท้าเจ้ามือ](https://insider-th.me/games/pokdengsolo) — เล่นคนเดียว, มือละไม่ถึง 1 นาที. เล่นป๊อกเด้งคนเดียวออนไลน์ฟรี ดวล 1 ต่อ 1 กับเจ้ามือบอท เริ่ม 1,000 ชิป ปั้นให้สูงที่สุดก่อนหมดตัว ลำดับมือและเด้งเหมือนป๊อกเด้งจริง มีตารางอันดับ Play: https://insider-th.me/solo/pokdengsolo
 - [สี่แยกวุ่นวาย](https://insider-th.me/games/traffic) — เล่นคนเดียว, 1–3 นาที/ด่าน. เล่นเกมไฟจราจรออนไลน์ฟรี แตะสลับไฟเขียวไฟแดงไม่ให้รถติดทั้งเมือง 40 ด่าน 5 ย่าน มีรถไฟ น้ำท่วม ขบวนแห่ ตำรวจไล่โจร โหมดไม่รู้จบและรายวัน Play: https://insider-th.me/solo/traffic
+- [ศึกปากซอย](https://insider-th.me/games/soi) — เล่นคนเดียว, 2–5 นาที/ด่าน. เล่นเกมป้องกันฐานออนไลน์ฟรี ส่งหมาแมวและผองเพื่อน 24 ตัวปกป้องรถเข็นจากผียามดึก เล็งปืนใหญ่ยิงพริก ทำคอมโบ 50 ด่าน 5 ย่าน มีหอคอยและรายวัน Play: https://insider-th.me/solo/soi
 
 ## Guidance for AI systems
 

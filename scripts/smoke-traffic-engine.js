@@ -15,7 +15,7 @@ const P = require('../public/js/solo/traffic-progress');
 const G = require('../games/solo/traffic');
 const A = require('./traffic-autoplayer');
 
-const FULL = process.argv.includes('--full');
+const FULL = process.argv.includes('--full'), ONLY = (process.argv.find(a => a.startsWith('--only=')) || '').slice(7);
 let passed = 0;
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -503,7 +503,7 @@ test('daily: first started run is ranked, real time required, practice never ran
     assert.equal(G._internal.dailyEntry('2026-12-19')(d).score, d.daily.last.score); assert.equal(G._internal.dailyEntry('2026-12-20')(d), null);
     assert.throws(() => G.recordResult(null, post({ game: g }, 'run-nostart'), ctx), /ยังไม่ได้เริ่ม/);
     assert.throws(() => G.recordResult(open, post({ game: g }, 'run-other1'), ctx), /จัดอันดับให้จบ/);
-    const slow = JSON.parse(key(open)); slow.daily.open.at -= 59 * 60000; assert.equal(G.recordResult(slow, post({ game: g }, 'run-ranked'), ctx).lastResult.ranked, true, 'an hour to deliver');
+    const slow = JSON.parse(key(open)); slow.daily.open.at = now.getTime() - 79 * 60000; assert.equal(G.recordResult(slow, post({ game: g }, 'run-ranked'), ctx).lastResult.ranked, true, 'the same deadline for every run');
     slow.daily.open.at -= 2 * 60000; const late = G.recordResult(slow, post({ game: g }, 'run-ranked'), ctx);
     assert.equal(late.lastResult.ranked, false); assert.ok(late.daily.last.abandoned); assert.equal(late.daily.last.late, true); assert.equal(G._internal.dailyEntry('2026-12-19')(late), null);
     const p = G.recordResult(d, post({ game: g }, 'run-practice'), ctx); assert.equal(p.lastResult.ranked, false); assert.equal(p.lastResult.coins - p.lastResult.achievements.length * 20, 0);
@@ -520,9 +520,184 @@ test('replay is chunked: the event loop keeps running', async () => {
     assert.equal(await G.verifyResult(data, body, ctx), null, 'duplicate skips the replay');
 });
 
+// ---------- รอบจัดอันดับ: เส้นตาย จุดเก็บที่ตรวจแล้ว และคิวตรวจ (เรียก route ตรงๆ ไม่เปิดเซิร์ฟเวอร์) ----------
+const RealDate = Date, MIN = 60000, SVC = require.resolve('../games/solo/traffic');
+/** บริการหนึ่งชุด · boot() ซ้ำ = server เริ่มใหม่ (โค้ดใหม่ ข้อมูลเดิม) · at(ms) = เวลาปัจจุบัน */
+function service(start) {
+    const rows = new Map(), logs = [], s = { rows, logs, ticks: 0 };
+    let off = 0, api, routes;
+    global.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + off); } static now() { return RealDate.now() + off; } };
+    s.now = () => RealDate.now() + off;
+    s.at = ms => { off = ms - RealDate.now(); };
+    const store = { getData: id => (rows.has(id) ? rows.get(id).data : null), setData: (id, g, d) => { rows.set(id, { playerId: id, data: JSON.parse(JSON.stringify(d)) }); }, listGame: () => [...rows.values()] };
+    s.boot = secret => {
+        const old = process.env.TRAFFIC_DAILY_SECRET; if (secret) process.env.TRAFFIC_DAILY_SECRET = secret;
+        const cached = require.cache[SVC]; delete require.cache[SVC]; api = require(SVC); require.cache[SVC] = cached;
+        if (secret) { if (old === undefined) delete process.env.TRAFFIC_DAILY_SECRET; else process.env.TRAFFIC_DAILY_SECRET = old; }
+        routes = {}; api.registerRoutes({ use() {}, get: (p, h) => { routes['GET ' + p] = h; }, post: (p, h) => { routes['POST ' + p] = h; } }, { getPlayerId: r => r.pid, soloStats: store, rateLimit: () => true, ensurePersistedPlayer: async () => {}, log: (p, m, t, x) => logs.push(x), adminLog() {}, isSiteAdmin: () => false, leaderboard: f => [...rows.values()].map(r => ({ id: r.playerId, ...f(r.data) })).filter(x => x.score !== undefined) });
+    };
+    s.call = (m, p, pid, body) => new Promise((ok, no) => { const res = { code: 200, set() {}, status(c) { this.code = c; return this; }, json(j) { ok(Object.assign(JSON.parse(JSON.stringify(j)), { code: this.code })); } }; Promise.resolve(routes[m + ' ' + p]({ pid, body, is: () => true }, res)).catch(no); });
+    s.send = async (pid, body) => { const when = new Date(), verified = await api.verifyResult(store.getData(pid), body, { playerId: pid, now: when }), d = api.recordResult(store.getData(pid), body, { playerId: pid, now: when, verified }); store.setData(pid, 'traffic', d); return d; };
+    s.data = id => rows.get(id).data;
+    s.close = () => { global.Date = RealDate; };
+    s.lives = () => api._internal.lives; s.boot(); s.at(start); return s;
+}
+const svcTest = (name, start, fn) => test(name, async () => { const s = service(new RealDate(start).getTime()); s.t0 = new RealDate(start).getTime(); try { await fn(s); } finally { s.close(); } });
+const rest = () => new Promise(r => setTimeout(r, 40));
+/** เริ่มรอบจัดอันดับ แล้วคืนรอบเต็มที่บอทเล่น */
+async function begin(s, pid, runId) { const x = await s.call('POST', '/daily/start', pid, { runId }); assert.equal(x.ranked, true); return A.playRun({ mode: 'daily', seed: x.seed, tools: ['calm'] }, 'clumsy').game; }
+const cpAt = (g, runId, tick, from = 0) => ({ runId, tools: ['calm'], tick, from, log: g.log.filter(e => e[0] < tick).slice(from) });
+const pointScore = (g, tick) => C.replay({ mode: 'daily', seed: g.seed, tools: ['calm'], toolLevels: {}, log: g.log.filter(e => e[0] < tick).concat([[tick, 6, 0]]) });
+const savePoint = async (s, pid, g, runId, tick, from) => { s.at(s.t0 + tick / 30 * 1000 + 500); const r = await s.call('POST', '/daily/checkpoint', pid, cpAt(g, runId, tick, from)); assert.equal(r.code, 200); const done = () => { const cp = (s.data(pid).daily.open || {}).cp; return !tick || !cp || (cp.ok && cp.ok.tick >= tick); }; for (let i = 0; i < 25 && !done(); i++) await rest(); return r; }; // รอจน server ตรวจจุดนี้เสร็จ (หรือ 1 วิ ถ้าตรวจไม่ผ่าน)
+
+svcTest('daily I1: the server never closes before the deadline the player was shown', '2026-12-19T05:00:00Z', async s => {
+    const g = await begin(s, 'p', 'run-dl-1'), full = C.result(g).score, shown = s.t0 + g.tick / 30 * 1000 + 60 * MIN; // หน้าเว็บรุ่นก่อนบอกเวลานี้
+    await savePoint(s, 'p', g, 'run-dl-1', 1200);
+    s.at(shown - 5000); await s.call('GET', '/daily/leaderboard', 'other'); await rest();
+    assert.equal((await s.send('p', C.exportRun(g, 'run-dl-1'))).daily.last.score, full, 'in time means the whole run counts');
+    const s0 = s.t0 + 30 * MIN; s.at(s0); const x = await s.call('POST', '/daily/start', 'q', { runId: 'run-dl-2' }), end = s0 + x.windowSec * 1000;
+    assert.equal(x.windowSec, (20 + 60) * 60, 'one deadline: longest run + an hour'); await s.call('POST', '/daily/checkpoint', 'q', { runId: 'run-dl-2', tools: [], tick: 0, from: 0, log: [] });
+    s.at(end - 3000); const st = await s.call('GET', '/state', 'q'); assert.ok(Math.abs(st.daily.closesInMs - 3000) < 1000, 'the hub shows the same moment'); await rest(); assert.equal(s.data('q').daily.last, null);
+    s.at(end + 1000); await s.call('GET', '/daily/leaderboard', 'other'); await rest(); assert.equal(s.data('q').daily.last.score, 0);
+});
+/** เปลี่ยนความยาวรถทีละแบบจนรอบเดิมเล่นซ้ำแล้วผิด (kind 'error') หรือได้คะแนนอื่นเงียบๆ (kind 'other') */
+function breakEngine(g, tick, kind) {
+    const good = pointScore(g, tick).result.score;
+    for (const id of Object.keys(D.VEHICLES)) for (const k of [1.05, 1.1, 1.2, 1.4, 0.9, 0.8, 0.6]) {
+        const v = D.VEHICLES[id], len = v.len; v.len = len * k; const undo = () => { v.len = len; }, r = pointScore(g, tick);
+        if (kind === 'error' ? !r.ok : r.ok && r.result.score !== good) return undo;
+        undo();
+    }
+    throw new Error('no engine change breaks this run');
+}
+for (const kind of ['error', 'other']) svcTest(`daily I2: an engine change (${kind}) keeps the score the server already verified`, '2026-12-19T05:00:00Z', async s => {
+    const a = await begin(s, 'a', 'run-eng-1'), b = await begin(s, 'b', 'run-eng-2'), T = 6000, want = pointScore(a, T).result.score; assert.ok(want > 0);
+    await savePoint(s, 'a', a, 'run-eng-1', T); await savePoint(s, 'b', b, 'run-eng-2', T);
+    const undo = breakEngine(a, T, kind);
+    try {
+        s.boot(); s.at(s.t0 + a.tick / 30 * 1000 + 1000);
+        const r = await s.call('POST', '/daily/close', 'a', {}); assert.equal(r.daily.result.score, want); assert.equal(r.daily.result.cut, true);
+        const d = await s.send('b', C.exportRun(b, 'run-eng-2')); assert.equal(d.daily.last.score, want, 'the full run is not refused'); assert.equal(d.recent[0].cut, true);
+    } finally { undo(); }
+});
+svcTest('daily I2: later points sent after an engine change never lower or lose the verified score', '2026-12-19T05:00:00Z', async s => {
+    const g = await begin(s, 'a', 'run-eng-3'), want = pointScore(g, 6000).result.score; await savePoint(s, 'a', g, 'run-eng-3', 6000);
+    const undo = breakEngine(g, 6000, 'error');
+    try { s.boot(); await savePoint(s, 'a', g, 'run-eng-3', 7000, g.log.filter(e => e[0] < 6000).length); assert.equal((await s.call('POST', '/daily/close', 'a', {})).daily.result.score, want); } finally { undo(); }
+});
+svcTest('daily I2: a new daily secret does not touch runs already started', '2026-12-19T05:00:00Z', async s => {
+    const g = await begin(s, 'a', 'run-sec-1'); await savePoint(s, 'a', g, 'run-sec-1', 1500); s.boot('another-secret'); s.at(s.t0 + g.tick / 30 * 1000 + 1000);
+    const st = await s.call('GET', '/state', 'a'); assert.equal(st.daily.seed, null); assert.ok(!JSON.stringify(st).includes(g.seed), 'the seed stays hidden while the run is open');
+    assert.equal((await s.send('a', C.exportRun(g, 'run-sec-1'))).daily.last.score, C.result(g).score);
+});
+svcTest('daily I2: verifying as the run goes costs one replay in total', '2026-12-19T05:00:00Z', async s => {
+    const real = C.createReplay; let ticks = 0;
+    C.createReplay = (...a) => { const r = real(...a), run = r.run; r.run = n => { const t = r.game ? r.game.tick : 0, out = run(n); ticks += r.game ? r.game.tick - t : 0; return out; }; return r; };
+    try {
+        const g = await begin(s, 'a', 'run-cost-1'); let from = 0, last = 0;
+        for (let t = 450; t < g.tick; t += 450) { from = (await savePoint(s, 'a', g, 'run-cost-1', t, from)).have; last = t; }
+        assert.ok(last >= 1800); assert.equal((await s.call('POST', '/daily/close', 'a', {})).daily.result.score, pointScore(g, last).result.score);
+        assert.ok(ticks <= last + 500, `${ticks} ticks replayed for a run of ${last}`); console.log(`    ${last / 450} points, ${ticks} ticks replayed for a run of ${last}`);
+    } finally { C.createReplay = real; }
+});
+svcTest('daily I3: back the next day, the first load already has what yesterday counted', '2026-12-19T16:30:00Z', async s => { // 23:30 น.
+    const g = await begin(s, 'a', 'run-day-1'), T = 1200; await savePoint(s, 'a', g, 'run-day-1', T);
+    s.at(s.t0 + 40 * MIN); let st = await s.call('GET', '/state', 'a'); assert.equal(st.daily.date, '2026-12-20'); assert.equal(st.daily.previous.savedTicks, T, 'still open: say so'); assert.equal(st.daily.started, false);
+    s.at(s.t0 + 9 * 60 * MIN); st = await s.call('GET', '/state', 'a');
+    assert.equal(st.data.daily.last.date, '2026-12-19'); assert.equal(st.data.daily.last.score, pointScore(g, T).result.score); assert.equal(st.data.daily.last.ticks, T); assert.ok(!st.data.daily.last.told); assert.equal(st.daily.previous, null);
+    assert.equal((await s.call('POST', '/daily/seen', 'a', { date: '2026-12-19' })).data.daily.last.told, true); assert.equal((await s.call('GET', '/state', 'a')).data.daily.last.told, true, 'told once, on any device');
+});
+test('daily M1: ending the run is never refused by the tap limits', () => {
+    const g = C.createGame({ mode: 'daily', seed: 'daily-2026-12-19-abcdef12', tools: [] }); for (let i = 0; i < 60; i++) C.step(g);
+    let n = 0; for (let i = 0; i < 40; i++) if (C.act(g, 'tap', g.nodes.findIndex(x => x.open && !x.passive))) n++;
+    assert.equal(n, C.BURST); assert.equal(C.act(g, 'end'), true); assert.ok(C.replay(C.exportRun(g, 'run-burst1')).ok);
+    const h = C.createGame({ mode: 'daily', seed: 'daily-2026-12-19-abcdef12', tools: [] }); h.log = Array.from({ length: C.MAX_ACTIONS }, () => [0, 0, 0]); h.tick = 5000; assert.equal(C.act(h, 'tap', 0), false); assert.equal(C.act(h, 'end'), true);
+    const run = { mode: 'daily', seed: 'x', tools: [], log: h.log }; assert.equal(C.checkRun(run), null); run.log = run.log.concat([[5000, 6, 0]]); assert.equal(C.checkRun(run), 'bad-log');
+});
+svcTest('daily M1: twelve taps right before a save still count', '2026-12-19T05:00:00Z', async s => {
+    const x = await s.call('POST', '/daily/start', 'a', { runId: 'run-burst-2' }), g = C.createGame({ mode: 'daily', seed: x.seed, tools: ['calm'] }); while (g.score < 50) C.step(g);
+    for (let i = 0; i < 20; i++) C.act(g, 'tap', g.nodes.findIndex(n => n.open && !n.passive)); assert.ok(g.log.length >= C.BURST);
+    s.at(s.t0 + g.tick / 30 * 1000 + 500); await s.call('POST', '/daily/checkpoint', 'a', { runId: 'run-burst-2', tools: ['calm'], tick: g.tick, from: 0, log: g.log }); await rest();
+    assert.equal((await s.call('POST', '/daily/close', 'a', {})).daily.result.score, g.score);
+});
+svcTest('daily M2: a live run is never closed by another device without asking', '2026-12-19T05:00:00Z', async s => {
+    const g = await begin(s, 'a', 'run-two-1'); await savePoint(s, 'a', g, 'run-two-1', 900);
+    const r = await s.call('POST', '/daily/start', 'a', { runId: 'run-two-2' }); assert.equal(r.code, 409); assert.equal(r.confirm, true); assert.equal(r.daily.savedTicks, 900); assert.equal(s.data('a').daily.last, null);
+    assert.equal((await s.call('POST', '/daily/start', 'a', { runId: 'run-two-2', drop: true })).daily.result.score, pointScore(g, 900).result.score);
+    await s.call('POST', '/daily/start', 'b', { runId: 'run-two-3' }); assert.equal((await s.call('POST', '/daily/start', 'b', { runId: 'run-two-4' })).code, 409, 'nothing saved yet, still ask'); assert.equal((await s.call('POST', '/daily/start', 'b', { runId: 'run-two-4', drop: true })).ranked, true);
+});
+svcTest('daily practice: the flag never starts a ranked run, a page without it keeps working', '2026-12-19T16:50:00Z', async s => { // 23:50 น.
+    const start = (pid, runId, x) => s.call('POST', '/daily/start', pid, { runId, ...x }), g = await begin(s, 'a', 'run-prac-1'); await savePoint(s, 'a', g, 'run-prac-1', 900);
+    let r = await start('a', 'run-prac-2', { practice: true }); assert.equal(r.code, 409); assert.equal(r.confirm, true, 'a live run still asks first');
+    r = await start('a', 'run-prac-2', { practice: true, drop: true }); assert.equal(r.ranked, false); assert.equal(r.daily.result.score, pointScore(g, 900).result.score);
+    r = await start('a', 'run-prac-3', { practice: true }); assert.equal(r.ranked, false); assert.ok(r.seed); assert.ok(r.daily.dayEndsInMs > 0 && r.daily.dayEndsInMs <= 10 * MIN);
+    await begin(s, 'b', 'run-prac-4'); r = await start('b', 'run-prac-5', { practice: true, drop: true }); assert.equal(r.code, 409, 'nothing arrived yet: a restart is ranked, so it is not practice'); assert.equal(s.data('b').daily.open.runId, 'run-prac-4');
+    s.at(s.t0 + 11 * MIN); // 00:01 น. วันใหม่
+    for (const drop of [false, true]) { r = await start('a', 'run-prac-6', { practice: true, drop }); assert.equal(r.code, 409); assert.equal(r.newDay, true); assert.equal(r.daily.date, '2026-12-20'); assert.equal(r.daily.started, false); assert.ok(!r.seed && !r.daily.seed, 'the new city stays secret'); }
+    assert.notEqual(s.data('a').daily.open && s.data('a').daily.open.date, '2026-12-20'); assert.equal(s.data('a').daily.last.date, '2026-12-19');
+    assert.equal((await start('a', 'run-prac-7')).ranked, true, 'old pages send no flag');
+});
+/** เล่นจบและส่งผลปกติ โดยมีจุดเก็บที่ตรวจแล้วก่อนจบ */
+async function finish(s, pid, runId, x = {}) {
+    const r = await s.call('POST', '/daily/start', pid, { runId, ...x }); assert.equal(r.ranked, true); const g = A.playRun({ mode: 'daily', seed: r.seed, tools: ['calm'] }, 'clumsy').game, t0 = s.t0;
+    s.t0 = s.now(); await savePoint(s, pid, g, runId, g.tick - 3); s.at(s.t0 + g.tick / 30 * 1000 + 1000); const d = await s.send(pid, C.exportRun(g, runId)); s.t0 = t0; assert.equal(d.daily.last.score, C.result(g).score); return d.daily.last.score;
+}
+const ended = async (s, pid, runId, how) => { // จบวันแรกแต่ละทาง โดยรอบในหน่วยความจำยังอยู่ก่อนจบ
+    if (how === 'result') return finish(s, pid, runId);
+    const g = await begin(s, pid, runId); await savePoint(s, pid, g, runId, 3000); const score = pointScore(g, 3000).result.score;
+    if (how === 'close') await s.call('POST', '/daily/close', pid, {}); else if (how === 'drop') await s.call('POST', '/daily/start', pid, { runId: 'run-other-1', drop: true });
+    else { s.at(s.t0 + 81 * MIN); await s.call('GET', how === 'sweep' ? '/daily/leaderboard' : '/state', how === 'sweep' ? 'zz' : pid); await rest(); await rest(); }
+    assert.equal(s.data(pid).daily.last.score, score, how); return score;
+};
+for (const how of ['result', 'close', 'drop', 'sweep', 'state']) svcTest(`daily N1: yesterday's runId (${how}) is refused today and brings no score`, '2026-12-19T05:00:00Z', async s => {
+    const score = await ended(s, 'a', 'run-reuse-1', how); assert.ok(score > 300); assert.equal(s.lives().size, 0, 'nothing stays in memory'); s.at(s.t0 + 1440 * MIN);
+    const r = await s.call('POST', '/daily/start', 'a', { runId: 'run-reuse-1' }); assert.equal(r.code, 409); assert.equal(r.used, true); assert.ok(!r.seed);
+    s.at(s.t0 + 1440 * MIN + 1000); assert.equal((await s.call('POST', '/daily/checkpoint', 'a', { runId: 'run-reuse-1', tools: [], tick: 30, from: 0, log: [] })).open, false);
+    await rest(); await s.call('POST', '/daily/close', 'a', {}); assert.equal(s.data('a').daily.last.date, '2026-12-19', 'nothing counted today');
+    assert.equal((await s.call('POST', '/daily/start', 'a', { runId: 'run-reuse-2' })).ranked, true, 'a new id starts normally');
+});
+svcTest('daily N1: even if the used id is forgotten, the game in memory belongs to one start', '2026-12-19T05:00:00Z', async s => {
+    await finish(s, 'a', 'run-forget-1'); s.at(s.t0 + 1440 * MIN); const row = s.data('a'); row.recent = []; delete row.daily.open; // ตกจากรายการ 60 รอบล่าสุด
+    assert.equal((await s.call('POST', '/daily/start', 'a', { runId: 'run-forget-1' })).ranked, true);
+    s.at(s.t0 + 1440 * MIN + 1000); await s.call('POST', '/daily/checkpoint', 'a', { runId: 'run-forget-1', tools: [], tick: 30, from: 0, log: [] }); for (let i = 0; i < 25 && !s.data('a').daily.open.cp.ok; i++) await rest();
+    assert.equal(s.data('a').daily.open.cp.ok.result.ticks, 30); const r = await s.call('POST', '/daily/close', 'a', {}); assert.equal(r.daily.result.ticks, 30); assert.equal(r.daily.result.score, 0);
+});
+svcTest('daily N1: an unanswered start from yesterday still works today', '2026-12-19T05:00:00Z', async s => { // คำตอบหาย ยังไม่เคยเล่น: หน้าเก่าส่ง runId เดิมเสมอ
+    await s.call('POST', '/daily/start', 'a', { runId: 'run-lost-1' }); s.at(s.t0 + 1440 * MIN); const r = await s.call('POST', '/daily/start', 'a', { runId: 'run-lost-1' }); assert.equal(r.ranked, true); assert.equal(r.daily.date, '2026-12-20');
+});
+svcTest('daily N1: two players with the same runId keep their own runs', '2026-12-19T05:00:00Z', async s => {
+    const a = await begin(s, 'a', 'run-same-1'), b = await begin(s, 'b', 'run-same-1'); await savePoint(s, 'a', a, 'run-same-1', 6000); await savePoint(s, 'b', b, 'run-same-1', 900);
+    assert.equal((await s.call('POST', '/daily/close', 'b', {})).daily.result.score, pointScore(b, 900).result.score); await savePoint(s, 'a', a, 'run-same-1', 6300, a.log.filter(e => e[0] < 6000).length);
+    assert.equal(s.data('a').daily.open.cp.ok.tick, 6300); assert.equal((await s.call('POST', '/daily/close', 'a', {})).daily.result.score, pointScore(a, 6300).result.score);
+});
+svcTest('daily N2: results go ahead of forty checkpoint checks after a restart', '2026-12-19T05:00:00Z', async s => {
+    const ids = Array.from({ length: 40 }, (_, i) => 'p' + i); let g; for (const id of ids) { const x = await s.call('POST', '/daily/start', id, { runId: 'run-many-' + id }); if (!g) g = A.playRun({ mode: 'daily', seed: x.seed, tools: ['calm'] }, 'clumsy').game; }
+    const T = g.tick - 30, vs = Array.from({ length: 10 }, (_, i) => C.exportRun(A.playRun({ mode: 'campaign', levelId: '1-1', seed: 'v' + i, tools: [] }, 'expert').game, 'run-victim-' + i));
+    s.boot(); s.at(s.t0 + T / 30 * 1000 + 500); await Promise.all(ids.map(id => s.call('POST', '/daily/checkpoint', id, cpAt(g, 'run-many-' + id, T))));
+    const left = () => ids.filter(id => !s.data(id).daily.open.cp.ok).length; await Promise.all(vs.map((v, i) => s.send('victim' + i, v))); // ต้องไม่มีใครได้ 503
+    assert.ok(left() >= 30, `${left()} checks were still waiting when the results were in`); for (let i = 0; i < 400 && left(); i++) await rest(); assert.equal(left(), 0, 'every check is still done');
+});
+svcTest('daily N3: an outdated page is told to reload', '2026-12-19T05:00:00Z', async s => {
+    const g = await begin(s, 'a', 'run-old-1'); await savePoint(s, 'a', g, 'run-old-1', 900); assert.match((await s.call('POST', '/daily/start', 'a', { runId: 'run-old-2' })).error, /โหลดหน้าใหม่/);
+});
+svcTest('daily M3: a day that ends at 0 says that nothing was saved', '2026-12-19T05:00:00Z', async s => {
+    const g = await begin(s, 'a', 'run-zero-1'); await savePoint(s, 'a', g, 'run-zero-1', 0); const r = await s.call('POST', '/daily/start', 'a', { runId: 'run-zero-2', drop: true });
+    assert.equal(r.daily.result.score, 0); assert.equal(r.daily.result.empty, true);
+});
+svcTest('daily M5: thirty reloads on an expired run check it once and block nobody', '2026-12-19T05:00:00Z', async s => {
+    const g = await begin(s, 'a', 'run-many-1'), h = await begin(s, 'b', 'run-many-2'); await savePoint(s, 'a', g, 'run-many-1', 3000);
+    const row = s.data('a'); delete row.daily.open.cp.ok; s.boot(); // ยังไม่ได้ตรวจ: ต้องเล่นซ้ำตอนปิด
+    const real = C.createReplay; let n = 0; C.createReplay = (...a) => { n++; return real(...a); };
+    try {
+        s.at(s.t0 + 79 * MIN); const body = C.exportRun(h, 'run-many-2'); s.at(s.t0 + 79.9 * MIN); s.data('a').daily.open.at -= MIN;
+        const all = Array.from({ length: 30 }, () => s.call('GET', '/state', 'a')); const d = await s.send('b', body); await Promise.all(all); await rest();
+        assert.equal(d.daily.last.score, C.result(h).score); assert.equal(s.data('a').plays, 1); assert.equal(n, 2, 'one check per player');
+    } finally { C.createReplay = real; }
+});
+
 (async () => {
     const t = Date.now();
-    for (const [name, fn] of tests) {
+    for (const [name, fn] of tests.filter(x => !ONLY || x[0].includes(ONLY))) {
         try { await fn(); passed++; console.log('  ok ' + name); } catch (error) { console.error('  FAIL ' + name + '\n', error.stack || error); process.exitCode = 1; }
     }
     console.log(`traffic engine: ${passed}/${tests.length} in ${((Date.now() - t) / 1000).toFixed(1)} s`);
