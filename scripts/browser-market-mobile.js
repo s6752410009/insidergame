@@ -57,10 +57,13 @@ async function drag(page, a, b, mid) {
 async function fits(page, label) {
     const r = await page.evaluate(() => {
         const bad = [], W = innerWidth, H = innerHeight, box = e => e.getBoundingClientRect(), hit = (a, b) => a.width && b.width && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
-        document.querySelectorAll('#mk button, #mk select').forEach(b => { if (!b.offsetParent) return; const q = box(b); if (Math.min(q.width, q.height) < 43.5) bad.push(`เล็ก ${b.className || b.dataset.go} ${q.width.toFixed(0)}x${q.height.toFixed(0)}`); if (!b.closest('.mk-sheet,.mk-planfoot,.mk-minilist') && (q.left < -1 || q.top < -1 || q.right > W + 1 || q.bottom > H + 1)) bad.push(`ล้นจอ ${b.className} ${b.dataset.go}`); });
+        document.querySelectorAll('#mk button, #mk select').forEach(b => { if (!b.offsetParent) return; const q = box(b); if (Math.min(q.width, q.height) < 43.5) bad.push(`เล็ก ${b.className || b.dataset.go} ${q.width.toFixed(0)}x${q.height.toFixed(0)}`); if (!b.closest('.mk-sheet,.mk-planfoot,.mk-minilist,#mkAside') && (q.left < -1 || q.top < -1 || q.right > W + 1 || q.bottom > H + 1)) bad.push(`ล้นจอ ${b.className} ${b.dataset.go}`); });
         const hud = [...document.querySelectorAll('.mk-cash,.mk-loc,.mk-chips > button,#mkM')].map(box); hud.forEach((a, i) => hud.slice(i + 1).forEach(b => { if (hit(a, b)) bad.push('แถบบนทับกัน'); }));
         const G = window.MarketGame.scene, dock = box([...document.querySelectorAll('.mk-dock')].find(e => !e.hidden)), top = box(document.getElementById('mkHud')).bottom, wide = document.getElementById('mk').classList.contains('mk--wide');
-        for (let y = 0; y < G.grid.rows; y++) for (let x = 0; x < G.grid.cols; x++) { const p = G.where(y * 5 + x); if (p.y < top - 2 || (wide ? p.x > dock.left : p.y > dock.top)) bad.push(`ช่อง ${x},${y} ถูกบัง`); if (G.cellAt(p.x, p.y) !== y * 5 + x) bad.push(`แตะช่อง ${x},${y} ไม่ตรง`); }
+        // ตลาดใหญ่บนจอเล็ก: ช่องไม่เล็กกว่า 44 px แล้วเลื่อนดูทีละส่วนได้ ทุกช่องต้องเลื่อนมาแตะได้
+        const right = wide ? dock.left : W, floor = wide ? H : dock.top, v0 = G.view; if (v0.z * 116 < 43.5) bad.push(`ช่องเล็ก ${(v0.z * 116).toFixed(0)}px`);
+        for (let y = 0; y < G.grid.rows; y++) for (let x = 0; x < G.grid.cols; x++) { const c = y * 5 + x; let p = G.where(c); if (v0.over) { G.pan(right / 2 - p.x, (top + floor) / 2 - p.y); p = G.where(c); } if (p.x < 0 || p.x > right || p.y < top - 2 || p.y > floor) bad.push(`ช่อง ${x},${y} ถูกบัง`); if (G.cellAt(p.x, p.y) !== c) bad.push(`แตะช่อง ${x},${y} ไม่ตรง`); }
+        if (v0.over) G.resetView();
         const body = document.querySelector('.mk-body'); if (body && body.scrollWidth - body.clientWidth > 1) bad.push(`แผ่นเลื่อนแนวนอน ${body.scrollWidth - body.clientWidth}px`);
         return { bad: [...new Set(bad)], sw: document.documentElement.scrollWidth - W, sh: document.documentElement.scrollHeight - H };
     });
@@ -80,6 +83,7 @@ async function fits(page, label) {
         assert.equal(await page.locator('#mkM').count(), 0, 'ผู้เล่นทั่วไปต้องไม่มี /m'); assert.deepEqual(await page.evaluate(() => [[...document.scripts].some(s => /market-admin/.test(s.src)), 'admin' in window.MARKET_BOOT]), [false, false], 'โค้ดแอดมินต้องไม่หลุดถึงผู้เล่น');
         assert.equal(await page.evaluate(() => fetch('/api/solo/market/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'cash', log: 9, sid: 'x', seq: 1 }) }).then(r => r.status)), 403); errors.splice(0, errors.length, ...errors.filter(e => !/ 403 /.test(e)));
         await fits(page, 'ผู้เล่นใหม่ 390x844'); await shot(page, '1-new');
+        assert.match(await page.locator('#mkPhase').innerText(), /ทั้งคืน/, 'คืนแรกต้องไม่นับถอยหลัง');
         await page.tap('#mkCard .mk-buy'); await page.waitForFunction(() => window.MarketStore.S.stalls.meatball); await settled(page);
         const e0 = await page.evaluate(() => window.MarketCore.energyInfo(window.MarketStore.S, window.MarketStore.gameNow()).now);
         await page.tap('.mk-voice'); await delay(60); assert.ok(await page.evaluate(() => window.MarketCore.energyInfo(window.MarketStore.S, window.MarketStore.gameNow()).now) < e0, 'เรียกลูกค้าต้องใช้แรง');
@@ -136,6 +140,10 @@ async function fits(page, label) {
             await boss.evaluate(() => window.MarketGame.arrangeStart('meatball')); await delay(150); await fits(boss, `จัดผัง ${w}x${h}`); await boss.evaluate(() => window.MarketGame.arrangeEnd());
             for (const n of sheets) { await boss.evaluate(x => window.MarketUI.open(x), n); await delay(60); await fits(boss, `${n} ${w}x${h}`); } await boss.evaluate(() => window.MarketUI.open('stall', { s: 'meatball' })); await delay(60); await fits(boss, `แผง ${w}x${h}`); await boss.evaluate(() => window.MarketUI.close());
         }
+        // ซูมด้วยปุ่ม แล้วลากพื้นด้วยนิ้วเดียวเพื่อเลื่อนดู แผงต้องไม่ย้าย
+        await boss.setViewportSize({ width: 360, height: 640 }); await delay(400); const cells = () => boss.evaluate(() => JSON.stringify(Object.values(window.MarketStore.S.stalls).map(x => x.cell))), c0 = await cells(), z0 = await boss.evaluate(() => window.MarketGame.scene.view.z);
+        await boss.tap('#mkZoom'); await delay(350); assert.ok(await boss.evaluate(() => window.MarketGame.scene.view.z) > z0 * 1.2, 'ปุ่มซูมต้องขยาย'); const w0 = await boss.evaluate(() => window.MarketGame.scene.where(6)); await drag(boss, { x: 180, y: 300 }, { x: 120, y: 360 }); await delay(100); const w1 = await boss.evaluate(() => window.MarketGame.scene.where(6)); assert.ok(Math.hypot(w1.x - w0.x, w1.y - w0.y) > 15, 'ลากแล้วภาพต้องเลื่อน'); assert.equal(await cells(), c0); await shot(boss, '13-zoom');
+        await boss.tap('#mkZoom'); await delay(350);
         const st = await boss.evaluate(() => window.MarketGame.scene.stats); assert.ok(st.ms < 14, 'วาดช้าเกินไป ' + JSON.stringify(st)); await boss.context().close();
 
         // 9) โหลด manifest ไม่ได้: มีปุ่มโหลดใหม่ ไม่ค้างหน้าปก
