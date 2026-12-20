@@ -101,7 +101,8 @@ async function fits(page, label) {
         const end = await page.evaluate(() => ({ state: window.SoiPlay.state, over: window.SoiPlay.game && window.SoiPlay.game.over }));
         assert.equal(end.over, 'win', 'ต้องชนะ 1-1 ' + JSON.stringify(end));
         // แตะรัวค้างจากตอนสู้: แผ่นผลต้องไม่รับแตะทันทีที่ขึ้น
-        await page.waitForSelector('.so-over', { timeout: 6000 }); for (let i = 0; i < 4; i++) { await tap(page, '[data-go="next"]'); await delay(60); }
+        // แตะจากในหน้าทันทีที่แผ่นขึ้น จึงไม่ขึ้นกับว่าเครื่องทดสอบช้าแค่ไหน
+        await page.evaluate(() => new Promise((ok, no) => { const t0 = performance.now(); (function look() { const b = document.querySelector('.so-over') && document.querySelector('[data-go="next"]'); if (b) { for (let i = 0; i < 4; i++) b.click(); ok(); } else if (performance.now() - t0 > 6000) no(new Error('แผ่นผลไม่ขึ้น')); else requestAnimationFrame(look); })(); }));
         assert.equal(await page.locator('.so-over').count(), 1, 'แผ่นผลต้องยังอยู่แม้แตะรัวตอนเพิ่งขึ้น'); await delay(900); await shot(page, 'win-390'); await fits(page, 'ผล 390x844');
         await page.waitForFunction(() => window.SoiStore.pending() === 0, null, { timeout: 15000 });
         let s = await serverState(page); assert.equal(s.data.stages['1-1'].wins, 1); assert.ok(s.data.stages['1-1'].stars >= 1 && s.data.coins > 0); assert.ok(failed >= 2, 'ต้องส่งซ้ำเอง');
@@ -133,7 +134,8 @@ async function fits(page, label) {
 
         // ของขลังกลางศึก: หยุดรอให้เลือก รีเฟรชแล้วยังรออยู่ เลือกแล้วศึกเดิมเดินต่อ
         await page.evaluate(() => { window.SoiUI.playStage('1-2'); }); await waitState(page, 'run'); await tap(page, '[data-speed="8"]'); await page.waitForSelector('.so-relics', { timeout: 20000 }); const held = await page.evaluate(() => window.SoiPlay.game.tick); await fits(page, 'เลือกของขลัง');
-        await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('.so-relics', { timeout: 20000 }); assert.equal(await page.evaluate(() => window.SoiPlay.game.tick), held); await delay(900); await shot(page, 'relic-390'); await tap(page, '[data-relic="0"]'); await waitState(page, 'run'); await delay(300);
+        await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('.so-relics', { timeout: 20000 }); assert.equal(await page.evaluate(() => window.SoiPlay.game.tick), held); await delay(900); await shot(page, 'relic-390');
+        const offer = await page.evaluate(() => { const g = window.SoiPlay.game; return { full: g.cart >= g.cartMax, off: document.querySelector('[data-relic="3"]').disabled, text: document.querySelector('.so-relics').textContent }; }); assert.equal(offer.off, offer.full, 'ซ่อมรถเข็นตอนเลือดเต็มต้องกดไม่ได้'); assert.ok(!offer.text.includes('หอคอย'), 'ศึกเดี่ยวไม่พูดถึงหอคอย'); await tap(page, '[data-relic="0"]'); await waitState(page, 'run'); await delay(300);
         assert.ok(await page.evaluate(t => window.SoiPlay.game.relics.length === 1 && window.SoiPlay.game.tick > t, held), 'เลือกแล้วต้องเล่นต่อ'); await page.evaluate(() => window.SoiUI.home(true));
         // เพลง (ไฟล์จำลอง): เริ่มหลังแตะ, สลับตามสถานการณ์, พัก = หยุด, ปิดเพลงแล้วจำไว้, ปิดเสียงรวม = เงียบหมด
         const wav = () => { const n = 22050 * 2, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(22050, 24); b.writeUInt32LE(44100, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); for (let i = 1100; i < n - 1100; i++) b.writeInt16LE(Math.round(Math.sin(i / 8) * 6000), 44 + i * 2); return b; };
