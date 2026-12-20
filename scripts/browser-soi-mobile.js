@@ -126,6 +126,13 @@ async function fits(page, label) {
         for (let i = 0; i < 6; i++) { await page.tap('.so-partinfo [data-go="buy"]'); await delay(250); } s = await serverState(page); assert.ok(s.data.parts.barrel >= 1 && s.data.coins >= 0, JSON.stringify([s.data.parts, s.data.coins]));
         await page.tap('[data-tab="map"]');
 
+        // โหมดอื่น: หอคอยเริ่มได้ ออกแล้วมีทางกลับ ไม่โดนด่านอื่นทับเงียบๆ · รายวันเริ่มเป็นรอบจัดอันดับ
+        await page.tap('[data-tab="modes"]'); await page.waitForSelector('[data-go="daily"]'); await fits(page, 'ท้าทาย'); await page.tap('.is-tower [data-go="tower"]'); await fits(page, 'ทีมหอคอย'); await page.tap('[data-go="towergo"]'); await waitState(page, 'run'); await fits(page, 'หอคอย');
+        await page.evaluate(() => { window.SoiUI.home(false); window.SoiUI.playStage('1-1'); }); await page.waitForSelector('[data-go="dropsaved"]'); await page.tap('.so-sheet [data-go="continue"]'); await waitState(page, 'run'); assert.equal(await page.evaluate(() => window.SoiPlay.game.mode), 'tower');
+        await page.evaluate(() => window.SoiPlay.endRun()); await page.waitForSelector('.so-over [data-go="tomodes"]', { timeout: 6000 }); await delay(900); await fits(page, 'ผลหอคอย'); await tap(page, '[data-go="tomodes"]');
+        await page.tap('.is-daily [data-go="daily"]'); await waitState(page, 'run'); assert.equal(await page.evaluate(() => window.SoiPlay.meta.ranked), true, 'รอบแรกของวันต้องจัดอันดับ'); await page.evaluate(() => window.SoiPlay.endRun()); await page.waitForSelector('.so-over [data-go="tomodes"]', { timeout: 6000 }); await delay(900); await tap(page, '[data-go="tomodes"]');
+        await page.waitForSelector('[data-go="practice"]', { timeout: 10000 }); await page.tap('[data-tab="awards"]'); await fits(page, 'รางวัล'); await page.tap('[data-tab="map"]');
+
         // 3) หมุนเครื่องจริง → เลิกหมุนภาพ · สลับแท็บ → พักเอง
         await page.evaluate(() => window.SoiUI.playStage('1-1')); await waitState(page, 'run'); await page.setViewportSize({ width: 844, height: 390 }); await delay(500);
         assert.equal(await page.evaluate(() => window.SoiPlay.rotated), false); await fits(page, '844x390'); await fight(page, 200); await shot(page, 'battle-844');

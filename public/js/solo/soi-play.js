@@ -84,13 +84,17 @@
         sweep('gun', E.gun.lastElementChild, g.shots ? 0 : 1 - done, g.shots ? 0 : wait);
         put('gunsec', g.shots && !full ? `+1 ใน ${Math.ceil(wait / HZ)}` : full ? 'เต็ม' : '', v => { E.gun.querySelector('em').textContent = v; });
     }
+    const CART_ICON = { 1: 'wheel', 2: 'gas', 3: 'cannon', 4: 'pan', 5: 'cart' }; // ของที่ได้จากการอัปเกรดครั้งถัดไป
     function hud(force) {
         if (!g) return;
         if (force) cache = {};
-        const money = Math.floor(g.money), price = D.WALLET.price[g.wallet], noUp = price === undefined || g.tw.noincome;
+        const money = Math.floor(g.money), up = C.cartInfo(g);
         text(E.money, 'money', money); text(E.cap, 'cap', '/' + Math.round(g.cap));
-        put('price', noUp ? -1 : price, v => { E.price.innerHTML = v < 0 ? (g.tw.noincome ? A.icon('lock', 14) : 'MAX') : A.icon('up', 12) + v; });
-        put('upok', !noUp && g.money >= price, v => { E.up.classList.toggle('is-ready', v); E.up.setAttribute('aria-disabled', String(!v)); });
+        put('price', up.price === null ? -1 : up.price, v => {
+            E.price.innerHTML = v < 0 ? 'MAX' : A.icon(CART_ICON[up.level] || 'up', 18) + v; E.up.setAttribute('aria-label', v < 0 ? 'รถเข็นเลเวลสูงสุด' : `อัปเกรดรถเข็นเป็น ${up.next.title} ${v}`);
+            $('soCartLv').innerHTML = Array.from({ length: up.max }, (_, i) => `<i class="${i < up.level ? 'on' : ''}"></i>`).join('');
+        });
+        put('upok', up.can, v => { if (v && !force) bump(E.up, 'is-arrive'); E.up.classList.toggle('is-ready', v); E.up.setAttribute('aria-disabled', String(!v)); });
         for (let i = 0; i < cards.length; i++) {
             const c = g.deck[i], o = cards[i], cost = C.cost(g, i), full = c.cdMax ? clamp(c.cd / c.cdMax, 0, 1) : 0;
             text(o.cost, 'c' + i, cost); sweep('d' + i, o.cd, full, c.cd); put('w' + i, c.cd > 0, v => o.el.classList.toggle('is-cooling', v));
@@ -124,7 +128,7 @@
         Snd.play('no'); bump(cards[i].el, 'is-no'); if (g.money < C.cost(g, i)) bump(E.up, 'is-no'); return false;
     }
     function order(n) { const to = g.order === n ? 0 : n; if (act('order', to)) { Snd.play('order'); Snd.haptic(10); } else Snd.play('no'); }
-    function upgrade() { if (act('upgrade', 0)) { Snd.play('up'); bump(E.up, 'is-sent'); } else { Snd.play('no'); bump(E.up, 'is-no'); } }
+    function upgrade() { const u = C.cartInfo(g); if (act('upgrade', 0)) { Snd.play('up'); Snd.haptic(20); bump(E.up, 'is-sent'); banner(u.next.title, u.next.desc, 'is-good', 1500); } else { Snd.play('no'); bump(E.up, 'is-no'); } }
     function ability() { if (act('ability', 0)) { Snd.play(g.ability.id === 'airhorn' ? 'airhorn' : 'ability'); Snd.haptic([20, 40, 20]); } else { Snd.play('no'); bump($('soAbility'), 'is-no'); } }
     /** เป้าที่ยิงได้ใกล้จุดนี้ที่สุด */
     function solve(x, ln) { const back = Boolean(g.tw.twoside && x < g.cartX); for (const d of [0, 30, -30, 70, -70, 120, 180, 250, -120]) { const s = C.solveAim(g, ln, clamp(x + (back ? -d : d), 10, 985), back); if (s) return { angle: s.angle, power: s.power, x: s.x, lane: ln, back }; } return null; }
@@ -230,7 +234,7 @@
         const L = lesson;
         if (L.tip === 'deploy') {
             if (g.stats.deployed >= 4 && (g.stats.upgrades || g.tick > 900)) { done('deploy'); return; }
-            if (g.stats.deployed < 4) { const i = g.deck.findIndex((c, n) => C.canDeploy(g, n, 0)); point(i >= 0 ? { el: cards[i].el } : null); } else point(g.money >= D.WALLET.price[g.wallet] && g.stats.deployed >= 4 ? { el: E.up } : null);
+            if (g.stats.deployed < 4) { const i = g.deck.findIndex((c, n) => C.canDeploy(g, n, 0)); point(i >= 0 ? { el: cards[i].el } : null); } else point(C.cartInfo(g).can && g.stats.deployed >= 4 ? { el: E.up } : null);
         } else if (L.tip === 'fire') {
             if (L.hit) { done('fire'); return; }
             const f = g.shots ? nearestFoe() : null; point(f && f.x < 900 ? { el: E.gun } : null, f ? { x: scene.px(f.x), y: scene.ly(f.lane === 1 ? 1 : 0) - 20 } : null);
@@ -296,7 +300,7 @@
         $('soLoad').hidden = true; scene.resize(box.w, box.h); hud(true); lastT = performance.now(); savedAt = lastT; raf = requestAnimationFrame(frame);
         if (g.offer) { state = 'run'; offer(); }
         else if (o.paused || document.hidden) { state = 'run'; scene.frame(1, 0, 0); pause(); }
-        else { state = 'run'; const tw = Object.keys(g.tw).find(k => D.TWISTS[k]); banner(g.stage.title || (g.mode === 'tower' ? `ชั้น ${g.floor}` : `ยก ${g.floor}`), tw ? D.TWISTS[tw].title : '', '', 1500); keep(); }
+        else { state = 'run'; const tw = Object.keys(g.tw).find(k => D.TWISTS[k]); banner(g.stage.title || (g.mode === 'tower' ? `ชั้น ${g.floor}` : `ยก ${g.floor}`), tw && D.TWISTS[tw].title !== g.stage.title ? D.TWISTS[tw].title : '', '', 1500); keep(); }
     }
     function stop() { cancelAnimationFrame(raf); clearTimeout(overTimer); cancelDrag(); point(null); Snd.stop(); g = null; meta = null; state = 'idle'; lesson = null; $('soBanner').classList.remove('show'); }
     /** ออกไปหน้าหลัก · forget = ทิ้งรอบที่ค้างด้วย */

@@ -158,14 +158,18 @@
         // ---------- รถเข็น ฐานผี ----------
         function animProp(type, look, name, t) { const e = A.sprite(type, look); if (!e) return null; const l = e.anims[name] || e.anims.idle; return { e, r: l[Math.min(l.length - 1, name === 'idle' ? loop(l.length, 5) : Math.floor(t))] }; }
         function muzzle(angle) { const m = A.cart.mount.s0, a = (angle === undefined ? lastAngle : angle) * Math.PI / 180, K = k * CART_K, X = px(g.cartX), Y = sy(0); return { x: X + (m[0] + Math.cos(a) * A.cart.muzzle) * K, y: Y + (m[1] - Math.sin(a) * A.cart.muzzle) * K }; }
-        const CART_K = 0.86; let lastAngle = 32;
+        const CART_K = 0.86, GUN = [60, -42]; let upT = -9, gunT = -9, gunA = 0; let lastAngle = 32;
         function cartDraw() {
-            const f = g.cart / g.cartMax, look = f > 0.6 ? 's0' : f > 0.3 ? (A.entry('cart', 's1') && A.sets.props.cart.s1 ? 's1' : 's0') : 's2', X = px(g.cartX), Y = sy(0) - 2 * k, K = k * CART_K, shake = now - cartHit < 0.25 && !reduced.matches ? Math.sin(now * 80) * 2 * k : 0;
+            const f = g.cart / g.cartMax, look = f > 0.6 ? 's0' : f > 0.3 ? (A.entry('cart', 's1') && A.sets.props.cart.s1 ? 's1' : 's0') : 's2', X = px(g.cartX), Y = sy(0) - 2 * k, lv = g.wallet || 0, pop = now - upT < 0.45 ? Math.sin((now - upT) / 0.45 * Math.PI) * 0.1 : 0, K = k * CART_K * (1 + lv * 0.014 + pop), shake = now - cartHit < 0.25 && !reduced.matches ? Math.sin(now * 80) * 2 * k : 0;
             const o = animProp('cart', look, now - cartHit < 0.2 ? 'hit' : 'idle', (now - cartHit) * 10); if (!o) return;
+            if (lv > 1) { const R = (74 + lv * 8) * K; c.globalAlpha = 0.1 + lv * 0.05; c.drawImage(glow(lv >= 5 ? '#ffc21a' : '#ff4f9a'), X - R, Y - 62 * K - R, R * 2, R * 2); c.globalAlpha = 1; }
             c.globalAlpha = 0.6; c.drawImage(shadow, X - 78 * K, Y - 12 * K, 156 * K, 28 * K); c.globalAlpha = 1;
             A.draw(c, o.e, o.r, X + shake, Y, K, false);
             const m = A.cart.mount[look] || A.cart.mount.s0, a = (aimShot ? aimShot.angle : lastAngle) * Math.PI / 180, back = aimShot && aimShot.back, gun = animProp('cannon', 'base', now - fireT < 0.3 ? 'fire' : 'idle', (now - fireT) * 10);
             if (gun) { const kick = now - fireT < 0.18 ? -7 * K * (1 - (now - fireT) / 0.18) : 0; c.save(); c.translate(X + m[0] * K * (back ? -1 : 1) + shake, Y + m[1] * K); if (back) c.scale(-1, 1); c.rotate(-a); A.draw(c, gun.e, gun.r, kick, 0, K, false); c.restore(); }
+            const side = D.CART[lv] ? D.CART[lv].gun : 0, mini = side && A.entry('cannon', 'base'); // ปืนข้างรถ (ตั้งแต่เลเวล 4)
+            if (mini) { const list2 = mini.anims.idle, t = now - gunT, kick = t < 0.12 ? -8 * K * (1 - t / 0.12) : 0; c.save(); c.translate(X + GUN[0] * K + shake, Y + GUN[1] * K); c.rotate(gunA); A.draw(c, mini, list2[0], kick, 0, K * (side > 1 ? 0.72 : 0.6), false); c.restore(); }
+            if (lv) { const w = 38 * k, bx = X - 14 * K, by = Y - 7 * k; c.fillStyle = lv >= 5 ? '#ffc21a' : '#e11d33'; c.beginPath(); c.roundRect(bx, by, w, 17 * k, 8 * k); c.fill(); c.fillStyle = lv >= 5 ? '#2a1650' : '#ffffff'; c.font = `700 ${12 * k}px 'Chakra Petch', sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Lv ' + (lv + 1), bx + w / 2, by + 9 * k); }
             if (f < 0.35) for (let i = 0; i < 3; i++) { const t = (now * 0.7 + i / 3) % 1; c.globalAlpha = 0.5 * (1 - t); c.fillStyle = '#aab2e8'; c.beginPath(); c.arc(X - (20 - i * 18) * K, Y - (110 + t * 46) * K, (7 + t * 9) * K, 0, TAU); c.fill(); } c.globalAlpha = 1;
         }
         function gateDraw() {
@@ -363,14 +367,17 @@
             case 'train': trainT = now; trainX = e.x; shake(0.8, 4); break;
             case 'zap': zapT = now; for (let i = 0; i < 6; i++) burst(px(e.x0 + (e.x1 - e.x0) * (i + 0.5) / 6), ly(1) - 12 * k, 4, ['#ffe14a', '#ffffff'], 130, 4); break;
             case 'wind': windV = e.v; break;
+            case 'upgrade': upT = now; word(px(g.cartX) + 10 * k, ly(0) - 150 * k, e.title, '#ffd23a', true); for (let i = 0; i < 2; i++) ring(px(g.cartX), ly(0) - 50 * k, (90 + i * 60) * k, '#ffd23a', false, 0.5 + i * 0.12); burst(px(g.cartX), ly(0) - 70 * k, 16, ['#ffe14a', '#ffffff', '#ff5fb0'], 190, 5); break;
+            case 'gun': { const K = k * CART_K, x0 = px(g.cartX) + GUN[0] * K, y0 = sy(0) + GUN[1] * K, x1 = v.x || px(e.x), y1 = v.id ? v.y - v.h * 0.45 : ly(e.lane) - 26 * k; gunT = now; gunA = Math.atan2(y1 - y0, x1 - x0); for (let i = 0; i < (e.n || 1); i++) shots2.push({ x0: x0 + Math.cos(gunA) * 34 * K, y0: y0 + Math.sin(gunA) * 34 * K, x1, y1: y1 + (i ? 9 * k : 0), t: -i * 0.06 }); break; }
             case 'bolt': { const x = v.x; bolts.push({ x, y: v.y, t: 0 }); burst(x, v.y - v.h * 0.3, 6, ['#ffe14a', '#ffffff'], 140, 4); break; }
             case 'ability': if (e.id === 'airhorn' || e.id === 'neon') { for (let i = 0; i < 3; i++) ring(px(g.cartX) + 60 * k, ly(0) - 70 * k, (240 + i * 190) * k, e.id === 'neon' ? '#ff5fd0' : '#ffffff', false, 0.7 + i * 0.12); shake(0.35, 5); if (e.id === 'neon') flashT = 0.25; } else g.A.forEach(u => { const w = views.get(u.id); if (w) ring(w.x, w.y - w.h * 0.4, 40 * k, e.id === 'feast' ? '#7fe8ff' : '#ffe14a'); }); break;
             case 'surgeWave': shake(0.35, 6); for (let i = 0; i < 2; i++) ring(px(980), ly(0) - 70 * k, (200 + i * 80) * k, '#ff3f7a', false, 0.6); break;
             case 'stage': views.clear(); corpses = []; windV = 0; if (sceneKey !== g.stage.bg) paint(); break;
             }
         }
-        const gateNum = { id: 3, x: 0, y: 0, h: 0, num: null }; let splats = [], bolts = [];
+        const gateNum = { id: 3, x: 0, y: 0, h: 0, num: null }; let splats = [], bolts = [], shots2 = [];
         function splatDraw(dt) { const e = A.sprite('dishes', 'base'); for (let i = splats.length - 1; i >= 0; i--) { const o = splats[i]; o.t += dt; const l = e && e.anims[o.dish + '-hit'], f = o.t / 0.5; if (f >= 1 || !l) { splats.splice(i, 1); continue; } c.globalAlpha = f > 0.6 ? (1 - f) / 0.4 : 1; A.draw(c, e, l[Math.min(l.length - 1, Math.floor(f * l.length))], o.x, o.y, o.K, false); c.globalAlpha = 1; }
+            for (let i = shots2.length - 1; i >= 0; i--) { const o = shots2[i]; o.t += dt; const f = clamp(o.t / 0.16, 0, 1), b = Math.max(0, f - 0.25); if (o.t > 0.18) { shots2.splice(i, 1); burst(o.x1, o.y1, 3, ['#ffe14a', '#ffffff'], 90, 3); continue; } if (o.t < 0) continue; c.strokeStyle = '#ffe14a'; c.lineWidth = 4 * k; c.lineCap = 'round'; c.beginPath(); c.moveTo(o.x0 + (o.x1 - o.x0) * b, o.y0 + (o.y1 - o.y0) * b); c.lineTo(o.x0 + (o.x1 - o.x0) * f, o.y0 + (o.y1 - o.y0) * f); c.stroke(); }
             for (let i = bolts.length - 1; i >= 0; i--) { const o = bolts[i]; o.t += dt; if (o.t > 0.22) { bolts.splice(i, 1); continue; } c.strokeStyle = '#fff7b0'; c.lineWidth = 4 * k; c.beginPath(); c.moveTo(o.x + 14 * k, 0); for (let j = 1; j < 6; j++) c.lineTo(o.x + (j % 2 ? -9 : 9) * k, o.y * j / 6); c.lineTo(o.x, o.y); c.stroke(); } }
         function shake(t, p2) { if (reduced.matches) return; if (p2 >= shakeP || shakeT <= 0) { shakeT = t; shakeP = p2; } }
 
