@@ -23,6 +23,7 @@ def rgb(h): h = h.lstrip('#'); return np.array([lin(int(h[i:i + 2], 16) / 255) f
 def mix(a, b, k):
     a, b = a.lstrip('#'), b.lstrip('#')
     return '#' + ''.join('%02x' % round(int(a[i:i + 2], 16) * (1 - k) + int(b[i:i + 2], 16) * k) for i in (0, 2, 4))
+RECOL = {}                                                                      # colour swaps of the evolution look that is being built
 MATS = {}
 def material(rough=.45, metal=0, emit=0, glass=0):
     key = (rough, metal, emit, glass)
@@ -70,7 +71,7 @@ class Skin:
     def _add(s, fn, lo, hi, col, op, k, loc, rot, w=.022):
         M = CUR[-1] @ Matrix.Translation(loc) @ Euler([math.radians(a) for a in (rot[0], -rot[1], rot[2])], 'XYZ').to_matrix().to_4x4()
         c = [M @ Vector((x, y, z)) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
-        s.prims.append(dict(fn=fn, inv=np.array(M.inverted()), lo=np.min([list(v) for v in c], 0), hi=np.max([list(v) for v in c], 0), col=rgb(col) if col else None, op=op, k=s.k if k is None else k, w=w))
+        s.prims.append(dict(fn=fn, inv=np.array(M.inverted()), lo=np.min([list(v) for v in c], 0), hi=np.max([list(v) for v in c], 0), col=rgb(RECOL.get(col, col)) if col else None, op=op, k=s.k if k is None else k, w=w))
     def ell(s, loc, r, col, rot=(0, 0, 0), k=None, op='add', clip=None, w=.022):
         """ellipsoid; rot = (roll, pitch up, yaw); clip = (min xyz, max xyz) keeps only that box of it"""
         if not hasattr(r, '__len__'): r = (r, r, r)
@@ -166,7 +167,7 @@ class Skin:
 
 # ---------------------------------------------------------------- crisp meshes: eyes, membranes
 class Mesh:
-    def __init__(s, me, col, mat): s.me = me; s.col = col; s.mat = mat; OBJ.append(s)
+    def __init__(s, me, col, mat): s.me = me; s.col = RECOL.get(col, col); s.mat = mat; OBJ.append(s)
     def build(s, root):
         at = s.me.color_attributes.new('col', 'FLOAT_COLOR', 'POINT'); n = len(s.me.vertices); at.data.foreach_set('color', np.tile(np.append(rgb(s.col), 1).astype(np.float32), n))
         s.me.materials.append(material(*s.mat)); o = bpy.data.objects.new('m', s.me); bpy.context.scene.collection.objects.link(o); o.parent = root
@@ -232,19 +233,20 @@ class Pose:
         s.hold = 1; s.spin = s.fx2 = s.ko = 0                                   # thing in the hand, wheels, second effect, knocked out
         s.draw = []; s.t = 0; s.__dict__.update(kw)
 
-for part in ('units', 'enemies', 'bosses', 'props', 'scenes'): exec(compile(open(os.path.join(HERE, f'build-solo-soi-art.{part}.py')).read(), part, 'exec'))
+for part in ('units', 'evos', 'enemies', 'bosses', 'props', 'scenes'): exec(compile(open(os.path.join(HERE, f'build-solo-soi-art.{part}.py')).read(), part, 'exec'))
 
 if __name__ == '__main__':
     S = setup()
     if arg('--scene'): scene_main(S); sys.exit()
+    EVOS = any(l in ('evo', 'A', 'B') for l in arg('--looks', '').split(','))   # bigger pictures for the bigger forms
     todo = arg('--units', ','.join(UNITS)).split(','); t0 = time.time(); times = {}
     for u in todo:
         fn, box = UNITS[u]
         for look in (arg('--looks') or (','.join(l for k, l in PHASES if k == u) if any(k == u for k, _ in PHASES) else 'base')).split(','):
             for anim in (PHASES.get((u, look), list(ANIM.get(u, {}))) if arg('--anims') == 'all' else arg('--anims', 'still').split(',')):
-                frames = animate(u, anim); b = box if anim == 'still' else tuple(v + m for v, m in zip(box, (1.4, 1.5, .4, 1.2)))   # room to move
+                frames = animate(u, anim); bx = tuple(v * 1.22 + .1 for v in box) if EVOS else box; b = bx if anim == 'still' else tuple(v + m for v, m in zip(bx, (1.4, 1.5, .4, 1.2)))   # room to move
                 for i, pose in enumerate(frames):
                     if arg('--frames') and str(i) not in arg('--frames').split(','): continue
-                    t = time.time(); shoot(S, fn, pose, look, os.path.join(OUT, f'{u}-{look}-{anim}-{i}.png'), b, PPU, u in LEFT); times.setdefault(u, []).append(time.time() - t)
+                    t = time.time(); shoot(S, dressed(u, look, fn), pose, look, os.path.join(OUT, f'{u}-{look}-{anim}-{i}.png'), b, PPU, u in LEFT); times.setdefault(u, []).append(time.time() - t)
         print('UNIT', u, 'frames', len(times[u]), 'sec/frame %.1f' % (sum(times[u]) / len(times[u])), flush=True)
-    json.dump(dict(ppu=PPU, boxes={u: ((b[1] + .1, b[0] - .1, *b[2:]) if u in LEFT else b) for u, (_, b) in UNITS.items()}, room=(1.4, 1.5, .4, 1.2), fps=FPS), open(os.path.join(OUT, 'boxes.json'), 'w')); print('TOTAL %.0fs' % (time.time() - t0))
+    json.dump(dict(ppu=PPU, boxes={u: ((b[1] + .1, b[0] - .1, *b[2:]) if u in LEFT else tuple(v * 1.22 + .1 for v in b) if EVOS else b) for u, (_, b) in UNITS.items()}, room=(1.4, 1.5, .4, 1.2), fps=FPS), open(os.path.join(OUT, 'boxes.json'), 'w')); print('TOTAL %.0fs' % (time.time() - t0))
