@@ -24,7 +24,7 @@ ids.forEach((id, i) => {
 fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify(players)); fs.writeFileSync(path.join(DATA_DIR, 'soloStats.json'), JSON.stringify(saves));
 
 async function boot(build) {
-    server = spawn(process.execPath, ['-r', path.join(__dirname, 'marketTestHooks.js'), 'app.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, GAME_DATA_DIR: DATA_DIR, NODE_ENV: 'test', SOLO_PREVIEW: 'market', SOURCE_COMMIT: build, PORT: String(PORT), MONGO_URL: '', MONGODB_URI: '', ALLOW_LEGACY_SOCKET_IDENTITY: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
+    server = spawn(process.execPath, ['-r', path.join(__dirname, 'marketTestHooks.js'), 'app.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, GAME_DATA_DIR: DATA_DIR, NODE_ENV: 'test', SOLO_PREVIEW: '', SOURCE_COMMIT: build, PORT: String(PORT), MONGO_URL: '', MONGODB_URI: '', ALLOW_LEGACY_SOCKET_IDENTITY: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
     server.stderr.on('data', d => { log += d; });
     for (let i = 0; ; i++) { if (server.exitCode !== null) throw new Error('server หยุดเอง ' + log.slice(-400)); try { if ((await fetch(BASE + '/solo/market')).ok) return; } catch (e) { /* ยังไม่ขึ้น */ } if (i > 80) throw new Error('server ไม่ขึ้น ' + log.slice(-400)); await delay(200); }
 }

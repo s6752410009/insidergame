@@ -812,7 +812,6 @@ const GAMES = [
         similar: ['traffic', 'solitaire', 'memory', 'setthi']
     },
     {
-        // ยังอยู่ใน HELD: หน้านี้กับ sitemap ไม่โผล่จนกว่าจะเปิดเกม (ตอนเปิดให้เพิ่มบรรทัดใน public/llms.txt ด้วย)
         id: 'market',
         name: 'ตลาดนัดไม่มีวันหลับ',
         emoji: '🏮',

@@ -48,7 +48,7 @@ const settled = page => page.waitForFunction(() => window.MarketStore.pending ==
 
 (async () => {
     if (await fetch(BASE + '/').then(() => true, () => false)) throw new Error(`port ${PORT} มี server อื่นใช้อยู่ ผลเทสจะเป็นของเครื่องนั้น`);
-    const server = spawn(process.execPath, ['-r', path.join(__dirname, 'marketTestHooks.js'), 'app.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, GAME_DATA_DIR: DATA_DIR, NODE_ENV: 'test', SOLO_PREVIEW: 'market', PORT: String(PORT), MONGO_URL: '', MONGODB_URI: '', ALLOW_LEGACY_SOCKET_IDENTITY: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
+    const server = spawn(process.execPath, ['-r', path.join(__dirname, 'marketTestHooks.js'), 'app.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, GAME_DATA_DIR: DATA_DIR, NODE_ENV: 'test', SOLO_PREVIEW: '', PORT: String(PORT), MONGO_URL: '', MONGODB_URI: '', ALLOW_LEGACY_SOCKET_IDENTITY: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
     let log = ''; server.stderr.on('data', d => { log += d; });
     try {
         for (let i = 0; ; i++) { if (server.exitCode !== null) throw new Error('server หยุดเอง (port ชน?) ' + log.slice(-400)); try { if ((await fetch(BASE + '/solo/market')).ok) break; } catch (e) { /* ยังไม่ขึ้น */ } if (i > 60) throw new Error('server ไม่ขึ้น ' + log.slice(-400)); await delay(250); }

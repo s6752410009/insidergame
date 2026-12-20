@@ -23,7 +23,7 @@ let BASE, child;
 const freePort = () => new Promise(resolve => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 async function boot(extra) {
     const port = await freePort(); BASE = `http://127.0.0.1:${port}`; let out = '';
-    const env = { ...process.env, PORT: String(port), MONGO_URL: '', MONGODB_URI: '', NODE_ENV: 'test', ALLOW_LEGACY_SOCKET_IDENTITY: '1', SOLO_PREVIEW: 'market', SOLO_STATS_FILE: saveFile, WALLETS_FILE: path.join(DATA_DIR, 'wallets.json'), ...(extra || {}) };
+    const env = { ...process.env, PORT: String(port), MONGO_URL: '', MONGODB_URI: '', NODE_ENV: 'test', ALLOW_LEGACY_SOCKET_IDENTITY: '1', SOLO_PREVIEW: '', SOLO_STATS_FILE: saveFile, WALLETS_FILE: path.join(DATA_DIR, 'wallets.json'), ...(extra || {}) };
     child = spawn(process.execPath, ['-r', path.join(__dirname, 'marketTestHooks.js'), path.join(__dirname, '..', 'app.js')], { cwd: path.join(__dirname, '..'), env, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.on('data', c => { out += c; }); child.stderr.on('data', c => { out += c; }); child.logs = () => out;
     const limit = Date.now() + 40000;
@@ -52,11 +52,10 @@ function client() {
 
 (async () => {
     try {
-        // ปิดอยู่ตามปกติ: ไม่มีในหน้า /solo ไม่มีหน้า ไม่มี API
-        await boot({ SOLO_PREVIEW: '' });
+        // เปิดให้ผู้เล่นแล้ว: อยู่ในหน้า /solo มีหน้า มี API และอยู่ใน sitemap โดยไม่ต้องตั้ง SOLO_PREVIEW
+        await boot();
         const guest = client(); await guest.login(randomUUID());
-        assert.ok(!(await guest.call('GET', '/solo')).text.includes('ตลาดนัดไม่มีวันหลับ')); assert.equal((await guest.call('GET', api + '/state')).status, 404); assert.equal((await guest.call('POST', api + '/open', { openId: randomUUID() })).status, 404); assert.ok(!(await guest.call('GET', '/sitemap.xml')).text.includes('/solo/market'));
-        await stop(); await boot();
+        assert.ok((await guest.call('GET', '/solo')).text.includes('ตลาดนัดไม่มีวันหลับ')); assert.equal((await guest.call('GET', '/solo/market')).status, 200); assert.equal((await guest.call('GET', api + '/state')).status, 200); assert.ok((await guest.call('GET', '/sitemap.xml')).text.includes('/solo/market'));
 
         const anon = client(); assert.equal((await anon.call('POST', api + '/open', { openId: randomUUID() })).json.code, 'identity');
         const a = client(); await a.login(randomUUID());

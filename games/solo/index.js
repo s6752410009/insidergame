@@ -31,7 +31,7 @@ const path = require('path');
 const GAMES = new Map();
 // เกมที่ยังไม่เปิดให้ผู้เล่น (meta.preview = true หรืออยู่ใน HELD): ไม่มีในหน้า /solo, ไม่มี URL, ไม่มี API
 // เปิดเฉพาะเครื่องที่ตั้ง SOLO_PREVIEW=<id>[,<id>...] · จะเปิดจริง = เอา id ออกจาก HELD
-const HELD = ['market'];
+const HELD = [];
 const PREVIEW = String(process.env.SOLO_PREVIEW || '').split(',').map(id => id.trim()).filter(Boolean);
 const open = meta => PREVIEW.includes(meta.id) || !(meta.preview || HELD.includes(meta.id));
 
