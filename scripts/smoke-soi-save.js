@@ -156,6 +156,27 @@ test('I2: kept engines are intact and the released one is kept', () => {
     if (require('../games/solo').getSoloGame('soi')) assert.ok(kept.includes(E.current.ver), 'soi is open to players: run `npm run soi:keep-engine` and commit, so the next balance change can still check runs played on this engine');
 });
 
+test('N2: keep-engine deletes nothing unless it knows what origin/main has released', () => {
+    const { execFileSync, spawnSync } = require('child_process'), root = path.join(__dirname, '..'), top = fs.mkdtempSync(path.join(os.tmpdir(), 'soi-keep-')), env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+    try {
+        const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.test', ...a], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+        const HOME = 'public/js/solo', DIR = HOME + '/soi-engines', FILES = ['defs', 'stages', 'core', 'progress'].map(n => `${HOME}/soi-${n}.js`), origin = path.join(top, 'origin.git'), mine = path.join(top, 'mine'), other = path.join(top, 'other');
+        fs.mkdirSync(mine); git(top, 'init', '-q', '--bare', '-b', 'main', origin); git(mine, 'init', '-q', '-b', 'main');
+        for (const f of ['scripts/keep-soi-engine.js', 'games/solo/lib/soiEngines.js', ...FILES]) { fs.mkdirSync(path.dirname(path.join(mine, f)), { recursive: true }); fs.copyFileSync(path.join(root, f), path.join(mine, f)); }
+        const keep = dir => spawnSync(process.execPath, ['scripts/keep-soi-engine.js'], { cwd: dir, env, encoding: 'utf8' }), commit = dir => { git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'x'); }, list = dir => JSON.parse(fs.readFileSync(path.join(dir, DIR, 'versions.json'), 'utf8'));
+        const tune = (dir, n) => fs.appendFileSync(path.join(dir, FILES[0]), `\n// ${n}\n`), folders = dir => fs.readdirSync(path.join(dir, DIR)).sort();
+        const refuses = (dir, why) => { const was = folders(dir), r = keep(dir); assert.notEqual(r.status, 0, why + ' must stop: ' + r.stdout); assert.match(r.stderr, /origin\/main/, why); assert.deepEqual(folders(dir), was, why + ' must change nothing'); };
+        fs.mkdirSync(path.join(mine, DIR, '0123456789ab'), { recursive: true }); refuses(mine, 'no origin'); fs.rmSync(path.join(mine, DIR), { recursive: true });
+        git(mine, 'remote', 'add', 'origin', origin); commit(mine); git(mine, 'push', '-q', 'origin', 'main'); git(mine, 'update-ref', '-d', 'refs/remotes/origin/main');
+        let r = keep(mine); assert.equal(r.status, 0, 'the first release has no list yet: ' + r.stderr); const [v1] = list(mine); commit(mine); git(mine, 'push', '-q', 'origin', 'main');
+        git(top, 'clone', '-q', origin, other); tune(other, 2); r = keep(other); assert.equal(r.status, 0, r.stderr); const v2 = list(other)[1]; assert.deepEqual(list(other), [v1, v2]); commit(other); git(other, 'push', '-q', 'origin', 'main');
+        tune(mine, 3); refuses(mine, 'a release this branch does not have'); // origin/main ในเครื่องยังเก่า: ต้องรู้เองว่ามีรุ่นใหม่กว่า
+        fs.rmSync(path.join(mine, DIR, v1), { recursive: true }); git(mine, 'checkout', '-q', '--', DIR); git(mine, 'checkout', '-q', 'origin/main', '--', DIR); r = keep(mine); assert.equal(r.status, 0, r.stderr); assert.deepEqual(list(mine).slice(0, 2), [v1, v2]); assert.equal(list(mine).length, 3); assert.deepEqual(folders(mine), [...list(mine), 'versions.json'].sort());
+        git(mine, 'remote', 'set-url', 'origin', path.join(top, 'gone.git')); refuses(mine, 'origin cannot be reached');
+        git(mine, 'remote', 'set-url', 'origin', origin); fs.writeFileSync(path.join(other, DIR, 'versions.json'), 'oops'); commit(other); git(other, 'push', '-q', 'origin', 'main'); refuses(mine, 'an unreadable list');
+    } finally { fs.rmSync(top, { recursive: true, force: true }); }
+});
+
 // ---------- I3: หอคอย ----------
 svc('I3: a tower run finished days later, after starts elsewhere, still counts', NOON, async s => {
     const g = await tower(s, 'p', 'run-tow-a'); s.pass(13 * HOUR); const h = await tower(s, 'p', 'run-tow-b'); s.pass(5 * DAY);

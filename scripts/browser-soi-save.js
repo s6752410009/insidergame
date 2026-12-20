@@ -28,17 +28,25 @@ const OLD = (() => {
     FILES.forEach(f => { let t = fs.readFileSync(path.join(HOME, f), 'utf8'); if (f === 'soi-defs.js') t = t.replace(/(foe\('shade'[^\n]*?\bhp: )(\d+)/, (m, a) => a + 140); fs.writeFileSync(path.join(tmp, f), t); });
     const ver = versionOf(tmp); fs.renameSync(tmp, path.join(ARCHIVE, ver)); assert.notEqual(ver, current.ver); return { ver, C: require(path.join(ARCHIVE, ver, 'soi-core.js')) };
 })();
+// รุ่นที่เก็บไว้จริงทุกรุ่น + รุ่นที่หน้าเว็บนี้ใช้ไม่ได้ (ไม่มีฟังก์ชันที่หน้าเรียก / ไฟล์หาย)
+const REAL = path.join(HOME, 'soi-engines'), KEPT = fs.existsSync(REAL) ? fs.readdirSync(REAL).filter(n => fs.statSync(path.join(REAL, n)).isDirectory()) : [];
+KEPT.forEach(v => fs.cpSync(path.join(REAL, v), path.join(ARCHIVE, v), { recursive: true }));
+const BROKEN = '00000000bad1', HALF = '00000000bad2';
+[BROKEN, HALF].forEach(v => fs.cpSync(HOME, path.join(ARCHIVE, v), { recursive: true, filter: f => f === HOME || FILES.includes(path.basename(f)) }));
+(f => { const was = fs.readFileSync(f, 'utf8'), t = was.replace('normalize, isUnlocked,', 'normalize,'); assert.notEqual(t, was); fs.writeFileSync(f, t); })(path.join(ARCHIVE, BROKEN, 'soi-progress.js'));
+fs.rmSync(path.join(ARCHIVE, HALF, 'soi-core.js'));
 /** ชนะ 1-1 บนรุ่นก่อน และเล่นซ้ำบนรุ่นนี้ไม่ผ่าน */
 const oldWin = () => { const d = P.normalize(null); for (let i = 0; i < 80; i++) { const seed = 'old' + i, g = OLD.C.createGame(P.buildRun(d, { mode: 'campaign', stageId: '1-1', seed, deck: d.deck, dish: 'chilli', ability: 'airhorn' }).run), b = A.PROFILES.expert(seed); while (!g.over) { b.tick(g); OLD.C.step(g); } const run = JSON.parse(JSON.stringify(OLD.C.exportRun(g, 'x'))), r = C.createReplay(run); while (!r.run(5000)); if (g.over === 'win' && r.error === 'rejected') return { run, ticks: g.tick }; } throw new Error('no old win'); };
 
 async function device(id) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     await ctx.addInitScript(() => { delete Element.prototype.requestFullscreen; try { sessionStorage.setItem('insiderPromoSeen', '1'); } catch (e) { /* ignore */ } });
-    await ctx.route('**/js/solo/soi-engines/**', r => { const [ver, f] = new URL(r.request().url()).pathname.split('/').slice(-2); r.fulfill({ contentType: 'text/javascript; charset=utf-8', body: fs.readFileSync(path.join(ARCHIVE, ver, f)) }); });
+    await ctx.route('**/js/solo/soi-engines/**', r => { const [ver, f] = new URL(r.request().url()).pathname.split('/').slice(-2); r.fulfill({ contentType: 'text/javascript; charset=utf-8', body: fs.existsSync(path.join(ARCHIVE, ver, f)) ? fs.readFileSync(path.join(ARCHIVE, ver, f)) : '', status: fs.existsSync(path.join(ARCHIVE, ver, f)) ? 200 : 404 }); });
     const page = await ctx.newPage(); page.on('pageerror', e => { page.bad = e.message; });
     await page.goto(`${BASE}/?playerId=${id || randomUUID()}`, { waitUntil: 'domcontentloaded' }); await page.goto(BASE + '/solo/soi', { waitUntil: 'domcontentloaded' }); await ready(page); return page;
 }
 const ready = page => page.waitForSelector('html.so-ready', { timeout: 20000 });
+const loadsOf = page => { const l = []; page.on('request', r => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) l.push(r.url()); }); return l; };
 const reload = async page => { await page.reload({ waitUntil: 'domcontentloaded' }); await ready(page); };
 const state = page => page.evaluate(() => fetch('/api/solo/soi/state').then(r => r.json()));
 const waitState = (page, s) => page.waitForFunction(x => window.SoiPlay.state === x, s, { timeout: 25000 });
@@ -63,6 +71,35 @@ const CASES = {
         await page.evaluate(log => { const g = window.SoiPlay.game, C = window.SoiCore; let i = 0; for (;;) { while (i < log.length && log[i][0] === g.tick) { C.act(g, log[i][1], log[i][2]); i++; } if (i >= log.length && g.tick > (log[log.length - 1] || [0])[0] + 5 || g.over) break; C.step(g); } }, w.run.log.filter(e => e[0] >= at));
         await tap(page, '[data-go="resume"]'); await waitState(page, 'over'); await page.waitForFunction(() => window.SoiStore.pending() === 0, null, { timeout: 15000 });
         assert.equal((await state(page)).data.stages['1-1'].wins, 1); await reload(page); assert.equal(await page.evaluate(() => window.SOI_BOOT.engine), current.ver); assert.notEqual(await page.evaluate(() => window.SoiDefs.ENEMIES.shade.hp), 140);
+    },
+    async 'kept-engines'() { // N1: หน้าเว็บของรุ่นนี้ต้องเล่นศึกที่ค้างบนเครื่องรุ่นที่เก็บไว้จริงได้ทุกรุ่น: เปิด เล่นต่อ ออกหน้าหลัก ทุกแท็บ
+        for (const ver of KEPT) {
+            const page = await device(), E = require('../games/solo/lib/soiEngines').get(ver), P2 = E.P, g = E.C.createGame(P2.buildRun(P2.normalize(null), { mode: 'campaign', stageId: '1-1', seed: 'kept', deck: P2.normalize(null).deck, dish: 'chilli', ability: 'airhorn' }).run);
+            while (g.tick < 300) E.C.step(g); assert.ok(!g.over); await putSaved(page, { v: 1, ver, run: E.C.exportRun(g, 'run-kept-1'), tick: 300, meta: { runId: 'run-kept-1', mode: 'campaign', stageId: '1-1' } });
+            const loads = loadsOf(page); await reload(page); await waitState(page, 'pause'); assert.equal(await page.evaluate(() => window.SOI_BOOT.engine), ver); assert.equal(loads.length, 1, ver + ' เปิดได้ในครั้งเดียว');
+            await tap(page, '[data-go="resume"]'); await page.waitForFunction(() => window.SoiPlay.game.tick > 360, null, { timeout: 15000 }); await tap(page, '#soPause'); await waitState(page, 'pause'); await tap(page, '[data-go="leave"]');
+            for (const t of await page.locator('#soNav [data-tab]').evaluateAll(l => l.map(b => b.dataset.tab))) { await page.tap(`[data-tab="${t}"]`); await delay(150); } assert.equal(page.bad, undefined, ver); await page.context().close();
+        }
+        console.log('     รุ่นที่เก็บไว้จริง: ' + (KEPT.join(', ') || 'ยังไม่มี'));
+    },
+    async 'broken-battle'() { // N1: เครื่องรุ่นก่อนที่หน้านี้ใช้ไม่ได้ = โหลดใหม่ด้วยรุ่นปัจจุบันครั้งเดียว บอก แล้วเล่นได้ปกติ
+        for (const [ver, most] of [[BROKEN, 2], [HALF, 3]]) {
+            const page = await device(), w = oldWin(), at = w.ticks - 1; await putSaved(page, { v: 1, ver, run: { ...w.run, runId: 'run-brokenbattle', log: w.run.log.filter(e => e[0] < at) }, tick: at, meta: { runId: 'run-brokenbattle', mode: 'campaign', stageId: '1-1' } });
+            const loads = loadsOf(page); await page.reload({ waitUntil: 'domcontentloaded' }); assert.match(await sheet(page, 'อัปเดต'), /ด่าน 1-1 ต้องเริ่มใหม่/); assert.equal(await page.evaluate(() => window.SOI_BOOT.engine), current.ver); await delay(2500); assert.ok(loads.length <= most, `${ver}: โหลด ${loads.length} ครั้ง`); assert.equal(new URL(page.url()).search, '');
+            await page.tap('.so-sheet [data-go="play"]'); await waitState(page, 'run'); await page.context().close();
+        }
+    },
+    async 'broken-tower'() { // N1: หอคอยบนเครื่องที่ใช้ไม่ได้ ยังได้คะแนนส่วนที่ตรวจแล้ว
+        const page = await device(); await startTower(page); await play(page, 900); await tap(page, '#soPause'); await waitState(page, 'pause'); const id = (await saved(page)).meta.runId; await delay(800);
+        await putSaved(page, { ...(await saved(page)), ver: BROKEN }); await page.evaluate(() => { window.SoiStore.saveRun = () => {}; }); const loads = loadsOf(page); await page.reload({ waitUntil: 'domcontentloaded' });
+        const text = await sheet(page, 'นับให้แล้ว'); await shot(page, 'broken-tower'); const rec = (await state(page)).data.recent.find(r => r.runId === id); assert.ok(rec && rec.cut && rec.score > 0); assert.ok(text.includes(rec.score.toLocaleString('en-US')), text); assert.equal(loads.length, 2); assert.equal(await saved(page), null);
+    },
+    async 'broken-offline'() { // N1: นับคะแนนไม่ได้เพราะเน็ตหลุด: บอก ไม่วนโหลด รอบยังอยู่ แล้วนับได้เมื่อเน็ตกลับมา · รายการภาพโหลดไม่ได้ ไม่ใช่ความผิดของเครื่องเกม
+        const page = await device(); await startTower(page); await play(page, 900); await tap(page, '#soPause'); await waitState(page, 'pause'); await delay(800); await putSaved(page, { ...(await saved(page)), ver: BROKEN }); await page.evaluate(() => { window.SoiStore.saveRun = () => {}; });
+        let off = true; await page.route('**/api/solo/soi/close', r => off ? r.abort() : r.continue()); const loads = loadsOf(page); await page.reload({ waitUntil: 'domcontentloaded' }); await sheet(page, 'ยังนับไม่ได้'); await delay(2500); assert.equal(loads.length, 2); assert.ok(await saved(page));
+        off = false; await page.tap('.so-sheet [data-go="continue"]'); await sheet(page, 'นับให้แล้ว');
+        const p2 = await device(), w = oldWin(), at = Math.floor(w.ticks * 0.6); await putSaved(p2, { v: 1, ver: OLD.ver, run: { ...w.run, runId: 'run-noart', log: w.run.log.filter(e => e[0] < at) }, tick: at, meta: { runId: 'run-noart', mode: 'campaign', stageId: '1-1' } });
+        await p2.route('**/soi/manifest.json*', r => r.abort()); const n = loadsOf(p2); await p2.reload({ waitUntil: 'domcontentloaded' }); await p2.waitForSelector('#soReload', { timeout: 15000 }); await delay(2500); assert.equal(n.length, 1); await p2.unroute('**/soi/manifest.json*'); await p2.tap('#soReload'); await waitState(p2, 'pause'); assert.equal(await p2.evaluate(() => window.SoiPlay.game.tick), at, 'ศึกเดิมยังเล่นต่อได้');
     },
     async 'queued-win'() { // I2: ชัยชนะที่รอส่งจากก่อน deploy
         const page = await device(), w = oldWin(), result = { ...C.result(C.createGame(P.buildRun(P.normalize(null), { mode: 'campaign', stageId: '1-1', seed: 'a', deck: ['dog'], dish: 'chilli', ability: 'airhorn' }).run)), win: true, score: 1 };

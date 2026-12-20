@@ -70,11 +70,22 @@
     }).replace(/</g, '\\u003c') %>;
 </script>
 <script>
-    /* ศึกที่ค้างเล่นด้วยเครื่องเกมรุ่นก่อน: โหลดรุ่นนั้นมาเล่นต่อให้จบ (มีเฉพาะรุ่นที่ server ยังเก็บไว้) */
+    /* ศึกที่ค้างเล่นด้วยเครื่องเกมรุ่นก่อน: โหลดรุ่นนั้นมาเล่นต่อให้จบ (มีเฉพาะรุ่นที่ server ยังเก็บไว้)
+       หน้านี้ใช้รุ่นนั้นไม่ได้ (เปิดไม่ถึง so-ready) = ไป ?engine=now ใช้รุ่นปัจจุบัน ซึ่งนับส่วนที่ตรวจแล้วและบอกผู้เล่นเอง
+       ที่อยู่หน้าเป็นตัวบอกว่าลองแล้ว จึงไม่วนแม้เครื่องจำอะไรไม่ได้ · ไฟล์โหลดไม่มาอาจแค่เน็ตสะดุด: ลองรุ่นเดิมอีกครั้งก่อน (?engine=retry) */
     (function (B) {
-        var dir = '/js/solo/', ver = null;
+        var dir = '/js/solo/', ver = null, tried = (/[?&]engine=(now|retry)\b/.exec(location.search) || [])[1], left = false;
+        if (tried) { try { history.replaceState(null, '', location.pathname); } catch (e) { /* แค่ความสวยของที่อยู่ */ } }
         try { ver = JSON.parse(localStorage.getItem('soi:run:v1')).ver; } catch (e) { /* ไม่มีศึกค้าง */ }
-        if (ver && ver !== B.engine && B.engines.indexOf(ver) >= 0) { B.engine = ver; B.old = true; dir += 'soi-engines/' + ver + '/'; }
+        if (tried !== 'now' && ver && ver !== B.engine && B.engines.indexOf(ver) >= 0) {
+            B.engine = ver; B.old = true; dir += 'soi-engines/' + ver + '/';
+            var leave = function (how) { if (left || document.documentElement.classList.contains('so-ready')) return; left = true; location.replace(location.pathname + '?engine=' + how); };
+            window.addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT' && e.target.src.indexOf('/js/solo/') > 0) leave(tried ? 'now' : 'retry'); }, true);
+            document.addEventListener('DOMContentLoaded', function () {
+                if (!window.SoiArt) { leave('now'); return; }
+                window.SoiArt.ready.then(function (ok) { if (ok) setTimeout(leave, 1500, 'now'); }); // ภาพโหลดไม่ได้มีหน้าของตัวเองแล้ว
+            });
+        }
         ['defs', 'stages', 'core', 'progress'].forEach(function (n) { document.write('<script src="' + dir + 'soi-' + n + '.js?v=<%= soV %>"><\/script>'); });
     })(window.SOI_BOOT);
 </script>
