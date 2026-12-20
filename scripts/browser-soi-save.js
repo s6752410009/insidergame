@@ -98,8 +98,12 @@ const CASES = {
         const lap = await device(id); await modes(lap); await lap.waitForSelector('[data-go="dailyclose"]'); await lap.tap('[data-go="dailyclose"]'); await lap.tap('[data-go="dailycloseyes"]'); await lap.waitForSelector('[data-go="practice"]'); await shot(lap, 'lost-phone-counted'); assert.match(await lap.locator('.is-daily').textContent(), /นับถึงนาที 0:4\d/);
     },
     async 'closed-elsewhere'() { // I1: หน้าที่เล่นอยู่ต้องรู้ว่ารอบถูกปิดแล้ว
-        const id = randomUUID(), phone = await device(id); await startDaily(phone); await play(phone, 500); await phone.evaluate(() => fetch('/api/solo/soi/state').then(r => r.json()).then(s => fetch('/api/solo/soi/close', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId: s.daily.rankedRunId }) })));
+        const id = randomUUID(), phone = await device(id); await startDaily(phone); await play(phone, 300); await until(async () => (await state(phone)).daily.savedTicks > 0, 'จุดเก็บแรก'); await play(phone, 500); await phone.evaluate(() => fetch('/api/solo/soi/state').then(r => r.json()).then(s => fetch('/api/solo/soi/close', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId: s.daily.rankedRunId }) })));
         await hide(phone); await phone.waitForFunction(() => /ไม่นับ/.test(document.getElementById('soSnack').textContent), null, { timeout: 10000 });
+    },
+    async 'killed-loading'() { // แอปถูกปิดระหว่างโหลดภาพ: ยังไม่ได้เล่น จึงไม่มีจุดเก็บ และเริ่มรอบจัดอันดับต่อได้
+        const page = await device(), ticks = []; page.on('request', r => { if (r.url().endsWith('/checkpoint')) ticks.push(r.postDataJSON().tick); });
+        await startDaily(page); await play(page, 200); await hide(page); await until(async () => (await state(page)).daily.savedTicks >= 200, 'จุดเก็บ'); assert.ok(ticks.length && ticks.every(t => t > 0), 'ส่งจุดเก็บก่อนเริ่มเล่น: ' + ticks);
     },
     async yesterday() { // M4 + M5: กลับมาวันถัดไป บอกครั้งเดียว
         const page = await device(); await startDaily(page); await play(page, 900); await tap(page, '#soPause'); assert.match(await sheet(page, 'พักเกม'), /เล่นให้จบก่อน \d\d:\d\d น\./); await until(async () => (await state(page)).daily.savedTicks >= 900, 'จุดเก็บ');
