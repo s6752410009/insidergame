@@ -57,7 +57,7 @@
         if (g.syn.temple >= 2) m.startShield += 0.7;
         if (g.syn.night >= 2) m.lifesteal += 0.3;
         g.m = m;
-        g.shotMax = m.shots || D.SHOT.max;
+        g.shotMax = (m.shots || D.SHOT.max) + (g.cartLv ? g.cartLv.shots : 0);
         if (g.shots > g.shotMax) g.shots = g.shotMax;
     }
 
@@ -104,11 +104,33 @@
         g.ability = D.ABILITIES[cfg.ability] || D.ABILITIES.airhorn;
         recalcMods(g);
         g.cartMax = Math.round(1000 * g.pow * (1 + g.parts.wheel * D.PARTS.wheel.step));
-        g.cart = g.cartMax;
+        g.cart = g.cartBase = g.cartMax;
         const first = mode === 'tower' ? S.towerFloor(seed, 1, hashString) : mode === 'daily' ? S.dailyRound(seed, 1, hashString) : S.getStage(cfg.stageId, mode === 'hard');
         if (!first) throw new Error('unknown stage');
         startStage(g, first);
         return g;
+    }
+    // ---------- เลเวลรถเข็นในศึก ----------
+    /** g.wallet = เลเวล - 1 · เลือด/เติมกระสุน/ปืนข้าง มาจาก D.CART */
+    function setCart(g, n, fresh) {
+        const was = g.cartMax, L = D.CART[g.off.cart ? 0 : n];
+        g.wallet = n; g.cartLv = L; g.cartMax = Math.round(g.cartBase * (1 + L.hp)); g.gunT = 0;
+        if (fresh) g.cart = g.cart * g.cartMax / was; // ชั้นใหม่เริ่มเลเวล 1 แต่เลือดเหลือสัดส่วนเดิม
+        else g.cart = min(g.cartMax, g.cart + max(0, g.cartMax - was) + (g.m.noRepair ? 0 : g.cartMax * D.CART_FIX));
+    }
+    /** ให้ UI แสดง: เลเวลตอนนี้ ราคา และสิ่งที่จะได้จากเลเวลถัดไป */
+    function cartInfo(g) {
+        const of = function (n) { const L = D.CART[n]; return { level: n + 1, title: L.title, desc: L.desc, income: D.WALLET.income[n], cap: g.stage.cap || D.WALLET.cap[n], cartMax: Math.round(g.cartBase * (1 + L.hp)), reload: L.reload, gun: L.gun, shotMax: (g.m.shots || D.SHOT.max) + L.shots }; };
+        const n = g.wallet, price = D.WALLET.price[n];
+        return { level: n + 1, max: D.CART.length, price: price === undefined ? null : price, can: price !== undefined && g.money >= price, now: of(n), next: price === undefined ? null : of(n + 1) };
+    }
+    function stepGun(g) { // ปืนข้างรถเข็น: ยิงตัวใกล้สุดเอง ทั้งสองเลน
+        const L = g.cartLv; if (!L.gun || ++g.gunT < L.gunEvery) return;
+        let w = null;
+        near(g, 1, -1, g.cartX, D.CART_GUN.range, function (v) { if (!v.fort && v.hide <= 0 && (!w || abs(v.x - g.cartX) < abs(w.x - g.cartX))) w = v; });
+        if (!w) { g.gunT = L.gunEvery; return; }
+        g.gunT = 0; emit(g, { t: 'gun', id: w.id, x: w.x, lane: w.lane, n: L.gun });
+        for (let i = 0; i < L.gun && !w.dead; i++) hurt(g, w, D.CART_GUN.dmg * g.pow, { id: 0, atk: 0, side: 0, dead: false, tr: {}, x: g.cartX, card: null }, 'shot');
     }
     function statMult(lv, evo) { return (1 + D.LEVEL_STEP * (lv - 1)) * (evo >= 2 ? D.EVO_STAT * D.EVO_STAT : evo >= 1 ? D.EVO_STAT : 1); }
     function cardTraits(g, c) {
@@ -125,12 +147,12 @@
         g.spawnI = 0; g.loopN = 0; g.baseStage = 0; g.rage = 0; g.order = 0; g.orderT = 0; g.lastDeployed = null; g.roarT = 0; g.reviveT = 0; g.threadT = 0;
         g.train = g.shrine = g.sale = g.surge = g.lock = g.escort = null;
         g.fx.rain = g.fx.dark = g.fx.heat = g.fx.wind = g.fx.flood = g.fx.floodWarn = 0;
+        setCart(g, 0, true);
         recalcMods(g);
         const tw = {};
         Object.keys(stage.tw || {}).forEach(function (k) { if (!g.off[k]) tw[k] = stage.tw[k]; });
         g.tw = tw;
         g.lanes = stage.lanes; g.cartX = tw.twoside ? tw.twoside.x : 0;
-        g.wallet = 0;
         g.money = (stage.money === undefined ? D.WALLET.start : stage.money) + g.parts.gas * D.PARTS.gas.step + g.m.floorMoney;
         g.cap = capOf(g);
         g.kHp = stage.k * g.m.foeHp; g.kAtk = (1 + (stage.k - 1) * 0.8) * g.m.foeAtk;
@@ -1187,6 +1209,7 @@
         g.income = g.tw.noincome ? 0 : (w.income[g.wallet] * (1 + g.parts.sign * D.PARTS.sign.step) * (g.stage.incomeK || 1) + inc) * m.income + (g.shrine && g.shrine.owner === 1 ? 9 : 0);
         if (g.money < g.cap) g.money = min(g.cap, g.money + g.income / HZ);
         if (g.shots < g.shotMax) { if (++g.shotT >= shotReload(g)) { g.shotT = 0; g.shots++; emit(g, { t: 'ready', what: 'shot' }); } }
+        stepGun(g);
         if (g.abilityT > 0 && --g.abilityT === 0) emit(g, { t: 'ready', what: 'ability' });
         if (g.orderT > 0) g.orderT--;
         if (g.threadT > 0) g.threadT--;
@@ -1271,7 +1294,7 @@
 
     // ---------- การกระทำของผู้เล่น ----------
     /** tick ต่อกระสุน 1 นัด รวมอะไหล่กับของขลังแล้ว (UI ใช้ตัวนี้บอกเวลาที่เหลือ) */
-    function shotReload(g) { return D.SHOT.reload * g.m.reload * (1 - g.parts.barrel * D.PARTS.barrel.step); }
+    function shotReload(g) { return D.SHOT.reload * g.cartLv.reload * g.m.reload * (1 - g.parts.barrel * D.PARTS.barrel.step); }
     /** เวลาที่เหลือของทุกปุ่ม · left = วินาที (ที่ความเร็ว x1), frac = พร้อมแล้วกี่ส่วน 0..1, ready = กดได้ */
     function cooldowns(g) {
         const of = function (ticks, total) { const t = max(0, ticks); return { left: t / HZ, frac: total > 0 ? min(1, max(0, 1 - t / total)) : 1, ready: t <= 0 }; };
@@ -1372,7 +1395,7 @@
         if (g.offer && code !== ACTIONS.relic && code !== ACTIONS.end && code !== ACTIONS.dbgRelic) return false;
         let ok = false;
         if (code === 0) ok = deploy(g, arg % 10, floor(arg / 10));
-        else if (code === 1) { const p = D.WALLET.price[g.wallet]; if (p !== undefined && !g.tw.noincome && g.money >= p) { g.money -= p; g.wallet++; g.stats.upgrades++; g.cap = capOf(g); ok = true; emit(g, { t: 'upgrade', level: g.wallet }); } }
+        else if (code === 1) { const p = D.WALLET.price[g.wallet]; if (p !== undefined && g.money >= p) { g.money -= p; setCart(g, g.wallet + 1, false); recalcMods(g); g.stats.upgrades++; g.cap = capOf(g); ok = true; emit(g, { t: 'upgrade', level: g.wallet, title: g.cartLv.title }); } }
         else if (code === 2) ok = fire(g, arg);
         else if (code === 3) ok = setOrder(g, arg);
         else if (code === 4) ok = ability(g);
@@ -1503,10 +1526,10 @@
         return out;
     }
     function snapshot(g) { // ลายนิ้วมือสถานะ (เทสต์ replay)
-        return JSON.stringify([g.tick, g.money, g.cart, g.base, g.rage, g.rs.a, g.rb.a, g.units.map(function (u) { return [u.id, u.type, u.lane, u.x, u.hp, u.shield, u.stun, u.burn, u.wind]; }), g.projectiles.length, g.zones.length, g.stats]);
+        return JSON.stringify([g.tick, g.money, g.cart, g.cartMax, g.base, g.rage, g.rs.a, g.rb.a, g.units.map(function (u) { return [u.id, u.type, u.lane, u.x, u.hp, u.shield, u.stun, u.burn, u.wind]; }), g.projectiles.length, g.zones.length, g.stats]);
     }
 
     return {
-        HZ, FIELD, ROOF_Y, REAR, ACTIONS, MAX_TICKS, MAX_ACTIONS, BURST, MAX_OURS, hashString, createGame, startStage, step, act, cost, shotReload, cooldowns, canDeploy, trace, solveAim, encodeFire, decodeFire, statMult, elemMult, progress, result, goalValue, checkRun, createReplay, exportRun, pose, posePro, forecast, snapshot, recalcMods
+        HZ, FIELD, ROOF_Y, REAR, ACTIONS, MAX_TICKS, MAX_ACTIONS, BURST, MAX_OURS, hashString, createGame, startStage, step, act, cost, shotReload, cooldowns, cartInfo, canDeploy, trace, solveAim, encodeFire, decodeFire, statMult, elemMult, progress, result, goalValue, checkRun, createReplay, exportRun, pose, posePro, forecast, snapshot, recalcMods
     };
 });

@@ -50,6 +50,19 @@ samples.forEach((cfg, n) => {
 }
 step('determinism and replay');
 
+{ // เลเวลรถเข็น + เวลาที่เหลือ
+    const g = C.createGame({ mode: 'campaign', stageId: '2-1', seed: 'cart', deck: ['dog', 'cat'], dish: 'chilli', ability: 'airhorn', units: {}, parts: {} });
+    let last = C.cartInfo(g), rl = C.shotReload(g); assert.equal(last.level, 1); g.money = 0; assert.equal(C.act(g, 'upgrade', 0), false, 'no money, no upgrade');
+    while (last.next) {
+        g.money = last.price; assert.ok(C.cartInfo(g).can); assert.ok(C.act(g, 'upgrade', 0)); C.step(g); const now = C.cartInfo(g);
+        assert.equal(now.level, last.level + 1); assert.equal(now.now.title, last.next.title); assert.equal(g.cartMax, last.next.cartMax); assert.ok(now.now.income > last.now.income); assert.ok(C.shotReload(g) <= rl);
+        last = now; rl = C.shotReload(g);
+    }
+    assert.equal(last.price, null); assert.equal(last.now.gun, 2); assert.equal(g.shotMax, D.SHOT.max + 1);
+    const cd = C.cooldowns(g); assert.ok(cd.shot.left > 0 && cd.shot.frac >= 0 && cd.shot.frac <= 1 && cd.cards.length === 2);
+}
+step('cart levels');
+
 // ---------- ของปลอม ----------
 const day = new Date('2026-12-20T05:00:00Z'), ctx = { now: day };
 const fresh = P.normalize(null), campaign = (data, stageId, seed, bot) => A.play(P.buildRun(data, { mode: 'campaign', stageId, seed, deck: data.deck, dish: 'chilli', ability: 'airhorn' }).run, bot || 'expert', seed);
@@ -105,8 +118,9 @@ const concurrency = (async () => {
         must(!A.play(cfg, 'idle', 's0').result.win, st.id + ': doing nothing loses');
         const c = A.trial(cfg, 'clumsy', N), d = byDistrict[st.district] || (byDistrict[st.district] = { c: 0, n: 0, bc: 0, bn: 0 }); d.c += c.wins; d.n += N; if (st.boss) { d.bc += c.wins; d.bn += N; }
         if (st.district > 1) A.MINDLESS.forEach(p => {
-            const m = A.trial(cfg, p, M), cap = st.boss ? (M === 3 ? 1 : 1) : M * 0.35; lanes[p] = (lanes[p] || 0) + m.wins;
-            must(m.wins <= Math.max(1, cap), `${st.id}: ${p} wins ${m.wins}/${M}`); must(m.three === 0, `${st.id}: ${p} must not earn three stars`);
+            let m = A.trial(cfg, p, M), n = M; if (m.wins > 1 && M < 20) { n = 20; m = A.trial(cfg, p, n); } // 3 รอบบังเอิญได้ ต้องวัดซ้ำให้แน่
+            const cap = st.boss ? n * 0.1 : n * 0.35; lanes[p] = (lanes[p] || 0) + m.wins;
+            must(m.wins <= Math.max(1, cap), `${st.id}: ${p} wins ${m.wins}/${n}`); must(m.three === 0, `${st.id}: ${p} must not earn three stars`);
         });
     }
     assert.deepEqual(bad, []);

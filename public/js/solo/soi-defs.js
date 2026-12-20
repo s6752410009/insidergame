@@ -326,8 +326,19 @@
 
     // ---------- กระเป๋าเงิน ----------
     const WALLET = {
-        income: [7, 10, 13.5, 17.5, 22, 27], cap: [170, 240, 320, 420, 540, 700], price: [70, 110, 160, 220, 300], start: 80
+        income: [7, 10, 13.5, 17.5, 22, 27], cap: [170, 240, 320, 420, 540, 700], price: [90, 160, 250, 360, 490], start: 80
     };
+    /** อัปเกรดรถเข็นในศึก (คู่กับ WALLET: ช่องที่ n = เลเวล n+1) · hp เทียบเลเวล 1, reload ยิ่งน้อยยิ่งไว, gun = จำนวนนัดของปืนข้างต่อครั้ง */
+    const CART = [
+        { title: 'รถเข็นเก่า', desc: 'เริ่มต้น', hp: 0, reload: 1, gun: 0, gunEvery: 0, shots: 0 },
+        { title: 'ล้อเสริมเหล็ก', desc: 'เลือดรถเข็น +20%', hp: 0.2, reload: 1, gun: 0, gunEvery: 0, shots: 0 },
+        { title: 'เตาแก๊สคู่', desc: 'กระสุนเติมไวขึ้น 20%', hp: 0.2, reload: 0.8, gun: 0, gunEvery: 0, shots: 0 },
+        { title: 'ปืนข้างรถ', desc: 'มีปืนยิงเองใส่ตัวที่เข้าใกล้', hp: 0.35, reload: 0.8, gun: 1, gunEvery: 18, shots: 0 },
+        { title: 'กระทะสามใบ', desc: 'เก็บกระสุนได้เพิ่ม 1 นัด และเติมไวขึ้นอีก', hp: 0.5, reload: 0.65, gun: 1, gunEvery: 18, shots: 1 },
+        { title: 'ป้อมตลาดโต้รุ่ง', desc: 'ปืนข้างยิงทีละ 2 นัด เลือดรถเข็น +80%', hp: 0.8, reload: 0.65, gun: 2, gunEvery: 15, shots: 1 }
+    ];
+    const CART_FIX = 0.08; // ทุกครั้งที่อัปเกรด ซ่อมรถเข็น 8% ด้วย
+    const CART_GUN = { dmg: 13, range: 380 };
     const RAGE_MAX = 100; // พวกเราล้ม = ศัตรูอาฆาต เต็มหลอดมีตัวล้างแค้น
 
     // ---------- อะไหล่รถเข็น ----------
@@ -424,6 +435,6 @@
         HZ, FIELD, ROOF_Y, AIR_Y, ELEMENTS, ELEMENT_IDS, ROLES, STATUSES, COMBOS, CLANS, UNITS: U, UNIT_IDS, SLOTS, MINIONS, LEVEL_MAX, EVO1_LEVEL, EVO2_LEVEL,
         LEVEL_STEP, EVO_STAT, LEVEL_PRICES, EVO1_PRICE, EVO2_PRICE, BRANCH_SWAP_PRICE, FAMILIES, ENEMIES: E, ENEMY_IDS, BOSSES: B, BOSS_IDS, AIM, DISHES, DISH_IDS,
         DISH_LEVEL_MAX, DISH_PRICES, SHOT, ABILITIES, ABILITY_IDS, ORDERS, ORDER, ORDER_CD, WALLET, RAGE_MAX, PARTS, PART_IDS, PART_PRICES, RELICS: R, RELIC_IDS,
-        MODIFIERS, MODIFIER_IDS, TWISTS, DECK_SIZE: 6, STAGES_PER_DISTRICT: 10
+        CART, CART_FIX, CART_GUN, MODIFIERS, MODIFIER_IDS, TWISTS, DECK_SIZE: 6, STAGES_PER_DISTRICT: 10
     };
 });

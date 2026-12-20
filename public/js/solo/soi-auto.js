@@ -163,6 +163,7 @@
             });
             // ลงทุนตอนไม่โดนกดดัน
             const price = D.WALLET.price[g.wallet];
+            if (o.greedUp && price !== undefined) { if (g.money >= price) return say(g, 'upgrade', 0); if (g.A.length) return false; } // เทสต์: ลงทุนอย่างเดียว
             if (o.upgrade && price !== undefined && !g.tw.noincome && !danger && need < w.upNeed * g.pow + g.stageTick / 60 && g.stage.time * HZ - g.stageTick > 50 * HZ && g.base > g.baseMax * 0.3) {
                 if (g.money >= price) { saving = false; return say(g, 'upgrade', 0); }
                 if (need < w.saveNeed && g.A.length >= 1 + g.wallet) { saving = true; return false; }

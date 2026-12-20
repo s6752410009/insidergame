@@ -65,6 +65,7 @@ const PROFILES = {
     /** ไม่ใช้เลน คำสั่ง ปืนใหญ่ แต่ส่งตัวเก่งเท่าผู้เล่นเก่ง */
     plain: seed => A.createBot({ seed, lanes: false, orders: false, cannon: false }),
     nolanes: seed => A.createBot({ seed, lanes: false }), noorders: seed => A.createBot({ seed, orders: false }), nocannon: seed => A.createBot({ seed, cannon: false }),
+    noup: seed => A.createBot({ seed, upgrade: false }), greedup: seed => A.createBot({ seed, greedUp: true }),
     x1: seed => A.createBot({ seed, fore: false }), x2: seed => A.createBot({ seed, smart: false }), x3: seed => A.createBot({ seed, counter: false }), x4: seed => A.createBot({ seed, every: 18, jitter: 16 }),
     /** รัวใบถูกสุด / รัวทุกใบที่ซื้อไหว / ตัวเดียวล้วน — สลับเลนไปเรื่อย ยิงปืนมั่ว */
     cheapest: () => spam(g => [g.deck.map((c, i) => i).sort((a, b) => C.cost(g, a) - C.cost(g, b) || a - b)[0]]),
@@ -138,6 +139,15 @@ if (require.main === module) {
         console.log('stage K'.padEnd(13) + ps.map(p => p.padStart(14)).join(''));
         a1.split(',').forEach(x => { const [id, k] = x.split(':'), st = S.getStage(id); if (k) st.k = Number(k); const cfg = loadout(st); console.log((id + ' ' + st.k).padEnd(13) + ps.map(p => { const t = trial(cfg, p, Number(a3) || 10); return `${t.wins}/${t.n} ${t.margin.toFixed(2)}`.padStart(14); }).join('')); });
     };
+    /** เทียบเครื่องมือ: tools <โปรไฟล์,...> [seeds] [ตัวคูณ K] : เฉลี่ยทุกด่านย่าน 2-5 ที่ไม่ใช่ปริศนา */
+    /** ขยับ K ทีละน้อยจนผ่านเกณฑ์: fit <ย่าน> [seeds] [ด่าน,...] (บอทไร้สมองชนะ <= 1/3, บอส <= 10%, คนทั่วไปไม่ต่ำกว่าเป้า - 0.25) */
+    cmds.fit = () => { const n = Number(a2) || 9, only = a3 ? a3.split(',') : null;
+        stagesOf(a1).filter(s => !only || only.includes(s.id)).forEach(st => { const k0 = st.k, seen = []; let ok = false, f = 1;
+            for (let i = 0; i < 9; i++) { st.k = Math.round(k0 * f * 100) / 100; const cfg = loadout(st), e = trial(cfg, 'expert', n), c = trial(cfg, 'clumsy', n), b = st.district > 1 ? MINDLESS.map(p => trial(cfg, p, n)) : [], top = Math.max(0, ...b.map(x => x.wins)) / n, three = b.some(x => x.three); seen.push(`${st.k}:${e.wins}/${c.wins}/${Math.round(top * n)}${three ? '*' : ''}`);
+                if (e.wins / n < 0.88) { if (f > 1 && !ok) break; f *= 0.94; continue; } if (top > (st.boss ? 0.1 : 0.34) || three) { f *= 1.07; continue; } if (c.wins / n < target(st) - 0.25 && !seen.some((x, j) => j < seen.length - 1 && parseFloat(x) < st.k)) { f *= 0.94; ok = true; continue; } ok = 'yes'; break; }
+            console.log(st.id, ok === 'yes' ? 'K=' + st.k : 'CHECK ' + st.k, seen.join(' ')); });
+        saveK(); };
+    cmds.tools = () => { const ps = a1.split(','), n = Number(a2) || 4, f = Number(a3) || 1.5, sum = ps.map(() => [0, 0, 0]); S.STAGES.filter(s => s.index > 9 && !s.kit).forEach(st => { const k = st.k; st.k = k * f; const cfg = loadout(st); const v = ps.map(p => trial(cfg, p, n)); st.k = k; const top = Math.max(...v.map(t => t.margin)); v.forEach((t, i) => { sum[i][0] += t.wins; sum[i][1] += t.margin; if (t.margin === top) sum[i][2]++; }); }); const c = S.STAGES.filter(s => s.index > 9 && !s.kit).length; ps.forEach((p, i) => console.log(p.padEnd(12), 'wins', pct(sum[i][0], c * n) + '%', 'margin', (sum[i][1] / c).toFixed(2), 'best on', sum[i][2], 'of', c)); };
     cmds.balance = () => { // balance <จำนวนรอบ> <ตัวคูณ K> : สำรับสุ่ม วัดค่าของแต่ละตัว/สาย
         const N = Number(a1) || 2000, f = Number(a2) || 1.5, list = S.STAGES.filter(s => s.district > 1 && !s.kit && !s.tw.noincome), acc = {}, add = (k, m) => { const a = acc[k] || (acc[k] = [0, 0]); a[0]++; a[1] += m; };
         const r = { a: C.hashString('bal' + (a3 || '')) }, rnd = () => { r.a = Math.imul(r.a ^ (r.a >>> 15), 2246822519) + 0x9E3779B9 >>> 0; return r.a / 4294967296; };
