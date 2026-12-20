@@ -16,12 +16,12 @@
         const un = St.data().debugUnlock;
         UI.sheet(`<div class="so-sheethead"><h2>/m แอดมิน</h2><button type="button" class="so-iconbtn" data-go="close" aria-label="ปิด">${icon('close', 22)}</button></div>
             <p class="so-tip">ใช้คำสั่งในสนามแล้ว รอบนั้นไม่ถูกบันทึก</p>
-            <div class="so-admgrid">${btn(un ? 'lock' : 'unlock', un ? 'ล็อกกลับ' : 'ปลดล็อกทุกด่าน')}${live ? btn('money', 'เงินเต็ม') + btn('killall', 'ล้างผี') + btn('freeze', g.frozen ? 'เลิกหยุดผี' : 'หยุดผี') + btn('skip', 'ข้าม 15 วิ', 15) + btn('skip', 'ข้าม 60 วิ', 60) + btn('bosshp', 'บอสเหลือ 10%', 10) + btn('win', 'ชนะเลย') : ''}</div>
+            <div class="so-admgrid">${btn(un ? 'lock' : 'unlock', un ? 'ล็อกกลับ' : 'ปลดล็อกทุกด่าน')}${live ? btn('money', 'เงินเต็ม') + btn('charge', 'ท่าเต็มทุกใบ') + btn('killall', 'ล้างผี') + btn('freeze', g.frozen ? 'เลิกหยุดผี' : 'หยุดผี') + btn('skip', 'ข้าม 15 วิ', 15) + btn('skip', 'ข้าม 60 วิ', 60) + btn('bosshp', 'บอสเหลือ 10%', 10) + btn('win', 'ชนะเลย') : ''}</div>
             ${live ? `<div class="so-admrow"><select id="soAFoe" aria-label="ผี">${opt(foes.map((id, i) => [i, (D.ENEMIES[id] || D.BOSSES[id]).title]))}</select><select id="soALane" aria-label="เลน">${opt(g.lanes > 1 ? [[0, 'ถนน'], [1, 'หลังคา']] : [[0, 'ถนน']])}</select>${btn('spawn', 'ปล่อย')}</div>
             <div class="so-admrow"><select id="soARelic" aria-label="ของขลัง">${opt(D.RELIC_IDS.map((id, i) => [i, D.RELICS[id].title]))}</select>${btn('relic', 'รับ')}</div><h3>ผีที่กำลังมา</h3><ol class="so-admlist">${next(g)}</ol>` : '<p>เข้าเล่นด่านก่อน จะมีคำสั่งในสนามเพิ่ม</p>'}`, { onClose: back });
         if (live) St.debug('reveal', g.stageId || g.mode);
     }
-    const ACT = { money: 'dbgMoney', killall: 'dbgKill', freeze: 'dbgFreeze', skip: 'dbgSkip', bosshp: 'dbgBoss', win: 'dbgWin', spawn: 'dbgSpawn', relic: 'dbgRelic' };
+    const ACT = { money: 'dbgMoney', killall: 'dbgKill', freeze: 'dbgFreeze', skip: 'dbgSkip', bosshp: 'dbgBoss', win: 'dbgWin', spawn: 'dbgSpawn', relic: 'dbgRelic', charge: 'dbgCharge' };
     UI.actions.adm = async function (b, x) {
         const val = id => Number(document.getElementById(id).value), g = Play.game;
         const arg = x.m === 'spawn' ? val('soAFoe') + 100 * val('soALane') : x.m === 'relic' ? val('soARelic') : Number(x.n) || 0, detail = x.m === 'spawn' ? foes[arg % 100] : x.m === 'relic' ? D.RELIC_IDS[arg] : String(x.n || '');
