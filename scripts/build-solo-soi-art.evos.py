@@ -5,8 +5,8 @@ HEAD = {  # half sizes of the skull (x, y, z) in the head joint
     'monitor': (.5, .46, .44), 'turtle': (.48, .48, .5), 'otter': (.45, .48, .41), 'frog': (.52, .62, .42), 'betta': (.5, .28, .38), 'cat': (.54, .62, .5), 'pigeon': (.29, .3, .28), 'gecko': (.48, .54, .38),
     'mynah': (.42, .43, .41), 'cobra': (.42, .4, .31), 'hornbill': (.4, .39, .38), 'oxcart': (.42, .43, .42), 'crow': (.43, .42, .4), 'mongoose': (.46, .44, .4), 'bat': (.46, .5, .43), 'pangolin': (.4, .4, .37), 'civet': (.45, .48, .41)}
 BACK = {  # where things are carried, in the body joint: (x, z, on top or behind)
-    'dog': (-.12, .42, 1), 'squirrel': (-.3, .1, 0), 'buffalo': (-.4, .62, 1), 'goat': (-.12, .44, 1), 'macaque': (-.36, .14, 0), 'rooster': (-.12, .42, 1), 'elephant': (-.1, 1.16, 1), 'monitor': (-.1, .36, 1),
-    'turtle': (-.82, .1, 0), 'otter': (-.72, .2, 0), 'frog': (-.48, .26, 0), 'betta': (-.5, .9, 0), 'cat': (-.14, .34, 1), 'pigeon': (-.08, .3, 1), 'gecko': (-.05, .26, 1), 'mynah': (-.3, .3, 0), 'cobra': (-.3, .3, 0),
+    'dog': (-.12, .42, 1), 'squirrel': (-.3, .3, 0), 'buffalo': (-.4, .62, 1), 'goat': (-.12, .44, 1), 'macaque': (-.36, .14, 0), 'rooster': (-.12, .42, 1), 'elephant': (-.1, 1.16, 1), 'monitor': (-.1, .36, 1),
+    'turtle': (-.82, .1, 0), 'otter': (-.72, .2, 0), 'frog': (-.48, .26, 0), 'betta': (-.5, .9, 0), 'cat': (-.14, .34, 1), 'pigeon': (-.08, .3, 1), 'gecko': (-.12, .3, 1), 'mynah': (-.3, .3, 0), 'cobra': (-.3, .3, 0),
     'hornbill': (-.16, .38, 1), 'oxcart': (-.14, .44, 1), 'crow': (-.2, .34, 1), 'mongoose': (-.1, .34, 1), 'bat': (-.34, .08, 0), 'pangolin': (-.3, .4, 0), 'civet': (-.36, .12, 0)}
 NOW = None
 class At: pass
@@ -18,7 +18,7 @@ def metal(col=.3): return Skin(k=.02, rough=.24, metal=col, emit=.1)
 def crown(col=GOLD, gem='#ff2e88', n=7, k=1):
     def d(P, H):
         m = metal(); z = H.z * .74; R = girth(z, H) * .95 * k; m.ring((-.04, 0, z), R, .055 * H.s * 2, col, flat=.6)
-        for i in range(n): a = i * 2 * math.pi / n; p = (-.04 + math.cos(a) * R, math.sin(a) * R, z); m.tube([p, (p[0] * 1.12, p[1] * 1.14, z + H.s * .72 * k)], [.13 * H.s * 2 * .7, .03], col); orb((p[0] * 1.12, p[1] * 1.14, z + H.s * .78 * k), (.075 * H.s * 2 * .7,) * 3, gem, emit=.5, sub=3)
+        for i in range(n): a = i * 2 * math.pi / n; p = (-.04 + math.cos(a) * R, math.sin(a) * R, z); m.tube([p, (p[0] * 1.12, p[1] * 1.14, z + H.s * 1.05 * k)], [.17 * H.s * 2 * .7, .035], col); orb((p[0] * 1.12, p[1] * 1.14, z + H.s * 1.12 * k), (.1 * H.s * 2 * .7,) * 3, gem, emit=.5, sub=3)
     return d
 def halo(col='#ffe14a', n=12, r=1.75, rays=True):
     def d(P, H):
@@ -132,13 +132,15 @@ def scar(col='#ffe1ea'):
 
 # ---------------------------------------------------------------- on the body
 def cape(col, lining=None, n=1.0):
+    """flies behind the shoulders"""
     def d(P, B):
-        with F(B.c, yaw=180):
-            for i, (c, e) in enumerate(((col, 0), (lining or mix(col, '#1a1a5a', .4), .05))):
-                g = Skin(k=.07, vox=.032, rough=.55)
-                for j in range(-2, 3):
-                    w = P.sway * .012 * (1 + abs(j) * .2); y = j * B.R * .42; L2 = B.s * 2.3 * n * (1 - .05 * abs(j)); dn = .52 if B.top else 1.25
-                    g.tube([(B.R * .5, y * .7, .06 - e), (B.R * .5 + L2 * .5, y * 1.5, B.R * .55 * B.top - e - L2 * .12 * dn + w), (B.R * .5 + L2 * (1 if B.top else .6), y * 2.1, B.R * .5 * B.top - e - L2 * .62 * dn + w * 2)], [.07, .11, .12], c)
+        q = B.s * 2 * n; x0, z0 = B.c[0] - B.R * .55, (max(B.c[2], B.z) if B.top else B.c[2]) + .04
+        for c, e in ((col, 0), (lining or mix(col, '#1a1a5a', .4), .07)):
+            g = Skin(k=.08, vox=.034, rough=.55, emit=.08)
+            for j in range(-2, 3):
+                w = (P.sway * .012 + .05 * math.sin(6.28 * (P.t + j * .13))) * q; y = j * .17 * q
+                pts = [(x0, y * .8, z0 - e), (B.x - .55 * q, y * 1.5, B.z + .34 * q - e + w * .5), (B.x - 1.35 * q, y * 2.1, B.z + .3 * q - e + w)] if B.top else [(x0, y * .8, z0 - e * .3), (B.x - .5 * q - e * .4, y * 1.5, B.z - .1 * q + w * .5), (B.x - 1.1 * q - e * .4, y * 2.2, B.z - .75 * q + w)]
+                g.tube(pts, [.07 * q, .12 * q, .14 * q], c)
     return d
 def studs(col=STEEL, strap='#2a1f5c', n=9, h=.2):
     def d(P, B):
@@ -174,7 +176,7 @@ def bowtie(col=RED):
             g = Skin(k=.03, rough=.5); x = B.R + .12; g.ell((x, 0, 0), .08, GOLD)
             for s in (-1, 1): g.ell((x - .02, s * .2, 0), (.07, .16, .14), col)
     return d
-def on_back(B): return F((B.x, 0, B.z + .24 * B.s * 2) if B.top else (B.x - .2 * B.s * 2, 0, B.z), zoom=B.s * 2)
+def on_back(B): q = B.s * 2.7; return F((B.x, 0, B.z + .24 * q) if B.top else (B.x - .2 * q, 0, B.z), zoom=q)
 def pack(col='#ff2e88', flap=GOLD, fill=None):
     """rucksack; fill = colour of the things that stick out"""
     def d(P, B):
@@ -246,7 +248,7 @@ def plates(col, trim=GOLD):
     def d(P, B):
         m = Skin(k=.03, rough=.25, metal=.35, emit=.06)
         with F(B.c, pit=B.pit * .5):
-            for s in (-1, 1): m.ell((-.08, s * (B.R + .14), -.02), (.28 * B.s * 2, .17 * B.s * 2, .24 * B.s * 2), col, rot=(s * -24, 0, 0)); m.tube([(-.08, s * (B.R + .2), .1), (-.12, s * (B.R + .5), .36)], [.11, .01], trim)
+            for s in (-1, 1): m.ell((-.1, s * (B.R + .2), .0), (.4 * B.s * 2, .26 * B.s * 2, .34 * B.s * 2), col, rot=(s * -24, 0, 0)); m.tube([(-.08, s * (B.R + .26), .14), (-.16, s * (B.R + .62), .62)], [.15, .012], trim)
     return d
 
 # ---------------------------------------------------------------- the 72 forms: recolour, size, head items, body items
@@ -256,8 +258,8 @@ FORM = {
  'dog': (form(1.08, '#ff7a12 #ff3b1f #f25a00 #c8142e', [scar()], [studs()]),
          form(1.2, '#ff7a12 #8fa6ff #f25a00 #5468e0', [crown()], [mane('#5468e0', '#dfe6ff', h=.4)]),
          form(1.16, '#ff7a12 #ffb400 #f25a00 #e07800', [cap(NAVY, badge=GOLD, tall=1)], [medal(k=1.2), plates(NAVY)])),
- 'squirrel': (form(1.08, '#ff74ac #ff5a3c #ffe6f0 #ffe9b8'.replace('#ffe9b8', '#ffe3ea'), [band('#ffd21a')], [pack('#7a3df0', GOLD, '#ffb52e')]),
-              form(1.14, '#ff74ac #ff9a1f #3a1d7a #b3201f', [goggles()], [tank('#e0203a', GOLD, 1)]),
+ 'squirrel': (form(1.08, '#ff74ac #ff5a3c #ffe6f0 #ffe9b8'.replace('#ffe9b8', '#ffe3ea'), [band('#ffd21a')], [beads(('#ffb52e', '#7a3df0'), n=9, r=.12)]),
+              form(1.14, '#ff74ac #ff9a1f #3a1d7a #b3201f', [goggles()], [studs(GOLD, '#e0203a', 10)]),
               form(1.14, '#ff74ac #8a5cff #3a1d7a #15123f #ffe6f0 #d9ccff', [cap('#1c1a52', badge=HOT)], [cape('#1c1a52', HOT)])),
  'buffalo': (form(1.07, '#5069ea #c2349a #3a4cc0 #8f1f7c #8ea0ff #ff9fd8', [mohawk(('#ff5a1f', '#ffe14a'))], [studs('#ffd21a')]),
              form(1.15, '#5069ea #4b57b8 #3a4cc0 #2c3488 #b9c8ea #ffc21a', [horns('#ffffff', .8)], [plates('#e0203a'), spines(GOLD, W)]),
@@ -266,7 +268,7 @@ FORM = {
           form(1.15, '#f4f1ff #ffffff #cfc6ff #ffb3dc #7a3df0 #ff4fa3', [flowers()], [beads(('#ff5fc0', GOLD)), cape('#ff5fc0', '#ffd6ee', .8)]),
           form(1.14, '#f4f1ff #7cc4ff #cfc6ff #3f7ff0 #7a3df0 #1c2a8a', [helmet('#e0203a', crest=GOLD)], [plates('#e0203a')])),
  'macaque': (form(1.08, '#ffae12 #ff6a3c #ff3d2e #35e6ff', [rims('#35e6ff')], [beads(('#35e6ff', '#ff4fa3', GOLD))]),
-             form(1.14, '#ffae12 #5f8bff #ffd3cf #ffe0ec #ff3d2e #2a4be0', [cap('#e0203a', back=True)], [pack('#2a4be0', W, '#23c45a')]),
+             form(1.14, '#ffae12 #5f8bff #ffd3cf #ffe0ec #ff3d2e #2a4be0', [cap('#e0203a', back=True)], [medal(GOLD, RED, 1.3), pack('#ff2e88', W, '#23c45a')]),
              form(1.3, '#ffae12 #8b4dff #ffd3cf #ffc4ea #ff3d2e #ffd21a', [helmet('#23b45a', W, spikes=0)], [studs(GOLD, '#4b1fa0')])),
  'rooster': (form(1.08, '#fbfaff #ffb52e #7a3df0 #ff3f1f', [halo()], [medal()]),
              form(1.13, '#fbfaff #ff9fd0 #1f6bff #8b4dff #7a3df0 #4b2fd6', [phones('#35e6ff', mic=True), orbit('#ffe14a', 3, 'note')], []),
@@ -310,17 +312,17 @@ FORM = {
  'oxcart': (form(1.06, '#ffd0e2 #c9b3ff #ff9cc4 #8f6bff', [flowers((GOLD, '#ff5fc0', W))], [pack('#ff8a1f', RED, '#ff4f6a')]),
             form(1.1, '#ffd0e2 #9fb4e8 #ff9cc4 #5f74c0 #f5182f #4b5fc8', [helmet('#c9d6ff', GOLD, spikes=3)], [plates('#c9d6ff')]),
             form(1.1, '#ffd0e2 #ffb08f #ff9cc4 #ff6a5a #f5182f #8b2fe0', [cone_hat(GOLD, '#ff2e88')], [beads((AQ, '#ff4fa3', GOLD)), flags('#8b2fe0')])),
- 'crow': (form(1.08, '#4553c8 #8a1f5c #7d8bff #e04b8a #2c3596 #4b0f38', [halo('#ff3f6e', 10)], []),
+ 'crow': (form(1.08, '#4553c8 #b01f9c #7d8bff #ff5fc0 #2c3596 #5a0f68', [halo('#ff3f6e', 10)], []),
           form(1.15, '#4553c8 #2a2f7a #7d8bff #6f78d8 #2c3596 #15183f', [cap('#b3142e', badge=GOLD, tall=1)], [plates(GOLD, RED), cape('#b3142e', GOLD, .8)]),
           form(1.14, '#4553c8 #1a8fe0 #7d8bff #8fe9ff #2c3596 #0f4f90', [mohawk(('#35e6ff', '#ffffff'), 5, .9), mask('#ffe14a', .3)], [wings('#35e6ff', W, .8)])),
  'mongoose': (form(1.08, '#ffb01f #ff4a2a #ff7a12 #b3142e #3a1d7a #5a0f2c', [], [mane('#ff8a1f', '#ffe14a', h=.36, glow=.5)]),
               form(1.13, '#ffb01f #5fa0ff #ff7a12 #2a5fe0 #3a1d7a #1a2470', [band(W, badge=RED)], [plates('#2a3aa8', W)]),
               form(1.13, '#ffb01f #ffe02e #ff7a12 #ff5fa0', [goggles(HOT, AQ, W)], [tank(HOT, W, 2, jet=AQ)])),
  'bat': (form(1.08, '#ff5a2b #ff4fa3 #7a3cf0 #2a6bff #4b22b8 #183a9c #c93410 #c41f6a', [phones(GOLD)], [medal()]),
-         form(1.17, '#ff5a2b #b3203f #7a3cf0 #e0482f #4b22b8 #8f1a2c #c93410 #6f0f28', [crown(k=.85)], [bib(W, RED), cape('#5f0f3a', RED, .7)]),
+         form(1.17, '#ff5a2b #d81f78 #7a3cf0 #ffb52e #4b22b8 #ff6a1f #c93410 #8f0f58', [crown(k=.85)], [bib(W, RED), cape('#6a2fe0', GOLD, .8)]),
          form(1.13, '#ff5a2b #8fb0ff #7a3cf0 #b6f6ff #4b22b8 #4f8fe0 #c93410 #4f6fd0', [mask('#1c2a7a'), orbit(AQ, 3)], [])),
  'pangolin': (form(1.08, '#e2eaff #ffd85a #b4c3e8 #ffb01f #8794c4 #e07a1f', [], [medal(W, RED), plates(GOLD, W)]),
-              form(1.14, '#e2eaff #ff7a8f #b4c3e8 #e8304f #8794c4 #9c1438', [helmet('#e8304f', W)], [flags('#ffd21a', 1)]),
+              form(1.14, '#e2eaff #ff8a9c #b4c3e8 #ff3f5f #8794c4 #d01f4c', [helmet('#e8304f', W)], [flags('#ffd21a', 1)]),
               form(1.15, '#e2eaff #a98cff #b4c3e8 #7a4be8 #8794c4 #4b2aa8', [horns(AQ, .8, glow=.4)], [spines(AQ, W, 7, .5)])),
  'civet': (form(1.08, '#b3abff #ff8fb0 #33266e #8f1a4c', [goggles('#8f1a4c', GOLD, W)], [tank('#ffffff', RED, 2)]),
            form(1.13, '#b3abff #5fb4ff #33266e #15307a', [rims(GOLD), band(RED, tails=False)], [bowtie(RED), cape(RED, W, .7)]),
