@@ -12,14 +12,14 @@ const { spawnSync } = require('child_process');
 const PRELUDE = `
 const path=require('path'),A=require('assert/strict'),root=${JSON.stringify(path.join(__dirname, '..', 'managers'))};
 const copy=x=>JSON.parse(JSON.stringify(x)),w=ms=>new Promise(r=>setTimeout(r,ms));
-const db=new Map(),net={delay:0,down:false,bad:null,calls:0,rows:0,open:0,peak:0,log:[],hang:null};
+const db=new Map(),net={delay:0,down:false,bad:null,calls:0,rows:0,open:0,peak:0,log:[],hang:null,hangRead:null};
 const fake=(f,e)=>{const p=require.resolve(path.join(root,f));require.cache[p]={id:p,filename:p,loaded:true,exports:e};};
 const get=(o,k)=>k.split('.').reduce((v,x)=>v==null?undefined:v[x],o);
 const match=(doc,f)=>Object.entries(f).every(([k,v])=>k==='$or'?v.some(x=>match(doc,x)):v&&typeof v==='object'?Object.entries(v).every(([op,x])=>op==='$lt'?typeof get(doc,k)==='number'&&get(doc,k)<x:op==='$exists'?(get(doc,k)!==undefined)===x:A.fail('op '+op)):get(doc,k)===v);
 const idOf=f=>f.gameId+':'+f.playerId;
 const model={
-  find:f=>({lean:async()=>{if(net.down)throw new Error('down');return copy([...db.values()].filter(d=>match(d,f||{})));}}),
-  findOne:f=>({lean:async()=>{if(net.down)throw new Error('down');return copy([...db.values()].find(d=>match(d,f))||null);}}),
+  find:f=>({lean:async()=>{if(net.down)throw new Error('down');const out=copy([...db.values()].filter(d=>match(d,f||{})));if(net.hangRead)await net.hangRead;return out;}}),
+  findOne:f=>({lean:async()=>{if(net.down)throw new Error('down');const out=copy([...db.values()].find(d=>match(d,f))||null);if(net.hangRead)await net.hangRead;return out;}}),
   bulkWrite:async ops=>{
     net.calls++;net.open++;net.peak=Math.max(net.peak,net.open);const sent=copy(ops);net.raw=ops;net.log.push(sent.map(o=>idOf(o.updateOne.filter)));
     try{
@@ -117,4 +117,13 @@ test('an equal rev with other content is kept as it is and logged; a refused row
   const mongoose=require('mongoose'),cast=require(path.join(root,'../node_modules/mongoose/lib/helpers/model/castBulkWrite.js'));const M=mongoose.model('SoloStatTest',new mongoose.Schema({playerId:String,gameId:String,data:{type:mongoose.Schema.Types.Mixed,default:{}}},{timestamps:true}));
   const real=net.raw;real.forEach(o=>cast.castUpdateOne(M,o.updateOne,{},new Date()));
   A.ok(real[0].updateOne.update.$set.updatedAt,'a real change moves updatedAt');const u=real[1].updateOne.update;A.ok(!('$set' in u),'a refused row stays untouched');A.ok(u.$setOnInsert.updatedAt&&u.$setOnInsert.createdAt&&u.$setOnInsert.data,'a new row has both times');`);
+test('a read that never answers does not stop the other games, and a late answer changes nothing', `
+  let go;net.hangRead=new Promise(r=>{go=r;});put('market','p',{rev:5,x:'older'});s.setData('p','market',{rev:3,x:'mine'},{delay:0});await w(60);
+  for(const g in ROWS)s.setData('p',g,ROWS[g]);await w(5600);for(const g in ROWS)A.deepEqual(at(g,'p'),ROWS[g],g);A.equal(net.peak,1);A.equal(s.isReady('p','market'),true);
+  s.setData('p','market',{rev:4,x:'still playing'},{delay:0});go();await w(0);A.equal(s.getData('p','market').x,'still playing','the late answer is dropped');net.hangRead=null;await w(5400);
+  A.equal(s.getData('p','market').rev,5,'the next write finds the newer row');s.setData('p','market',{rev:6,x:'go on'},{delay:0});await w(60);A.equal(at('market','p').rev,6);
+  net.bad='memory:bad';net.hangRead=new Promise(()=>{});s.setData('bad','memory',{n:1},{delay:0});s.setData('q','market',{rev:1},{delay:0});await w(60);s.setData('p','wordle',{n:2});await w(5600);A.equal(at('wordle','p').n,2,'same when one row of the batch failed');`);
+test('refresh gives up on a read that never answers', `
+  const newer=(a,b)=>a&&(!b||a.rev>b.rev);s.setData('p','market',{rev:3});await s.persistNow();put('market','p',{rev:8});let go;net.hangRead=new Promise(r=>{go=r;});
+  const t=Date.now();await A.rejects(Promise.race([s.refresh('p','market',newer),w(8000)]),/no answer/);A.ok(Date.now()-t<6000);go();await w(20);A.equal(s.getData('p','market').rev,3);net.hangRead=null;await s.refresh('p','market',newer);A.equal(s.getData('p','market').rev,8);`);
 console.log(`solo store: ${count} checks passed`);

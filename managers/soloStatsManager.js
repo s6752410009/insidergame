@@ -24,6 +24,7 @@ const SAVE_MS = 300;
 const RETRY_MS = 5000, RETRY_MAX_MS = 60000, RETRY_OUTAGE_MS = 15000;
 const WRITE_TIMEOUT_MS = 20000;
 const FINAL_WAIT_MS = 2000, FINAL_MS = 4500; // ปิดเครื่อง: app.js ให้เวลา 5 วินาที · รอชุดที่ค้างอยู่ไม่เกิน 2 วินาที
+const READ_TIMEOUT_MS = 5000; // อ่านแถวซ้ำ: ไม่ตอบก็เลิกรอ ไม่งั้นช่องเขียนเดียวค้างและทุกเกมหยุดเซฟ
 const OUTAGE_MS = 30000;
 const clock = () => performance.now(); // นาฬิกาที่ไม่ถอยหลังเมื่อเครื่องปรับเวลา
 let useDatabase = false;
@@ -89,6 +90,13 @@ function opsOf(row) {
     ];
 }
 
+/** อ่านแบบจำกัดเวลา: เกินเวลา = error และคำตอบที่มาช้าถูกทิ้ง (ผู้เรียกเลิกไปแล้ว) */
+function readWithin(query) {
+    let timer;
+    const limit = new Promise((resolve, reject) => { timer = setTimeout(() => reject(new Error(`no answer in ${READ_TIMEOUT_MS} ms`)), READ_TIMEOUT_MS); });
+    return Promise.race([query, limit]).finally(() => clearTimeout(timer));
+}
+
 /** ใช้ของจากฐานข้อมูลแทนของในหน่วยความจำ: ไม่มีอะไรค้างเขียนของแถวนี้แล้ว สถานะเขียนไม่ผ่านจึงจบไปด้วย */
 function adopt(doc) {
     const key = keyOf(doc.playerId, doc.gameId);
@@ -101,7 +109,7 @@ function adopt(doc) {
 /** บางแถวไม่ถูกเขียนเพราะฐานข้อมูลมีของใหม่กว่า (instance อื่นเล่นต่อไปแล้ว): ใช้ของใหม่กว่านั้นต่อ */
 async function adoptNewer(list) {
     const sent = new Map(list.map(row => [keyOf(row.playerId, row.gameId), row]));
-    const docs = await SoloStat.find({ $or: list.map(row => ({ playerId: row.playerId, gameId: row.gameId })) }).lean();
+    const docs = await readWithin(SoloStat.find({ $or: list.map(row => ({ playerId: row.playerId, gameId: row.gameId })) }, null, { timeoutMS: READ_TIMEOUT_MS }).lean());
     docs.forEach(doc => {
         if (!hasRev(doc)) return;
         const key = keyOf(doc.playerId, doc.gameId), now = rows.get(key), mine = sent.get(key);
@@ -269,7 +277,7 @@ function isReady(playerId, gameId) {
  */
 async function refresh(playerId, gameId, newer) {
     if (!useDatabase) return;
-    const doc = await SoloStat.findOne({ playerId, gameId }).lean();
+    const doc = await readWithin(SoloStat.findOne({ playerId, gameId }, null, { timeoutMS: READ_TIMEOUT_MS }).lean());
     if (!doc || !newer(doc.data, getData(playerId, gameId))) return;
     adopt({ playerId, gameId, data: doc.data, updatedAt: doc.updatedAt });
 }
