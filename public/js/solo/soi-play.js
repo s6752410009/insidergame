@@ -94,6 +94,7 @@
     }
     const CAST_ICON = { cut: 'stagger', save: 'shield', burst: 'combo', move: 'charge', econ: 'coin' }; // ใช้ตอนไหน
     /** ท่าของการ์ด: หลอดบนการ์ด · เต็มและมีตัวในสนาม = ปุ่มลอยเหนือการ์ด (แตะการ์ดยังเป็นส่งตัวเหมือนเดิม) · ทอง = จังหวะแรงสุด */
+    let castN = 0;
     function castHud(i, o) {
         const q = C.castInfo ? C.castInfo(g, i) : null, open = Boolean(q && q.open);
         put('qo' + i, open, v => { o.charge.hidden = !v; }); if (!open) { put('qr' + i, 0, () => { o.cast.hidden = true; }); return; }
@@ -108,6 +109,7 @@
     function hud(force) {
         if (!g) return;
         if (force) cache = {};
+        castN++;
         const money = Math.floor(g.money), up = C.cartInfo(g);
         text(E.money, 'money', money); text(E.cap, 'cap', '/' + Math.round(g.cap));
         put('price', up.price === null ? -1 : up.price, v => {
@@ -119,7 +121,7 @@
             const c = g.deck[i], o = cards[i], cost = C.cost(g, i), full = c.cdMax ? clamp(c.cd / c.cdMax, 0, 1) : 0;
             text(o.cost, 'c' + i, cost); sweep('d' + i, o.cd, full, c.cd); put('w' + i, c.cd > 0, v => o.el.classList.toggle('is-cooling', v));
             put('k' + i, g.money >= cost, v => o.el.classList.toggle('is-poor', !v)); put('r' + i, C.canDeploy(g, i, lane) ? 2 : c.cd <= 0 && g.money >= cost ? 1 : 0, v => { o.el.classList.toggle('is-ready', v === 2); o.el.classList.toggle('is-blocked', v === 1); });
-            castHud(i, o);
+            if (force || castN % 6 === i) castHud(i, o); // ทีละใบต่อเฟรม (~10 ครั้ง/วินาที): เช็กจังหวะทองต้องวนดูทั้งสนาม
             put('s' + i, g.sale ? (g.sale.cheap === i ? 1 : g.sale.dear === i ? 2 : 0) : g.surge && g.surge.card === i ? 2 : 0, v => { o.el.classList.toggle('is-cheap', v === 1); o.el.classList.toggle('is-dear', v === 2); });
         }
         put('order', g.order, v => cmds.forEach((b, i) => b.setAttribute('aria-pressed', String(i + 1 === v)))); cmds.forEach((b, i) => sweep('o' + i, b.lastElementChild, g.orderT / Math.max(1, Math.round(D.ORDER_CD * g.m.orderCd)), 0));
@@ -295,7 +297,7 @@
         }
         if (drag && drag.dirty) { drag.dirty = false; if (drag.pt.y > box.h - 4) { drag.aim = null; scene.setAim(null); } else aimTo(drag.pt); }
         scene.frame(Math.min(1, acc), dt * Math.min(3, Math.sqrt(speed) * (speed > 1 ? 1.1 : 1)), dt);
-        hud(); teach();
+        hud(); if (castN % 4 === 0) teach(); // วัดตำแหน่งปุ่มทุกเฟรมไม่จำเป็น
         Snd.scene(g.over ? null : g.cart / g.cartMax < 0.3 || g.B.some(u => u.boss && !u.dead) ? 'boss' : 'battle');
         const cost = performance.now() - t0; slow = cost > 15 ? slow + 1 : Math.max(0, slow - 0.25); if (slow > 40) { slow = -400; scene.setQuality(0.72); }
         if (t - savedAt > 5000) { savedAt = t; keep(); }

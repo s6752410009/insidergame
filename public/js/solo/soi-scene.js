@@ -373,6 +373,7 @@
             case 'bolt': { const x = v.x; bolts.push({ x, y: v.y, t: 0 }); burst(x, v.y - v.h * 0.3, 6, ['#ffe14a', '#ffffff'], 140, 4); break; }
             case 'ability': if (e.id === 'airhorn' || e.id === 'neon') { for (let i = 0; i < 3; i++) ring(px(g.cartX) + 60 * k, ly(0) - 70 * k, (240 + i * 190) * k, e.id === 'neon' ? '#ff5fd0' : '#ffffff', false, 0.7 + i * 0.12); shake(0.35, 5); if (e.id === 'neon') flashT = 0.25; } else g.A.forEach(u => { const w = views.get(u.id); if (w) ring(w.x, w.y - w.h * 0.4, 40 * k, e.id === 'feast' ? '#7fe8ff' : '#ffe14a'); }); break;
             case 'skillCast': { const col = e.gold ? '#ffd23a' : '#e0ccff', y = v.y - v.h * 0.45; word(v.x, v.y - v.h - 16 * k, e.title, col, true); ring(v.x, v.y, Math.min(e.r, 420) * KX * k, col, true, 0.5); ring(v.x, y, 60 * k, '#ffffff', false, 0.35); burst(v.x, y, e.gold ? 22 : 12, [col, '#ffffff'], e.gold ? 240 : 170, 5); if (e.gold) shake(0.3, 5); break; }
+            case 'recall': ring(v.x, v.y - v.h * 0.4, 46 * k, '#7fe8ff'); burst(v.x, v.y - v.h * 0.4, 8, ['#7fe8ff', '#ffffff'], 140, 4); break;
             case 'pounce': case 'slash': case 'gulp': burst(v.x, v.y - v.h * 0.5, 8, ['#ffffff', '#ffe14a'], 190, 4); ring(v.x, v.y - v.h * 0.5, 34 * k, '#ffffff', false, 0.25); break;
             case 'surgeWave': shake(0.35, 6); for (let i = 0; i < 2; i++) ring(px(980), ly(0) - 70 * k, (200 + i * 80) * k, '#ff3f7a', false, 0.6); break;
             case 'stage': views.clear(); corpses = []; windV = 0; if (sceneKey !== g.stage.bg) paint(); break;
