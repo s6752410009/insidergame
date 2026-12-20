@@ -143,12 +143,12 @@ def s_rooftops():
         R = random.Random(13); roofs(R, ('#5a44b4', '#4450b8', '#7a42a8', '#4660b4'), 0, 8)
         for j, (x0, x1) in enumerate(((-12.5, -8), (2, 7))):                                                # washing line
             for x in (x0, x1): rod((x, 5.2, ROOFZ), (x, 5.2, ROOFZ + 1.7), .04, '#7c88e0')
-            rope((x0, 5.2, ROOFZ + 1.6), (x1, 5.2, ROOFZ + 1.6), .15, .014, '#b8c4ff'); [slab((x0 + .7 + .85 * i, 5.2, ROOFZ + 1.15), (.3, .02, .36), ('#e0407f', '#35a8e0', '#e0a030', '#7a5ae0')[(i + j) % 4], r=.015) for i in range(4)]
+            rope((x0, 5.2, ROOFZ + 1.6), (x1, 5.2, ROOFZ + 1.6), .15, .014, '#b8c4ff'); [slab((x0 + .7 + .85 * i, 5.2, ROOFZ + 1.15), (.3, .02, .36), ('#e0407f', '#35a8e0', '#ff6ab0', '#7a5ae0')[(i + j) % 4], r=.015) for i in range(4)]
         for x in (-5.5, 11.5):                                                                              # steep old roofs behind
             for i in range(9): slab((x - 1.6 + .4 * i, 6.4, ROOFZ + .95), (.18, .06, .95), ('#8a3f9c', '#7a3a98')[i % 2], r=.03, rot=(-24, 0, 0))
+        for i in range(4): rope((-15, -6, 5.6 + .22 * i), (15, -6, 5.9 + .18 * i), .9 + .12 * i, .035, '#17124e', 16)   # wires: behind the characters
     def street(): road('#3c3a7c', '#5f58ac', '#8a80d8', marks=None); [orb((-13 + 3.7 * i, -2.2 - (i % 3), -.1), (.9, .9, .012), '#6a7af0', rough=.04, sub=3) for i in range(8)]
     def front():
-        for i in range(4): rope((-15, -6, 5.6 + .22 * i), (15, -6, 5.9 + .18 * i), .9 + .12 * i, .035, '#17124e', 16)
         rod((13.9, -5, -4), (13.9, -5, 7.5), .16, '#2a2370'); slab((13.9, -5, 6.3), (1.2, .08, .08), '#2a2370'); [cyl((13.0 + .6 * i, -5, 6.5), .08, .12, '#8ea0f0') for i in range(4)]; cyl((14.0, -4.9, 4.6), .4, .5, '#4a58c0', metal=.2)
     return locals()
 def s_railway():
@@ -196,7 +196,7 @@ def s_mall():
         for i in range(15): slab((-14 + 2 * i, 3.6, ROOFZ - .1), (.98, 1.95, .1), ('#5560bc', '#6a5cc0')[i % 2], r=.02, rough=.25)
         slab((0, 1.66, ROOFZ - .2), (15, .07, .24), '#8f9cf0', r=.04); slab((0, 1.6, ROOFZ - .2), (15, .03, .05), '#ff2f9a', r=.02, emit=1.6)
         slab((0, 5.6, ROOFZ + .45), (15, .04, .38), '#3f6ec4', r=0, emit=.06); slab((0, 5.6, ROOFZ + .86), (15, .07, .05), '#a8b4ff', r=.02); [plant(x, 5.0, ROOFZ, '#1a9a94', 1.5) for x in (-11, -3.4, 4.6, 12)]; [slab((x, 5.0, ROOFZ + .25), (.8, .25, .07), '#e0407f', r=.04) for x in (-7.2, 8.4)]
-        for i, x in enumerate((-11.5, -5, 5.2, 11.6)): rod((x, -5, 11), (x, -5, 8.1 - .5 * (i % 2)), .02, '#8f9cf0'); slab((x, -5, 7.6 - .5 * (i % 2)), (.62, .05, .45), ('#e0407f', '#ffc21f', '#3a7ae0', '#8a4be0')[i], r=.12, rot=(0, (-6, 5, -4, 7)[i], 0)); orb((x - .2, -5.07, 7.72 - .5 * (i % 2)), (.09, .02, .09), W, sub=2); orb((x + .2, -5.07, 7.48 - .5 * (i % 2)), (.09, .02, .09), W, sub=2); rod((x - .2, -5.08, 7.42 - .5 * (i % 2)), (x + .2, -5.08, 7.78 - .5 * (i % 2)), .03, W)   # sale signs: behind the characters
+        for i, x in enumerate((-11.5, -5, 5.2, 11.6)): rod((x, -5, 11), (x, -5, 8.1 - .5 * (i % 2)), .02, '#8f9cf0'); slab((x, -5, 7.6 - .5 * (i % 2)), (.62, .05, .45), ('#e0407f', '#12b4d8', '#3a7ae0', '#8a4be0')[i], r=.12, rot=(0, (-6, 5, -4, 7)[i], 0)); orb((x - .2, -5.07, 7.72 - .5 * (i % 2)), (.09, .02, .09), W, sub=2); orb((x + .2, -5.07, 7.48 - .5 * (i % 2)), (.09, .02, .09), W, sub=2); rod((x - .2, -5.08, 7.42 - .5 * (i % 2)), (x + .2, -5.08, 7.78 - .5 * (i % 2)), .03, W)   # sale signs: behind the characters
     def street():
         slab((0, -16, -.3), (16, 18.2, .2), '#4a4ea8', r=0, rough=.16)
         for i in range(15):
