@@ -7,6 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { isDeepStrictEqual } = require('util');
 const { dataFile } = require('./dataPaths');
 
 const SOLO_FILE = process.env.SOLO_STATS_FILE || dataFile('soloStats.json');
@@ -16,13 +17,13 @@ const dirty = new Map(); // key -> เวลาที่ต้องเขีย
 const failed = new Map(); // key -> { n, since } แถวที่เขียนไม่ผ่านติดต่อกัน
 let saveTimer = null;
 let saveAt = 0;
-let writing = null;       // การเขียนที่กำลังวิ่งอยู่ (มีได้ครั้งละหนึ่ง กันของเก่าลงทับของใหม่)
-let writingSince = 0;
+let writing = null;       // { since, keys, done } การเขียนที่กำลังวิ่งอยู่ (มีได้ครั้งละหนึ่ง กันของเก่าลงทับของใหม่)
 let outageSince = 0;      // ฐานข้อมูลไม่ตอบทั้งก้อนตั้งแต่เมื่อไร (0 = ปกติ)
 let closing = false;      // กำลังปิดเครื่อง: เขียนไม่ผ่านแล้วไม่ลองใหม่ (instance ใหม่อาจเขียนต่อไปแล้ว)
 const SAVE_MS = 300;
 const RETRY_MS = 5000, RETRY_MAX_MS = 60000, RETRY_OUTAGE_MS = 15000;
 const WRITE_TIMEOUT_MS = 20000;
+const FINAL_WAIT_MS = 2000, FINAL_MS = 4500; // ปิดเครื่อง: app.js ให้เวลา 5 วินาที · รอชุดที่ค้างอยู่ไม่เกิน 2 วินาที
 const OUTAGE_MS = 30000;
 const clock = () => performance.now(); // นาฬิกาที่ไม่ถอยหลังเมื่อเครื่องปรับเวลา
 let useDatabase = false;
@@ -83,23 +84,34 @@ function opsOf(row) {
     if (!hasRev(row)) return [{ updateOne: { filter, update: { $set: { data: row.data } }, upsert: true } }];
     return [
         { updateOne: { filter: { ...filter, $or: [{ 'data.rev': { $lt: row.data.rev } }, { 'data.rev': { $exists: false } }] }, update: { $set: { data: row.data } } } },
-        { updateOne: { filter, update: { $setOnInsert: { data: row.data } }, upsert: true } }
+        // แถวที่มีอยู่แล้วต้องไม่ถูกแตะเลย (รวม updatedAt)
+        { updateOne: { filter, update: { $setOnInsert: { data: row.data, updatedAt: new Date() } }, upsert: true, timestamps: { updatedAt: false } } }
     ];
+}
+
+/** ใช้ของจากฐานข้อมูลแทนของในหน่วยความจำ: ไม่มีอะไรค้างเขียนของแถวนี้แล้ว สถานะเขียนไม่ผ่านจึงจบไปด้วย */
+function adopt(doc) {
+    const key = keyOf(doc.playerId, doc.gameId);
+    rows.set(key, { playerId: doc.playerId, gameId: doc.gameId, data: doc.data, updatedAt: new Date(doc.updatedAt || Date.now()).toISOString() });
+    dirty.delete(key);
+    failed.delete(key);
+    if (!dirty.size) outageSince = 0; // ไม่เหลือแถวไหนจะลองใหม่แล้ว ไม่งั้นไม่มีใครปลดล็อกให้
 }
 
 /** บางแถวไม่ถูกเขียนเพราะฐานข้อมูลมีของใหม่กว่า (instance อื่นเล่นต่อไปแล้ว): ใช้ของใหม่กว่านั้นต่อ */
 async function adoptNewer(list) {
+    const sent = new Map(list.map(row => [keyOf(row.playerId, row.gameId), row]));
     const docs = await SoloStat.find({ $or: list.map(row => ({ playerId: row.playerId, gameId: row.gameId })) }).lean();
     docs.forEach(doc => {
-        const key = keyOf(doc.playerId, doc.gameId), now = rows.get(key);
-        if (now && hasRev(now) && hasRev(doc) && doc.data.rev > now.data.rev) {
-            rows.set(key, { playerId: doc.playerId, gameId: doc.gameId, data: doc.data, updatedAt: new Date(doc.updatedAt || Date.now()).toISOString() });
-            dirty.delete(key);
-        }
+        if (!hasRev(doc)) return;
+        const key = keyOf(doc.playerId, doc.gameId), now = rows.get(key), mine = sent.get(key);
+        if (now && hasRev(now) && doc.data.rev > now.data.rev) adopt(doc);
+        // เลขเท่ากันแต่เนื้อหาต่าง = สอง instance เขียนพร้อมกัน บอกไม่ได้ว่าใครใหม่กว่า: เก็บของที่ลงก่อน คำสั่งถัดไปของผู้เล่นแก้ให้เอง
+        else if (mine && doc.data.rev === mine.data.rev && !isDeepStrictEqual(JSON.parse(JSON.stringify(doc.data)), JSON.parse(JSON.stringify(mine.data)))) console.warn(`[solo] ${key}: kept the stored row, same rev ${doc.data.rev} with other content`);
     });
 }
 
-async function writeBatch(keys) {
+async function writeBatch(keys, timeoutMS) {
     const ops = [], owner = [], guarded = [];
     keys.forEach(key => {
         dirty.delete(key);
@@ -118,7 +130,7 @@ async function writeBatch(keys) {
         markDirty(key, Math.min(max, RETRY_MS * Math.pow(2, f.n - 1)));
     });
     try {
-        const r = await SoloStat.bulkWrite(ops, { ordered: false, timeoutMS: WRITE_TIMEOUT_MS });
+        const r = await SoloStat.bulkWrite(ops, { ordered: false, timeoutMS });
         outageSince = 0;
         owner.forEach(key => failed.delete(key));
         if (guarded.length && (r.matchedCount || 0) + (r.upsertedCount || 0) < ops.length) {
@@ -132,6 +144,8 @@ async function writeBatch(keys) {
             const set = new Set(bad);
             owner.forEach(key => { if (!set.has(key)) failed.delete(key); });
             retry([...set], RETRY_MAX_MS);
+            const fine = guarded.filter(row => !set.has(keyOf(row.playerId, row.gameId))); // จำนวนที่ตรงไม่บอกเมื่อมีแถวพลาด อ่านกลับเสมอ
+            if (fine.length) await adoptNewer(fine).catch(e => console.error('[solo] re-read failed:', e.message));
         } else {
             outageSince = outageSince || started;
             retry([...new Set(owner)], RETRY_OUTAGE_MS);
@@ -139,14 +153,33 @@ async function writeBatch(keys) {
     }
 }
 
-/** เขียนทีละชุด: ถ้ามีชุดที่กำลังเขียนอยู่ รอให้จบก่อนแล้วค่อยเขียนต่อ · all = ทุกแถวที่ค้าง ไม่สนกำหนดเวลา */
-async function flushDb(all) {
-    while (writing) await writing;
+/** true = เสร็จใน ms */
+function within(promise, ms) {
+    let timer;
+    return Promise.race([promise.then(() => true), new Promise(resolve => { timer = setTimeout(resolve, ms, false); })]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * เขียนทีละชุด: ถ้ามีชุดที่กำลังเขียนอยู่ รอให้จบก่อนแล้วค่อยเขียนต่อ · all = ทุกแถวที่ค้าง ไม่สนกำหนดเวลา
+ * final = ปิดเครื่อง: ชุดที่ค้างไม่ตอบใน 2 วินาที ไม่รอแล้ว ไม่งั้นเกมอื่นหายไปด้วย
+ */
+async function flushDb(all, final) {
+    const start = clock();
+    while (writing) {
+        const job = writing;
+        if (!final) { await job.done; continue; }
+        if (await within(job.done, Math.max(0, start + FINAL_WAIT_MS - clock()))) continue;
+        console.error('[solo] a write did not answer, saving the rest without it');
+        // แถวในชุดที่ค้าง: มี rev ส่งซ้ำได้ปลอดภัย · ไม่มี rev ไม่ส่งซ้ำ (อาจทับของที่ instance ใหม่เขียนไปแล้ว)
+        job.keys.forEach(key => { if (hasRev(rows.get(key) || {}) && !dirty.has(key)) dirty.set(key, 0); });
+        if (writing === job) writing = null;
+    }
     const now = clock(), keys = [...dirty].filter(([, at]) => all || at <= now).map(([key]) => key);
     if (keys.length) {
-        writingSince = now;
-        writing = writeBatch(keys).finally(() => { writing = null; writingSince = 0; });
-        await writing;
+        const job = { since: now, keys };
+        writing = job;
+        job.done = writeBatch(keys, final ? Math.max(500, start + FINAL_MS - now) : WRITE_TIMEOUT_MS).finally(() => { if (writing === job) writing = null; });
+        await job.done;
     }
     schedule();
 }
@@ -154,7 +187,7 @@ async function flushDb(all) {
 /** เขียนทุกอย่างที่ค้างเดี๋ยวนี้ (รอชุดที่กำลังเขียนด้วย) · final = กำลังปิดเครื่อง เลิกลองใหม่ */
 function persistNow({ final = false } = {}) {
     if (final) closing = true;
-    if (useDatabase) return flushDb(true);
+    if (useDatabase) return flushDb(true, final);
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = null;
     dirty.clear();
@@ -198,9 +231,10 @@ async function initSoloStatsManager() {
     }
     const docs = await SoloStat.find({}).lean();
     if (docs.length === 0 && rows.size > 0) {
-        rows.forEach((row, key) => dirty.add(key));
-        await persistDbNow();
-        console.log(`✅ SoloStatsManager migrated ${rows.size} row(s) to MongoDB`);
+        rows.forEach((row, key) => markDirty(key, 0));
+        await persistNow();
+        if (dirty.size) console.error(`[solo] ${dirty.size} of ${rows.size} row(s) not copied to MongoDB yet, retrying`);
+        else console.log(`✅ SoloStatsManager migrated ${rows.size} row(s) to MongoDB`);
         return;
     }
     rows.clear();
@@ -226,7 +260,7 @@ function getData(playerId, gameId) {
 function isReady(playerId, gameId) {
     if (!useDatabase) return !process.env.MONGO_URL;
     const now = clock(), long = since => Boolean(since && now - since > OUTAGE_MS), row = playerId && failed.get(keyOf(playerId, gameId));
-    return !long(outageSince) && !long(writingSince) && !(row && long(row.since));
+    return !long(outageSince) && !long(writing && writing.since) && !(row && long(row.since));
 }
 
 /**
@@ -235,11 +269,9 @@ function isReady(playerId, gameId) {
  */
 async function refresh(playerId, gameId, newer) {
     if (!useDatabase) return;
-    const key = keyOf(playerId, gameId);
     const doc = await SoloStat.findOne({ playerId, gameId }).lean();
     if (!doc || !newer(doc.data, getData(playerId, gameId))) return;
-    rows.set(key, { playerId, gameId, data: doc.data, updatedAt: new Date(doc.updatedAt || Date.now()).toISOString() });
-    dirty.delete(key);
+    adopt({ playerId, gameId, data: doc.data, updatedAt: doc.updatedAt });
 }
 
 function setData(playerId, gameId, data, { delay } = {}) {

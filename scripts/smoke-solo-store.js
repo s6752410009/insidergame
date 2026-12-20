@@ -21,7 +21,7 @@ const model={
   find:f=>({lean:async()=>{if(net.down)throw new Error('down');return copy([...db.values()].filter(d=>match(d,f||{})));}}),
   findOne:f=>({lean:async()=>{if(net.down)throw new Error('down');return copy([...db.values()].find(d=>match(d,f))||null);}}),
   bulkWrite:async ops=>{
-    net.calls++;net.open++;net.peak=Math.max(net.peak,net.open);const sent=copy(ops);net.log.push(sent.map(o=>idOf(o.updateOne.filter)));
+    net.calls++;net.open++;net.peak=Math.max(net.peak,net.open);const sent=copy(ops);net.raw=ops;net.log.push(sent.map(o=>idOf(o.updateOne.filter)));
     try{
       if(net.hang)await net.hang;
       await w(typeof net.delay==='function'?net.delay(net.calls):net.delay);
@@ -49,8 +49,9 @@ const ROWS = { memory: { plays: 3, best: { easy: 21 } }, solitaire: { plays: 9, 
 let count = 0; const only = process.argv[2];
 function test(name, body) {
     if (only && !name.includes(only)) return;
-    const r = spawnSync(process.execPath, ['-e', `${PRELUDE}const ROWS=${JSON.stringify(ROWS)};(async()=>{await s.initSoloStatsManager();${body}\nprocess.exit(0);})().catch(e=>{console.error(e);process.exit(1);});`], { encoding: 'utf8', timeout: 60000, env: { ...process.env, MONGO_URL: '', SOLO_STATS_FILE: path.join(DATA_DIR, 'fake.json') } });
-    if (r.status !== 0) { console.error(`not ok ${name}\n${r.stdout.slice(-400)}${r.stderr.slice(-1500)}`); process.exitCode = 1; return; }
+    const r = spawnSync(process.execPath, ['-e', `${PRELUDE}const ROWS=${JSON.stringify(ROWS)};(async()=>{await s.initSoloStatsManager();${body}\nconsole.log('all done');process.exit(0);})().catch(e=>{console.error(e);process.exit(1);});`], { encoding: 'utf8', timeout: 60000, env: { ...process.env, MONGO_URL: '', SOLO_STATS_FILE: path.join(DATA_DIR, 'fake.json') } });
+    if (r.status !== 0 || !r.stdout.includes('all done')) { // ค้างรอจนไม่มีงานเหลือ = จบด้วย 0 แต่ไม่ผ่าน
+        console.error(`not ok ${name}\n${r.stdout.slice(-400)}${r.stderr.slice(-1500)}`); process.exitCode = 1; return; }
     count++; console.log('ok', name);
 }
 
@@ -91,4 +92,29 @@ test('a long outage is visible and clears after recovery', `
 test('refresh takes newer rows only', `
   const newer=(a,b)=>a&&(!b||a.rev>b.rev);s.setData('p','market',{rev:3});await s.persistNow();put('market','p',{rev:30});await s.refresh('p','market',newer);A.equal(s.getData('p','market').rev,30);
   put('market','p',{rev:2});await s.refresh('p','market',newer);A.equal(s.getData('p','market').rev,30);`);
+test('first start on an empty database copies every row from the file', `
+  const fs=require('fs');fs.writeFileSync(process.env.SOLO_STATS_FILE,JSON.stringify(Object.fromEntries([...Object.keys(ROWS).map(g=>[g,ROWS[g]]),['market',{rev:4,x:'file'}]].map(([g,data])=>[g+':m',{playerId:'m',gameId:g,data,updatedAt:null}]))));
+  delete require.cache[require.resolve(path.join(root,'soloStatsManager'))];const m=require(path.join(root,'soloStatsManager'));fs.unlinkSync(process.env.SOLO_STATS_FILE);
+  await m.initSoloStatsManager();for(const g in ROWS)A.deepEqual(at(g,'m'),ROWS[g],g);A.equal(at('market','m').x,'file');A.equal(net.peak,1);
+  db.clear();net.down=false;const find=model.find;model.find=f=>{model.find=find;net.down=true;return{lean:async()=>[]};};await m.initSoloStatsManager();A.equal(db.size,0);A.deepEqual(m.getData('m','memory'),ROWS.memory,'a failed copy keeps the rows');
+  net.down=false;await w(5300);for(const g in ROWS)A.deepEqual(at(g,'m'),ROWS[g],'and tries again by itself');`);
+test('taking a newer row ends the failed state of the old one', `
+  const real=performance.now.bind(performance);let off=0;performance.now=()=>real()+off;const newer=(a,b)=>a&&(!b||a.rev>b.rev);
+  net.bad='market:p';s.setData('p','market',{rev:1},{delay:0});await w(60);off+=31000;A.equal(s.isReady('p','market'),false);
+  put('market','p',{rev:8});await s.refresh('p','market',newer);A.equal(s.isReady('p','market'),true,'one bad row');
+  net.bad=null;net.down=true;s.setData('p','market',{rev:9},{delay:0});await w(60);off+=31000;A.equal(s.isReady('q','market'),false);net.down=false;
+  put('market','p',{rev:20});await s.refresh('p','market',newer);A.equal(s.isReady('q','market'),true,'whole database');A.equal(s.isReady('p','market'),true);
+  net.down=true;s.setData('p','market',{rev:21},{delay:0});s.setData('q','memory',{n:1},{delay:0});await w(60);off+=31000;net.down=false;put('market','p',{rev:30});await s.refresh('p','market',newer);
+  A.equal(s.isReady('p','market'),false,'reading works, but another row has still not been written');await s.persistNow();A.equal(s.isReady('p','market'),true);A.equal(at('memory','q').n,1,'the other waiting row is still written');`);
+test('a write that hangs does not hold back the last save of the other games', `
+  put('memory','hung',{n:0});let go;net.hang=new Promise(r=>{go=r;});s.setData('hung','memory',{n:1},{delay:0});s.setData('hung','market',{rev:1},{delay:0});await w(60);A.equal(net.open,1);net.hang=null;
+  for(const g in ROWS)s.setData('p',g,{n:1});s.setData('hung','wordle',{n:7});const t=Date.now();await s.persistNow({final:true});A.ok(Date.now()-t<3500,'inside the 5 s the server has');
+  for(const g in ROWS)A.equal(at(g,'p').n,1,g);A.equal(at('wordle','hung').n,7);A.equal(at('market','hung').rev,1,'rows with rev are safe to send again');A.equal(at('memory','hung').n,0,'a row without rev is not sent twice');
+  go();await w(30);A.equal(at('memory','hung').n,1);A.equal(at('market','hung').rev,1);`);
+test('an equal rev with other content is kept as it is and logged; a refused row keeps its time', `
+  const logs=[];console.warn=(...x)=>logs.push(x.join(' '));s.setData('p','market',{rev:3,x:'a',e:{}});await s.persistNow();s.setData('p','market',{rev:3,x:'a',e:{}});await s.persistNow();A.equal(logs.length,0);
+  s.setData('p','market',{rev:3,x:'b'});await s.persistNow();A.equal(at('market','p').x,'a');A.equal(logs.length,1);A.match(logs[0],/rev 3/);
+  const mongoose=require('mongoose'),cast=require(path.join(root,'../node_modules/mongoose/lib/helpers/model/castBulkWrite.js'));const M=mongoose.model('SoloStatTest',new mongoose.Schema({playerId:String,gameId:String,data:{type:mongoose.Schema.Types.Mixed,default:{}}},{timestamps:true}));
+  const real=net.raw;real.forEach(o=>cast.castUpdateOne(M,o.updateOne,{},new Date()));
+  A.ok(real[0].updateOne.update.$set.updatedAt,'a real change moves updatedAt');const u=real[1].updateOne.update;A.ok(!('$set' in u),'a refused row stays untouched');A.ok(u.$setOnInsert.updatedAt&&u.$setOnInsert.createdAt&&u.$setOnInsert.data,'a new row has both times');`);
 console.log(`solo store: ${count} checks passed`);
