@@ -36,9 +36,9 @@
     const K = [
         0.9, 1, 0.96, 1.25, 1.1, 0.97, 1.1, 2.1, 2.05, 1.25,
         1.15, 1.15, 1.39, 1.27, 1.85, 1.77, 2.11, 2.19, 1.12, 1.94,
-        2.41, 1.64, 2.14, 1.46, 2.12, 2.1, 2.56, 2.2, 1.5, 2.69,
-        2.33, 2.01, 1.69, 2.14, 1.86, 2.25, 2.38, 2.25, 1.52, 2.88,
-        2.48, 3.21, 3.63, 2.41, 5.18, 3.29, 2.61, 3.49, 2.48, 2.82
+        2.65, 1.81, 2.21, 1.45, 2.82, 2.33, 3.1, 2.33, 1.59, 2.76,
+        2.72, 2.25, 2.48, 2.72, 2.05, 2.48, 2.72, 2.25, 1.54, 3.3,
+        3, 4.39, 4.39, 3.99, 7.77, 3.99, 2.48, 3.84, 3.63, 4.22
     ];
 
     const G = function (t, n) { return { t: t, n: n }; };
@@ -182,7 +182,7 @@
         return { deck: deck, units: units, dish: dish, dish2: pick(r, D.DISH_IDS.filter(function (id) { return id !== dish; })), ability: ability, modifiers: [a, b], dishLv: RANKED.dishLv, dishLv2: RANKED.dishLv, parts: {} };
     }
     /** เครื่องมือในศึกเปิดทีละอย่าง (ด่านที่เริ่มใช้ได้) · โหมดอื่นเปิดหมด · อัปเกรดรถเข็นมีตั้งแต่ 1-1 */
-    const TOOL_STAGE = { pick: '1-2', swap: '1-5' };
+    const TOOL_STAGE = { pick: '1-2', cast: '1-3', swap: '1-5' };
     function toolsOf(stage) {
         const out = {}; Object.keys(TOOL_STAGE).forEach(function (k) { out[k] = !stage || stage.hard || stage.index >= STAGES.findIndex(function (s) { return s.id === TOOL_STAGE[k]; }); });
         return out;

@@ -89,6 +89,21 @@ step('two dishes');
 }
 step('relic choice in a battle');
 
+{ // ท่าจากการ์ด: 24 ท่าไม่ซ้ำ เห็นผลทุกท่า หลอดมาจากการสู้ ใช้ได้เมื่อเต็มและมีตัวอยู่ เล่นซ้ำตรง
+    assert.deepEqual(Object.keys(D.CASTS).sort(), D.UNIT_IDS.slice().sort()); assert.equal(new Set(D.UNIT_IDS.map(u => D.CASTS[u].id)).size, 24);
+    const field = (u, off, setup) => { // สนามเดียวกัน ต่างแค่ท่ามีผลหรือไม่
+        const deck = [u, u === 'dog' ? 'cat' : 'dog', u === 'turtle' ? 'goat' : 'turtle'], g = C.createGame({ mode: 'campaign', stageId: '2-1', seed: 'cast', deck, dish: 'chilli', ability: 'airhorn', units: {}, parts: {}, off }), bot = A.PROFILES.nocast('c');
+        for (let i = 0; i < 700 && !g.over; i++) { bot.tick(g); C.step(g); } let t = 0; while (!g.over && !C.castInfo(g, 0).alive && t++ < 600) { g.money = 500; C.act(g, 'deploy', 0); if (g.offer) C.act(g, 'relic', 3); C.step(g); }
+        if (setup) setup(g); g.deck[0].charge = 100; return g;
+    };
+    D.UNIT_IDS.forEach(u => { const a = field(u, ['pick']), b = field(u, ['pick', 'cast:' + u]); assert.ok(C.castInfo(a, 0).ready, u + ' can cast'); [a, b].forEach(g => { const me = g.A.find(w => w.id === C.castInfo(g, 0).caster); g.B.forEach(w => { if (!w.fort) { w.lane = w.toLane = me.lane; w.x = me.x + 50; } }); g.A.forEach(w => { w.hp = Math.min(w.hp, w.maxHp * 0.4); }); g.money = 10; assert.ok(C.act(g, 'cast', 0), u); assert.ok(g.deck[0].charge < 100); g.deck[0].charge = 0; for (let i = 0; i < 60; i++) C.step(g); g.deck.forEach(c => { c.charge = 0; }); }); assert.notEqual(C.snapshot(a), C.snapshot(b), u + ' skill changes the battle'); });
+    const still = C.createGame(Object.assign(A.loadout(S.getStage('2-1')), { seed: 'still', off: ['pick'] })); for (let i = 0; i < 200; i++) C.step(still); assert.ok(still.deck.every(c => c.charge === 0), 'time alone never charges'); still.deck[0].charge = 100; assert.equal(C.act(still, 'cast', 0), false, 'nobody on the field');
+    const { game } = A.play(A.loadout(S.getStage('2-6')), 'expert', 'casts'); assert.ok(game.stats.casts > 0); const run = JSON.parse(JSON.stringify(C.exportRun(game, 'cast-run-1'))), r = C.createReplay(run); while (!r.run(5000)); assert.equal(r.error, null); assert.equal(C.snapshot(r.game), C.snapshot(game));
+    const forged = JSON.parse(JSON.stringify(run)); forged.log.unshift([0, 8, 0]); const f = C.createReplay(forged); while (!f.run(5000)); assert.equal(f.error, 'rejected', 'an empty bar cannot cast'); assert.equal(C.checkRun(Object.assign({}, run, { log: [[0, 9, 0]] })), 'log');
+    assert.equal(A.play(A.loadout(S.getStage('1-2')), 'expert', 'p').game.stats.casts, 0, 'skills open at 1-3');
+}
+step('card skills');
+
 // ---------- ของปลอม ----------
 const day = new Date('2026-12-20T05:00:00Z'), ctx = { now: day };
 const fresh = P.normalize(null), campaign = (data, stageId, seed, bot) => A.play(P.buildRun(data, { mode: 'campaign', stageId, seed, deck: data.deck, dish: 'chilli', ability: 'airhorn' }).run, bot || 'expert', seed);

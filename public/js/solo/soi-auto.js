@@ -11,10 +11,10 @@
 })(typeof self !== 'undefined' ? self : this, function (D, C, S) {
     'use strict';
     const HZ = C.HZ, abs = Math.abs, max = Math.max, min = Math.min;
-    const EXPERT = { every: 6, jitter: 3, delay: 5, slip: 0, aim: 0, notice: 1, lanes: true, orders: true, cannon: true, ability: true, upgrade: true, counter: true, swap: true };
+    const EXPERT = { every: 6, jitter: 3, delay: 5, slip: 0, aim: 0, notice: 1, lanes: true, orders: true, cannon: true, ability: true, upgrade: true, counter: true, swap: true, cast: true };
 
     // น้ำหนักการตัดสินใจ · หาจาก scripts/soi-autoplayer.js learn
-    const W = { fore: 0.11, el: 0.576, aa: 0.48, lack: 0.9, bare: 0.6, splash: 0.08, costExp: 0.25, dangerExp: 0.15, waitMax: 16, waitCost: 0.03, rnd: 0.2, upNeed: 180, saveNeed: 7, dangerR: 1.1, dangerX: 151, charge: 1.5, retreat: 0.55, hold: 0.51, hurt: 0.5, shot0: 0.9, shot1: 1.4, shot2: 5, needK: 1.15, ordGap: 30, smart: 0, div: 1 };
+    const W = { fore: 0.11, el: 0.576, aa: 0.48, lack: 0.9, bare: 0.6, splash: 0.08, costExp: 0.25, dangerExp: 0.15, waitMax: 16, waitCost: 0.03, rnd: 0.2, upNeed: 180, saveNeed: 7, dangerR: 1.1, dangerX: 151, charge: 1.5, retreat: 0.55, hold: 0.51, hurt: 0.5, shot0: 0.9, shot1: 1.4, shot2: 5, needK: 1.15, ordGap: 30, smart: 0, div: 1, castWait: 12 };
     /** ยกกำลังเศษส่วนด้วย sqrt เท่านั้น (ผลเท่ากันทุก browser) */
     function root(x, e) { const a = Math.sqrt(x), b = Math.sqrt(a), c = Math.sqrt(b); let n = Math.round(e * 8), v = 1; while (n >= 4) { v *= a; n -= 4; } if (n >= 2) { v *= b; n -= 2; } return n ? v * c : v; }
     const FRONT = { tank: 1, melee: 0.75, siege: 0.9, summoner: 0.6, assassin: 0.35, support: 0.15, ranged: 0, splash: 0, healer: 0 };
@@ -205,8 +205,36 @@
             if (a === 'decoy') return (threat > us * 0.5 && threat > 50 * g.pow || low >= 4) && say(g, 'ability', 0);
             return false;
         }
+        // ---------- ท่าจากการ์ด: รอจังหวะที่คุ้ม ----------
+        const full = [];
+        function useCast(g) {
+            const foes = g.B.filter(function (u) { return !u.fort && !u.under; }), boss = foes.filter(function (u) { return u.boss; })[0], open = g.teles.some(function (t) { return !t.minor && !t.cut; });
+            for (let i = 0; i < g.deck.length; i++) {
+                if (!(g.deck[i].charge >= 100)) continue;
+                const q = C.castInfo(g, i); if (!q.ready) continue;
+                if (o.mash) return say(g, 'cast', i); // เทสต์: กดทันทีที่เต็ม
+                const u = g.A.filter(function (w) { return w.id === q.caster; })[0], S1 = D.CASTS[g.deck[i].id];
+                let n = 0, pow = 0, hurt = 0, m = 0;
+                foes.forEach(function (w) { if ((S1.both || w.lane === u.lane) && abs(w.x - u.x) <= S1.r) { n++; pow += bodyPower(w); } });
+                g.A.forEach(function (w) { if (w.still || w.escort || !(S1.both || w.lane === u.lane) || abs(w.x - u.x) > S1.r) return; m++; hurt += 1 - w.hp / w.maxHp; });
+                const near = boss && abs(boss.x - u.x) <= S1.r && (S1.both || boss.lane === u.lane), hot = pow > 110 * g.pow, dying = u.hp < u.maxHp * 0.35;
+                let ok = q.gold; // จังหวะทองกดเลย ไม่งั้นรอให้คุ้มก่อน
+                if (full[i] === undefined) full[i] = g.tick;
+                const late = g.tick - full[i] > w.castWait * HZ || dying && n;
+                if (ok) { full[i] = undefined; return say(g, 'cast', i); }
+                if (!late) continue;
+                if (S1.use === 'econ') ok = g.money < g.cap * 0.7;
+                else if (S1.use === 'cut') ok = near && open || !boss && (n >= 4 || hot) || n && dying;
+                else if (S1.use === 'save') ok = (S1.pal && S1.pal.heal || S1.recall ? hurt >= 1.3 : hurt >= 0.6 && n >= 2) || dying && n > 0 || near && open && m >= 3;
+                else if (S1.use === 'move') ok = n >= 3 || hot || near && open || n && u.x < g.cartX + 220;
+                else ok = n >= 3 || hot || near || n && dying;
+                if (ok) { full[i] = undefined; return say(g, 'cast', i); }
+            }
+            return false;
+        }
         function think(g) {
             const L = field(g);
+            if (o.cast && g.tools.cast && useCast(g)) return;
             if (o.cannon && g.shots > 0 && g.teles.some(function (t) { return t.kind === 'roar' && !t.cut; }) && shot(g)) return;
             if (o.orders && g.orderT === 0) { const want = wantOrder(g, L); if (want !== g.order && (dodging || g.tick - lastOrder >= w.ordGap)) { lastOrder = g.tick; say(g, 'order', want); return; } }
             if (o.ability && g.abilityT === 0 && useAbility(g, L)) return;

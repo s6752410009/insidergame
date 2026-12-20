@@ -202,6 +202,40 @@
         A('snackCart', 'เกวียนขายของ', 'ทุก 8 วินาที ปาจานของรถเข็นใส่ศัตรู', { every: 160, range: 260, pow: 0.5 }));
     const UNIT_IDS = Object.keys(U);
     const SLOTS = ['base', 'evo', 'A', 'B'];
+    /**
+     * ท่าที่ผู้เล่นกดเอง: แตะการ์ดตอนหลอดเต็มและมีตัวนั้นอยู่ในสนาม ตัวหน้าสุดเป็นคนใช้ (มีหลายตัว = แรงขึ้น)
+     * use = ใช้ตอนไหน: cut ขัดท่า, save ช่วยเพื่อน, burst ระเบิดพลัง, move จัดตำแหน่ง, econ เงิน/จังหวะ
+     * r = ระยะ, both = ทั้งสองเลน, foe = ผลต่อศัตรู (dmg คูณเลเวล, kb, poise, สถานะ = tick), pal = ผลต่อเพื่อน (สัดส่วนเลือด, tick)
+     */
+    const CASTS = {
+        dog: { id: 'packcall', title: 'เรียกฝูงซอย', use: 'burst', desc: 'หมาซอยอีก 3 ตัววิ่งออกมาช่วยรุม', r: 260, pups: { n: 3, hp: 1, life: 240 } },
+        cat: { id: 'pounce', title: 'ตะปบหลังคอ', use: 'burst', desc: 'พุ่งไปตะปบตัวอันตรายที่สุดในระยะ แรงมาก แล้วหายตัวหนี', r: 460, both: true, pounce: { dmg: 330, hide: 40, poise: 35 } },
+        monitor: { id: 'gulp', title: 'กลืนทั้งตัว', use: 'burst', desc: 'กลืนตัวใหญ่ที่สุดใกล้ๆ ทันที ฟื้นเลือดเกือบเต็ม ถ้าเป็นบอสกัดแรงแทน', r: 240, gulp: { hp: 900, dmg: 700, heal: 0.7 } },
+        rooster: { id: 'wakecall', title: 'ขันสะเทือนซอย', use: 'cut', desc: 'ศัตรูทั้งสองเลนมึน ขัดท่าบอสและหยุดลมคำราม', r: 420, both: true, hush: true, foe: { stun: 46, dmg: 35, poise: 60 } },
+        buffalo: { id: 'plough', title: 'วิ่งทะลุซอย', use: 'burst', desc: 'วิ่งชนยาวทั้งเลน ทุกตัวที่ขวางกระเด็นและมึน', r: 420, dash: { dist: 520, mult: 12, kb: 70 } },
+        pigeon: { id: 'whiteout', title: 'ฝนขาวทั้งซอย', use: 'burst', desc: 'ทิ้งระเบิดปูพรมทั้งเลน เละและเกราะหาย', r: 420, foe: { dmg: 95, sauce: 180, chill: 60 } },
+        elephant: { id: 'quake', title: 'แผ่นดินไหว', use: 'cut', desc: 'กระทืบจนทั้งสองเลนกระเด็นถอยและมึน บอสเสียหลัก', r: 460, both: true, foe: { dmg: 480, kb: 150, stun: 60, poise: 70 } },
+        gecko: { id: 'gluewall', title: 'กาวเต็มกำแพง', use: 'move', desc: 'ตรึงศัตรูทั้งสองเลนอยู่กับที่ และหมายหัว', r: 400, both: true, foe: { root: 80, mark: 120, dmg: 30 } },
+        squirrel: { id: 'bigheist', title: 'ปล้นสายฟ้า', use: 'econ', desc: 'ได้เงินก้อนทันที และการ์ดทุกใบพร้อมเร็วขึ้น 3 วินาที', r: 400, money: 70, cool: 60 },
+        turtle: { id: 'dome', title: 'โดมกระดอง', use: 'save', desc: 'เพื่อนใกล้ๆ ทั้งสองเลนได้โล่หนา ไม่มึน ไม่ติดสถานะครู่หนึ่ง', r: 300, both: true, pal: { shield: 1, immune: 100 } },
+        otter: { id: 'banquet', title: 'โต๊ะปลาใหญ่', use: 'save', desc: 'เพื่อนทุกตัวฟื้นเลือดครึ่งหลอด ล้างสถานะไม่ดี ซ่อมรถเข็นเล็กน้อย', r: 1000, both: true, pal: { heal: 0.6, clean: true, shield: 0.3 }, cart: 0.06 },
+        cobra: { id: 'miasma', title: 'หมอกพิษ', use: 'burst', desc: 'พ่นพิษใส่ทั้งกลุ่มทีเดียว 6 ชั้น', r: 280, both: true, foe: { poison: 6, dmg: 25 } },
+        mynah: { id: 'encore', title: 'เรียกตัวแทน', use: 'burst', desc: 'เรียกร่างของตัวที่แพงที่สุดในสำรับออกมาสู้ฟรีที่แนวหน้า', r: 300, encore: 1 },
+        goat: { id: 'cliffkick', title: 'ขวิดตกซอย', use: 'move', desc: 'ขวิดทุกตัวข้างหน้ากระเด็นไกลและมึน', r: 260, foe: { dmg: 110, kb: 230, stun: 30, poise: 45 } },
+        crow: { id: 'blackout', title: 'ฝูงกาบังตา', use: 'burst', desc: 'ลอกเกราะและโล่ศัตรูทั้งสนาม หมายหัวให้ทุกคนรุม', r: 1000, both: true, foe: { sauce: 130, mark: 130, strip: true, dmg: 15 } },
+        frog: { id: 'stormcall', title: 'เรียกพายุ', use: 'burst', desc: 'ศัตรูทั้งสนามเปียก ฟ้าผ่าตัวใหญ่ 4 ตัว', r: 1000, both: true, foe: { wet: 140 }, bolts: { n: 4, dmg: 150, stun: 16 } },
+        mongoose: { id: 'bloodtrail', title: 'ไล่ล่าไม่เลี้ยง', use: 'burst', desc: 'พุ่งฟันศัตรู 6 ตัวติดกัน ระหว่างนั้นไม่มีใครตีโดน', r: 420, chain: { n: 6, dmg: 120 } },
+        hornbill: { id: 'rescue', title: 'ปีกคุ้มภัย', use: 'save', desc: 'โฉบเพื่อนที่เจ็บหนักกลับไปข้างรถเข็น ฟื้นเลือดเกือบเต็ม', r: 1000, both: true, recall: { below: 0.6, heal: 0.7, shield: 0.3 } },
+        macaque: { id: 'coconutrain', title: 'ฝนมะพร้าว', use: 'burst', desc: 'มะพร้าว 5 ลูกถล่มกลุ่มที่แน่นที่สุด', r: 520, both: true, rain: { n: 5, dmg: 62, radius: 125, stun: 10 } },
+        bat: { id: 'nightscream', title: 'กรีดร้องกลางคืน', use: 'cut', desc: 'ศัตรูรอบๆ ทั้งสองเลนกลัวจนวิ่งหนี บอสเสียหลัก', r: 340, both: true, foe: { fear: 60, dmg: 45, poise: 55 } },
+        pangolin: { id: 'ironball', title: 'ลูกเหล็กล่อเป้า', use: 'save', desc: 'ขดตัวไม่เจ็บครู่หนึ่ง ดึงศัตรูในเลนมาตีตัวเอง เพื่อนได้โล่', r: 340, both: true, ball: 80, pal: { shield: 0.6 } },
+        civet: { id: 'tripleshot', title: 'ทริปเปิลช็อต', use: 'burst', desc: 'เพื่อนทุกตัวตีเร็วขึ้นเท่าตัวและแรงขึ้นมาก', r: 1000, both: true, pal: { haste: 1.2, atk: 0.8, dur: 150 } },
+        betta: { id: 'bagburst', title: 'คลื่นถุงแตก', use: 'move', desc: 'คลื่นซัดทั้งเลน ศัตรูเปียกและถอย ปลากัดฟื้นเลือด', r: 300, foe: { dmg: 115, wet: 140, kb: 110, poise: 35 }, self: 0.6 },
+        oxcart: { id: 'roadblock', title: 'ตั้งด่านซอย', use: 'save', desc: 'กำแพงใหญ่ขวางหน้าแนว เพื่อนในเลนได้โล่', r: 320, block: { hp: 1.3, dur: 300 }, pal: { shield: 0.35 } }
+    };
+    /** จังหวะทอง: cut = ตอนบอสง้างท่าหรือลมคำราม, save = เพื่อน 2 ตัวขึ้นไปเลือดต่ำกว่าครึ่ง, burst = ศัตรูติดสถานะ 3 ตัวหรือบอสเสียหลัก, move = ศัตรู 4 ตัวอยู่ในระยะ, econ = เงินใกล้หมด */
+    const CAST_GOLD = { pow: 3, time: 2, pal: 2, plain: 0.4, refund: 70, hint: { cut: 'กดตอนบอสง้างท่า', save: 'กดตอนเพื่อนเลือดน้อย 2 ตัว', burst: 'กดตอนศัตรูติดสถานะ 3 ตัว', move: 'กดตอนศัตรูรวมกลุ่ม 4 ตัว', econ: 'กดตอนเงินใกล้หมด' } };
+    const CAST_RATE = { hit: 2.2, taken: 60, fight: 0.06, kill: 3, cap: 7 }; // หลอด 0..100: ต่อวินาทีที่ตีเต็มแรง, ต่อเลือดที่เสียทั้งหลอด, ต่อ tick ที่มีคู่สู้, ต่อตัวที่ล้ม, เพดานต่อครั้ง
     // ตัวที่เกิดจากความสามารถ ไม่อยู่ในสำรับ
     const MINIONS = {
         kidgoat: { id: 'kidgoat', title: 'ลูกแพะ', el: 'sour', role: 'melee', hp: 100, atk: 14, cd: 20, range: 34, speed: 70, from: 'goat' },
@@ -437,7 +471,7 @@
     };
 
     return {
-        HZ, FIELD, ROOF_Y, AIR_Y, ELEMENTS, ELEMENT_IDS, ROLES, STATUSES, COMBOS, CLANS, UNITS: U, UNIT_IDS, SLOTS, MINIONS, LEVEL_MAX, EVO1_LEVEL, EVO2_LEVEL,
+        HZ, FIELD, ROOF_Y, AIR_Y, ELEMENTS, ELEMENT_IDS, ROLES, STATUSES, COMBOS, CLANS, UNITS: U, UNIT_IDS, SLOTS, CASTS, CAST_GOLD, CAST_RATE, MINIONS, LEVEL_MAX, EVO1_LEVEL, EVO2_LEVEL,
         LEVEL_STEP, EVO_STAT, LEVEL_PRICES, EVO1_PRICE, EVO2_PRICE, BRANCH_SWAP_PRICE, FAMILIES, ENEMIES: E, ENEMY_IDS, BOSSES: B, BOSS_IDS, AIM, DISHES, DISH_IDS, DISH_MATES,
         DISH_LEVEL_MAX, DISH_PRICES, SHOT, ABILITIES, ABILITY_IDS, ORDERS, ORDER, ORDER_CD, WALLET, RAGE_MAX, PARTS, PART_IDS, PART_PRICES, RELICS: R, RELIC_IDS, STATUS_FROM, PICK_LATEST,
         CART, CART_FIX, CART_GUN, MODIFIERS, MODIFIER_IDS, TWISTS, DECK_SIZE: 6, STAGES_PER_DISTRICT: 10
