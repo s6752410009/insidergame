@@ -62,10 +62,12 @@ const PROFILES = {
     expert: seed => A.createBot({ seed }),
     /** คนทั่วไป: ช้า เลือกผิดบ้าง เล็งเพี้ยน ไม่ทันท่าบอสเกินครึ่ง และจัดสำรับไม่ตรงทาง (ดู clumsyDeck) */
     clumsy: seed => A.createBot({ seed, every: 24, jitter: 26, delay: 12, slip: 0.35, aim: 9, notice: 0.4, counter: false, w: { upNeed: 40, saveNeed: -20 } }),
-    idle: () => ({ tick() { } }),
+    idle: () => ({ tick(g) { if (g.offer) C.act(g, 'relic', 0); } }),
     /** ไม่ใช้เลน คำสั่ง ปืนใหญ่ แต่ส่งตัวเก่งเท่าผู้เล่นเก่ง */
     plain: seed => A.createBot({ seed, lanes: false, orders: false, cannon: false }),
     nolanes: seed => A.createBot({ seed, lanes: false }), noorders: seed => A.createBot({ seed, orders: false }), nocannon: seed => A.createBot({ seed, cannon: false }),
+    /** เลือกของมั่ว / ไม่เอาของเลย (ซ่อมรถเข็น) */
+    firstpick: seed => A.createBot({ seed, pickRelic: () => 0 }), nopick: seed => A.createBot({ seed, pickRelic: () => 3 }),
     noswap: seed => A.createBot({ seed, swap: false }), noup: seed => A.createBot({ seed, upgrade: false }), greedup: seed => A.createBot({ seed, greedUp: true }),
     x1: seed => A.createBot({ seed, fore: false }), x2: seed => A.createBot({ seed, smart: false }), x3: seed => A.createBot({ seed, counter: false }), x4: seed => A.createBot({ seed, every: 18, jitter: 16 }),
     /** รัวใบถูกสุด / รัวทุกใบที่ซื้อไหว / ตัวเดียวล้วน — สลับเลนไปเรื่อย ยิงปืนมั่ว */
@@ -253,7 +255,7 @@ if (require.main === module) {
     const ablate = (kind, n, filter) => {
         const weak = [], rows = [], T0 = 2.8, K7 = C.statMult(7, 2) * 2.4;
         const stat2 = l => { const m = l.reduce((s, x) => s + x, 0) / l.length, v = l.reduce((s, x) => s + (x - m) * (x - m), 0) / Math.max(1, l.length - 1); return { m, t: v ? m / Math.sqrt(v / l.length) : 0 }; };
-        const run = (cfg, seed, bot) => { const st = S.getStage(cfg.stageId, cfg.mode === 'hard'), k = st && st.k; if (cfg.k) st.k = cfg.k; const sp = st && st.spawns, lp = st && st.loop, put = l => l.map((x, i) => i % 3 === 2 || D.BOSSES[x.type] ? x : Object.assign({}, x, { type: cfg.only })); if (cfg.only) { st.spawns = put(sp); if (lp) st.loop = Object.assign({}, lp, { spawns: put(lp.spawns) }); } const r = play(cfg, A.createBot(Object.assign({ seed }, bot)), seed); if (st) { st.k = k; st.spawns = sp; st.loop = lp; } return r; };
+        const run = (cfg, seed, bot) => { const st = S.getStage(cfg.stageId, cfg.mode === 'hard'), k = st && st.k; if (cfg.k) st.k = cfg.k; const sp = st && st.spawns, lp = st && st.loop, put = l => l.map((x, i) => i % 3 === 2 || D.BOSSES[x.type] ? x : Object.assign({}, x, { type: cfg.only })); if (cfg.only) { st.spawns = put(sp); if (lp) st.loop = Object.assign({}, lp, { spawns: put(lp.spawns) }); } const r = play(Object.assign({}, cfg, { off: (cfg.off || []).concat(cfg.keep ? [] : 'pick') }), A.createBot(Object.assign({ seed }, bot)), seed); /* ของสุ่มกลางศึกทำให้ค่าแกว่ง ปิดตอนวัดของอย่างอื่น */ if (st) { st.k = k; st.spawns = sp; st.loop = lp; } return r; };
         const pair = (name, runs, o) => { // runs = [[cfgเปิด, cfgปิด, seed, optsของบอท]]
             if (filter && !filter.split(',').some(f => name.includes(f))) return;
             o = o || {}; const m = [], k = []; let same = 0;
@@ -316,10 +318,8 @@ if (require.main === module) {
             foes: () => D.ENEMY_IDS.forEach(e => D.ENEMIES[e].skills.forEach(a => pair(`${e} ${a.id}`, seeds(n || 60).map((s, i) => { const c = rig(e === 'moth' ? ['turtle', 'dog'] : [], null, i, { only: e, k: K7 * (FOE_K[e] || 1) }); return [c, off(c, a.id), s]; })))),
             clans: () => Object.keys(D.CLANS).forEach(k => [2, 4].forEach(m => { const own = D.UNIT_IDS.filter(u => D.UNITS[u].clan === k); pair(`${k}${m}`, seeds(n || 80).map((s, i) => { const c = rig(own.map(u => [rnd(), u]).sort((x, y) => x[0] - y[0]).map(x => x[1]).slice(0, m), null, i); return [c, off(c, k + m), s]; })); })),
             rules: () => ['rage', 'roar', 'gloat', 'poise'].forEach(k => pair('rule ' + k, seeds(n || 60).map((s, i) => { const c = k === 'gloat' || k === 'poise' ? tight(S.STAGES[[19, 29, 39, 49][i % 4]], 1.4) : rig([], null, i); return [c, off(c, k), s]; }))),
-            relics: () => D.RELIC_IDS.forEach(id => pair('relic ' + id, seeds(n || 80).map((s, i) => {
-                if (TOWER_RELIC[id]) { const c = ranked('tower', 't' + s, i); return [Object.assign({}, c, { give: [id] }), c, 't' + s]; }
-                const c = COMBO_RELIC[id] ? comboCfg(['steam', 'freeze', 'shock', 'crisp'][i % 4], i) : rig([], null, i); return [Object.assign({}, c, { give: [id] }), c, s];
-            }), TOWER_RELIC[id] ? { v: x => x.game.floorsWon / 4 } : null)),
+            // ได้ของชิ้นนั้นตอนเลือกครั้งแรกของด่านจริง เทียบกับได้ของเปล่า (ชื่อเดียวกันแต่ปิดผล) เฉพาะด่าน/สำรับที่เกมยอมเสนอ
+            relics: () => D.RELIC_IDS.forEach(id => { const l = [], list = S.STAGES.filter(s => s.district > 1 && !s.kit); for (let i = 0; l.length < (n || 60) && i < 600; i++) { const st = list[(i * 7) % list.length], c = tight(st, 1.8), g = C.createGame(Object.assign({}, c, { seed: 'f' })); g.cart *= 0.7; if (!C.relicFit(g, id)) continue; c.keep = true; l.push([c, off(c, id), 'rl' + i, { pickRelic: g => { if (g.picks > 1 || g.relics.length) return 3; g.offer[0] = id; return 0; } }]); } pair('relic ' + id, l); }),
             modifiers: () => D.MODIFIER_IDS.forEach(id => { const l = []; for (let i = 0; l.length < (n || 60) && i < 900; i++) { const c = ranked('daily', 'm' + i, i); if (c.modifiers.includes(id)) l.push([c, off(c, id), 'm' + i]); } pair('modifier ' + id, l, { v: x => x.result.score / 1000 }); }),
             dishes: () => table('dish', D.DISH_IDS), abilities: () => table('ability', D.ABILITY_IDS)
         };

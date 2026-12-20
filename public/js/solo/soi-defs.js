@@ -358,43 +358,46 @@
     // fx: ตัวคูณ (m) หรือบวก (a) ที่ soi-core รวมเข้า g.m · ที่ไม่ใช่ตัวเลขล้วนมี flag
     const R = {};
     function relic(id, title, desc, tier, fx) { R[id] = { id: id, title: title, desc: desc, tier: tier, fx: fx }; }
-    relic('chilliOil', 'น้ำมันพริก', 'ไฟแรง 2.2 เท่า แต่ความเย็นสั้นลงครึ่งหนึ่ง', 1, { burn: 2.2, chillDur: 0.5 });
-    relic('iceBucket', 'ถังน้ำแข็ง', 'ตัวที่ช้าโดนแรงขึ้น 40%', 1, { vsChill: 1.4 });
+    relic('chilliOil', 'น้ำมันพริก', 'ไฟแรง 4 เท่า', 1, { burn: 4 });
+    relic('iceBucket', 'ถังน้ำแข็ง', 'ตัวที่ช้าโดนแรงขึ้น 2 เท่า และช้านานขึ้น 60%', 1, { vsChill: 2, chillDur: 1.6 });
     relic('goldTooth', 'ฟันทอง', 'เงินเข้า +35% แต่พวกเราเลือดน้อยลง 12%', 1, { income: 1.35, hp: 0.88 });
-    relic('brokenScale', 'ตาชั่งพัง', 'ค่าตัวลด 22% แต่คูลดาวน์นานขึ้น 20%', 1, { cost: 0.78, cool: 1.2 });
-    relic('drumstick', 'ไม้กลอง', 'สั่งได้ทันทีไม่ต้องรอ บุกแรงขึ้นอีก 25%', 1, { orderCd: 0, charge: 1.25 });
-    relic('oldShoe', 'รองเท้าข้างเดียว', 'เดินไวขึ้น 35% ตีเร็วขึ้น 8%', 1, { speed: 1.35, haste: 1.08 });
-    relic('fishBone', 'ก้างปลา', 'ล้มแล้วได้เงินคืน 30%', 1, { refund: 0.3 });
-    relic('luckyPaw', 'ตีนแมวนำโชค', 'ล้มศัตรูได้เงินเพิ่ม 5', 1, { bounty: 5 });
-    relic('crackedMirror', 'กระจกร้าว', 'ลงตัวที่ 5 ได้แฝดฟรี แต่อาฆาตขึ้นไว 40%', 2, { twin: 5, rage: 1.4 });
-    relic('firecracker', 'ประทัด', 'พวกเราล้มแล้วระเบิดใส่ศัตรู', 1, { boom: 0.5 });
-    relic('megaPan', 'กระทะยักษ์', 'กระสุนวงกว้าง +45% แต่เติมช้าลง 20%', 1, { shellRadius: 1.45, reload: 1.2 });
-    relic('rapidWok', 'เตาแรงสูง', 'กระสุนเติมไวขึ้น 45% แต่เบาลง 20%', 1, { reload: 0.55, shell: 0.8 });
-    relic('holyThread', 'ด้ายมงคล', 'ทุกตัวเริ่มด้วยโล่ 25%', 1, { startShield: 0.25 });
-    relic('bloodMoon', 'จันทร์แดง', 'ตีแรงขึ้น 40% แต่รถเข็นซ่อมไม่ได้', 2, { atk: 1.4, noRepair: 1 });
-    relic('raincoat', 'เสื้อกันฝน', 'ไม่โดนน้ำ รถไฟ สายไฟ ความร้อน และไม่ติดสถานะ 30%', 1, { envproof: 1, resist: 0.3 });
+    relic('brokenScale', 'ตาชั่งพัง', 'ค่าตัวลด 28% แต่คูลดาวน์นานขึ้น 15%', 1, { cost: 0.72, cool: 1.15 });
+    relic('drumstick', 'ไม้กลอง', 'สั่งได้ทันทีไม่ต้องรอ บุกแรงขึ้นอีก 65%', 1, { orderCd: 0, charge: 1.65 });
+    relic('oldShoe', 'รองเท้าข้างเดียว', 'เดินไวขึ้น 35% ตีเร็วขึ้น 35%', 1, { speed: 1.35, haste: 1.35 });
+    relic('fishBone', 'ก้างปลา', 'ล้มแล้วได้เงินคืน 50%', 1, { refund: 0.5 });
+    relic('luckyPaw', 'ตีนแมวนำโชค', 'ล้มศัตรูได้เงินเพิ่ม 9', 1, { bounty: 9 });
+    relic('crackedMirror', 'กระจกร้าว', 'ลงตัวที่ 3 ได้แฝดฟรี แต่อาฆาตขึ้นไว 40%', 2, { twin: 3, rage: 1.4 });
+    relic('firecracker', 'ประทัด', 'พวกเราล้มแล้วระเบิดแรงใส่ศัตรู', 1, { boom: 2 });
+    relic('megaPan', 'กระทะยักษ์', 'กระสุนวงกว้าง +60% และแรงขึ้น 40%', 1, { shellRadius: 1.6, shell: 1.4 });
+    relic('rapidWok', 'เตาแรงสูง', 'กระสุนเติมไวขึ้น 50% แต่เบาลง 10%', 1, { reload: 0.5, shell: 0.9 });
+    relic('holyThread', 'ด้ายมงคล', 'ทุกตัวได้โล่ 45%', 1, { startShield: 0.45 });
+    relic('bloodMoon', 'จันทร์แดง', 'ตีแรงขึ้น 55% แต่รถเข็นซ่อมไม่ได้', 2, { atk: 1.55, noRepair: 1 });
+    relic('raincoat', 'เสื้อกันฝน', 'ไม่โดนน้ำ รถไฟ สายไฟ ความร้อน และไม่ติดสถานะ 60%', 1, { envproof: 1, resist: 0.6 });
     relic('thunderJar', 'โถฟ้าร้อง', 'ทุกคอมโบมีฟ้าผ่าแถม', 2, { comboBolt: 1 });
-    relic('comboBook', 'สมุดสูตรลับ', 'คอมโบแรง 2.5 เท่า', 2, { combo: 2.5 });
-    relic('featherFan', 'พัดขนนก', 'กระเด็นไกลขึ้น 80% และเจ็บตามระยะ', 1, { kb: 1.8, kbDmg: 0.35 });
-    relic('thickShell', 'กระดองเก่า', 'ตั้งรับแล้วเจ็บน้อยลงอีก และฟื้นเลือด', 1, { holdCut: 0.65, holdHeal: 0.0012 });
-    relic('nightPass', 'บัตรตลาดนัด', 'เริ่มทุกชั้นด้วยเงิน +150', 1, { floorMoney: 150 });
-    relic('lonelyBowl', 'ชามเดียวดาย', 'มีไม่เกิน 4 ตัว ตีแรง +60% เจ็บน้อยลง 25%', 2, { lonely: 0.6 });
-    relic('crowdDrum', 'กลองยาว', 'ตีแรงขึ้น 4% ต่อเพื่อนหนึ่งตัวในสนาม', 2, { crowd: 0.04 });
-    relic('roofTile', 'กระเบื้องหลังคา', 'บนหลังคาตีแรง +45% บนถนน -10%', 1, { roofAtk: 1.45, streetAtk: 0.9 });
-    relic('manhole', 'ฝาท่อ', 'บนถนนเจ็บน้อยลง 30% บนหลังคาเจ็บขึ้น 10%', 1, { streetTaken: 0.7, roofTaken: 1.1 });
-    relic('spicyPaste', 'น้ำพริกเผา', 'ตัวเผ็ดตีแรง +45%', 1, { spicyAtk: 1.45 });
-    relic('palmSugar', 'น้ำตาลปึก', 'ตัวหวานเลือด +45%', 1, { sweetHp: 1.45 });
-    relic('limeCrate', 'ลังมะนาว', 'ตัวเปรี้ยวตีเร็ว +40%', 1, { sourHaste: 1.4 });
-    relic('repairKit', 'กล่องช่าง', 'จบแต่ละชั้นซ่อมรถเข็น 25%', 1, { repair: 0.25 });
-    relic('coffeePot', 'หม้อกาแฟ', 'คูลดาวน์การ์ดสั้นลง 30%', 1, { cool: 0.7 });
+    relic('comboBook', 'สมุดสูตรลับ', 'คอมโบแรง 3.5 เท่า', 2, { combo: 3.5 });
+    relic('featherFan', 'พัดขนนก', 'กระเด็นไกลขึ้น 2 เท่า และเจ็บตามระยะ', 1, { kb: 2, kbDmg: 0.7 });
+    relic('thickShell', 'กระดองเก่า', 'ตั้งรับแล้วเจ็บน้อยลงอีกครึ่งหนึ่ง และฟื้นเลือด', 1, { holdCut: 0.5, holdHeal: 0.0022 });
+    relic('nightPass', 'บัตรตลาดนัด', 'รับเงิน +220 ทันที หอคอยได้ทุกชั้น', 1, { floorMoney: 220 });
+    relic('lonelyBowl', 'ชามเดียวดาย', 'มีไม่เกิน 4 ตัว ตีแรง +90% เจ็บน้อยลง 25%', 2, { lonely: 0.9 });
+    relic('crowdDrum', 'กลองยาว', 'ตีแรงขึ้น 6% ต่อเพื่อนหนึ่งตัวในสนาม', 2, { crowd: 0.06 });
+    relic('roofTile', 'กระเบื้องหลังคา', 'บนหลังคาตีแรง +100% บนถนน -10%', 1, { roofAtk: 2, streetAtk: 0.9 });
+    relic('manhole', 'ฝาท่อ', 'บนถนนเจ็บน้อยลง 40% บนหลังคาเจ็บขึ้น 10%', 1, { streetTaken: 0.6, roofTaken: 1.1 });
+    relic('spicyPaste', 'น้ำพริกเผา', 'ตัวเผ็ดตีแรง +85%', 1, { spicyAtk: 1.85 });
+    relic('palmSugar', 'น้ำตาลปึก', 'ตัวหวานเลือดเป็น 2.2 เท่า', 1, { sweetHp: 2.2 });
+    relic('limeCrate', 'ลังมะนาว', 'ตัวเปรี้ยวตีเร็ว +55%', 1, { sourHaste: 1.55 });
+    relic('repairKit', 'กล่องช่าง', 'ซ่อมรถเข็น 40% ทันที หอคอยซ่อมทุกชั้น', 1, { repair: 0.4 });
+    relic('coffeePot', 'หม้อกาแฟ', 'คูลดาวน์การ์ดสั้นลงครึ่งหนึ่ง ค่าตัวลด 18%', 1, { cool: 0.5, cost: 0.82 });
     relic('cursedCoin', 'เหรียญต้องสาป', 'เงินเข้า +70% แต่ศัตรูตีแรงขึ้น 20%', 2, { income: 1.7, foeAtk: 1.2 });
     relic('calmDoll', 'ตุ๊กตาใจเย็น', 'อาฆาตขึ้นช้าลงครึ่งหนึ่ง และตัวล้างแค้นอ่อนลง', 1, { rage: 0.5, avenger: 0.6 });
-    relic('glassLadle', 'ทัพพีแก้ว', 'กระสุนแรง 2.6 เท่า แต่เก็บได้นัดเดียว', 2, { shell: 2.6, shots: 1 });
-    relic('spareWheel', 'ล้ออะไหล่', 'รถเข็นพังครั้งแรก ลุกมาใหม่ 40%', 2, { revive: 0.4 });
-    relic('twinGong', 'ฆ้องคู่', 'ท่าไม้ตายพร้อมไวขึ้น 45%', 1, { abilityCd: 0.55 });
-    relic('vampireFang', 'เขี้ยวคืนเพ็ญ', 'ทุกตัวดูดเลือด 12%', 2, { lifesteal: 0.12 });
-    relic('bigMenu', 'เมนูยักษ์', 'ทุกตัวใหญ่ขึ้น เลือด +30% ตี +15% แต่แพงขึ้น 15%', 2, { hp: 1.3, atk: 1.15, cost: 1.15 });
+    relic('glassLadle', 'ทัพพีแก้ว', 'กระสุนแรง 4 เท่า แต่เก็บได้นัดเดียว', 2, { shell: 4, shots: 1 });
+    relic('spareWheel', 'ล้ออะไหล่', 'รถเข็นพังครั้งแรก ลุกมาใหม่ 80%', 2, { revive: 0.8 });
+    relic('twinGong', 'ฆ้องคู่', 'ท่าไม้ตายพร้อมไวขึ้น 65%', 1, { abilityCd: 0.35 });
+    relic('vampireFang', 'เขี้ยวคืนเพ็ญ', 'ทุกตัวดูดเลือด 30%', 2, { lifesteal: 0.3 });
+    relic('bigMenu', 'เมนูยักษ์', 'ทุกตัวใหญ่ขึ้น เลือด +45% ตี +30% แต่แพงขึ้น 10%', 2, { hp: 1.45, atk: 1.3, cost: 1.1 });
     const RELIC_IDS = Object.keys(R);
+    const PICK_LATEST = [35, 80]; // วินาที: ยังตีไม่ถึงก็ได้เลือกแล้ว คนที่กำลังแพ้ต้องมีทางพลิก
+    /** ตัวละครที่ทำสถานะได้เอง (ใช้เลือกของขลังให้เข้ากับสำรับ) */
+    const STATUS_FROM = { burn: ['civet'], chill: ['dog', 'pigeon', 'monitor', 'mynah'], wet: ['otter', 'frog', 'monitor', 'betta', 'elephant'], root: ['gecko', 'buffalo'], stun: ['rooster', 'macaque', 'goat', 'elephant', 'buffalo'], kb: ['goat', 'monitor', 'crow', 'buffalo'], poison: ['cobra'], fear: ['bat', 'gecko'] };
 
     // ---------- กติกาพิเศษ (รายวัน / โหมดยาก) ----------
     const MODIFIERS = {
@@ -436,7 +439,7 @@
     return {
         HZ, FIELD, ROOF_Y, AIR_Y, ELEMENTS, ELEMENT_IDS, ROLES, STATUSES, COMBOS, CLANS, UNITS: U, UNIT_IDS, SLOTS, MINIONS, LEVEL_MAX, EVO1_LEVEL, EVO2_LEVEL,
         LEVEL_STEP, EVO_STAT, LEVEL_PRICES, EVO1_PRICE, EVO2_PRICE, BRANCH_SWAP_PRICE, FAMILIES, ENEMIES: E, ENEMY_IDS, BOSSES: B, BOSS_IDS, AIM, DISHES, DISH_IDS, DISH_MATES,
-        DISH_LEVEL_MAX, DISH_PRICES, SHOT, ABILITIES, ABILITY_IDS, ORDERS, ORDER, ORDER_CD, WALLET, RAGE_MAX, PARTS, PART_IDS, PART_PRICES, RELICS: R, RELIC_IDS,
+        DISH_LEVEL_MAX, DISH_PRICES, SHOT, ABILITIES, ABILITY_IDS, ORDERS, ORDER, ORDER_CD, WALLET, RAGE_MAX, PARTS, PART_IDS, PART_PRICES, RELICS: R, RELIC_IDS, STATUS_FROM, PICK_LATEST,
         CART, CART_FIX, CART_GUN, MODIFIERS, MODIFIER_IDS, TWISTS, DECK_SIZE: 6, STAGES_PER_DISTRICT: 10
     };
 });
