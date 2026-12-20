@@ -150,9 +150,9 @@ module.exports = { dressing };
 /** a screen drawn only from the packed files, in the order the manifest describes. scene = { place, cols, rows, phase, selected, stalls: [[id, cell, tier, staff?]] } */
 const SCENE = { place: 'fair', cols: 3, rows: 4, phase: 'peak', selected: 1, at: 1.3, stalls: [['thaitea', 0, 2, 'mint'], ['meatball', 1, 3, 'jaew'], ['icecream', 2, 2], ['tee', 5, 2, 'tong'], ['balloon', 6, 2], ['smoothie', 7, 1], ['claw', 10, 2], ['roti', 11, 1], ['karaoke', 12, 1], ['carousel', 15, 2], ['photobooth', 16, 1], ['bag', 17, 0, 'ploy']] };
 async function mock() {
-    const M = JSON.parse(fs.readFileSync(MAN)), sc = arg('--scene') ? JSON.parse(fs.readFileSync(arg('--scene'))) : SCENE, { b, p } = await page(390, 844, 2), used = new Set(), need = f => (used.add(f), f);
+    const M = JSON.parse(fs.readFileSync(MAN)), sc = arg('--scene') ? JSON.parse(fs.readFileSync(arg('--scene'))) : SCENE, { b, p } = await page(...(sc.size || [390, 844]), sc.size ? 1 : 2), used = new Set(), need = f => (used.add(f), f);
     const files = {}, pl = M.places[sc.place], put = f => files[need(f)] = uri(path.join(ROOT, f)); [pl.floor.file, pl.back.file, M.props.file, M.fx.file, M.icons.file, M.stallIcons.file].forEach(put);
-    const g = pl.grids.find(v => v.cols === sc.cols && v.rows === sc.rows), draw = [], S = M.scale, spr = (f, r, x, y, z, flip) => { put(f); draw.push({ f, r, x, y, z, flip }); }, prop = (n, x, y, z) => spr(M.props.file, M.props.frames[n], x, y, z);
+    const g = pl.grids.find(v => v.cols === sc.cols && v.rows === sc.rows) || dressing(sc.place, sc.cols, sc.rows), draw = [], S = M.scale, spr = (f, r, x, y, z, flip) => { put(f); draw.push({ f, r, x, y, z, flip }); }, prop = (n, x, y, z) => spr(M.props.file, M.props.frames[n], x, y, z);
     const pf = (n, x, y, z, i) => { const f = pl.fx.frames[n]; spr(pl.fx.file, i === undefined ? f : f[i], x, y, z); }, top = -(sc.rows - 1) * 130; if (pl.fx) put(pl.fx.file); const tiles = { floor: sc.state === 'low' ? pl.floorLow.file : pl.floor.file, track: pl.track && pl.track.file }; Object.values(tiles).filter(Boolean).forEach(put);
     for (let r = 0; r < sc.rows; r++) for (let c = 0; c < sc.cols; c++) { const x = c * 116, y = -r * 130, cell = r * 5 + c; if (sc.place === 'float') { pf('boat-' + c % 4, x, y, -4990); continue; } prop((sc.place === 'fair' ? D.STAGE_CELLS.includes(cell) : sc.place === 'rail' ? c === 1 : sc.place === 'roof' ? c === 0 : sc.place === 'beach' && r === 0) && sc.place !== 'rail' ? 'pad-mark' : cell === sc.selected ? 'pad-select' : 'pad-plain', x, y, -5000); }
     for (const i of g.items) if (i.img === 'back') spr(pl.back.file, pl.back.frame, i.x, i.y, i.z); else prop(i.img, i.x, i.y, i.z);
@@ -169,15 +169,15 @@ async function mock() {
         for (let i = 0; i < Math.min(k, q.length); i++) { const u = cust[Math.floor(rnd() * cust.length)]; man('customer', u, i, rnd() < .12 ? 'happy' : 'wait', i, x + q[i][0], y + q[i][1]); }
     }
     for (let r = 0; r < sc.rows; r++) { const u = cust[Math.floor(rnd() * cust.length)], f = rnd() < .5; man('customer', u, 0, 'side', Math.floor(rnd() * 6), [58, 174, 58, 174][r], -r * 130 + (r ? M.customers.lane : M.customers.laneRow0 + 12), undefined, f); }
-    const hud = arg('--bare') ? '' : HUD(M, f => files[f] || put(f), D.LOCS[sc.place].name); const ox = -g.view.x, oy = sc.oy || 602;
-    await p.evaluate(async ({ files, draw, shadow, ox, oy, S, tiles, tint, g, hud }) => {
-        const im = {}; for (const f in files) im[f] = await load(files[f]); document.body.innerHTML = '<canvas width=780 height=1688 style="position:absolute;width:390px;height:844px"></canvas>' + hud; const c = document.querySelector('canvas').getContext('2d'); c.scale(2, 2); c.translate(ox, oy);
-        for (let r = -4; r < g.rows + 4; r++) for (let q = -2; q < g.cols + 2; q++) c.drawImage(im[tiles.track && q === 1 ? tiles.track : tiles.floor], q * 116 - 58, -r * 130 - 65, 116, 130);
-        draw.sort((a, b) => a.z - b.z); let sh = 0; for (const d of draw) { if (!sh && d.z > -4000) { sh = 1; if (tint) { c.save(); c.globalAlpha = tint.a; c.globalCompositeOperation = tint.b; c.fillStyle = tint.c; c.fillRect(-ox, -oy, 390, 844); c.restore(); } c.fillStyle = 'rgba(22,20,90,.28)'; for (const [x, y] of shadow) { c.beginPath(); c.ellipse(x, y, 12, 5, 0, 0, 7); c.fill(); } }
+    const hud = arg('--bare') || sc.size ? '' : HUD(M, f => files[f] || put(f), D.LOCS[sc.place].name); const ox = sc.ox || -g.view.x, oy = sc.oy || 602, size = sc.size || [390, 844], zoom = sc.zoom || 2, px = sc.size || [780, 1688];
+    await p.evaluate(async ({ files, draw, shadow, ox, oy, S, tiles, tint, g, hud, size, zoom, px, rows, cols }) => {
+        const im = {}; for (const f in files) im[f] = await load(files[f]); document.body.innerHTML = `<canvas width=${px[0]} height=${px[1]} style="position:absolute;left:0;top:0;width:${size[0]}px;height:${size[1]}px"></canvas>` + hud; const c = document.querySelector('canvas').getContext('2d'); c.scale(zoom, zoom); c.imageSmoothingQuality = 'high'; c.translate(ox, oy);
+        for (let r = -4; r < rows + 4; r++) for (let q = -3; q < cols + 3; q++) c.drawImage(im[tiles.track && q === 1 ? tiles.track : tiles.floor], q * 116 - 58, -r * 130 - 65, 116, 130);
+        draw.sort((a, b) => a.z - b.z); let sh = 0; for (const d of draw) { if (!sh && d.z > -4000) { sh = 1; if (tint) { c.save(); c.globalAlpha = tint.a; c.globalCompositeOperation = tint.b; c.fillStyle = tint.c; c.fillRect(-ox, -oy, px[0] / zoom, px[1] / zoom); c.restore(); } c.fillStyle = 'rgba(22,20,90,.28)'; for (const [x, y] of shadow) { c.beginPath(); c.ellipse(x, y, 12, 5, 0, 0, 7); c.fill(); } }
             const [x, y, w, h, a, b] = d.r; c.save(); c.translate(d.x, d.y); if (d.flip) c.scale(-1, 1); c.drawImage(im[d.f], x, y, w, h, a / S, b / S, w / S, h / S); c.restore(); }
         await Promise.all([400, 500, 600].map(w => document.fonts.load(w + ' 16px Mitr', 'กa1'))); if (!document.fonts.check('600 16px Mitr', 'ก')) console.warn('Mitr not loaded');
-    }, { files, draw, shadow, ox, oy, S, tiles, tint: (pl.stateTint || {})[sc.state] || pl.tint[sc.phase], g, hud });
-    await p.waitForTimeout(1500); await p.screenshot({ path: arg('--out', 'mock.png') }); await b.close();
+    }, { files, draw, shadow, ox, oy, S, tiles, tint: (pl.stateTint || {})[sc.state] || pl.tint[sc.phase], g, hud, size, zoom, px, rows: sc.rows, cols: sc.cols });
+    await p.waitForTimeout(1500); const out = arg('--out', 'mock.png'); await p.screenshot({ path: out, ...(out.endsWith('.jpg') ? { type: 'jpeg', quality: 84 } : {}) }); await b.close();
     const kb = [...used].map(f => [f, fs.statSync(path.join(ROOT, f)).size]); console.log('files', kb.length, 'total', (kb.reduce((s, v) => s + v[1], fs.statSync(MAN).size) / 1024).toFixed(0), 'KB with the manifest');
 }
 /** every frame inside its file and not empty, every id of the game either ready or planned, size of a first screen */
