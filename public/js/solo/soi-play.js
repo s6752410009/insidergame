@@ -153,7 +153,7 @@
         else text($('soFloor'), 'floor', g.mode === 'tower' ? 'ชั้น ' + g.floor : `ยก ${g.floor}/${S.DAILY_ROUNDS}`);
         const next = C.forecast(g, 5 * HZ), seen = []; next.forEach(f => { const k = f.type + '|' + f.lane; if (seen.length < 4 && !seen.some(x => x.k === k)) seen.push({ k, f, n: next.filter(y => y.type === f.type && y.lane === f.lane).length }); });
         put('next', seen.map(x => x.k + x.n).join(), () => { E.next.innerHTML = seen.map(x => `<span class="${D.BOSSES[x.f.type] ? 'is-boss' : ''}"><img src="${A.cardUrl(x.f.type, D.BOSSES[x.f.type] ? 'p1' : 'base')}" alt="">${x.n > 1 ? `<b>${x.n}</b>` : ''}${g.lanes > 1 && (x.f.lane === 'r' || x.f.lane === 's') ? A.icon(x.f.lane === 'r' ? 'roof' : 'street', 12) : ''}</span>`).join(''); });
-        const syn = g.syn ? Object.keys(g.syn).filter(k => g.syn[k] >= 2) : [], fx = g.fx, on = []; if (fx.rain) on.push('rain'); if (fx.dark) on.push('dark'); if (fx.heat) on.push('heat'); if (fx.wind) on.push('wind'); if (g.train) on.push('train');
+        const syn = g.syn ? Object.keys(g.syn).filter(k => g.syn[k] >= 2) : [], fx = g.fx, on = []; if (fx.rain) on.push('rain'); if (fx.dark) on.push('dark'); if (fx.heat) on.push('heat'); if (g.train) on.push('train');
         put('status', syn.map(k => k + g.syn[k]).join() + '|' + on.join() + g.relics.length, () => { E.status.innerHTML = syn.map(k => `<span class="so-clan" title="${D.CLANS[k].title}">${A.icon(k, 14)}${g.syn[k] >= 4 ? '<b>4</b>' : ''}</span>`).join('') + on.map(k => `<span>${A.icon(k, 14)}</span>`).join('') + (g.relics.length ? `<span>${A.icon('bag', 14)}<b>${g.relics.length}</b></span>` : ''); });
     }
 

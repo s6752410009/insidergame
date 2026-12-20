@@ -154,7 +154,17 @@
             c.fillStyle = u.side ? '#ff3f7a' : '#35c8ff'; if (f > 0.02) { c.beginPath(); c.roundRect(x, y, w * f, h, h / 2); c.fill(); }
             if (sh) { c.fillStyle = '#ffffff'; c.beginPath(); c.roundRect(x, y - h * 0.75, w * Math.min(1, sh), h * 0.6, h / 2); c.fill(); }
         }
+        /** หมอกไอน้ำ: ทับตัวละครแบบโปร่ง จางในวินาทีสุดท้าย */
+        function clouds() {
+            for (let i = 0; i < g.zones.length; i++) {
+                const z = g.zones[i]; if (z.kind !== 'steam') continue; const r = z.r * KX * k, y = ly(z.lane) - 26 * k, f = Math.min(1, z.t / 20); c.globalAlpha = 0.34 * f;
+                for (let j = 0; j < 5; j++) { const s = r * (0.62 + 0.1 * Math.sin(now * 1.3 + j * 2)), x = px(z.x) + (j - 2) * r * 0.36 + Math.sin(now * 0.8 + j) * 5 * k; c.drawImage(glow('#ffffff'), x - s, y - s * 0.72 - (j % 2) * 10 * k, s * 2, s * 1.3); }
+            }
+            c.globalAlpha = 1;
+        }
         function status(u, v) {
+            if (u.blind > 0) { c.globalAlpha = 1; c.fillStyle = '#ffffff'; c.font = `700 ${17 * k}px "Chakra Petch",sans-serif`; c.textAlign = 'center'; c.fillText('?', v.x + Math.sin(now * 4 + u.id) * 4 * k, v.y - v.h - 10 * k); }
+            if (u.veil > 0) { c.globalAlpha = 0.65; c.strokeStyle = '#ffffff'; c.lineWidth = 2 * k; c.setLineDash([6 * k, 5 * k]); c.beginPath(); c.ellipse(v.x, v.y - v.h * 0.5, v.w * 0.58, v.h * 0.58, 0, 0, TAU); c.stroke(); c.setLineDash([]); }
             const mid = v.y - v.h * 0.5;
             if (u.burn > 0) for (let i = 0; i < 3; i++) { const t = (now * 2.4 + i * 0.33 + u.id * 0.1) % 1; c.globalAlpha = 1 - t; c.fillStyle = i % 2 ? '#ffd23a' : '#ff6a2b'; c.beginPath(); c.arc(v.x + (i - 1) * v.w * 0.22, v.y - v.h * (0.2 + t * 0.6), (5 - 3.5 * t) * k, 0, TAU); c.fill(); }
             if (u.chill > 0) { c.globalAlpha = 0.85; c.strokeStyle = STATUS.chill; c.lineWidth = 1.8 * k; for (let i = 0; i < 2; i++) { const a = now + i * 2, sx = v.x + (i ? 1 : -1) * v.w * 0.26, s = 5 * k; c.beginPath(); for (let j = 0; j < 3; j++) { const q2 = a + j * TAU / 6; c.moveTo(sx - Math.cos(q2) * s, mid - Math.sin(q2) * s); c.lineTo(sx + Math.cos(q2) * s, mid + Math.sin(q2) * s); } c.stroke(); } }
@@ -241,6 +251,7 @@
             for (let i = 0; i < g.zones.length; i++) {
                 const z = g.zones[i], x = px(z.x), y = ly(z.lane), r = z.r * KX * k, f = Math.min(1, z.t / 20);
                 if (z.kind === 'flare') { c.globalAlpha = 0.34 * f; c.drawImage(glow('#ffd98a'), x - r, y - r * 0.9, r * 2, r * 1.5); }
+                else if (z.kind === 'steam') continue; // วาดทับตัวละครใน clouds()
                 else if (z.kind === 'fruit') { c.globalAlpha = 1; shotDraw('fruit', x, y - (9 + Math.abs(Math.sin(now * 3)) * 4) * k, 0, 1); }
                 else { c.globalAlpha = 0.72 * f; c.fillStyle = z.kind === 'mud' ? '#4a2f8a' : '#1fc3e8'; c.beginPath(); c.ellipse(x, y + 2 * k, Math.max(14 * k, r), 7 * k, 0, 0, TAU); c.fill(); }
             }
@@ -295,7 +306,7 @@
             c.lineCap = 'round'; c.strokeStyle = '#2a2f55'; c.lineWidth = 5 * k; c.beginPath(); [a, z].forEach(x => { c.moveTo(x, ly(1)); c.lineTo(x, y - 8 * k); }); c.stroke();
             const line = (t1, col, lw) => { c.strokeStyle = col; c.lineWidth = lw * k; c.beginPath(); for (let i = 0; i <= 16; i++) { const t = i / 16 * t1; c[i ? 'lineTo' : 'moveTo'](a + (z - a) * t, sag(t)); } c.stroke(); };
             if (hot) { c.globalAlpha = 0.3; c.fillStyle = '#ffe14a'; c.fillRect(a, y, z - a, ly(1) - y); c.globalAlpha = 1; line(1, '#ffffff', 7); }
-            line(1, live ? '#ffd23a' : '#6d7396', 3.5); if (!live) line(1 - w.cool / w.max, '#c9a23a', 3.5);
+            line(1, live ? '#ffd23a' : '#9aa1c4', 3.5); if (!live) line(1 - w.cool / w.max, '#c9a23a', 3.5);
             else { const t = (now * 0.7) % 1, x = a + (z - a) * t, yy = sag(t), r = 12 * k; c.drawImage(glow('#ffe14a'), x - r, yy - r, r * 2, r * 2); }
         }
         let mask = null, mc = null;
@@ -428,7 +439,7 @@
             let i = 0; for (; i < list.length && list[i].lane === 1; i++) drawUnit(list[i], alpha);
             gateDraw(); cartDraw();
             for (; i < list.length; i++) drawUnit(list[i], alpha);
-            trainPass(); projectiles(alpha); splatDraw(dt); weather(); effects(dt); aimDraw();
+            clouds(); trainPass(); projectiles(alpha); splatDraw(dt); weather(); effects(dt); aimDraw();
             if (now - zapT < 0.35 && g.tw.wires) { c.strokeStyle = '#fff7b0'; c.lineWidth = 2.5 * k; c.beginPath(); const a = px(g.tw.wires.x0), z = px(g.tw.wires.x1), y = ly(1) - 16 * k; for (let x = a; x < z; x += 12 * k) c.lineTo(x, y + (Math.random() - 0.5) * 24 * k); c.stroke(); }
             if (flashT > 0) { flashT -= rdt; c.globalAlpha = clamp(flashT * 2, 0, 0.5); c.fillStyle = '#ff9ae0'; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
             if (shakeT > 0) { shakeT -= rdt; const a = shakeP * k * Math.max(0, Math.min(1, shakeT * 4)); wrap.style.transform = shakeT > 0 ? `translate3d(${(Math.sin(real * 71) * a).toFixed(1)}px,${(Math.cos(real * 83) * a * 0.6).toFixed(1)}px,0)` : ''; }
