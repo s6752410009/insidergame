@@ -126,6 +126,7 @@ const CASES = {
 };
 
 (async () => {
+    if (await fetch(BASE + '/').then(() => true, () => false)) throw new Error(`port ${PORT} มี server อื่นใช้อยู่ ผลเทสจะเป็นของเครื่องนั้น`);
     const server = spawn(process.execPath, ['-r', path.join(__dirname, 'soiTestHooks.js'), 'app.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, NODE_ENV: 'test', SOLO_PREVIEW: 'soi', PORT: String(PORT), MONGO_URL: '', MONGODB_URI: '', ALLOW_LEGACY_SOCKET_IDENTITY: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
     let log = '', bad = 0; server.stderr.on('data', d => { log += d; });
     try {
