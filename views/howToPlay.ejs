@@ -1541,6 +1541,22 @@
         </ul>
       </section>
       <% } %>
+      <% if (soloOpen.includes('market')) { %>
+      <section class="solo-game" id="market">
+        <h3 class="guide-sub">🏮 ตลาดนัดไม่มีวันหลับ <a class="hp-more" href="/solo/market">เล่นเลย →</a></h3>
+        <div class="hp-cards hp-wide is-small" style="--hp-art: 1 / 1">
+          <figure class="hp-card" tabindex="0" role="button" aria-label="ดูภาพกดปุ่มแดงขนาดใหญ่"><div class="hp-card-art"><img src="/assets/games/solo/market/how/buy.jpg" alt="การ์ดแผงลูกชิ้นกับปุ่มอัปเกรดสีแดง" width="400" height="400" loading="lazy" decoding="async"></div><figcaption><b>กดปุ่มแดง</b><span class="hp-does">เปิดแผงและอัปเกรด</span></figcaption></figure>
+          <figure class="hp-card" tabindex="0" role="button" aria-label="ดูภาพลากจัดผังขนาดใหญ่"><div class="hp-card-art"><img src="/assets/games/solo/market/how/plan.jpg" alt="แผงที่กำลังลาก มีป้ายบอกผลต่อรายได้" width="400" height="400" loading="lazy" decoding="async"></div><figcaption><b>ลากจัดผัง</b><span class="hp-does">แผงเข้าคู่ขายดีขึ้น</span></figcaption></figure>
+          <figure class="hp-card" tabindex="0" role="button" aria-label="ดูภาพให้ลูกทีมยืนแผงขนาดใหญ่"><div class="hp-card-art"><img src="/assets/games/solo/market/how/staff.jpg" alt="รายชื่อลูกทีมกับแผงที่ยืนอยู่" width="400" height="400" loading="lazy" decoding="async"></div><figcaption><b>ให้ลูกทีมยืนแผง</b><span class="hp-does">แต่ละคนถนัดไม่เหมือนกัน</span></figcaption></figure>
+          <figure class="hp-card" tabindex="0" role="button" aria-label="ดูภาพย้ายทำเลขนาดใหญ่"><div class="hp-card-art"><img src="/assets/games/solo/market/how/move.jpg" alt="รูปทำเลใหม่ให้เลือก" width="400" height="400" loading="lazy" decoding="async"></div><figcaption><b>ย้ายทำเล</b><span class="hp-does">รายได้คูณขึ้นถาวร</span></figcaption></figure>
+        </div>
+        <ul class="hp-points">
+          <li><i>📣</i><span>แตะโทรโข่งเรียกลูกค้าให้ซื้อทันที เสียงเชียร์เต็มแล้วเปิด<strong>นาทีทอง</strong>ได้</span></li>
+          <li><i>💰</i><span>ปิดเกมไปตลาดก็ยังขายต่อ กลับมารับเงินในกล่อง</span></li>
+          <li><i>🏆</i><span><strong>ตลาดจิ๋ว</strong>ประจำสัปดาห์: ทุกคนได้โจทย์เดียวกัน เปิดขาย 14 คืน แล้วจัดอันดับ</span></li>
+        </ul>
+      </section>
+      <% } %>
       <%- guideNav('solo') %>
     </article>
   </div>
