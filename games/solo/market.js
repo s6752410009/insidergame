@@ -17,7 +17,8 @@ const Race = require('../../public/js/solo/market-race');
 
 const GAME_ID = 'market', TEST_ID = 'market_test';
 const MAX_ACTIONS = 40, MAX_BYTES = 16 * 1024;
-const SAVE_DELAY = 3000;            // รวมการเขียนฐานข้อมูล: ช้าสุด 3 วินาทีหลังคำสั่ง
+const SAVE_DELAY = 15000;           // รวมการเขียนฐานข้อมูล: ช้าสุด 15 วินาที (เครื่องดับกะทันหัน client ส่งชุดท้ายๆ ซ้ำได้) · /open ย้ายทำเล และ /m เขียนทันที
+const BOARD_MS = 10 * 1000, SUMMARY_MS = 60 * 1000;
 const GRACE_MS = 60 * 1000;         // เครื่องเก่าส่งชุดสุดท้ายที่ค้างได้ภายในเวลานี้
 const CHECK_PLAYER_MS = 5 * 60 * 1000;
 const HOUR = 3600 * 1000, DAY = 24 * HOUR;
@@ -34,7 +35,8 @@ const checked = new WeakSet();
 function open(raw, now) {
     if (raw && checked.has(raw)) return JSON.parse(JSON.stringify(raw)); // ทำงานบนสำเนาเสมอ: พังกลางทาง = ของเดิมไม่เสีย
     const out = C.load(raw, now);
-    if (out.error) throw Object.assign(retry('เปิดเซฟไม่ได้ชั่วคราว ข้อมูลของคุณยังอยู่ ลองใหม่อีกครั้ง'), { saveError: out.error });
+    // เซฟจากรุ่นใหม่กว่าหรือรูปแบบเสีย: ลองซ้ำไม่ช่วย ไม่เขียนทับ
+    if (out.error) throw Object.assign(new ApiError(423, 'save_locked', 'ยังเปิดเซฟนี้ไม่ได้ ข้อมูลของคุณอยู่ครบ ไม่มีอะไรหาย รีเฟรชหน้าอีกครั้ง ถ้ายังไม่หายแจ้งแอดมินได้เลย'), { saveError: out.error });
     return out.S;
 }
 const freshSave = now => C.create(now, { seed: crypto.randomBytes(8).toString('hex'), look: crypto.randomInt(1, 1e9) });
@@ -47,6 +49,7 @@ function view(S) {
 }
 
 // ---------- คำสั่งของ /m ----------
+const RESET_NOTE = 'ล้างเซฟแล้ว ตลาดจิ๋วสัปดาห์นี้เล่นใหม่ได้แต่ไม่ติดอันดับ สัปดาห์หน้ากลับมาติดอันดับตามปกติ';
 const ADMIN = {
     /** { minutes } หรือ { log: 10^x } */
     cash(S, x) {
@@ -89,7 +92,7 @@ const ADMIN = {
 function reveal(S) {
     const next = S.ev ? null : JSON.parse(JSON.stringify(S));
     if (next) { next.evNext = next.t; C.advance(next, next.t + 1); }
-    return { nextEventAt: S.ev ? null : S.evNext, nextEvent: next && next.ev ? next.ev.id : S.ev && S.ev.id, race: Race.setup(S.race.week), cardOffer: C.cardOffer(S) };
+    return { nextEventAt: S.ev ? null : S.evNext, nextEvent: next && next.ev ? next.ev.id : S.ev && S.ev.id, race: Race.setup(S.race.week), cardOffer: C.cardOffer(S), followUps: S.next, taste: C.taste(S.loc, S.t), twist: C.twist(S), ranked: !S.debug && !S.race.debug, notes: { reset: RESET_NOTE, touched: 'ใช้คำสั่งที่แก้เซฟ = เซฟนี้ไม่ติดอันดับจนกว่าจะล้างเซฟ' } };
 }
 
 // ---------- อันดับ ----------
@@ -103,12 +106,25 @@ function raceEntry(week) {
     };
 }
 function leaderboardEntry(S) { return raceEntry(C.weekOf(Date.now()))(S); }
+const summaries = new WeakMap(); // ต่อหนึ่งแถว (ทุกครั้งที่เซฟได้ object ใหม่)
 function summary(raw) {
     if (!raw || !raw.stalls) return null;
-    const S = open(raw, Date.now());
-    C.advance(S, clock(S, Date.now()));
-    const loc = D.LOCS[S.loc].name;
-    return S.till[0] ? `เงินรอเก็บ ${N.format(S.till)} บาท · ${loc}` : `${loc} · เลเวลตลาด ${S.fame.lv}`;
+    const now = Date.now(), old = summaries.get(raw);
+    if (old && Math.abs(now - old.at) < SUMMARY_MS) return old.text;
+    let text = null;
+    try {
+        const S = open(raw, now);
+        C.advance(S, clock(S, now));
+        const loc = D.LOCS[S.loc].name;
+        text = S.till[0] ? `เงินรอเก็บ ${N.format(S.till)} บาท · ${loc}` : `${loc} · เลเวลตลาด ${S.fame.lv}`;
+    } catch (error) { if (!error.saveError) throw error; }
+    summaries.set(raw, { at: now, text });
+    return text;
+}
+/** ข้อมูลที่ฝังในหน้าเว็บ · เปิดเซฟไม่ได้ = null (หน้าเกมไปขอ /open แล้วโชว์ข้อความ save_locked เอง) */
+function publicData(raw) {
+    if (!raw || !raw.stalls) return null;
+    try { return view(open(raw, Date.now())); } catch (error) { if (error.saveError) return null; throw error; }
 }
 
 function registerRoutes(router, helpers) {
@@ -123,7 +139,7 @@ function registerRoutes(router, helpers) {
         const playerId = getPlayerId(req);
         if (!playerId) throw new ApiError(403, 'identity', 'เปิดหน้าใหม่แล้วลองอีกครั้ง');
         if (!rateLimit(`${GAME_ID}:${bucket}:${playerId}`, max, 60 * 1000)) throw new ApiError(429, 'rate', 'กดถี่เกินไป รอสักครู่', { retry: true });
-        if (soloStats.isReady && !soloStats.isReady()) throw retry();
+        if (soloStats.isReady && !soloStats.isReady(playerId, req.body && req.body.slot === 'test' ? TEST_ID : GAME_ID)) throw retry();
         return playerId;
     }
     const post = (path, bucket, max, handler) => router.post(path, async (req, res) => {
@@ -150,10 +166,10 @@ function registerRoutes(router, helpers) {
         }
     });
     /** หลัง await สุดท้าย: อ่าน-แก้-เขียนในจังหวะเดียว */
-    function commit(ctx, S) {
+    function commit(ctx, S, urgent) {
         S.rev = (S.rev || 0) + 1;
         checked.add(S);
-        soloStats.setData(ctx.playerId, ctx.key, S, { delay: SAVE_DELAY });
+        soloStats.setData(ctx.playerId, ctx.key, S, { delay: urgent ? 0 : SAVE_DELAY });
     }
     /** อ่านจากฐานข้อมูลอีกครั้งเผื่อ instance ก่อนหน้า (ช่วง deploy) เขียนใหม่กว่าที่โหลดไว้ตอนบูต */
     async function refresh(ctx) {
@@ -167,12 +183,14 @@ function registerRoutes(router, helpers) {
         const playerId = getPlayerId(req), now = Date.now();
         try {
             if (playerId && !rateLimit(`${GAME_ID}:state:${playerId}`, 60, 60 * 1000)) return res.status(429).json({ success: false, code: 'rate', error: 'กดถี่เกินไป รอสักครู่', retry: true });
-            if (soloStats.isReady && !soloStats.isReady()) throw retry();
+            if (soloStats.isReady && !soloStats.isReady(playerId, GAME_ID)) throw retry();
             const raw = playerId ? soloStats.getData(playerId, GAME_ID) : null, S = raw ? open(raw, now) : null;
             if (S) C.advance(S, clock(S, now));
             return res.json(Object.assign({ success: true, exists: Boolean(S), isAdmin: admin(playerId), now }, S ? reply(S, now) : {}));
         } catch (error) {
-            return res.status(503).json({ success: false, code: 'busy', error: error instanceof ApiError ? error.message : 'ระบบไม่ว่างชั่วคราว ลองใหม่อีกครั้ง', retry: true });
+            const e = error instanceof ApiError ? error : retry();
+            if (e !== error) console.error('[solo market]', error);
+            return res.status(e.status).json(Object.assign({ success: false, code: e.code, error: e.message }, e.extra));
         }
     });
     // เส้นทางกลางของเกมเดี่ยวใช้กับเกมนี้ไม่ได้ (เซฟดิบมีของที่ server ต้องเก็บไว้เอง)
@@ -194,7 +212,7 @@ function registerRoutes(router, helpers) {
         }
         const day = C.dateOf(ctx.now), first = !ctx.test && S.logDay !== day;
         if (first) S.logDay = day;
-        commit(ctx, S);
+        commit(ctx, S, true);
         if (first) log(ctx.playerId, raw ? 'กลับมาเปิดตลาด' : 'เปิดตลาดครั้งแรก', 'info', { event: 'solo_market_open', fame: S.fame.lv, loc: S.loc });
         return reply(S, ctx.now, { sid: sess.sid, seq: sess.seq, isAdmin: admin(ctx.playerId), slot: ctx.test ? 'test' : 'main' });
     });
@@ -215,7 +233,9 @@ function registerRoutes(router, helpers) {
                 if (round === 0) { await refresh(ctx); ctx.now = Date.now(); continue; }
                 if (!S) throw new ApiError(409, 'taken_over', 'เปิดตลาดใหม่อีกครั้ง');
                 C.advance(S, clock(S, ctx.now));
-                if (!s) throw new ApiError(409, 'taken_over', 'ตลาดนี้กำลังเปิดอยู่ที่อีกเครื่อง ความคืบหน้าอยู่ครบ', reply(S, ctx.now));
+                // รู้แน่ว่าอีกเครื่องเปิดทีหลังก็ต่อเมื่อ sid นี้คือเครื่องก่อนหน้า ไม่งั้นแค่บอกให้เปิดใหม่
+                const other = sess && sess.prev && sess.prev.sid === sid;
+                if (!s) throw new ApiError(409, 'taken_over', other ? 'ตลาดนี้กำลังเปิดอยู่ที่อีกเครื่อง ความคืบหน้าอยู่ครบ' : 'ตลาดถูกเปิดใหม่ไปแล้ว กดเปิดต่อที่นี่ได้เลย ความคืบหน้าอยู่ครบ', reply(S, ctx.now));
                 throw new ApiError(409, 'gap', 'เชื่อมต่อใหม่ครู่หนึ่ง', reply(S, ctx.now, { expected: s.seq + 1 }));
             }
             const t = clock(S, ctx.now);
@@ -230,16 +250,22 @@ function registerRoutes(router, helpers) {
             const results = actions.map(a => C.apply(S, a));
             Object.assign(s, { seq, sum, res: results });
             if (late) late.used = 1;
-            commit(ctx, S);
+            commit(ctx, S, S.moves > before);
+            if (S.race.night !== raceNight) board.clear(); // ผู้เล่นเห็นคะแนนตัวเองทันที
             if (!ctx.test && S.moves > before) log(ctx.playerId, `ย้ายทำเลไป${D.LOCS[S.loc].name}`, 'success', { event: 'solo_market_move', moves: S.moves, loc: S.loc, fame: S.fame.lv });
             if (!ctx.test && raceNight < Race.NIGHTS && S.race.night >= Race.NIGHTS) log(ctx.playerId, `จบตลาดจิ๋วประจำสัปดาห์ ${N.format(N.of(S.race.value))} บาท`, 'success', { event: 'solo_market_race', week: S.race.week, value: S.race.value });
             return reply(S, ctx.now, { seq, results, takenOver: Boolean(late) });
         }
     });
 
+    const board = new Map(); // week -> { at, body } อันดับไม่ต้องไล่ใหม่ทุกคำขอ
     router.get('/race/leaderboard', (req, res) => {
-        const now = Date.now(), week = req.query.week === 'last' ? C.weekOf(now - 7 * DAY) : C.weekOf(now);
-        res.json({ success: true, week, setup: Race.setup(week), entries: leaderboard(raceEntry(week), { order: 'desc', limit: 20 }) });
+        const now = Date.now(), week = req.query.week === 'last' ? C.weekOf(now - 7 * DAY) : C.weekOf(now), old = board.get(week);
+        if (old && Math.abs(now - old.at) < BOARD_MS) return res.json(old.body);
+        const body = { success: true, week, setup: Race.setup(week), entries: leaderboard(raceEntry(week), { order: 'desc', limit: 20 }) };
+        if (board.size > 4) board.clear();
+        board.set(week, { at: now, body });
+        return res.json(body);
     });
 
     /** /m — { op, opId, slot?, ... } เฉพาะแอดมินเว็บ ตรวจที่นี่ทุกครั้ง · opId เดิม = ไม่ทำซ้ำ */
@@ -248,6 +274,8 @@ function registerRoutes(router, helpers) {
         if (!admin(ctx.playerId)) throw new ApiError(403, 'admin', 'เฉพาะแอดมินเว็บ');
         const changes = op === 'reset' || (typeof op === 'string' && Object.prototype.hasOwnProperty.call(ADMIN, op));
         if (!idOk(x.opId) || (op !== 'reveal' && !changes)) throw new ApiError(400, 'bad_request', 'ไม่รู้จักคำสั่งนี้');
+        await refresh(ctx);
+        ctx.now = Date.now();
         const raw = soloStats.getData(ctx.playerId, ctx.key);
         if (!raw) throw new ApiError(400, 'bad_request', 'เปิดตลาดก่อนแล้วค่อยใช้ /m');
         let S = open(raw, ctx.now);
@@ -271,9 +299,10 @@ function registerRoutes(router, helpers) {
             S.debug = 1;
         }
         S.adminOp = x.opId;
-        commit(ctx, S);
+        commit(ctx, S, true);
+        board.clear();
         adminLog(ctx.playerId, `ใช้ /m: ${op}${ctx.test ? ' (เซฟทดสอบ)' : ''}`, { event: 'solo_market_admin', op, ...detail });
-        return reply(S, ctx.now);
+        return reply(S, ctx.now, op === 'reset' ? { note: RESET_NOTE } : {});
     });
 }
 
@@ -289,7 +318,7 @@ module.exports = {
         preview: true // ยังไม่มีหน้าเล่น: ลงทะเบียนเฉพาะเมื่อ SOLO_PREVIEW มี "market"
     },
     recordResult() { throw new Error('เกมนี้บันทึกผ่าน /sync'); },
-    publicData: raw => (raw && raw.stalls ? view(open(raw, Date.now())) : null),
+    publicData,
     summary,
     leaderboardEntry,
     leaderboardOrder: 'desc',
