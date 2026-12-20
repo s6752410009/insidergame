@@ -258,10 +258,17 @@
             if (state === 'train' && F['train-nose']) { const span = -topY + 900, y = topY - 420 + ((now - stateAt) * 420) % (span + 1400); ['train-nose', 'train-mid', 'train-mid'].forEach((n, i) => { const ty = y - i * 182; if (ty < span) put(im, F[n], CW, ty, ty + 60); }); }
             if (state === 'landing' && F.plane) { const x = ((now - stateAt) * 200) % ((grid.cols - 1) * CW + 2400) - 500; put(im, F.plane, x, topY - 300, -9997); }
         }
-        /** ฝนกับลมของดาดฟ้า วาดทับทั้งจอ */
+        /** เม็ดฝน: แผ่นเดียวเลื่อนด้วย CSS ไม่วาดทับทั้งจอทุกเฟรม (มือถือรุ่นเล็ก) */
+        let rainEl = null;
+        function rainfall(im, f) {
+            const on = state === 'rain' && f; if (!on) { if (rainEl) { rainEl.remove(); rainEl = null; } return; } if (rainEl) return;
+            const tw = CW * .7, th = CH * .7, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.round(tw * 2); c.height = Math.round(th * 2); g.scale(1.4, 1.4); g.translate(CW / 2, CH / 2);
+            [-CH, 0, CH].forEach(dy => A.draw(g, im, f, 0, dy)); rainEl = document.createElement('div'); rainEl.className = 'mk-rain'; rainEl.style.cssText = `--th:${th}px;background-size:${tw}px ${th}px;background-image:url(${c.toDataURL()})`; root.appendChild(rainEl);
+        }
+        /** ฝนกับลมของดาดฟ้า */
         function weather(now) {
-            const pl = A.place(S.loc), im = pl.fx && A.image(pl.fx.file); if ((state !== 'rain' && state !== 'wind') || !im || !im.ok) return; const F = pl.fx.frames; world(g1);
-            if (state === 'rain' && F.rain) { const f = F.rain[Math.floor(now * 12) % F.rain.length]; for (let y = Math.floor(-oy / z / CH) * CH; y < (H - oy) / z + CH; y += CH) for (let x = Math.floor(-ox / z / CW) * CW; x < (W - ox) / z + CW; x += CW) A.draw(g1, im.img, f, x, y); for (let i = 0; i < 6; i++) { const k = Math.floor(now * 4 + i * .7), q = Math.sin(k * 91.7 + i * 37) * .5 + .5, w = Math.sin(k * 53.3 + i * 11) * .5 + .5; A.draw(g1, im.img, F.splash, q * grid.cols * CW - CW / 2, -w * grid.rows * CH + CH / 2); } }
+            const pl = A.place(S.loc), im = pl.fx && A.image(pl.fx.file); if (rainEl && state !== 'rain') rainfall(); if ((state !== 'rain' && state !== 'wind') || !im || !im.ok) return; const F = pl.fx.frames; if (state === 'rain') rainfall(im.img, F.rain && F.rain[0]); world(g1);
+            if (state === 'rain') for (let i = 0; i < 6; i++) { const k = Math.floor(now * 4 + i * .7), q = Math.sin(k * 91.7 + i * 37) * .5 + .5, w = Math.sin(k * 53.3 + i * 11) * .5 + .5; A.draw(g1, im.img, F.splash, q * grid.cols * CW - CW / 2, -w * grid.rows * CH + CH / 2); }
             if (state === 'wind' && F.gust) for (let i = 0; i < 3; i++) { const span = grid.cols * CW + 500; A.draw(g1, im.img, F.gust, (now * 260 + i * span / 3) % span - 250, -((i * 2 + 1) % grid.rows) * CH - 40); }
         }
         function shade(x, y) { const s = A.m.shadow; g1.fillStyle = s.color; g1.beginPath(); g1.ellipse(x, y, s.rx, s.ry, 0, 0, 6.3); g1.fill(); }
