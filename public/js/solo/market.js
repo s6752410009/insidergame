@@ -30,11 +30,12 @@
     window.addEventListener('resize', relayout); window.addEventListener('orientationchange', relayout);
 
     // ---------- จังหวะ ----------
-    let rateAt = 0, lastPhase = '';
+    let rateAt = 0, lastPhase = '', shownPick = null;
     /** อ่านสภาพล่าสุดให้ฉากกับแถบต่างๆ */
     function state() {
         const S = St.tick(); if (!S || !scene) return; const t = St.gameNow();
         const r = C.rates(S, t, 'on'); UI.setRates(r); rateAt = performance.now(); scene.set(S, r, t);
+        const cur = UI.current; if (cur !== shownPick && S.stalls[cur]) { shownPick = cur; scene.select(cur); } // กรอบบนฉากต้องตรงกับการ์ดด้านล่างเสมอ
         jump = {}; C.placedIds(S).forEach(id => { const lv = S.stalls[id].lv, n = C.nextMilestone(lv); if (D.TIERS.includes(n) && C.maxBuy(S, id, n - lv) >= n - lv) jump[id] = 1; });
         const id = UI.nextStall(), free = C.freeCell(S), used = C.placedIds(S).map(x => S.stalls[x].cell), want = UI.pickedCell >= 0 && !used.includes(UI.pickedCell) ? UI.pickedCell : free;
         if (id && want >= 0 && C.stallOpen(S, id)) { const q = UI.quote(id, '1'); scene.offer({ id, cell: want, price: fmt(q.cost), ready: q.ok, part: q.part }); } else scene.offer(null);
@@ -82,7 +83,7 @@
     // ---------- ฉาก ----------
     Object.assign(hooks, {
         state, canJump: id => Boolean(jump[id]),
-        pick(id, cell) { if (scene) scene.select(id, cell); },
+        pick(id, cell) { shownPick = id; if (scene) scene.select(id, cell); },
         bought(id, before, after, fresh) {
             scene.bump(id); if (fresh) { UI.pick(id); scene.burst(St.S.stalls[id].cell, 'confetti', 16); scene.warm(); }
             const hit = D.MILESTONES.find(m => before < m && after >= m);
