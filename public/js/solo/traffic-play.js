@@ -48,7 +48,7 @@
         function start(cfg) { // cfg = { mode, levelId, seed, tools, toolLevels, ranked, date, skin, resume? }
             stopAll();
             g = cfg.resume ? cfg.resume.g : C.createGame(cfg);
-            meta = cfg.resume ? cfg.resume.meta : { runId: cfg.runId || Store.id(cfg.mode), ranked: Boolean(cfg.ranked), date: cfg.date || null, sendBase: cfg.sendBase || 0, skin: cfg.skin, cfg: { mode: cfg.mode, levelId: cfg.levelId } };
+            meta = cfg.resume ? cfg.resume.meta : { runId: cfg.runId || Store.id(cfg.mode), ranked: Boolean(cfg.ranked), date: cfg.date || null, sendBy: cfg.sendBy || 0, skin: cfg.skin, cfg: { mode: cfg.mode, levelId: cfg.levelId } };
             speed = meta.ranked ? 1 : wanted; slow = 0; ease = 0; ended = null; targeting = null; hint = null; hinted = {}; switches = 0; acc = 0; tainted = false; savedAt = 0;
             Object.keys(shown).forEach(k => delete shown[k]);
             $('tfPlay').hidden = false; $('tfHub').hidden = true;

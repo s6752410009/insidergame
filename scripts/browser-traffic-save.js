@@ -111,7 +111,7 @@ const CASES = {
         await hide(page); const ticks = await page.evaluate(() => window.TrafficUI.play.game.tick); await delay(800); assert.equal((await state(page)).daily.savedTicks, ticks);
         await page.context().setOffline(true);
         const other = await newPlayer(null, id); await other.locator('#tfNav-daily').tap(); await other.waitForSelector('[data-act="daily-close"]', { timeout: 8000 });
-        assert.match(await other.locator('#tfTab-daily').innerText(), /0:\d\d/); assert.equal(await other.locator('[data-act="daily"]').count(), 0); await shot(other, 'daily-saved');
+        assert.match(await other.locator('#tfTab-daily').innerText(), /0:\d\d[^]*หลัง \d{1,2}:\d\d น\./); assert.equal(await other.locator('[data-act="daily"]').count(), 0); await shot(other, 'daily-saved');
         await other.locator('[data-act="daily-close"]').tap(); await other.locator('[data-act="daily-close-yes"]').tap();
         await other.waitForFunction(() => document.querySelector('.tf-dailydone'), null, { timeout: 10000 }); assert.equal((await state(other)).daily.result.score, score); await shot(other, 'daily-cut');
         // เครื่องแรกกลับมาออนไลน์แล้วเล่นต่อจนจบ: ต้องรู้ว่านับเท่าที่เก็บไว้
@@ -119,21 +119,53 @@ const CASES = {
         await page.evaluate(() => { const P = window.TrafficUI.play; window.TrafficUI.close(true); for (let i = 0; i < 300 && !P.game.over; i++) window.TrafficCore.step(P.game); }); clock(60 * 1000); await end(page);
         await untilSave(page, 'เซิร์ฟเวอร์เก็บไว้', 20000); assert.equal((await state(page)).daily.result.score, score); await shot(page, 'save-cut');
     },
-    async late() { // I5: คะแนนจัดอันดับถึง server ช้าเกิน 60 นาที
+    async 'next-day'() { // I3: รอบเมื่อคืนหลุด กลับมาอีกวัน (เครื่องไหนก็ได้) ต้องเห็นคะแนน ครั้งเดียว
+        const id = randomUUID(), now = Date.now(), DAY = 86400000, base = ((16.5 * 3600000 - now % DAY) + DAY) % DAY; clock(base); // 23:30 น.
+        const page = await newPlayer(null, id); await tapDaily(page); assert.equal(await ranked(page), true);
+        const score = await page.evaluate(() => { const g = window.TrafficUI.play.game; while (g.tick < 1200) window.TrafficCore.step(g); return g.score; }); clock(base + 42000); await hide(page); await delay(600); await page.context().setOffline(true);
+        const soon = async p => { await p.waitForFunction(() => window.TrafficStore.daily, null, { timeout: 8000 }); await delay(900); return (await p.locator('#tfSheet').innerText()).replace(/\s+/g, ' '); };
+        clock(base + 40 * 60000); const mid = await newPlayer(null, id); assert.equal(await soon(mid), '', 'still open, nothing to report'); await mid.locator('#tfNav-daily').tap(); assert.match(await mid.locator('#tfTab-daily').innerText(), /รอบเมื่อวานยังค้างอยู่/); await shot(mid, 'daily-previous-open');
+        await mid.locator('[data-act="daily"]').tap(); assert.match(await mid.locator('#tfSheet').innerText(), /เมื่อวานยังค้าง/); await mid.context().close();
+        clock(base + 9 * 3600000); const back = await newPlayer(null, id), text = await soon(back); await shot(back, 'daily-yesterday');
+        assert.match(text, /เมื่อวานหลุดกลางทาง/); assert.ok(text.includes(score.toLocaleString('en-US')), text); assert.match(text, /0:40/);
+        await back.locator('#tfSheet [data-act="close"]').tap(); await delay(500); await open(back); assert.equal(await soon(back), '', 'only once');
+        const third = await newPlayer(null, id); assert.equal(await soon(third), '', 'only once, on any device');
+    },
+    async 'old-hub'() { // M2: หน้ารายวันที่เปิดทิ้งไว้ก่อนเริ่มบนมือถือ
+        const id = randomUUID(), laptop = await newPlayer(null, id); await laptop.locator('#tfNav-daily').tap(); await laptop.waitForSelector('[data-act="daily"]');
+        const phone = await newPlayer(null, id); await playRanked(phone); await hide(phone); await delay(600);
+        await laptop.locator('[data-act="daily"]').tap(); await laptop.locator('[data-act="daily-go"]').tap(); await laptop.waitForSelector('[data-act="daily-drop"]', { timeout: 8000 });
+        assert.match(await laptop.locator('#tfSheet').innerText(), /ค้างอยู่[^]*0:30/); await shot(laptop, 'daily-old-hub'); assert.equal((await state(phone)).daily.closed, false, 'the phone run is still open');
+        await end(phone); await untilSave(phone, '^บันทึกแล้ว$');
+    },
+    async 'nothing-saved'() { // M3: ไปถึง server แค่จุดแรกตอนเริ่ม แล้วข้อมูลในเครื่องหาย
+        const id = randomUUID(), page = await newPlayer(null, id); await tapDaily(page); await ranked(page); await delay(600); await page.context().setOffline(true);
+        const other = await newPlayer(null, id); await other.locator('#tfNav-daily').tap(); await other.waitForFunction(() => /ยังไม่มีคะแนนเก็บไว้เลย/.test(document.getElementById('tfTab-daily').innerText), null, { timeout: 8000 }); await shot(other, 'daily-nothing-saved');
+        await other.locator('[data-act="daily-practice"]').tap(); await other.locator('[data-act="daily-drop"]').tap(); assert.equal(await ranked(other), false);
+        const later = await newPlayer(null, id); await later.locator('#tfNav-daily').tap(); await later.waitForFunction(() => /ก่อนเก็บคะแนนครั้งแรก/.test(document.getElementById('tfTab-daily').innerText), null, { timeout: 8000 }); await shot(later, 'daily-zero');
+    },
+    async 'burst-close'() { // M1: แตะรัวๆ แล้วปิดหน้าทันที เครื่องเดิมต้องส่งคะแนนได้
+        const page = await newPlayer(), ctx = page.context(); await playRanked(page);
+        const r = await page.evaluate(() => { const P = window.TrafficUI.play, C = window.TrafficCore, g = P.game, k = g.nodes.findIndex(x => x.open && !x.passive); let n = 0; while (C.act(g, 'tap', k) && n < 50) n++; return { n, score: g.score }; }); assert.equal(r.n, 12); assert.ok(r.score > 0);
+        await page.route('**/daily/checkpoint', x => x.abort()); await hide(page); await delay(300); await page.close();
+        const again = await ctx.newPage(); await open(again); await again.waitForFunction(() => window.TrafficStore.daily && window.TrafficStore.daily.result, null, { timeout: 10000 }).catch(() => {}); await again.evaluate(() => window.TrafficStore.refresh());
+        const last = (await state(again)).daily.result; assert.ok(last, 'the run reached the server'); assert.equal(last.score, r.score); assert.ok(!last.cut);
+    },
+    async late() { // I5: คะแนนจัดอันดับถึง server ช้าเกินเส้นตาย
         const page = await newPlayer(); await playRanked(page);
         let block = true; await page.route(RESULT, route => (block ? busy(route) : route.continue()));
         await end(page); await untilSave(page, 'ก่อน \\d{1,2}:\\d\\d', 8000); await shot(page, 'save-deadline');
         assert.ok(!/ส่งคะแนนวันนี้แล้ว/.test(await page.locator('#tfSheet h2').innerText()), 'no "sent" title before it is sent');
-        clock(62 * 60000); block = false;
+        clock(82 * 60000); block = false;
         await page.waitForFunction(() => !window.TrafficStore.pending(), null, { timeout: 40000 });
         assert.match(await saveText(page), /ช้าเกิน/); assert.ok(!/ส่งคะแนนวันนี้แล้ว/.test(await page.locator('#tfSheet h2').innerText())); await shot(page, 'save-late');
         await page.locator('[data-act="hub"]').tap(); await page.waitForFunction(() => /ช้าเกิน/.test(document.getElementById('tfTab-daily').textContent), null, { timeout: 8000 });
         assert.ok(!/ออกกลางคัน/.test(await page.locator('#tfTab-daily').innerText())); await shot(page, 'daily-late');
     },
-    async 'in-time'() { // I5: ช้า 40 นาทียังนับ และบอกว่าส่งแล้ว
+    async 'in-time'() { // I5: ช้า 78 นาทียังนับ และบอกว่าส่งแล้ว
         const page = await newPlayer(); await playRanked(page);
         let block = true; await page.route(RESULT, route => (block ? busy(route) : route.continue()));
-        await end(page); await page.waitForSelector('#tfSave.is-wait'); clock(40 * 60000); block = false;
+        await end(page); await page.waitForSelector('#tfSave.is-wait'); clock(78 * 60000); block = false;
         await untilSave(page, '^บันทึกแล้ว$'); assert.match(await page.locator('#tfSheet h2').innerText(), /ส่งคะแนนวันนี้แล้ว/); assert.ok(!(await state(page)).daily.result.abandoned);
     },
     async 'two-tabs'() { // M4: รอบเดียวกันเปิดสองแท็บ เล่นจบคนละแบบ

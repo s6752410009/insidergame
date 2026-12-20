@@ -36,7 +36,8 @@
         queue().forEach(it => { if (!view.recent.some(r => r.runId === it.payload.runId)) { try { view = P.mergeRun(view, { runId: it.payload.runId, result: it.result, ranked: it.ranked, date: it.date }, it.at); } catch (e) { /* ข้อมูลเก่าเพี้ยน */ } } });
         return view;
     }
-    function setBase(next) { base = P.normalize(next); save(KEY.base, base); view = null; changed('data'); }
+    let toldDate = null; // กันคำตอบที่ออกจาก server ก่อนรู้ว่าบอกแล้ว
+    function setBase(next) { base = P.normalize(next); if (base.daily.last && base.daily.last.date === toldDate) base.daily.last.told = true; save(KEY.base, base); view = null; changed('data'); }
 
     function id(prefix) { const b = new Uint32Array(2); if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(b); else { b[0] = Math.random() * 4294967296; b[1] = Date.now() % 4294967296; } return prefix + '-' + b[0].toString(36) + b[1].toString(36); }
 
@@ -59,10 +60,10 @@
     const status = {}; // runId → 'sending' | 'ok' | 'late' | 'closed' | 'cut' | 'repeat' | 'offline' | ข้อความปฏิเสธ
     const counted = {}; // runId → lastResult ที่ server คิดให้ (ดาว/เหรียญจริง)
     function mark(runId, s) { status[runId] = s; changed('result'); }
-    /** เก็บผลแล้วเริ่มส่ง · คืนสรุปที่คิดในเครื่อง (ดาวใหม่ เหรียญ ความสำเร็จ) · opts.sendBase = เวลาที่ใช้คิดเส้นตายของรอบจัดอันดับ */
+    /** เก็บผลแล้วเริ่มส่ง · คืนสรุปที่คิดในเครื่อง (ดาวใหม่ เหรียญ ความสำเร็จ) · opts.sendBy = เส้นตายของรอบจัดอันดับ (sendBase = รอบที่เริ่มก่อนมีเส้นตายเดียว) */
     function submit(payload, result, opts) {
         const at = new Date().toISOString(), o = opts || {};
-        const entry = { payload, result, ranked: Boolean(o.ranked), date: o.date || null, at, sendBy: o.ranked && o.sendBase ? o.sendBase + result.ticks / C.HZ * 1000 : 0 };
+        const entry = { payload, result, ranked: Boolean(o.ranked), date: o.date || null, at, sendBy: !o.ranked ? 0 : o.sendBy || (o.sendBase ? o.sendBase + result.ticks / C.HZ * 1000 : 0) };
         const preview = P.mergeRun(data(), { runId: payload.runId, result, ranked: entry.ranked, date: entry.date }, at).lastResult;
         mem.push(entry);
         // คิวยาวเกิน: ทิ้งรอบที่แพ้ก่อน แล้วค่อยรอบเก่าสุด · รอบจัดอันดับและชนะครั้งแรกของแต่ละด่านไม่ทิ้งเด็ดขาด (ด่านหลังๆ ปลดล็อกจากมัน)
@@ -124,19 +125,22 @@
         if (!startPending() || !daily || daily.rankedRunId !== startId || daily.closed) return 'none';
         return daily.canRestart || daily.openAgeMs + (performance.now() - dailyAt) < 50000 ? 'open' : 'stale';
     }
-    async function startDaily() {
+    /** drop = ผู้เล่นยืนยันแล้วว่าให้ปิดรอบที่ค้าง · ไม่ยืนยันแล้วมีรอบค้าง → { confirm: true } */
+    async function startDaily(drop) {
         if (!startPending()) { startId = id('daily'); startCopied = save(KEY.start, startId); }
         const runId = startId;
-        let r = null;
+        let r = null, sent = 0;
         for (let i = 0; i < 3; i++) { // เน็ตสะดุด: ส่งซ้ำด้วย runId เดิม server จึงนับเป็นรอบเดียวกัน
             if (i) await new Promise(ok => setTimeout(ok, 900));
-            try { r = await call('POST', '/daily/start', { runId }, 6000); } catch (e) { r = null; }
+            sent = Date.now();
+            try { r = await call('POST', '/daily/start', { runId, drop: Boolean(drop) }, 6000); } catch (e) { r = null; }
             if (r && r.status < 500) break;
         }
+        if (r && r.status === 409 && r.json.confirm) { setDaily(r.json.daily); return { ok: false, confirm: true }; }
         if (!r || !r.ok) { await refresh(); return { ok: false, error: r ? r.json.error || 'เริ่มไม่ได้ ลองใหม่อีกครั้ง' : 'ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง' }; }
         startId = null; save(KEY.start, null);
         setDaily(Object.assign({}, daily, r.json.daily));
-        return { ok: true, runId, ranked: r.json.ranked, seed: r.json.seed || daily.seed, date: daily.date, sendBase: Date.now() - (daily.openAgeMs || 0) + (r.json.pauseBudgetSec || 0) * 1000 };
+        return { ok: true, runId, ranked: r.json.ranked, seed: r.json.seed || daily.seed, date: daily.date, sendBy: sent - (daily.openAgeMs || 0) + (r.json.windowSec || 0) * 1000 }; // นับจากตอนส่งคำขอ: เวลาที่บอกผู้เล่นไม่มีทางช้ากว่าของ server
     }
     /**
      * จุดเก็บของรอบจัดอันดับ: ส่งเฉพาะการแตะที่ server ยังไม่มี ทุก 15 วิ · force = ตอนเริ่ม พัก ซ่อนแท็บ ปิดหน้า
@@ -161,6 +165,12 @@
     async function closeDaily() {
         try { const r = await call('POST', '/daily/close', {}, 15000); if (!r.ok) return r.json.error || 'ลองใหม่อีกครั้ง'; setBase(r.json.data); setDaily(r.json.daily); changed('board'); return null; }
         catch (e) { return 'ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง'; }
+    }
+    /** ผู้เล่นเห็นผลของรอบที่หลุดแล้ว: จำไว้ที่ server จะได้บอกครั้งเดียวทุกเครื่อง */
+    function told() {
+        const last = base.daily.last; if (!last || last.told || !(last.cut || last.abandoned)) return;
+        last.told = true; toldDate = last.date; view = null; save(KEY.base, base);
+        call('POST', '/daily/seen', { date: last.date }, 8000, true).catch(() => { /* ครั้งหน้าบอกซ้ำ ดีกว่าไม่บอก */ });
     }
     async function board(kind) { const r = await call('GET', kind === 'daily' ? '/daily/leaderboard' : '/leaderboard'); if (!r.ok) throw new Error('board'); return r.json.entries || []; }
     async function debug(action, detail) { try { const r = await call('POST', '/debug', { action, detail: detail || '' }); if (r.ok && r.json.data && (action === 'unlock' || action === 'lock')) setBase(r.json.data); return r.ok ? null : (r.json.error || 'ใช้คำสั่งนี้ไม่ได้'); } catch (e) { return 'ต่อเน็ตไม่ได้'; } }
@@ -189,9 +199,9 @@
     }
 
     window.TrafficStore = {
-        data, refresh, submit, flush, status, counted, id, shop, startDaily, startState, checkpoint, closeDaily, record: runId => base.recent.find(r => r.runId === runId), board, debug, prefs, seen, learn, saveRun, loadRun,
+        data, refresh, submit, flush, status, counted, id, shop, startDaily, startState, checkpoint, closeDaily, told, record: runId => base.recent.find(r => r.runId === runId), board, debug, prefs, seen, learn, saveRun, loadRun,
         savePrefs: () => save(KEY.prefs, prefs), hasSavedRun: () => Boolean(load(KEY.run, null)),
-        get daily() { return daily; }, get copied() { return copied; }, pending: () => queue().length, startPending, rankedPending: () => queue().some(x => x.ranked),
+        get daily() { return daily; }, get lastDaily() { return base.daily.last; }, /** เวลานาฬิกาที่ server จะปิดรอบซึ่งเหลืออีก ms */ closeClock: ms => Date.now() + ms - (performance.now() - dailyAt), get copied() { return copied; }, pending: () => queue().length, startPending, rankedPending: () => queue().some(x => x.ranked),
         /** เวลาสุดท้ายที่คะแนนจัดอันดับที่ค้างอยู่ต้องถึง server (ms) · 0 = ไม่มี */
         sendBy: () => { const it = queue().find(x => x.ranked); return it ? it.sendBy || 0 : 0; }, onChange: fn => listeners.push(fn)
     };

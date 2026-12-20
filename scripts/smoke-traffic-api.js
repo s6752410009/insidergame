@@ -27,7 +27,7 @@ function client() {
         }
         throw new Error('redirect loop');
     };
-    return { call, login: id => call('GET', `/?playerId=${id}`) };
+    return { call, login: id => call('GET', `/?playerId=${id}`), cookie: () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ') };
 }
 const api = '/api/solo/traffic';
 const body = (game, runId) => C.exportRun(game, runId);
@@ -71,7 +71,7 @@ const win = levelId => { for (let i = 1; ; i++) { const r = A.playRun({ mode: 'c
         r = await a.call('POST', api + '/result', body(d, 'api-daily-1')); assert.equal(r.status, 400); assert.match(r.json.error, /เร็วเกิน/);
         r = await a.call('POST', api + '/result', body(d, 'api-daily-2')); assert.equal(r.status, 400, 'no practice while the ranked run is open'); assert.ok(!r.json.retry);
         assert.equal((await a.call('POST', api + '/daily/checkpoint', { runId: 'api-daily-1', tools: [], tick: 0, from: 0, log: [] })).json.open, true);
-        r = await a.call('POST', api + '/daily/start', { runId: 'api-daily-2' }); assert.equal(r.json.ranked, false); assert.equal(r.json.abandoned, true); assert.equal(r.json.daily.result.score, 0);
+        r = await a.call('POST', api + '/daily/start', { runId: 'api-daily-2', drop: true }); assert.equal(r.json.ranked, false); assert.equal(r.json.abandoned, true); assert.equal(r.json.daily.result.score, 0);
         assert.equal((await a.call('POST', api + '/daily/start', { runId: 'api-daily-1' })).json.ranked, false);
         r = await a.call('POST', api + '/result', body(d, 'api-daily-2')); assert.equal(r.status, 200); assert.equal(r.json.data.lastResult.ranked, false);
         r = await a.call('GET', api + '/daily/leaderboard'); assert.deepEqual(r.json.entries, []);
@@ -86,16 +86,16 @@ const win = levelId => { for (let i = 1; ; i++) { const r = A.playRun({ mode: 'c
         down(false);
         r = await hit.call('POST', api + '/result', body(w.game, 'api-dbdown-1')); assert.equal(r.status, 200); assert.equal(r.json.data.plays, 1, 'the same run is accepted after recovery');
 
-        // คำตอบของ /daily/start หาย: runId เดิมต่อได้เสมอตราบที่ยังไม่มีอะไรถึง server · ส่งผลช้าได้ 60 นาที
+        // คำตอบของ /daily/start หาย: runId เดิมต่อได้เสมอตราบที่ยังไม่มีอะไรถึง server · เส้นตาย 80 นาทีจากเวลาเริ่ม
         for (const [wait, ok] of [[45, true], [75, true]]) {
             const p = client(); await p.login(randomUUID()); clock(0);
             assert.equal((await p.call('POST', api + '/daily/start', { runId: 'api-slow-1' })).json.ranked, true);
             clock(wait * 1000); r = await p.call('GET', api + '/state'); assert.ok(Math.abs(r.json.daily.openAgeMs - wait * 1000) < 5000, 'state tells how old the open run is');
             assert.equal((await p.call('POST', api + '/daily/start', { runId: 'api-slow-1' })).json.ranked, ok, `same runId after ${wait} s`);
         }
-        for (const [minutes, ranked] of [[45, true], [75, false]]) {
+        for (const [minutes, ranked] of [[78, true], [82, false]]) {
             const p = client(); await p.login(randomUUID()); clock(0);
-            r = await p.call('POST', api + '/daily/start', { runId: 'api-late-1' }); assert.equal(r.json.pauseBudgetSec, 3600);
+            r = await p.call('POST', api + '/daily/start', { runId: 'api-late-1' }); assert.equal(r.json.windowSec, 4800);
             const run = A.playRun({ mode: 'daily', seed: r.json.seed, tools: [] }, 'idle').game;
             clock(minutes * 60000); r = await p.call('POST', api + '/result', body(run, 'api-late-1'));
             assert.equal(r.status, 200); assert.equal(r.json.data.lastResult.ranked, ranked, `ranked score sent after ${minutes} min`);
@@ -128,9 +128,14 @@ const win = levelId => { for (let i = 1; ; i++) { const r = A.playRun({ mode: 'c
 
             // กลับมาเริ่มใหม่ = ปิดรอบแรกด้วยคะแนนที่เก็บไว้ ไม่ใช่ 0 และไม่ได้เล่นใหม่
             const want = scoreAt(g, T2); assert.ok(want > 0);
-            r = await p.call('POST', api + '/daily/start', { runId: 'cp-run-2' }); assert.equal(r.json.ranked, false); assert.equal(r.json.daily.result.score, want); assert.equal(r.json.daily.result.cut, true); assert.ok(!r.json.daily.result.abandoned);
+            // ไม่มี log ของจุดเก็บหลุดไปกับคำตอบอื่น (M4)
+            for (const url of ['/state', '/stats']) { r = await p.call('GET', api + url); assert.ok(r.json.data.daily.open, url); assert.deepEqual(Object.keys(r.json.data.daily.open).filter(k => k === 'cp' || k === 'seed'), [], url); }
+            r = await p.call('POST', api + '/result', body(w.game, 'cp-side-1')); assert.equal(r.status, 200); assert.equal(r.json.data.daily.open.cp, undefined, '/result');
+            const html = await (await fetch(BASE + '/solo/traffic', { headers: { cookie: p.cookie() } })).text(), boot = JSON.parse(html.match(/TRAFFIC_BOOT = (\{.*?\});/s)[1]); assert.equal(boot.data.daily.open.runId, 'cp-run-1'); assert.equal(boot.data.daily.open.cp, undefined, 'page');
+            r = await p.call('POST', api + '/daily/start', { runId: 'cp-run-2' }); assert.equal(r.status, 409, 'asks first');
+            r = await p.call('POST', api + '/daily/start', { runId: 'cp-run-2', drop: true }); assert.equal(r.json.ranked, false); assert.equal(r.json.daily.result.score, want); assert.equal(r.json.daily.result.cut, true); assert.ok(!r.json.daily.result.abandoned);
             assert.equal((await board(p)).score, want);
-            r = await p.call('POST', api + '/result', { ...body(g, 'cp-run-1') }); assert.equal(r.json.data.daily.last.score, want, 'closed means closed'); assert.equal(r.json.data.plays, 1);
+            r = await p.call('POST', api + '/result', { ...body(g, 'cp-run-1') }); assert.equal(r.json.data.daily.last.score, want, 'closed means closed'); assert.equal(r.json.data.plays, 2);
             r = await p.call('POST', api + '/daily/start', { runId: 'cp-run-1' }); assert.equal(r.json.ranked, false);
             assert.equal((await cp(point(g, 'cp-run-1', T2))).json.open, false);
         }
@@ -149,20 +154,20 @@ const win = levelId => { for (let i = 1; ; i++) { const r = A.playRun({ mode: 'c
             const p = await player(); await begin(p, 'cp-none-1'); clock(90000);
             r = await p.call('GET', api + '/state'); assert.equal(r.json.daily.savedTicks, null); assert.equal(r.json.daily.canRestart, true);
             r = await p.call('POST', api + '/daily/start', { runId: 'cp-none-1' }); assert.equal(r.json.ranked, true, 'same runId after 90 s'); assert.ok(r.json.daily.openAgeMs < 5000, 'the clock restarts with the run');
-            for (const n of [2, 3]) assert.equal((await p.call('POST', api + '/daily/start', { runId: 'cp-none-' + n })).json.ranked, true, 'restart ' + n);
-            r = await p.call('POST', api + '/daily/start', { runId: 'cp-none-4' }); assert.equal(r.json.ranked, false, 'not forever'); assert.equal(r.json.daily.result.abandoned, true);
+            for (const n of [2, 3]) assert.equal((await p.call('POST', api + '/daily/start', { runId: 'cp-none-' + n, drop: true })).json.ranked, true, 'restart ' + n);
+            r = await p.call('POST', api + '/daily/start', { runId: 'cp-none-4', drop: true }); assert.equal(r.json.ranked, false, 'not forever'); assert.equal(r.json.daily.result.abandoned, true);
             const q = await player(), g = await begin(q, 'cp-zero-1'); assert.equal((await q.call('POST', api + '/daily/checkpoint', point(g, 'cp-zero-1', 0))).status, 200);
             r = await q.call('POST', api + '/daily/start', { runId: 'cp-zero-1' }); assert.equal(r.json.ranked, true, 'a late copy of the first request changes nothing'); assert.equal(r.json.daily.savedTicks, 0);
-            r = await q.call('POST', api + '/daily/start', { runId: 'cp-zero-2' }); assert.equal(r.json.ranked, false); assert.equal(r.json.daily.result.score, 0);
+            r = await q.call('POST', api + '/daily/start', { runId: 'cp-zero-2', drop: true }); assert.equal(r.json.ranked, false); assert.equal(r.json.daily.result.score, 0); assert.equal(r.json.daily.result.empty, true);
         }
         {   // กดนับคะแนนเอง · ไม่กลับมาเลย ระบบนับให้หลังหมดเวลาส่ง
             const p = await player(), g = await begin(p, 'cp-close-1'), T = 1500; clock(T / 30 * 1000); await p.call('POST', api + '/daily/checkpoint', point(g, 'cp-close-1', T));
             r = await p.call('POST', api + '/daily/close', {}); assert.equal(r.status, 200); assert.equal(r.json.daily.result.score, scoreAt(g, T)); assert.equal(r.json.data.plays, 1);
             r = await p.call('POST', api + '/daily/close', {}); assert.equal(r.json.data.plays, 1, 'closing twice counts once');
             const q = await player(), h = await begin(q, 'cp-gone-1'); clock(T / 30 * 1000); await q.call('POST', api + '/daily/checkpoint', point(h, 'cp-gone-1', T));
-            clock(40 * 60000); await board(q); await new Promise(x => setTimeout(x, 500)); assert.equal(await board(q), undefined, 'the player still has time to send the full run');
-            if (Date.now() % 86400000 < 61200000 - 70 * 60000 || Date.now() % 86400000 > 61200000) { // ข้ามถ้าใกล้เที่ยงคืนไทย
-                clock(63 * 60000); let e; for (let i = 0; i < 20 && !e; i++) { e = await board(q); await new Promise(x => setTimeout(x, 200)); }
+            clock(79 * 60000); await board(q); await new Promise(x => setTimeout(x, 500)); assert.equal(await board(q), undefined, 'the player still has time to send the full run');
+            if (Date.now() % 86400000 < 61200000 - 90 * 60000 || Date.now() % 86400000 > 61200000) { // ข้ามถ้าใกล้เที่ยงคืนไทย
+                clock(81 * 60000); let e; for (let i = 0; i < 20 && !e; i++) { e = await board(q); await new Promise(x => setTimeout(x, 200)); }
                 assert.equal(e.score, scoreAt(h, T), 'counted without the player coming back');
                 r = await q.call('POST', api + '/result', body(h, 'cp-gone-1')); assert.equal(r.status, 200); assert.equal(r.json.data.daily.last.score, scoreAt(h, T)); assert.equal(r.json.data.recent.find(x => x.runId === 'cp-gone-1').cut, true);
             }
@@ -185,7 +190,7 @@ const win = levelId => { for (let i = 1; ; i++) { const r = A.playRun({ mode: 'c
             assert.ok(hit, '/m must show in the ' + view + ' view'); assert.equal(hit.category, 'admin'); assert.equal(hit.meta.playerId, admin);
         }
         const ends = ((await store.query({ view: 'game', limit: 200 })).logs || []).filter(x => x.meta && x.meta.event === 'game_end' && x.gameMode === 'solo_traffic' && x.meta.levelId === '1-1');
-        assert.equal(ends.length, 2, 'a resent result is logged once (one per player)');
+        assert.equal(ends.length, 3, 'a resent result is logged once (one per player)');
         assert.ok(!/\[solo\] failed to load/.test(out));
         console.log('traffic api: ok');
     } catch (error) { console.error(error, out.slice(-800)); process.exitCode = 1; }

@@ -17,7 +17,10 @@ const MAX_ACTIVE = 2, MAX_WAITING = 24;
 const START_RETRY_MS = 60 * 1000;       // /daily/start ซ้ำด้วย runId เดิมในช่วงนี้ = คำขอเดิมส่งซ้ำ ไม่นับเป็นการเริ่มใหม่
 const START_MAX = 4;                    // เริ่มรอบจัดอันดับได้กี่ครั้งต่อวัน ถ้าครั้งก่อนไม่มีอะไรถึง server เลย (กันซ้อมแล้วไม่ส่งจุดเก็บ)
 const POINT_MAX = 1000;                 // จุดเก็บหนึ่งครั้งส่งการแตะใหม่ได้ไม่เกินเท่านี้
-const PAUSE_BUDGET_MS = 60 * 60 * 1000; // รอบจัดอันดับ: เวลาพัก + เวลาส่งผลซ้ำ รวมกันได้ไม่เกินนี้
+const PAUSE_BUDGET_MS = 60 * 60 * 1000; // รอบจัดอันดับ: เวลาพัก + เวลาส่งผลซ้ำ รวมกันได้ไม่น้อยกว่านี้
+// เส้นตายเดียวของรอบจัดอันดับ นับจากเวลาเริ่ม: รับผล รับจุดเก็บ ปิดรอบให้เอง และเวลาที่บอกผู้เล่น ใช้ค่านี้ทั้งหมด
+const WINDOW_MS = C.ENDLESS_MAX_TICKS / C.HZ * 1000 + PAUSE_BUDGET_MS;
+const MAX_LIVE = 100, LIVE_IDLE_MS = 5 * 60 * 1000; // รอบที่ตรวจคะแนนตามไปด้วยพร้อมกันได้ · เงียบเกินนี้ปล่อยหน่วยความจำ
 const DAILY_SECRET = process.env.TRAFFIC_DAILY_SECRET || process.env.SESSION_SECRET || 'traffic-daily';
 const DEBUG_ACTIONS = ['reveal', 'unlock', 'lock', 'hearts', 'event', 'spawn', 'skip', 'win'];
 
@@ -32,23 +35,28 @@ function dailySeed(date) {
 
 /** รอบจัดอันดับของวันนั้นจบแล้ว (มีผล หรือถูกทิ้งไป) — หลังจากนี้เป็นการซ้อม */
 function dailyClosed(data, date) { return Boolean(data.daily.last && data.daily.last.date === date); }
-/** ทิ้งรอบ/โหลดหน้าใหม่: ปิดด้วยคะแนนที่ server มี = 0 */
-function abandonDaily(data, date) {
+/** ปิดวันนั้นที่ 0 · why บอกผู้เล่นตามจริง: late ส่งช้า · empty ไม่มีคะแนนเก็บไว้เลย · broken ตรวจที่เก็บไว้ไม่ผ่าน · ไม่มี = เริ่มใหม่ครบจำนวนแล้ว */
+function abandonDaily(data, date, why) {
     data.daily.last = { date, score: 0, ticks: 0, stage: 0, cleared: 0, abandoned: true };
+    if (why) data.daily.last[why] = true;
     if (data.daily.open) delete data.daily.open.cp;
     return data;
 }
 
 /**
- * จุดเก็บ (checkpoint) ของรอบจัดอันดับ: data.daily.open.cp = { tools, tick, log }
- * client ส่งเฉพาะการแตะใหม่ทุก ~15 วิและตอนซ่อนแท็บ · server แค่ต่อท้าย ไม่เล่นซ้ำจนกว่าจะปิดรอบ
+ * จุดเก็บ (checkpoint) ของรอบจัดอันดับ: data.daily.open.cp = { tools, tick, log, ok }
+ * client ส่งเฉพาะการแตะใหม่ทุก ~15 วิและตอนซ่อนแท็บ · server ต่อท้าย แล้วเล่นต่อจากจุดก่อนหน้า (follow) เก็บผลที่ตรวจแล้วไว้ใน ok
+ * ok = { tick, n, digest, result }: ปิดรอบใช้ค่านี้ได้เลย · deploy เครื่องเกมใหม่แล้วเล่นซ้ำได้ไม่ตรง ok = นับ ok ไม่ใช่ 0
+ * open.seed = เมืองที่แจกตอนเริ่ม (กุญแจเปลี่ยนระหว่างวันก็ยังเป็นเมืองเดิม)
  * กลับมาแล้วเห็นอะไร:
  *   เครื่องเดิม = จบรอบที่จุดล่าสุดในเครื่องแล้วส่งให้เอง · เครื่องอื่น/ข้อมูลหาย = หน้ารายวันบอกว่าเก็บไว้ถึงนาทีไหน กดนับได้เลย
- *   ไม่กลับมาเลย = ปิดให้หลังหมดเวลาส่ง (60 นาที) ตอนมีคนเปิดตารางอันดับ · กดเริ่มแล้วไม่มีอะไรถึง server = เริ่มใหม่ได้
+ *   ไม่กลับมาเลย = ปิดให้หลังเส้นตาย (WINDOW_MS) ตอนมีคนเปิดตารางอันดับหรือผู้เล่นเปิดหน้า · กดเริ่มแล้วไม่มีอะไรถึง server = เริ่มใหม่ได้
  * กติกา: ต่อท้ายได้อย่างเดียว · ผลจบรอบต้องต่อจากจุดเก็บ ไม่งั้นนับจากจุดเก็บ · มีจุดเก็บแล้วเริ่มวันนั้นใหม่ไม่ได้
  */
 const sameEntry = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
-const pointRun = (date, cp) => ({ mode: 'daily', seed: dailySeed(date), tools: cp.tools, toolLevels: {}, log: cp.log.concat([[cp.tick, C.ACTIONS.end, 0]]) });
+const openSeed = open => open.seed || dailySeed(open.date);
+const pointRun = open => ({ mode: 'daily', seed: openSeed(open), tools: open.cp.tools, toolLevels: {}, log: open.cp.log.concat([[open.cp.tick, C.ACTIONS.end, 0]]) });
+const isLate = (open, now) => now.getTime() - open.at > WINDOW_MS;
 /** log เต็มนี้เล่นต่อจากจุดเก็บจริงไหม */
 function extendsPoint(run, cp) {
     const n = cp.log.length, last = run.log[run.log.length - 1];
@@ -74,15 +82,25 @@ function addPoint(data, body, now) {
     if (merged.length > have && merged[have][0] < cp.tick) return no(409, 'รอบนี้ไม่ตรงกับที่บันทึกไว้');
     const passed = now.getTime() - open.at;
     if (passed < tick / C.HZ * 1000 * 0.95 - 3000) return no(400, 'เวลาเร็วเกินกว่าที่คนเล่นได้');
-    if (passed > tick / C.HZ * 1000 + PAUSE_BUDGET_MS) return { open: true, have };
-    open.cp = { tools: tools.slice(), tick, log: merged };
+    if (passed > WINDOW_MS) return { open: true, have };
+    open.cp = { tools: tools.slice(), tick, log: merged, ...(cp.ok ? { ok: cp.ok } : {}) };
     return { changed: true, open: true, have: merged.length };
 }
-/** ปิดรอบที่ค้างด้วยคะแนน ณ จุดเก็บล่าสุด · replay = ผลเล่นซ้ำของ pointRun */
-function closeAtPoint(data, replay, now) {
+/**
+ * คะแนนของรอบที่ค้าง ณ จุดเก็บ · yield [run, mark] รับผลเล่นซ้ำกลับ (ตัวขับเป็น async หรือ sync ก็ได้)
+ * ตรวจไว้ครบแล้ว = ไม่ต้องเล่นซ้ำ · เล่นซ้ำไม่ผ่าน/ไม่ตรงของที่เคยตรวจ = ใช้ของที่เคยตรวจ · null = ไม่มีอะไรใช้ได้
+ */
+function* savedResult(open) {
+    const cp = open.cp, ok = cp.ok || null;
+    if (ok && ok.tick === cp.tick) return ok.result;
+    const replay = yield [pointRun(open), ok];
+    return !replay.error ? C.result(replay.game) : ok ? ok.result : null;
+}
+/** ปิดรอบที่ค้างด้วยคะแนน ณ จุดเก็บล่าสุด · result = จาก savedResult */
+function closeAtPoint(data, result, now) {
     const { date, runId, cp } = data.daily.open;
-    if (!cp.tick || replay.error) return abandonDaily(data, date); // ยังไม่ได้เล่น หรือข้อมูลเพี้ยน
-    const next = P.mergeRun(data, { runId, result: C.result(replay.game), ranked: true, date, cut: true }, now.toISOString());
+    if (!cp.tick || !result) return abandonDaily(data, date, cp.tick ? 'broken' : 'empty');
+    const next = P.mergeRun(data, { runId, result, ranked: true, date, cut: true }, now.toISOString());
     delete next.daily.open.cp;
     return next;
 }
@@ -102,9 +120,9 @@ function inspect(prevData, payload, now) {
     if (run.mode === 'daily') {
         date = P.dateFromDailySeed(run.seed);
         const today = P.bangkokDate(now);
-        if (!date || (date !== today && date !== P.shiftDate(today, -1)) || run.seed !== dailySeed(date)) fail('ด่านประจำวันนี้หมดเวลาแล้ว');
         const open = data.daily.open;
         const ours = open && open.date === date;
+        if (!date || (date !== today && date !== P.shiftDate(today, -1)) || (run.seed !== dailySeed(date) && !(ours && run.seed === openSeed(open)))) fail('ด่านประจำวันนี้หมดเวลาแล้ว');
         if (!dailyClosed(data, date)) {
             if (!ours) fail('ยังไม่ได้เริ่มด่านประจำวัน');
             if (open.runId !== body.runId) fail('เล่นรอบจัดอันดับให้จบก่อน แล้วค่อยซ้อม');
@@ -124,7 +142,7 @@ function inspect(prevData, payload, now) {
     }
     const open = data.daily.open, cp = date && !dailyClosed(data, date) ? open.cp : null;
     const cut = Boolean(cp && cp.tick && !extendsPoint(run, cp)); // สั้นกว่า/ไม่ตรงกับที่เก็บไว้ = นับจากจุดเก็บ
-    return { run: cut ? pointRun(date, cp) : run, cp, cut, date, data, runId: body.runId };
+    return { run, cp, cut, open, date, data, runId: body.runId };
 }
 
 const REPLAY_ERRORS = { unfinished: 'รอบนี้ยังเล่นไม่จบ' };
@@ -133,6 +151,17 @@ function settle(replay) {
     const result = C.result(replay.game);
     if (result.debug) fail('รอบทดสอบของแอดมิน ไม่บันทึกผล');
     return result;
+}
+/** ผลที่นับของรอบที่ส่งมา → { result, cut } · yield แบบเดียวกับ savedResult */
+function* judge(info, now) {
+    const saved = info.cp && info.cp.tick > 0, mark = saved ? info.cp.ok : null;
+    if (info.cut) return { result: (yield* savedResult(info.open)) || fail('ผลนี้ไม่ตรงกับการเล่น'), cut: true };
+    const replay = yield [info.run, mark];
+    if (saved && (replay.error ? mark : isLate(info.open, now))) { // เครื่องเกมเปลี่ยนระหว่างรอบ หรือส่งช้า: นับเท่าที่เก็บไว้
+        const result = yield* savedResult(info.open);
+        if (result) return { result, cut: true };
+    }
+    return { result: settle(replay), cut: false };
 }
 
 // ---------- คิวเล่นซ้ำ ----------
@@ -148,8 +177,8 @@ function release() {
     const next = waiting.shift();
     if (next) next(); else active--;
 }
-function replayChunked(run) {
-    const r = C.createReplay(run);
+/** เดินตัวเล่นซ้ำจนจบ (หรือถึง r.until) แบบแบ่งช่วง */
+function drive(r) {
     return new Promise((resolve, reject) => {
         const slice = () => {
             try {
@@ -162,22 +191,29 @@ function replayChunked(run) {
     });
 }
 
+/** รัน generator ที่ yield [run, mark] โดยเล่นซ้ำผ่านคิว */
+async function solve(gen) {
+    let step = gen.next();
+    while (!step.done) {
+        await acquire();
+        let replay; try { replay = await drive(C.createReplay(...step.value)); } finally { release(); }
+        step = gen.next(replay);
+    }
+    return step.value;
+}
+function solveNow(gen) {
+    let step = gen.next();
+    while (!step.done) { const r = C.createReplay(...step.value); while (!r.run(5000)) { /* เรียกตรง (เทสต์) */ } step = gen.next(r); }
+    return step.value;
+}
+
 /** เรียกก่อน recordResult (app.js) — ส่วนที่กินเวลา ทำแบบ async */
-const isLate = (info, result, now) => now.getTime() - info.data.daily.open.at > result.ticks / C.HZ * 1000 + PAUSE_BUDGET_MS;
 async function verifyResult(prevData, payload, ctx) {
     const info = inspect(prevData, payload, ctx.now);
     if (info.duplicate) return null;
     if (busyPlayers.has(ctx.playerId)) busy('กำลังตรวจผลรอบก่อนอยู่ รอสักครู่', 429);
     busyPlayers.add(ctx.playerId);
-    try {
-        await acquire();
-        try { 
-            const result = settle(await replayChunked(info.run));
-            const late = info.cp && info.cp.tick && !info.cut && isLate(info, result, ctx.now); // ส่งช้าแต่มีจุดเก็บ: นับเท่าที่เก็บไว้
-            return { runId: info.runId, result: late ? settle(await replayChunked(pointRun(info.date, info.cp))) : result, cut: info.cut || Boolean(late), tick: info.cp ? info.cp.tick : 0 };
-        }
-        finally { release(); }
-    } finally { busyPlayers.delete(ctx.playerId); }
+    try { return { runId: info.runId, tick: info.cp ? info.cp.tick : 0, ...await solve(judge(info, ctx.now)) }; } finally { busyPlayers.delete(ctx.playerId); }
 }
 
 function recordResult(prevData, payload, ctx) {
@@ -186,9 +222,7 @@ function recordResult(prevData, payload, ctx) {
     if (info.duplicate) return info.data;
     const ready = ctx && ctx.verified && ctx.verified.runId === info.runId ? ctx.verified : null;
     if (ready && (info.cut || ready.cut) && ready.tick !== (info.cp ? info.cp.tick : 0)) busy('กำลังตรวจผลรอบก่อนอยู่ รอสักครู่', 503); // จุดเก็บใหม่มาถึงระหว่างตรวจ
-    const replayNow = run => { const r = C.createReplay(run); while (!r.run(5000)) { /* เรียกตรง (เทสต์) */ } return settle(r); };
-    let result = ready ? ready.result : replayNow(info.run), cut = ready ? ready.cut : info.cut;
-    if (!ready && info.cp && info.cp.tick && !cut && isLate(info, result, now)) { result = replayNow(pointRun(info.date, info.cp)); cut = true; }
+    const { result, cut } = ready || solveNow(judge(info, now));
     let ranked = false;
     if (info.run.mode === 'daily') {
         const open = info.data.daily.open;
@@ -196,8 +230,8 @@ function recordResult(prevData, payload, ctx) {
             const passed = now.getTime() - open.at;
             // รอบจัดอันดับต้องใช้เวลาจริงเท่ากับที่เล่น (จำลองล่วงหน้าแล้วส่งทันทีไม่ได้)
             if (passed < result.ticks / C.HZ * 1000 * 0.95 - 3000) fail('เวลาเร็วเกินกว่าที่คนเล่นได้');
-            ranked = cut || passed <= result.ticks / C.HZ * 1000 + PAUSE_BUDGET_MS; // จุดเก็บมาถึงทันเวลาแล้ว
-            if (!ranked) abandonDaily(info.data, info.date).daily.last.late = true; // บอกผู้เล่นตามจริงว่าส่งช้า ไม่ใช่ออกกลางคัน
+            ranked = cut || !isLate(open, now); // จุดเก็บมาถึงทันเวลาแล้ว
+            if (!ranked) abandonDaily(info.data, info.date, 'late');
         }
     }
     const next = P.mergeRun(info.data, { runId: info.runId, result, ranked, date: info.date, cut }, now.toISOString());
@@ -234,6 +268,13 @@ function logFields(data) {
     return { mode: r.mode, levelId: r.levelId, win: r.win, score: r.score, stars: r.stars, seconds: Math.round(r.ticks / C.HZ), ranked: r.ranked };
 }
 
+/** จุดเก็บและ seed ของรอบที่ยังเปิดเป็นเรื่องของ server ไม่ส่งให้เบราว์เซอร์ (app.js เรียกก่อนตอบทุกที่) */
+function clientData(data) {
+    if (!data || !data.daily || !data.daily.open) return data;
+    const { cp, seed, ...open } = data.daily.open;
+    return { ...data, daily: { ...data.daily, open } };
+}
+
 function registerRoutes(router, helpers) {
     const { getPlayerId, soloStats, rateLimit, ensurePersistedPlayer, log, adminLog, isSiteAdmin, leaderboard } = helpers;
     router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
@@ -258,37 +299,80 @@ function registerRoutes(router, helpers) {
         return handler(req.body && typeof req.body === 'object' ? req.body : {}, playerId, res);
     });
     const read = playerId => P.normalize(soloStats.getData(playerId, GAME_ID));
+    /** รอบจัดอันดับของวันก่อนที่ยังไม่ปิด (เล่นคร่อมเที่ยงคืน) */
+    function previous(data, date, now) {
+        const o = data && data.daily.open;
+        return o && o.date !== date && o.cp && !dailyClosed(data, o.date) && !isLate(o, now) ? { date: o.date, savedTicks: o.cp.tick, closesInMs: o.at + WINDOW_MS - now.getTime() } : null;
+    }
     function dailyInfo(data, now) {
         const date = P.bangkokDate(now), seed = dailySeed(date);
         const open = data && data.daily.open && data.daily.open.date === date ? data.daily.open : null;
         const last = data && data.daily.last && data.daily.last.date === date ? data.daily.last : null;
         // seed ออกให้ตอน /daily/start เท่านั้น (ไม่งั้นซ้อมก่อนเริ่มรอบจัดอันดับได้)
-        return { date, seed: last ? seed : null, city: L.endlessLevel(seed, C.hashString(seed)).kind, modifiers: C.dailyModifiers(seed), started: Boolean(open), closed: Boolean(last), rankedRunId: open ? open.runId : null, openAgeMs: open ? now.getTime() - open.at : 0, savedTicks: open && open.cp ? open.cp.tick : null, canRestart: Boolean(open && !last && !open.cp && (open.tries || 1) < START_MAX), result: last, streak: data ? P.liveStreak(data, date) : 0 };
+        return { date, seed: last ? seed : null, city: L.endlessLevel(seed, C.hashString(seed)).kind, modifiers: C.dailyModifiers(seed), started: Boolean(open), closed: Boolean(last), rankedRunId: open ? open.runId : null, openAgeMs: open ? now.getTime() - open.at : 0, closesInMs: open ? open.at + WINDOW_MS - now.getTime() : 0, previous: previous(data, date, now), savedTicks: open && open.cp ? open.cp.tick : null, canRestart: Boolean(open && !last && !open.cp && (open.tries || 1) < START_MAX), result: last, streak: data ? P.liveStreak(data, date) : 0 };
     }
 
-    router.get('/state', (req, res) => {
+    router.get('/state', async (req, res) => {
         const playerId = getPlayerId(req);
-        const data = playerId ? read(playerId) : P.normalize(null);
-        if (playerId && expired(data, Date.now())) closeOpen(playerId).catch(() => {}); // เปิดครั้งหน้าเห็นคะแนน
-        res.json({ success: true, data: forClient(data), daily: dailyInfo(data, new Date()), isAdmin: admin(playerId) });
+        let data = playerId ? read(playerId) : P.normalize(null);
+        if (playerId && expired(data)) { // กลับมาแล้วต้องเห็นคะแนนเลย · คิวช้า/เต็ม = ตอบไปก่อน ครั้งหน้าเห็น
+            await Promise.race([closeOpen(playerId).catch(() => {}), new Promise(done => setTimeout(done, 4000))]);
+            data = read(playerId);
+        }
+        res.json({ success: true, data: clientData(data), daily: dailyInfo(data, new Date()), isAdmin: admin(playerId) });
     });
     // รอบแรกที่ "เริ่ม" ของวันคือรอบจัดอันดับ (กันซ้อมก่อนแล้วค่อยส่งรอบดีสุด)
-    /** จุดเก็บเป็นเรื่องของ server ไม่ต้องส่งกลับไปให้เบราว์เซอร์เก็บซ้ำ */
-    function forClient(data) { if (!data.daily.open || !data.daily.open.cp) return data; const open = { ...data.daily.open }; delete open.cp; return { ...data, daily: { ...data.daily, open } }; }
-    /** เลยเวลาส่งผลแล้ว ผู้เล่นไม่กลับมา: server ปิดให้ */
-    function expired(data, at) { const o = data && data.daily && data.daily.open; return Boolean(o && o.cp && !dailyClosed(data, o.date) && at > o.at + o.cp.tick / C.HZ * 1000 + PAUSE_BUDGET_MS); }
-    /** ปิดรอบที่มีจุดเก็บ (เล่นซ้ำแบบแบ่งช่วง) · ปิดไปแล้วหรือไม่มีจุดเก็บ = ไม่ทำอะไร */
-    async function closeOpen(playerId) {
+    /** เลยเส้นตายแล้ว ผู้เล่นไม่กลับมา: server ปิดให้ */
+    function expired(data) { const o = data && data.daily && data.daily.open; return Boolean(o && o.cp && !dailyClosed(data, o.date) && isLate(o, new Date())); }
+
+    // ---------- ตรวจคะแนนตามรอบที่กำลังเล่น ----------
+    // เล่นต่อจากจุดก่อนหน้าเฉพาะช่วงใหม่ ทั้งรอบจึงเท่ากับเล่นซ้ำครั้งเดียว (+1 ครั้งเมื่อ server เริ่มใหม่หรือเงียบไปนาน)
+    const lives = new Map(), following = new Set(); // playerId → { runId, log, r, at }
+    async function follow(playerId) {
+        if (following.has(playerId)) return;
+        following.add(playerId);
+        try {
+            for (;;) {
+                const open = read(playerId).daily.open, cp = open && open.cp;
+                if (!cp || !cp.tick || (cp.ok && cp.ok.tick >= cp.tick)) return;
+                let live = lives.get(playerId);
+                if (!live || live.runId !== open.runId) {
+                    lives.forEach((x, id) => { if (Date.now() - x.at > LIVE_IDLE_MS && !following.has(id)) lives.delete(id); });
+                    if (!live && lives.size >= MAX_LIVE) return; // คนเยอะมาก: ไปตรวจตอนปิดรอบแทน
+                    const log = [];
+                    live = { runId: open.runId, log, r: C.createReplay({ ...pointRun(open), log }, cp.ok) };
+                    lives.set(playerId, live);
+                }
+                live.at = Date.now();
+                if (live.r.done) return; // เดินต่อไม่ได้แล้ว: ใช้ของที่ตรวจผ่านล่าสุด
+                live.log.push(...cp.log.slice(live.log.length)); live.r.until = cp.tick;
+                await acquire(); try { await drive(live.r); } finally { release(); }
+                if (live.r.done) { if (live.r.error) log(playerId, `ตรวจจุดเก็บรายวันไม่ผ่าน (${live.r.error})`, 'warning', { event: 'solo_traffic_point_rejected', reason: live.r.error, date: open.date, ticks: cp.tick, verifiedTicks: cp.ok ? cp.ok.tick : 0 }); return; }
+                const data = read(playerId), now = data.daily.open;
+                if (!now || now.runId !== open.runId || !now.cp) return; // ปิดไปแล้วระหว่างตรวจ
+                now.cp.ok = { tick: cp.tick, n: cp.log.length, digest: C.digest(live.r.game), result: { ...C.result(live.r.game), over: 'lose', reason: 'quit', win: false } };
+                soloStats.setData(playerId, GAME_ID, JSON.parse(JSON.stringify(data))); // ตัดขาดจากเกมที่ยังเดินอยู่
+            }
+        } catch (error) { /* คิวเต็ม: จุดเก็บหน้าค่อยตรวจต่อ */ } finally { following.delete(playerId); }
+    }
+
+    const closing = new Map(); // playerId → งานปิดรอบที่กำลังทำ: เรียกกี่ครั้งก็ตรวจครั้งเดียว
+    function closeOpen(playerId) {
+        if (!closing.has(playerId)) closing.set(playerId, closeNow(playerId).finally(() => closing.delete(playerId)));
+        return closing.get(playerId);
+    }
+    /** ปิดรอบที่มีจุดเก็บ · ปิดไปแล้วหรือไม่มีจุดเก็บ = ไม่ทำอะไร */
+    async function closeNow(playerId) {
         for (let i = 0; i < 4; i++) {
             const before = read(playerId).daily.open;
             if (!before || !before.cp || dailyClosed(read(playerId), before.date)) return;
-            let replay = { error: 'empty' };
-            if (before.cp.tick) { await acquire(); try { replay = await replayChunked(pointRun(before.date, before.cp)); } finally { release(); } }
+            const result = before.cp.tick ? await solve(savedResult(before)) : null;
             const data = read(playerId), open = data.daily.open; // ระหว่างเล่นซ้ำ ผลจบรอบหรือจุดเก็บใหม่อาจมาถึงแล้ว
             if (!open || open.runId !== before.runId || !open.cp || open.cp.tick !== before.cp.tick || dailyClosed(data, open.date)) continue;
-            const next = closeAtPoint(data, replay, new Date());
+            const next = closeAtPoint(data, result, new Date());
             soloStats.setData(playerId, GAME_ID, next);
-            log(playerId, `ปิดรอบรายวันจากจุดที่เก็บไว้ (${next.daily.last.score} คะแนน)`, 'info', { event: 'game_end', ranked: true, cut: true, date: open.date, score: next.daily.last.score, seconds: Math.round(before.cp.tick / C.HZ) });
+            lives.delete(playerId);
+            log(playerId, `ปิดรอบรายวันจากจุดที่เก็บไว้ (${next.daily.last.score} คะแนน)`, 'info', { event: 'game_end', ranked: true, cut: true, date: open.date, score: next.daily.last.score, seconds: Math.round(next.daily.last.ticks / C.HZ), ...(before.cp.tick && !result ? { broken: true, savedTicks: before.cp.tick, actions: before.cp.log.length } : {}) });
             return;
         }
         busy('กำลังตรวจผลรอบก่อนอยู่ รอสักครู่', 503);
@@ -298,14 +382,17 @@ function registerRoutes(router, helpers) {
     async function sweep() {
         if (sweeping || Math.abs(Date.now() - sweptAt) < 5000) return;
         sweeping = true; sweptAt = Date.now();
-        try { for (const row of soloStats.listGame(GAME_ID)) if (expired(row.data, Date.now())) await closeOpen(row.playerId); }
+        try { for (const row of soloStats.listGame(GAME_ID)) if (expired(row.data)) await closeOpen(row.playerId); }
         catch (error) { /* คิวเต็ม: รอบหน้าค่อยทำต่อ */ } finally { sweeping = false; }
     }
     const tryClose = async (playerId, res) => { try { await closeOpen(playerId); return true; } catch (error) { res.status(503).json({ success: false, error: 'ระบบไม่ว่างชั่วคราว ลองใหม่อีกครั้ง', retry: true }); return false; } };
     post('/daily/start', 'daily', 20, async (body, playerId, res) => {
         if (typeof body.runId !== 'string' || !/^[a-z0-9-]{6,40}$/.test(body.runId)) return res.status(400).json({ success: false, error: 'ข้อมูลรอบนี้ไม่ครบ' });
-        const before = read(playerId).daily.open;
-        // runId เดิม = คำขอเดิมที่มาถึงช้า ห้ามไปปิดรอบที่กำลังเล่น · runId อื่น (หรือรอบเมื่อวาน) = ปิดรอบนั้นด้วยคะแนนที่เก็บไว้
+        const seenNow = new Date(), known = read(playerId), before = known.daily.open, today = P.bangkokDate(seenNow);
+        // runId เดิม = คำขอเดิมที่มาถึงช้า ห้ามไปปิดรอบที่กำลังเล่น · รอบอื่นยังเปิดอยู่ (อีกเครื่อง/หน้าเก่า) = ต้องยืนยันก่อน (drop)
+        const live = before && before.runId !== body.runId && !dailyClosed(known, before.date) && (before.date === today ? !expired(known) : Boolean(previous(known, today, seenNow)));
+        if (live && body.drop !== true) return res.status(409).json({ success: false, confirm: true, error: 'มีรอบจัดอันดับค้างอยู่', daily: dailyInfo(known, seenNow) });
+        // ยืนยันแล้ว หรือหมดเวลาไปแล้ว = ปิดรอบนั้นด้วยคะแนนที่เก็บไว้
         if (before && before.cp && (before.runId !== body.runId || before.date !== P.bangkokDate(new Date())) && !await tryClose(playerId, res)) return undefined;
         const now = new Date(), data = read(playerId), date = P.bangkokDate(now), at = now.getTime();
         const open = data.daily.open && data.daily.open.date === date ? data.daily.open : null;
@@ -313,23 +400,31 @@ function registerRoutes(router, helpers) {
         if (!dailyClosed(data, date)) {
             const same = open && open.runId === body.runId, tries = open ? open.tries || 1 : 0;
             if (same && (open.cp || at - open.at < START_RETRY_MS)) ranked = true;
-            else if (!open || (!open.cp && tries < START_MAX)) { data.daily.open = { date, runId: body.runId, at, tries: tries + 1 }; ranked = true; } // ครั้งก่อนไม่มีอะไรถึงเราเลย = ยังไม่ได้เล่น
+            else if (!open || (!open.cp && tries < START_MAX)) { data.daily.open = { date, runId: body.runId, at, tries: tries + 1, seed: dailySeed(date) }; ranked = true; } // ครั้งก่อนไม่มีอะไรถึงเราเลย = ยังไม่ได้เล่น
             else { abandonDaily(data, date); abandoned = true; }
             soloStats.setData(playerId, GAME_ID, data);
         } else abandoned = Boolean(data.daily.last.abandoned);
-        return res.json({ success: true, ranked, abandoned, seed: dailySeed(date), pauseBudgetSec: PAUSE_BUDGET_MS / 1000, daily: { ...dailyInfo(data, now), seed: dailySeed(date) } });
+        const seed = ranked ? openSeed(data.daily.open) : dailySeed(date);
+        // windowSec = เส้นตายนับจากเริ่ม · pauseBudgetSec ยังส่งให้หน้าเก่าที่เปิดค้าง (หน้านั้นบอกเวลาที่เร็วกว่าจริง)
+        return res.json({ success: true, ranked, abandoned, seed, windowSec: WINDOW_MS / 1000, pauseBudgetSec: PAUSE_BUDGET_MS / 1000, daily: { ...dailyInfo(data, now), seed } });
     });
     post('/daily/checkpoint', 'point', 20, (body, playerId, res) => {
         const data = read(playerId), out = addPoint(data, body, new Date());
         if (out.error) return res.status(out.status).json({ success: false, error: out.error });
-        if (out.changed) soloStats.setData(playerId, GAME_ID, data);
+        if (out.changed) { soloStats.setData(playerId, GAME_ID, data); follow(playerId); }
         return res.json({ success: true, open: out.open, have: out.have });
     });
     // ผู้เล่นกลับมาแล้วเลือกนับคะแนนที่เก็บไว้เลย
     post('/daily/close', 'daily', 20, async (body, playerId, res) => {
         if (!await tryClose(playerId, res)) return undefined;
         const data = read(playerId);
-        return res.json({ success: true, data: forClient(data), daily: dailyInfo(data, new Date()) });
+        return res.json({ success: true, data: clientData(data), daily: dailyInfo(data, new Date()) });
+    });
+    // ผู้เล่นเห็นแล้วว่ารอบก่อนหลุดและนับเท่าไร: ไม่ต้องบอกซ้ำ (ทุกเครื่อง)
+    post('/daily/seen', 'shop', 30, (body, playerId, res) => {
+        const data = read(playerId), last = data.daily.last;
+        if (last && last.date === body.date && !last.told) { last.told = true; soloStats.setData(playerId, GAME_ID, data); }
+        return res.json({ success: true, data: clientData(data) });
     });
     router.get('/daily/leaderboard', (req, res) => {
         const date = P.bangkokDate(new Date());
@@ -338,16 +433,16 @@ function registerRoutes(router, helpers) {
     });
     post('/buy', 'shop', 30, (body, playerId, res) => {
         const out = P.buy(soloStats.getData(playerId, GAME_ID), body.kind, body.id, body.level);
-        if (!out.ok) return res.status(400).json({ success: false, error: out.error, data: forClient(out.data) });
+        if (!out.ok) return res.status(400).json({ success: false, error: out.error, data: clientData(out.data) });
         soloStats.setData(playerId, GAME_ID, out.data);
         log(playerId, `ซื้อ ${body.kind === 'tool' ? `${D.TOOLS[body.id].title} เลเวล ${body.level}` : `สกิน ${D.SKINS[body.id].title}`}`, 'info', { event: 'solo_traffic_buy', item: body.id, price: out.price });
-        return res.json({ success: true, data: forClient(out.data) });
+        return res.json({ success: true, data: clientData(out.data) });
     });
     post('/equip', 'shop', 30, (body, playerId, res) => {
         const out = P.equip(soloStats.getData(playerId, GAME_ID), body);
-        if (!out.ok) return res.status(400).json({ success: false, error: out.error, data: forClient(out.data) });
+        if (!out.ok) return res.status(400).json({ success: false, error: out.error, data: clientData(out.data) });
         soloStats.setData(playerId, GAME_ID, out.data);
-        return res.json({ success: true, data: forClient(out.data) });
+        return res.json({ success: true, data: clientData(out.data) });
     });
     /**
      * /m — UI ต้องเรียกและได้ success ก่อนถึงใช้ปุ่มดีบักในเครื่อง
@@ -363,7 +458,7 @@ function registerRoutes(router, helpers) {
             soloStats.setData(playerId, GAME_ID, data);
         }
         adminLog(playerId, `ใช้ /m: ${body.action}${detail ? ` ${detail}` : ''}`, { event: 'solo_traffic_admin_debug', action: body.action, detail });
-        return res.json({ success: true, data: forClient(data) });
+        return res.json({ success: true, data: clientData(data) });
     });
 }
 
@@ -384,6 +479,7 @@ module.exports = {
     leaderboardOrder: 'desc',
     logFields,
     isRepeat,
+    clientData,
     registerRoutes,
     _internal: { dailySeed, dailyEntry }
 };

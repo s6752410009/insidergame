@@ -1257,8 +1257,9 @@
     function act(g, name, target) {
         const code = typeof name === 'number' ? name : ACTIONS[name];
         const t = target === undefined || target === null ? 0 : target;
-        if (code === undefined || !Number.isInteger(t) || t < 0 || g.over || g.log.length >= MAX_ACTIONS) return false;
-        if (g.log.length >= BURST && g.log[g.log.length - BURST][0] > g.tick - HZ) return false;
+        if (code === undefined || !Number.isInteger(t) || t < 0 || g.over) return false;
+        if (code !== 6 && g.log.length >= MAX_ACTIONS) return false; // จบรอบได้เสมอ ไม่ติดเพดานการแตะ
+        if (code !== 6 && g.log.length >= BURST && g.log[g.log.length - BURST][0] > g.tick - HZ) return false;
         if (g.offer && code !== 5 && code !== 6) return false;
         if (!perform(g, code, t)) return false;
         g.log.push([g.tick, code, t]);
@@ -1396,7 +1397,9 @@
         const tools = run.tools || [];
         if (!Array.isArray(tools) || tools.length > D.MAX_EQUIPPED || tools.some(function (t, i) { return typeof t !== 'string' || !Object.prototype.hasOwnProperty.call(D.TOOLS, t) || tools.indexOf(t) !== i; })) return 'bad-tools';
         const log = run.log;
-        if (!Array.isArray(log) || log.length > MAX_ACTIONS) return 'bad-log';
+        if (!Array.isArray(log)) return 'bad-log';
+        const tail = log[log.length - 1], ends = Array.isArray(tail) && tail[1] === 6 ? 1 : 0;
+        if (log.length > MAX_ACTIONS + ends) return 'bad-log';
         const max = run.mode === 'campaign' ? L.getLevel(run.levelId).time * HZ : ENDLESS_MAX_TICKS;
         let prev = 0;
         for (let i = 0; i < log.length; i++) {
@@ -1408,23 +1411,31 @@
         }
         return null;
     }
-    /** ตัวเล่นซ้ำแบบแบ่งช่วง: r.run(จำนวน tick) คืน true เมื่อจบ → r.error หรือ r.game */
-    function createReplay(run) {
+    /**
+     * ตัวเล่นซ้ำแบบแบ่งช่วง: r.run(จำนวน tick) คืน true เมื่อจบ → r.error หรือ r.game
+     * mark = { tick, n, digest } จุดที่เคยตรวจแล้ว (หลังการแตะ n ครั้ง) ถ้ามาถึงแล้วสถานะไม่ตรง = เครื่องเกมเปลี่ยนไป → 'diverged'
+     * r.until = หยุดรอที่ tick นี้ (run คืน true แต่ done ยังเป็น false) ต่อการแตะลงใน run.log แล้วเลื่อน until ไปต่อได้
+     */
+    function createReplay(run, mark) {
         const bad = checkRun(run);
         if (bad) return { error: bad, done: true, game: null, run: function () { return true; } };
         const g = createGame(run);
         const log = run.log;
         let i = 0;
         const r = {
-            error: null, done: false, game: g,
+            error: null, done: false, game: g, until: undefined,
             run: function (ticks) {
                 let left = ticks;
                 while (!r.done) {
-                    while (i < log.length && log[i][0] === g.tick && !g.over) {
+                    for (;;) {
+                        if (mark && i === mark.n && g.tick === mark.tick) { if (digest(g) !== mark.digest) break; mark = null; }
+                        if (i >= log.length || log[i][0] !== g.tick || g.over) break;
                         if (!act(g, log[i][1], log[i][2])) { r.error = 'rejected-action'; r.done = true; return true; }
                         i++;
                     }
+                    if (mark && (g.over || g.tick >= mark.tick)) { r.error = 'diverged'; r.done = true; return true; }
                     if (g.over) { if (i < log.length) r.error = 'after-over'; r.done = true; return true; }
+                    if (r.until !== undefined && g.tick >= r.until) return true;
                     if (g.offer) { r.error = 'unfinished'; r.done = true; return true; }
                     if (left-- <= 0) return false;
                     step(g);
