@@ -155,6 +155,8 @@ const CASES = {
         const page = await newPlayer(); await playRanked(page);
         let block = true; await page.route(RESULT, route => (block ? busy(route) : route.continue()));
         await end(page); await untilSave(page, 'ก่อน \\d{1,2}:\\d\\d', 8000); await shot(page, 'save-deadline');
+        const ahead = (await state(page)).daily.closesInMs + 32000 - await page.evaluate(() => window.TrafficStore.sendBy() - Date.now()); // นาฬิกา server เดินนำหน้าอยู่ 32 วิ
+        assert.ok(ahead > -100 && ahead < 3000, 'the shown deadline is never later than the real one: ' + ahead);
         assert.ok(!/ส่งคะแนนวันนี้แล้ว/.test(await page.locator('#tfSheet h2').innerText()), 'no "sent" title before it is sent');
         clock(82 * 60000); block = false;
         await page.waitForFunction(() => !window.TrafficStore.pending(), null, { timeout: 40000 });

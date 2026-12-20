@@ -250,7 +250,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!r.ok || !r.seed) { close(true); snack(r.error || 'เริ่มไม่ได้ ลองใหม่อีกครั้ง'); renderTab(); return; }
         close(true);
         if (practice !== true && !r.ranked) snack('รอบจัดอันดับใช้ไปแล้ว รอบนี้เป็นรอบซ้อม');
-        play.start({ mode: 'daily', runId: r.runId, seed: r.seed, date: r.date, ranked: r.ranked, sendBase: r.sendBase, tools: toolsFor('free'), skin: Store.data().skin });
+        play.start({ mode: 'daily', runId: r.runId, seed: r.seed, date: r.date, ranked: r.ranked, sendBy: r.sendBy, tools: toolsFor('free'), skin: Store.data().skin });
     }
     /** กลับมาโดยไม่มีรอบค้างในเครื่องนี้: ปิดแล้วนับเท่าที่ server เก็บไว้ */
     function confirmClose() {
