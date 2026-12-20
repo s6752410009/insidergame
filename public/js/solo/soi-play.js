@@ -175,7 +175,7 @@
         if (b.id === 'soGun') { if (!e.detail) quickFire(); return; }
         if (b.id === 'soUp') upgrade(); else if (b.dataset.order) order(Number(b.dataset.order)); else if (b.id === 'soAbility') ability(); else if (b.dataset.lane) pickLane(Number(b.dataset.lane));
     });
-    const ranked = () => g && (g.mode === 'tower' || g.mode === 'daily'), RANKED_SPEED = 2; // server รับรอบจัดอันดับเร็วสุด x2
+    const ranked = () => g && (g.mode === 'tower' || g.mode === 'daily'), RANKED_SPEED = 8; // เท่ากับ MAX_SPEED ใน games/solo/soi.js
     function setSpeed(n, quiet) { const max = ranked() ? RANKED_SPEED : 8; speed = Math.min(n, max); if (!ranked()) { St.prefs.speed = speed; St.savePrefs(); } $('soSpeeds').querySelectorAll('button').forEach(b => { const v = Number(b.dataset.speed); b.setAttribute('aria-pressed', String(v === speed)); b.disabled = v > max; }); if (!quiet) Snd.play('ui'); }
     document.addEventListener('keydown', e => {
         if (state === 'idle' || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;

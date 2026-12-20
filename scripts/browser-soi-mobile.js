@@ -14,7 +14,7 @@ const { spawn } = require('child_process');
 const { randomUUID } = require('crypto');
 const { chromium } = require('playwright');
 
-const PORT = Number(process.env.SOI_BROWSER_PORT) || 8497, BASE = `http://127.0.0.1:${PORT}`, SHOTS = process.env.SHOTS_DIR || null;
+const PORT = Number(process.env.SOI_BROWSER_PORT) || 8537, BASE = `http://127.0.0.1:${PORT}`, SHOTS = process.env.SHOTS_DIR || null;
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const delay = ms => new Promise(r => setTimeout(r, ms));
 const admin = randomUUID(), now = new Date().toISOString();
@@ -76,7 +76,7 @@ async function fits(page, label) {
     const server = spawn(process.execPath, ['app.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, NODE_ENV: 'test', SOLO_PREVIEW: 'soi', PORT: String(PORT), MONGO_URL: '', MONGODB_URI: '', ALLOW_LEGACY_SOCKET_IDENTITY: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
     let log = ''; server.stderr.on('data', d => { log += d; });
     try {
-        for (let i = 0; ; i++) { try { if ((await fetch(BASE + '/solo/soi')).ok) break; } catch (e) { /* ยังไม่ขึ้น */ } if (i > 60) throw new Error('server ไม่ขึ้น ' + log.slice(-400)); await delay(250); }
+        for (let i = 0; ; i++) { if (server.exitCode !== null) throw new Error('server หยุดเอง (port ชน?) ' + log.slice(-400)); try { if ((await fetch(BASE + '/solo/soi')).ok) break; } catch (e) { /* ยังไม่ขึ้น */ } if (i > 60) throw new Error('server ไม่ขึ้น ' + log.slice(-400)); await delay(250); }
         browser = await chromium.launch();
 
         // 1) มือถือแนวตั้ง: จอหมุนเอง ชนะ 1-1 ด้วยนิ้ว ส่งผลครั้งแรกไม่ผ่าน
@@ -114,6 +114,17 @@ async function fits(page, label) {
         await page.waitForFunction(() => window.SoiStore.pending() === 0, null, { timeout: 15000 });
         s = await serverState(page); assert.equal(s.data.stages['1-2'].plays, 1, 'ผล 1-2 ต้องถึง server');
         errors.splice(0, errors.length, ...errors.filter(e => !/ERR_FAILED/.test(e)));
+
+        // อัปเกรด: จากแผ่นผล → ทีม → เลเวล 2 → อะไหล่ · ตัดเหรียญที่ server, ใส่/เอาออกทีม, เหรียญไม่พอไม่ซื้อ
+        await page.evaluate(() => window.SoiUI.playStage('1-1')); await waitState(page, 'run'); await tap(page, '[data-speed="8"]'); await fight(page);
+        await page.waitForSelector('.so-over [data-go="crew"]', { timeout: 6000 }); await delay(900); await fits(page, 'ผลมีปุ่มอัปเกรด'); await tap(page, '.so-over [data-go="crew"]');
+        await page.waitForSelector('#soTab-crew'); await fits(page, 'ทีม 390x844'); await shot(page, 'crew-390'); const coins = (await serverState(page)).data.coins;
+        await page.tap('.so-unit[data-id="dog"]'); await delay(350); await shot(page, 'unit-390'); await fits(page, 'แผ่นตัวละคร'); await page.tap('.so-sheet [data-go="buy"]');
+        await page.waitForFunction(() => window.SoiStore.data().units.dog.lv === 2, null, { timeout: 12000 }); s = await serverState(page); assert.equal(s.data.units.dog.lv, 2); assert.equal(s.data.coins, coins - 20);
+        await page.tap('.so-sheet [data-go="unequip"]'); await page.waitForFunction(() => !window.SoiStore.data().deck.includes('dog')); await page.tap('.so-sheet [data-go="equip"]'); await page.waitForFunction(() => window.SoiStore.data().deck.includes('dog')); await page.tap('.so-sheet [data-go="close"]');
+        await page.tap('[data-tab="cart"]'); await page.tap('.so-side [data-id="barrel"]'); await delay(300); await shot(page, 'cart-390'); await fits(page, 'รถเข็น 390x844');
+        for (let i = 0; i < 6; i++) { await page.tap('.so-partinfo [data-go="buy"]'); await delay(250); } s = await serverState(page); assert.ok(s.data.parts.barrel >= 1 && s.data.coins >= 0, JSON.stringify([s.data.parts, s.data.coins]));
+        await page.tap('[data-tab="map"]');
 
         // 3) หมุนเครื่องจริง → เลิกหมุนภาพ · สลับแท็บ → พักเอง
         await page.evaluate(() => window.SoiUI.playStage('1-1')); await waitState(page, 'run'); await page.setViewportSize({ width: 844, height: 390 }); await delay(500);
