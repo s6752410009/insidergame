@@ -139,9 +139,9 @@ const LAYOUT = {
     tap: { x: -58, y: -100, w: 116, h: 130, note: 'tap area of a cell, from its centre; the areas touch without overlapping. Test row 0 first.' },
     customers: {
         note: 'x, y from the cell centre. queue: where people wait, in order, facing the stall with the "wait" frames. Row 0 has more room, so its queue is longer and nothing hides it. lane: people walk along it with "side" (mirror the picture to walk left), then "up" to their place; after buying play "happy" and leave with "side" or "down".',
-queueRow0: [[-22, 60], [20, 62], [50, 64], [-52, 66], [0, 80], [34, 86], [-32, 88], [58, 92]], queue: [[-34, 50], [34, 51], [2, 54], [-54, 55], [55, 56]], queueSide: [[-50, 50], [50, 52], [-58, 62], [58, 62]], sideNote: 'use queueSide for stalls whose entry has side: true (machines), so the machine stays visible', laneRow0: 84, lane: 58, side: { left: -66, right: 66, note: 'vertical way between the lanes, x from the first / last column' }, speed: 26
+queueRow0: [[-22, 60], [20, 62], [50, 64], [-52, 66], [0, 80], [34, 86], [-32, 88], [58, 92]], queue: [[-34, 50], [34, 51], [2, 54], [-54, 55], [55, 56]], queueSide: [[-50, 50], [50, 52], [-58, 62], [58, 62]], sideNote: 'use queueSide for stalls whose entry has side: true (machines), so the machine stays visible', laneRow0: 84, lane: 58, side: { left: -66, right: 66, note: 'vertical way between the lanes, x from the first / last column' }, speed: 26, speedNote: 'CSS px per second at the fps in anims; change both together, or the feet slide'
     },
-    anims: { side: { fps: 9, loop: true }, up: { fps: 7, loop: true }, down: { fps: 7, loop: true }, wait: { fps: .7, loop: true }, happy: { fps: 4, loop: true }, idle: { fps: .8, loop: true }, work: { fps: 5, loop: true } },
+    anims: { side: { fps: 6.5, loop: true }, up: { fps: 5, loop: true }, down: { fps: 5, loop: true }, wait: { fps: .7, loop: true }, happy: { fps: 4, loop: true }, idle: { fps: .8, loop: true }, work: { fps: 5, loop: true } },
     fallback: { stall: 'draw props.pad-plain with stallIcons or icons.lock', customer: 'draw another customer from ready.customers', staff: 'draw people.keeper[category of the stall]', place: 'fair' },
     shadow: { rx: 12, ry: 5, color: 'rgba(22,20,90,.28)', note: 'people have no shadow of their own: fill this ellipse at their anchor first' }
 };

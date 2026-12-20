@@ -117,8 +117,8 @@ def set_stickers():
 def set_spec():
     for u, f in SIGNS.items():
         for k in (1, 2):
-            def fn(f=f, k=k):
-                kind = SPEC[u][k - 1]; c = (VIO, GOLD) if kind == 'premium' else (RED, W); cyl((0, .4, .42), .78, .06, c[1], rot=(90, 0, 0)); cyl((0, .36, .42), .68, .06, c[0], rot=(90, 0, 0)); put(f, 0, 0, .02, .84)
+            def fn(f=f, k=k, u_=u):
+                kind = SPEC[u_][k - 1]; c = (VIO, GOLD) if kind == 'premium' else (BLUE if u_ in ('tee', 'meatball', 'insects', 'bag', 'claw', 'smoothie') else RED, W); cyl((0, .4, .42), .78, .06, c[1], rot=(90, 0, 0)); cyl((0, .36, .42), .68, .06, c[0], rot=(90, 0, 0)); put(f, 0, 0, .02, .84)
                 if kind == 'premium': [star((x, -.5, z), r, '#ffe14a', emit=.6)() for x, z, r in ((-.3, 1.2, .16), (0, 1.3, .21), (.3, 1.2, .16))]
                 else: put(lambda: bolt('#ffe14a', .5, 0), .52, -.6, 1.0)
             yield u, f'spec.{u}-{k}', fn, (.85, .85, .45, 1.6), dict(shadow=False, el=12, ppu=46, studio=True)
@@ -159,15 +159,15 @@ FEST = { # colours of the arch, its crest, side piece, garland piece
 def set_festivals():
     for u, (a, b, top, side, g) in FEST.items():
         yield u, f'fest.{u}.arch', lambda a=a, b=b, t=top: arch_(a, b, t), (2.5, 3.0, .5, 4.0), dict(shadow=True)
-        yield u, f'fest.{u}.side', lambda f=side: put(f, 0, 0, 0, 1.0), (1.2, 1.7, .6, 1.9), dict(shadow=True)
+        yield u, f'fest.{u}.side', lambda f=side, z=1.5 if u in ('fathersday', 'chinesenewyear', 'newyear') else 1.25: put(f, 0, 0, 0, z), (1.5, 2.6, .9, 2.7), dict(shadow=True)
         yield u, f'fest.{u}.swag', lambda g=g: garl(g), (1.75, 1.75, .3, 3.2), dict(shadow=False)
 PROJ = {
-    'stage': lambda: (slab((0, 0, .2), (1.35, .8, .2), VIO, r=.06), slab((0, -.82, .2), (1.28, .02, .1), PINK, r=.01, emit=.6), [rod((q * 1.25, .6, .3), (q * 1.25, .6, 2.1), .06, GOLD) for q in (-1, 1)], stripes(0, .7, 2.2, 1.35, .7, (RED, W), 9, a=18, skirt=.12), slab((0, .68, 1.2), (1.2, .04, .75), '#3a1fa8', r=.04), star((0, .6, 1.25), .4, '#ffe14a')(), rod((0, -.2, .4), (0, -.2, 1.1), .03, STEEL), orb((0, -.2, 1.16), (.08,) * 3, STEEL)),
+    'stage': lambda: (slab((0, 0, .2), (1.35, .8, .2), VIO, r=.06), slab((0, -.82, .2), (1.28, .02, .1), PINK, r=.01, emit=.6), [rod((q * 1.25, .6, .3), (q * 1.25, .6, 2.1), .06, GOLD) for q in (-1, 1)], stripes(0, .7, 2.2, 1.35, .7, (RED, W), 9, a=18, skirt=.12), slab((0, .68, 1.2), (1.2, .04, .75), '#3a1fa8', r=.04), star((0, .5, .95), .34, '#ffe14a')(), rod((0, -.2, .4), (0, -.2, 1.1), .03, STEEL), orb((0, -.2, 1.16), (.08,) * 3, STEEL)),
     'bench': lambda: (slab((0, 0, .38), (1.4, .28, .06), BLUE, r=.04), slab((0, .28, .74), (1.4, .06, .2), BLUE, r=.04), [slab((q * 1.1, 0, .18), (.06, .24, .18), W, r=.02) for q in (-1, 0, 1)], [put(planter, q * 1.75, 0, 0, .9) for q in (-1, 1)]),
     'arch': lambda: (arch_(RED, GOLD, lambda: star((0, 0, .5), .46, GOLD)()), bulbs((-1.9, -.2, 2.6), (1.9, -.2, 2.6), 13, .08, BULB)),
     'playground': lambda: (slab((0, 0, .02), (1.5, 1.1, .03), '#8f7bff', r=.2), [rod((x, y, 0), (x, y, 1.5), .06, GOLD) for x in (-1.0, -.4) for y in (.1, .7)], slab((-.7, .4, 1.0), (.36, .36, .05), BLUE, r=.03), parasol((-.7, .4, 1.55), .62, .45, (GOLD, VIO), 8), Skin(k=.01, rough=.25).tube([(-.4, .3, 1.02), (.2, .1, .62), (.8, -.1, .2), (1.15, -.2, .14)], [.2, .2, .2, .18], RED, flat=.35) if 0 else slab((.3, .1, .56), (.78, .24, .04), RED, r=.04, rot=(0, 34, 0)), slab((.3, -.14, .64), (.78, .03, .1), '#ff7a8c', r=.02, rot=(0, 34, 0)), [rod((-.98 + .15 * 0, .1, .25 * k), (-.98, .7, .25 * k), .03, W) for k in range(1, 5)], [orb((x, -.7, .16), (.16,) * 3, c) for x, c in ((-.9, PINK), (-.4, AQUA))]),
     'mural': lambda: (slab((0, 0, .85), (1.7, .12, .85), W, r=.04), slab((0, -.13, .5), (1.6, .01, .42), '#6ea0ff', r=.01), orb((1.0, -.13, 1.3), (.26, .03, .26), GOLD), [orb((x, -.14, z), (r_, .03, r_ * .7), c) for x, z, r_, c in ((-1.1, .75, .34, PINK), (-.4, .6, .42, VIO), (.5, .68, .38, AQUA))], star((-.6, -.15, 1.35), .2, RED)(), heart_at((.2, -.15, 1.25), RED, .36), [(cyl((x, -.6, .14), .14, .14, c), cyl((x, -.6, .28), .12, .01, mix(c, W, .4))) for x, c in ((-1.0, RED), (-.6, GOLD), (1.1, BLUE))]),
-    'tower': lambda: (slab((0, 0, .14), (.62, .62, .14), '#a9b4ff', r=.05), slab((0, 0, 1.25), (.4, .4, 1.1), BLUE, r=.05), slab((0, 0, 2.45), (.52, .52, .36), W, r=.05), cyl((0, -.53, 2.45), .3, .04, '#fff2a0', rot=(90, 0, 0), emit=.8), rod((0, -.6, 2.45), (0, -.6, 2.66), .025, K), rod((0, -.6, 2.45), (.13, -.6, 2.38), .025, K), parasol((0, 0, 2.85), .78, .8, (RED, GOLD), 8), star((0, 0, 3.8), .15, '#ffe14a')(), [slab((0, -.42, .7 + .6 * k), (.13, .02, .18), '#ffe58a', r=.04, emit=.7) for k in range(2)]),
+    'tower': lambda: (slab((0, 0, .14), (.62, .62, .14), '#a9b4ff', r=.05), slab((0, 0, 1.25), (.4, .4, 1.1), BLUE, r=.05), slab((0, 0, 2.45), (.52, .52, .36), W, r=.05), cyl((0, -.6, 2.4), .42, .05, GOLD, rot=(66, 0, 0)), cyl((0, -.64, 2.42), .36, .05, '#fff2a0', rot=(66, 0, 0), emit=.8), rod((0, -.71, 2.43), (0, -.61, 2.67), .03, K), rod((0, -.71, 2.43), (.17, -.73, 2.38), .03, K), parasol((0, .12, 2.95), .58, .8, (RED, GOLD), 8), star((0, 0, 3.8), .15, '#ffe14a')(), [slab((0, -.42, .7 + .6 * k), (.13, .02, .18), '#ffe58a', r=.04, emit=.7) for k in range(2)]),
 }
 def set_projects():
     for u, f in PROJ.items(): yield u, f'proj.{u}', f, (2.5, 3.0, .9, 3.9 if u in ('arch', 'tower') else 2.8), dict(shadow=True)
