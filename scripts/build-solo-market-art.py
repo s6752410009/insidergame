@@ -264,7 +264,7 @@ def shot(name, fn, box, ppu=2 * UNIT, shadow=True, split=False, el=None, studio=
 META = {}
 
 SETS = {}
-for part in ('people', 'stalls', 'icons', 'place'): exec(compile(open(os.path.join(HERE, f'build-solo-market-art.{part}.py')).read(), part, 'exec'))
+for part in ('people', 'stalls', 'icons', 'place', 'extra'): exec(compile(open(os.path.join(HERE, f'build-solo-market-art.{part}.py')).read(), part, 'exec'))
 if __name__ == '__main__':
     setup(); t0 = time.time(); only = arg('--only'); kind = arg('--set'); n = 0
     for key, name, fn, box, kw in SETS[kind]():
