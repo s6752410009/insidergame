@@ -143,6 +143,23 @@ step('boss phases');
 }
 step('wind, wires, steam');
 
+// ---------- หอคอย: รอบหนึ่งจบใน 10-15 นาที และพักแล้วเล่นต่อได้ทุกชั้น ----------
+{
+    const mins = [], mid = l => l.slice().sort((a, b) => a - b)[l.length >> 1]; let g0 = null;
+    for (let i = 0; i < 16; i++) { const g = A.play(A.ranked('tower', 'tower-' + i, i), 'expert', 'tower-' + i).game; mins.push(g.tick / C.HZ / 60); if (!g0 && g.floorsWon >= 5) g0 = g; }
+    assert.ok(mid(mins) >= 7 && mid(mins) <= 15, 'tower median ' + mid(mins).toFixed(1) + ' min');
+    const full = JSON.parse(JSON.stringify(C.exportRun(g0, 'tower-rest-1'))), end = C.result(g0); let floors = 0; // พักที่ทุกชั้น: สร้างใหม่จาก log ถึงตรงนั้น แล้วเล่นต่อ ต้องจบเหมือนเดิม
+    for (const k of full.log.filter(a => a[1] === C.ACTIONS.relic).map(a => a[0])) {
+        const g = C.createGame(full); let i = 0; const go = until => { while (!g.over && (g.tick < until || g.offer)) { while (i < full.log.length && full.log[i][0] === g.tick && (g.tick < until || full.log[i][1] === C.ACTIONS.relic)) { assert.ok(C.act(g, full.log[i][1], full.log[i][2])); i++; } if (!g.offer) C.step(g); else if (g.tick >= until) return; } };
+        go(k); const saved = JSON.parse(JSON.stringify(C.exportRun(g, 'tower-rest-1'))), h = C.createGame(saved); let j = 0;
+        while (h.tick < g.tick || j < saved.log.length) { while (j < saved.log.length && saved.log[j][0] === h.tick) { assert.ok(C.act(h, saved.log[j][1], saved.log[j][2])); j++; } if (h.tick < g.tick) C.step(h); }
+        assert.equal(C.snapshot(h), C.snapshot(g)); for (; !h.over;) { while (i < full.log.length && full.log[i][0] === h.tick) { assert.ok(C.act(h, full.log[i][1], full.log[i][2])); i++; } if (!h.over) C.step(h); }
+        assert.deepEqual(C.result(h), end); floors++;
+    }
+    assert.ok(floors >= 5);
+}
+step('tower length and resting');
+
 // ---------- ของปลอม ----------
 const day = new Date('2026-12-20T05:00:00Z'), ctx = { now: day };
 const fresh = P.normalize(null), campaign = (data, stageId, seed, bot) => A.play(P.buildRun(data, { mode: 'campaign', stageId, seed, deck: data.deck, dish: 'chilli', ability: 'airhorn' }).run, bot || 'expert', seed);
