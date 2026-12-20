@@ -50,6 +50,19 @@ samples.forEach((cfg, n) => {
 }
 step('determinism and replay');
 
+{ // เลเวลรถเข็น + เวลาที่เหลือ
+    const g = C.createGame({ mode: 'campaign', stageId: '2-1', seed: 'cart', deck: ['dog', 'cat'], dish: 'chilli', ability: 'airhorn', units: {}, parts: {} });
+    let last = C.cartInfo(g), rl = C.shotReload(g); assert.equal(last.level, 1); g.money = 0; assert.equal(C.act(g, 'upgrade', 0), false, 'no money, no upgrade');
+    while (last.next) {
+        g.money = last.price; assert.ok(C.cartInfo(g).can); assert.ok(C.act(g, 'upgrade', 0)); C.step(g); const now = C.cartInfo(g);
+        assert.equal(now.level, last.level + 1); assert.equal(now.now.title, last.next.title); assert.equal(g.cartMax, last.next.cartMax); assert.ok(now.now.income > last.now.income); assert.ok(C.shotReload(g) <= rl);
+        last = now; rl = C.shotReload(g);
+    }
+    assert.equal(last.price, null); assert.equal(last.now.gun, 2); assert.equal(g.shotMax, D.SHOT.max + 1);
+    const cd = C.cooldowns(g); assert.ok(cd.shot.left > 0 && cd.shot.frac >= 0 && cd.shot.frac <= 1 && cd.cards.length === 2);
+}
+step('cart levels');
+
 // ---------- ของปลอม ----------
 const day = new Date('2026-12-20T05:00:00Z'), ctx = { now: day };
 const fresh = P.normalize(null), campaign = (data, stageId, seed, bot) => A.play(P.buildRun(data, { mode: 'campaign', stageId, seed, deck: data.deck, dish: 'chilli', ability: 'airhorn' }).run, bot || 'expert', seed);
