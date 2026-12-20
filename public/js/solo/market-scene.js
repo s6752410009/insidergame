@@ -320,7 +320,7 @@
             });
             // คู่หูที่ยืนติดกัน: ตราวาดเอง วางกลางทางเดินระหว่างสองแผง
             const ds = A.m.duos, im = ds && A.image(ds.file), at = {}; Object.keys(S.staff).forEach(p => { if (S.staff[p].at) at[p] = S.staff[p].at; });
-            if (im && im.ok) C.duosOn(S).forEach(d => { const w = D.DUOS[d].who.map(p => at[p]), f = ds.frames[d]; if (!f || !w[0] || !w[1] || (only && !w.includes(only))) return; const a = cellOf(w[0]), b = cellOf(w[1]); if (a < 0 || b < 0) return; const side = Math.floor(a / D.COLS) === Math.floor(b / D.COLS), q = 34 / Math.max(f[2], f[3]), x = (sx(cx(a)) + sx(cx(b))) / 2, y = side ? sy(cy(a) + 40) : (sy(cy(a)) + sy(cy(b))) / 2; g1.drawImage(im.img, f[0], f[1], f[2], f[3], x - f[2] * q / 2, y - f[3] * q / 2, f[2] * q, f[3] * q); });
+            if (im && im.ok) C.duosOn(S).forEach(d => { const w = D.DUOS[d].who.map(p => at[p]), f = ds.frames[d]; if (!f || !w[0] || !w[1] || (only && !w.includes(only))) return; const a = cellOf(w[0]), b = cellOf(w[1]); if (a < 0 || b < 0) return; const side = Math.floor(a / D.COLS) === Math.floor(b / D.COLS), q = 34 / Math.max(f[2], f[3]), x = (sx(cx(a)) + sx(cx(b))) / 2, y = side ? sy(cy(a) - 8) : (sy(cy(a)) + sy(cy(b))) / 2; g1.drawImage(im.img, f[0], f[1], f[2], f[3], x - f[2] * q / 2, y - f[3] * q / 2, f[2] * q, f[3] * q); });
             void now; void used;
         }
         let hitKey = '', hitMemo = {};
