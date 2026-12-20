@@ -307,7 +307,7 @@ if (require.main === module) {
             arenaplacebo: () => { D.UNIT_IDS.forEach(u => arena('placebo ' + u, 'nothing', u, 'A', true)); },
             placebo: () => { for (let q = 0; q < 12; q++) pair('placebo ' + q, seeds(n || 60).map((s, i) => { const c = rig([], null, i); return [c, c, s, {}, { seed: s + 'p' + q }]; })); },
             twists: () => S.STAGES.forEach(st => Object.keys(st.tw).forEach(t => { if (t === 'puzzle' || t === 'bossrush') return; pair(st.id + ' ' + t, seeds(n || 30).map((s, i) => { const c = tight(st, (st.kit ? [0.95, 1.2] : [1.15, 1.6])[i % 2]); return [c, off(c, t), s]; })); })),
-            bosses: () => S.STAGES.forEach(st => { const b = [...new Set(st.spawns.map(s => s.type).filter(t => D.BOSSES[t]))]; b.forEach(id => D.BOSSES[id].phases.forEach((p, k) => { const c = tight(st, 1.4); pair(`${st.id} ${id}:${k + 1}`, seeds(n || 30).map(s => [c, off(c, id + ':' + (k + 1)), s])); })); }),
+            bosses: () => S.STAGES.forEach(st => { const b = [...new Set(st.spawns.map(s => s.type).filter(t => D.BOSSES[t]))]; b.forEach(id => D.BOSSES[id].phases.forEach((p, k) => { const c = Object.assign(tight(st, 1.15), { keep: true }); pair(`${st.id} ${id}:${k + 1}`, seeds(n || 30).map(s => [c, off(c, id + ':' + (k + 1)), s])); })); }),
             combos: () => Object.keys(D.COMBOS).forEach(id => pair('combo ' + id, seeds(n || 80).map((s, i) => { const c = comboCfg(id, i); return [c, off(c, id), s, { love: COMBO_RIG[id][1][0] }]; }))),
             // สนามซ้อมก่อน ตัวที่ไม่เห็นผล (เรื่องเงิน กระสุน คูลดาวน์) วัดในศึกเต็มอีกที
             skills: () => {
