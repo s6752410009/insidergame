@@ -128,7 +128,7 @@ def b_loco(P, L):
             with F((-1.8, s * .98, 2.84)): p = bskin(.06, emit=.5); p.ell((0, 0, 0), (.24, .1, .28), AQUA); [orb((.06 + .12 * e, s * .11, .05), (.045, .04, .07), INK, sub=2) for e in (-1, 1)]                # a passenger looks out
         m.tube([(.75, 0, 2.95), (.75, 0, 3.55)], [.24, .24], c); m.disc((.75, 0, 3.8), .28, .28, '#6f7dff', r2=.5, rd=.08); m.ring((.75, 0, 4.06), .46, .08, MAG); m.ell((-.2, 0, 3.1), (.32, .32, .3), LAMP)
         v = P.sway / 40; sm = bskin(.16, emit=.45, glass=.5, rough=.9)
-        for x, z, r in ((.65, 4.35, .36), (.3 - v, 4.78, .5), (-.3 - v * 2, 5.12, .42), (-.9 - v * 3, 5.22, .26)): sm.ell((x, 0, z + .05 * math.sin(P.fx2 * 6.283 + x)), (r * 1.1, r * .9, r), ('#b79cff', '#ffb36a', '#ff8ad0')[n - 1])
+        for x, z, r in ((.65, 4.35, .36), (.3 - v, 4.78, .5), (-.3 - v * 2, 5.12, .42), (-.9 - v * 3, 5.22, .26)): sm.ell((x, 0, z + .05 * math.sin(P.fx2 * 6.283 + x)), (r * 1.1, r * .9, r), ('#b79cff', '#ff6470', '#ff8ad0')[n - 1])
         j = J(P, (.35, .7, 1)[n - 1])                                                                        # the whole front is a furnace mouth, the eyes are headlamps on the boiler
         orb((1.86, 0, 2.1), (.1, .76, .42 + .36 * j), '#1a0838', sub=4); orb((1.9, 0, 1.98), (.1, .6, .2 + .28 * j), (VIO, '#ff7a1f', HOT)[n - 1], emit=.9); orb((1.94, 0, 1.86), (.1, .36, .1 + .18 * j), ('#37c8ff', LAMP, LAMP)[n - 1], emit=1.1)
         for k in range(6): y = -.6 + .24 * k; e = (1 - (y / .78) ** 2) ** .5; hh = (.42 + .36 * j) * e; t = Skin(k=.01, vox=.034, rough=.25); t.cone((1.98, y, 2.1 + hh), (2.02, y * .95, 2.1 + hh - .34), .13, '#eef5ff', tip=.01); t.cone((1.98, y * .9, 2.1 - hh), (2.02, y * .85, 2.1 - hh + .28), .115, '#eef5ff', tip=.01)
