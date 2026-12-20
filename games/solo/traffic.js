@@ -309,7 +309,7 @@ function registerRoutes(router, helpers) {
         const open = data && data.daily.open && data.daily.open.date === date ? data.daily.open : null;
         const last = data && data.daily.last && data.daily.last.date === date ? data.daily.last : null;
         // seed ออกให้ตอน /daily/start เท่านั้น (ไม่งั้นซ้อมก่อนเริ่มรอบจัดอันดับได้)
-        return { date, seed: last ? seed : null, city: L.endlessLevel(seed, C.hashString(seed)).kind, modifiers: C.dailyModifiers(seed), started: Boolean(open), closed: Boolean(last), rankedRunId: open ? open.runId : null, openAgeMs: open ? now.getTime() - open.at : 0, closesInMs: open ? open.at + WINDOW_MS - now.getTime() : 0, previous: previous(data, date, now), savedTicks: open && open.cp ? open.cp.tick : null, canRestart: Boolean(open && !last && !open.cp && (open.tries || 1) < START_MAX), result: last, streak: data ? P.liveStreak(data, date) : 0 };
+        return { date, dayEndsInMs: Date.parse(P.shiftDate(date, 1) + 'T00:00:00+07:00') - now.getTime(), seed: last ? seed : null, city: L.endlessLevel(seed, C.hashString(seed)).kind, modifiers: C.dailyModifiers(seed), started: Boolean(open), closed: Boolean(last), rankedRunId: open ? open.runId : null, openAgeMs: open ? now.getTime() - open.at : 0, closesInMs: open ? open.at + WINDOW_MS - now.getTime() : 0, previous: previous(data, date, now), savedTicks: open && open.cp ? open.cp.tick : null, canRestart: Boolean(open && !last && !open.cp && (open.tries || 1) < START_MAX), result: last, streak: data ? P.liveStreak(data, date) : 0 };
     }
 
     router.get('/state', async (req, res) => {
@@ -389,6 +389,17 @@ function registerRoutes(router, helpers) {
     post('/daily/start', 'daily', 20, async (body, playerId, res) => {
         if (typeof body.runId !== 'string' || !/^[a-z0-9-]{6,40}$/.test(body.runId)) return res.status(400).json({ success: false, error: 'ข้อมูลรอบนี้ไม่ครบ' });
         const seenNow = new Date(), known = read(playerId), before = known.daily.open, today = P.bangkokDate(seenNow);
+        if (body.practice === true) { // ขอซ้อมเท่านั้น: ไม่มีทางเปิดรอบจัดอันดับ · หน้าเก่าที่ไม่ส่งค่านี้ใช้ทางเดิมข้างล่าง
+            const refuse = () => { const at = new Date(), info = dailyInfo(read(playerId), at), held = info.started && !info.closed; return res.status(409).json({ success: false, confirm: held, newDay: !held, error: held ? 'มีรอบจัดอันดับค้างอยู่' : 'ขึ้นวันใหม่แล้ว เล่นรอบจัดอันดับก่อนซ้อม', daily: info }); };
+            if (!dailyClosed(known, today)) { // ซ้อมได้ต่อเมื่อปิดรอบของวันนี้แล้ว หรือยืนยันให้ปิดรอบที่เริ่มใหม่ไม่ได้แล้ว
+                if (!before || before.date !== today || body.drop !== true || (!before.cp && (before.tries || 1) < START_MAX)) return refuse();
+                if (!before.cp) soloStats.setData(playerId, GAME_ID, abandonDaily(known, today));
+                else if (!await tryClose(playerId, res)) return undefined;
+            }
+            const now = new Date(), data = read(playerId), date = P.bangkokDate(now);
+            if (!dailyClosed(data, date)) return refuse(); // ข้ามเที่ยงคืนระหว่างปิดรอบ
+            return res.json({ success: true, ranked: false, abandoned: Boolean(data.daily.last.abandoned), seed: dailySeed(date), daily: dailyInfo(data, now) });
+        }
         // runId เดิม = คำขอเดิมที่มาถึงช้า ห้ามไปปิดรอบที่กำลังเล่น · รอบอื่นยังเปิดอยู่ (อีกเครื่อง/หน้าเก่า) = ต้องยืนยันก่อน (drop)
         const live = before && before.runId !== body.runId && !dailyClosed(known, before.date) && (before.date === today ? !expired(known) : Boolean(previous(known, today, seenNow)));
         if (live && body.drop !== true) return res.status(409).json({ success: false, confirm: true, error: 'มีรอบจัดอันดับค้างอยู่', daily: dailyInfo(known, seenNow) });

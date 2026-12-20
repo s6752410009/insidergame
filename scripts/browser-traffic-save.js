@@ -131,6 +131,19 @@ const CASES = {
         await back.locator('#tfSheet [data-act="close"]').tap(); await delay(500); await open(back); assert.equal(await soon(back), '', 'only once');
         const third = await newPlayer(null, id); assert.equal(await soon(third), '', 'only once, on any device');
     },
+    async midnight() { // หน้ารายวันที่เปิดค้างข้ามเที่ยงคืน: ปุ่มซ้อมต้องไม่เริ่มรอบจัดอันดับ และหน้าเปลี่ยนเป็นวันใหม่เอง
+        const now = Date.now(), DAY = 86400000, base = ((16.5 * 3600000 - now % DAY) + DAY) % DAY; clock(base); // 23:30 น.
+        const page = await newPlayer(), started = []; page.on('response', async r => { if (/daily\/start/.test(r.url())) started.push(await r.json().catch(() => ({}))); });
+        await tapDaily(page); assert.equal(await ranked(page), true); await page.evaluate(() => { const g = window.TrafficUI.play.game; while (g.tick < 900) window.TrafficCore.step(g); }); clock(base + 32000); await end(page); await untilSave(page, '^บันทึกแล้ว$');
+        clock(base + 31 * 60000); await page.locator('[data-act="again"]').tap(); // หน้าผลที่เปิดค้างไว้
+        await page.waitForFunction(() => /วันใหม่/.test(document.getElementById('tfSnack').textContent), null, { timeout: 8000 }); await shot(page, 'daily-new-day'); assert.equal(await page.evaluate(() => window.TrafficUI.play.game), null);
+        assert.equal(await page.locator('#tfTab-daily [data-act="daily"]').count(), 1, 'the new day offers the ranked run'); assert.deepEqual(started.map(x => Boolean(x.ranked)), [true, false]); assert.equal((await state(page)).daily.started, false);
+        // เปิดหน้ารายวันทิ้งไว้เฉยๆ: เปลี่ยนวันเองโดยไม่ต้องกด
+        const other = await newPlayer(null); clock(base + DAY); await open(other); await other.locator('#tfNav-daily').tap(); await other.waitForFunction(() => window.TrafficStore.daily); const was = await other.evaluate(() => window.TrafficStore.daily.date);
+        await other.evaluate(() => { const real = Date.now; Date.now = () => real() + 31 * 60000; }); clock(base + DAY + 31 * 60000);
+        await other.waitForFunction(d => window.TrafficStore.daily.date !== d, was, { timeout: 30000 }); await delay(300);
+        const day = await other.evaluate(() => Number(window.TrafficStore.daily.date.slice(8))); assert.ok((await other.locator('#tfTab-daily h2').innerText()).includes(`รายวัน ${day} `));
+    },
     async 'old-hub'() { // M2: หน้ารายวันที่เปิดทิ้งไว้ก่อนเริ่มบนมือถือ
         const id = randomUUID(), laptop = await newPlayer(null, id); await laptop.locator('#tfNav-daily').tap(); await laptop.waitForSelector('[data-act="daily"]');
         const phone = await newPlayer(null, id); await playRanked(phone); await hide(phone); await delay(600);

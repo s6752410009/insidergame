@@ -625,6 +625,17 @@ svcTest('daily M2: a live run is never closed by another device without asking',
     assert.equal((await s.call('POST', '/daily/start', 'a', { runId: 'run-two-2', drop: true })).daily.result.score, pointScore(g, 900).result.score);
     await s.call('POST', '/daily/start', 'b', { runId: 'run-two-3' }); assert.equal((await s.call('POST', '/daily/start', 'b', { runId: 'run-two-4' })).code, 409, 'nothing saved yet, still ask'); assert.equal((await s.call('POST', '/daily/start', 'b', { runId: 'run-two-4', drop: true })).ranked, true);
 });
+svcTest('daily practice: the flag never starts a ranked run, a page without it keeps working', '2026-12-19T16:50:00Z', async s => { // 23:50 น.
+    const start = (pid, runId, x) => s.call('POST', '/daily/start', pid, { runId, ...x }), g = await begin(s, 'a', 'run-prac-1'); await savePoint(s, 'a', g, 'run-prac-1', 900);
+    let r = await start('a', 'run-prac-2', { practice: true }); assert.equal(r.code, 409); assert.equal(r.confirm, true, 'a live run still asks first');
+    r = await start('a', 'run-prac-2', { practice: true, drop: true }); assert.equal(r.ranked, false); assert.equal(r.daily.result.score, pointScore(g, 900).result.score);
+    r = await start('a', 'run-prac-3', { practice: true }); assert.equal(r.ranked, false); assert.ok(r.seed); assert.ok(r.daily.dayEndsInMs > 0 && r.daily.dayEndsInMs <= 10 * MIN);
+    await begin(s, 'b', 'run-prac-4'); r = await start('b', 'run-prac-5', { practice: true, drop: true }); assert.equal(r.code, 409, 'nothing arrived yet: a restart is ranked, so it is not practice'); assert.equal(s.data('b').daily.open.runId, 'run-prac-4');
+    s.at(s.t0 + 11 * MIN); // 00:01 น. วันใหม่
+    for (const drop of [false, true]) { r = await start('a', 'run-prac-6', { practice: true, drop }); assert.equal(r.code, 409); assert.equal(r.newDay, true); assert.equal(r.daily.date, '2026-12-20'); assert.equal(r.daily.started, false); assert.ok(!r.seed && !r.daily.seed, 'the new city stays secret'); }
+    assert.notEqual(s.data('a').daily.open && s.data('a').daily.open.date, '2026-12-20'); assert.equal(s.data('a').daily.last.date, '2026-12-19');
+    assert.equal((await start('a', 'run-prac-7')).ranked, true, 'old pages send no flag');
+});
 svcTest('daily M3: a day that ends at 0 says that nothing was saved', '2026-12-19T05:00:00Z', async s => {
     const g = await begin(s, 'a', 'run-zero-1'); await savePoint(s, 'a', g, 'run-zero-1', 0); const r = await s.call('POST', '/daily/start', 'a', { runId: 'run-zero-2', drop: true });
     assert.equal(r.daily.result.score, 0); assert.equal(r.daily.result.empty, true);

@@ -16,7 +16,7 @@
     const listeners = [];
     const changed = what => listeners.forEach(fn => fn(what));
 
-    let base = P.normalize(BOOT.data || load(KEY.base, null)), daily = null, dailyAt = 0, view = null;
+    let base = P.normalize(BOOT.data || load(KEY.base, null)), daily = null, dailyAt = 0, dailyWall = 0, view = null;
     const mem = [], gone = new Set(), keyOf = x => x.payload.runId + '|' + x.at;
     let copied = true; // สำเนาในเครื่องตรงกับคิวไหม (ไม่ตรง = ปิดหน้าแล้วผลหาย)
     /** ผลของแท็บนี้ + สำเนาในเครื่อง (จากครั้งก่อน/อีกแท็บ) เรียงตามเวลา */
@@ -50,9 +50,12 @@
             return { ok: res.ok && Boolean(json && json.success), status: res.status, json: json || {}, retryAfter: Number(res.headers.get('retry-after')) || 0 };
         } finally { clearTimeout(timer); }
     }
-    function setDaily(d) { daily = d; dailyAt = performance.now(); changed('daily'); }
+    function keepDaily(d) { daily = d; dailyAt = performance.now(); dailyWall = Date.now(); }
+    function setDaily(d) { keepDaily(d); changed('daily'); }
+    /** เลยเที่ยงคืนไทยไปแล้วตั้งแต่ server ตอบล่าสุด (นาฬิกาสองแบบ: เครื่องหลับแล้ว performance.now อาจหยุด) */
+    const dayOver = () => Boolean(daily && daily.dayEndsInMs && Math.max(performance.now() - dailyAt, Date.now() - dailyWall) >= daily.dayEndsInMs);
     async function refresh() {
-        try { const r = await call('GET', '/state'); if (r.ok) { daily = r.json.daily || null; dailyAt = performance.now(); setBase(r.json.data); changed('daily'); } return r.ok; } catch (e) { return false; }
+        try { const r = await call('GET', '/state'); if (r.ok) { keepDaily(r.json.daily || null); setBase(r.json.data); changed('daily'); } return r.ok; } catch (e) { return false; }
     }
 
     // ---------- คิวส่งผล ----------
@@ -126,17 +129,17 @@
         return daily.canRestart || daily.openAgeMs + (performance.now() - dailyAt) < 50000 ? 'open' : 'stale';
     }
     /** drop = ผู้เล่นยืนยันแล้วว่าให้ปิดรอบที่ค้าง · ไม่ยืนยันแล้วมีรอบค้าง → { confirm: true } */
-    async function startDaily(drop) {
-        if (!startPending()) { startId = id('daily'); startCopied = save(KEY.start, startId); }
-        const runId = startId;
+    async function startDaily(drop, practice) {
+        if (!practice && !startPending()) { startId = id('daily'); startCopied = save(KEY.start, startId); }
+        const runId = practice ? id('daily') : startId; // ซ้อม = รอบของตัวเอง ไม่ยุ่งกับการเริ่มจัดอันดับที่ค้าง
         let r = null, sent = 0;
         for (let i = 0; i < 3; i++) { // เน็ตสะดุด: ส่งซ้ำด้วย runId เดิม server จึงนับเป็นรอบเดียวกัน
             if (i) await new Promise(ok => setTimeout(ok, 900));
             sent = Date.now();
-            try { r = await call('POST', '/daily/start', { runId, drop: Boolean(drop) }, 6000); } catch (e) { r = null; }
+            try { r = await call('POST', '/daily/start', { runId, drop: Boolean(drop), practice: Boolean(practice) }, 6000); } catch (e) { r = null; }
             if (r && r.status < 500) break;
         }
-        if (r && r.status === 409 && r.json.confirm) { setDaily(r.json.daily); return { ok: false, confirm: true }; }
+        if (r && r.status === 409 && r.json.daily) { setDaily(r.json.daily); return { ok: false, confirm: Boolean(r.json.confirm), newDay: Boolean(r.json.newDay) }; }
         if (!r || !r.ok) { await refresh(); return { ok: false, error: r ? r.json.error || 'เริ่มไม่ได้ ลองใหม่อีกครั้ง' : 'ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง' }; }
         startId = null; save(KEY.start, null);
         setDaily(Object.assign({}, daily, r.json.daily));
@@ -199,7 +202,7 @@
     }
 
     window.TrafficStore = {
-        data, refresh, submit, flush, status, counted, id, shop, startDaily, startState, checkpoint, closeDaily, told, record: runId => base.recent.find(r => r.runId === runId), board, debug, prefs, seen, learn, saveRun, loadRun,
+        data, refresh, submit, flush, status, counted, id, shop, startDaily, startState, checkpoint, closeDaily, told, dayOver, record: runId => base.recent.find(r => r.runId === runId), board, debug, prefs, seen, learn, saveRun, loadRun,
         savePrefs: () => save(KEY.prefs, prefs), hasSavedRun: () => Boolean(load(KEY.run, null)),
         get daily() { return daily; }, get lastDaily() { return base.daily.last; }, /** เวลานาฬิกาที่ server จะปิดรอบซึ่งเหลืออีก ms */ closeClock: ms => Date.now() + ms - (performance.now() - dailyAt), get copied() { return copied; }, pending: () => queue().length, startPending, rankedPending: () => queue().some(x => x.ranked),
         /** เวลาสุดท้ายที่คะแนนจัดอันดับที่ค้างอยู่ต้องถึง server (ms) · 0 = ไม่มี */

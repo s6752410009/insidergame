@@ -244,14 +244,24 @@ document.addEventListener('DOMContentLoaded', function () {
             const known = await Store.refresh();
             if (!known || (Store.daily.started && !dailyClosed() && Store.startState() !== 'open')) { starting = false; close(true); if (known) warnDaily(); else snack('ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง'); return; }
         }
-        const r = await Store.startDaily(drop);
+        const r = await Store.startDaily(drop, practice === true);
         starting = false;
-        if (r.confirm) { close(true); renderTab(); warnDaily(); return; }
+        if (r.confirm || r.newDay) {
+            close(true); if ($('tfHub').hidden) play.leave(); showTab('daily');
+            if (r.confirm) warnDaily(); else snack('ขึ้นวันใหม่แล้ว เล่นรอบจัดอันดับก่อนซ้อม'); return;
+        }
         if (!r.ok || !r.seed) { close(true); snack(r.error || 'เริ่มไม่ได้ ลองใหม่อีกครั้ง'); renderTab(); return; }
         close(true);
         if (practice !== true && !r.ranked) snack('รอบจัดอันดับใช้ไปแล้ว รอบนี้เป็นรอบซ้อม');
         play.start({ mode: 'daily', runId: r.runId, seed: r.seed, date: r.date, ranked: r.ranked, sendBy: r.sendBy, tools: toolsFor('free'), skin: Store.data().skin });
     }
+    /** หน้าแผนที่เปิดค้างข้ามเที่ยงคืน: โหลดของวันใหม่ */
+    let turning = false;
+    async function newDay() {
+        if (turning || document.hidden || !ready || $('tfHub').hidden || !Store.dayOver()) return;
+        turning = true; try { if (await Store.refresh()) { delete boards.daily; if (tab === 'daily') loadBoard('daily'); } } finally { turning = false; }
+    }
+    setInterval(newDay, 15000); document.addEventListener('visibilitychange', newDay);
     /** กลับมาโดยไม่มีรอบค้างในเครื่องนี้: ปิดแล้วนับเท่าที่ server เก็บไว้ */
     function confirmClose() {
         sheet(`<div class="tf-bigicon">${A.icon('ui_trophy', 84)}</div><h2>นับคะแนนที่เก็บไว้ไหม</h2><p class="tf-sub">นับถึงนาที ${clock(Store.daily.savedTicks / C.HZ)} แล้วปิดรอบจัดอันดับของวันนี้ เล่นต่อหรือเริ่มใหม่ไม่ได้</p>
