@@ -117,7 +117,7 @@ const concurrency = (async () => {
 
     const sweep = (kind, n, filter) => { const out = execFileSync(process.execPath, [path.join(__dirname, 'soi-autoplayer.js'), 'ablate', kind, String(n || 0), filter || ''], { encoding: 'utf8' }); return /(\d+) tested, (\d+) without effect: ?(.*)/.exec(out); };
     if (FULL) ['combos', 'clans', 'rules', 'relics', 'skills', 'twists', 'bosses', 'dishes', 'abilities', 'modifiers'].forEach(k => { const m = sweep(k); console.log(`  ${k}: ${m[1]} tested, without effect: ${m[3] || 'none'}`); assert.equal(m[2], '0', k + ': ' + m[3]); });
-    else { assert.equal(sweep('combos', 40, 'freeze')[2], '0', 'freeze combo matters'); assert.equal(sweep('placebo', 40, 'placebo 3')[2], '1', 'the test rejects a placebo'); }
+    else { assert.equal(sweep('combos', 70, 'shatter')[2], '0', 'shatter combo matters'); assert.equal(sweep('placebo', 40, 'placebo 3')[2], '1', 'the test rejects a placebo'); }
     step('ablation');
     console.log('soi engine: ok');
 })();
