@@ -128,7 +128,7 @@
             ${o.debug ? '<p class="so-send">รอบทดสอบ ไม่บันทึกผล</p>' : `<p class="so-send" id="soSend">${esc(sendLine())}</p>`}</div>
             <div class="so-overside">${camp ? `<ul class="so-goallist">${g.stage.goals.map((x, i) => { const v = r.goals[i] || {}; return `<li class="${v.met ? 'is-met' : ''}">${icon('star', 20, v.met ? 'so-gold' : 'so-off')}${icon(Play.goalIcon(x), 18)}<span>${Play.goalText(x)}</span>${x.t === 'win' ? '' : `<b>${v.value}</b>`}</li>`; }).join('')}</ul>` : `<div class="so-statrow"><span>${icon('skull', 18)}<b>${r.stats.killed}</b></span><span>${icon('combo', 18)}<b>${r.stats.combos}</b></span><span>${icon('cannon', 18)}<b>${r.stats.shellHits}</b></span></div>`}
             ${canNext ? `<button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="next" data-id="${next.id}" data-h="${r.mode === 'hard' ? 1 : ''}">${icon('play', 22)}ด่าน ${next.id}</button>` : camp && !r.win ? `<button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="again">${icon('rotate', 22)}ลองใหม่</button>` : ''}
-            <div class="so-btnrow">${camp && r.win ? `<button type="button" class="so-btn so-btn--tonal" data-go="again">${icon('rotate', 20)}เล่นอีกครั้ง</button>` : ''}${!r.win && UI.editDeck && camp ? `<button type="button" class="so-btn so-btn--tonal" data-go="crew">${icon('paw', 20)}อัปเกรดทีม</button>` : ''}<button type="button" class="so-btn so-btn--tonal" data-go="home">${icon('back', 20)}หน้าหลัก</button></div></div></div>`, { locked: true, guard: true, cls: 'so-sheet--over' });
+            <div class="so-btnrow">${camp && r.win ? `<button type="button" class="so-btn so-btn--tonal" data-go="again">${icon('rotate', 20)}อีกครั้ง</button>` : ''}${UI.canUpgrade && UI.canUpgrade(d) ? `<button type="button" class="so-btn so-btn--gold" data-go="crew">${icon('up', 18)}อัปเกรด</button>` : ''}<button type="button" class="so-btn so-btn--tonal" data-go="home">${icon('back', 20)}หน้าหลัก</button></div></div></div>`, { locked: true, guard: true, cls: 'so-sheet--over' });
         if (r.win) [0, 1, 2].forEach(i => { if (i < r.stars) setTimeout(() => Snd.play('star', i), 250 + i * 260); });
         sheetEl._again = { mode: r.mode, id: r.stageId };
     }
@@ -165,6 +165,7 @@
     St.onChange(what => { if (what === 'result' || what === 'data') { const s = $('soSend'); if (s) s.textContent = sendLine(); } if (what !== 'result' || !$('soPending').hidden) render(); });
 
     const UI = window.SoiUI = { tab, go, render, sheet, closeSheet, snack, launch, home, playStage, stageSheet, resumeSaved, stars, unitCard, num, esc, foesOf, play: Play, store: St, actions: {}, editDeck: false, relicIcon: null, get hard() { return hard; } };
+    Object.defineProperty(UI, 'tabNow', { get: () => cur });
     tab({ id: 'map', title: 'ด่าน', icon: 'flag', render: mapTab });
 
     if (window.gameCues && window.gameCues.bindToggle) window.gameCues.bindToggle($('soSound'));
