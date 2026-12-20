@@ -81,7 +81,7 @@
             events: [], queued: [], inStep: false, log: [], rs: { a: h }, rb: { a: (h ^ 0x9E3779B9) >>> 0 },
             stats: {
                 deployed: 0, lost: 0, killed: 0, combos: 0, kinds: {}, shots: 0, shellHits: 0, stolen: 0, recovered: 0, orders: 0, trainKills: 0, avengers: 0, maxField: 0, spent: 0, upgrades: 0, swaps: 0, casts: 0, golden: 0, castBy: {},
-                cartHits: 0, staggers: 0, dodged: 0, abilities: 0, byUnit: {}, byFoe: {}, bosses: {}, families: {}, healed: 0, climbs: 0, interrupts: 0, breaks: 0, zaps: 0, blownOurs: 0, blownFoes: 0
+                cartHits: 0, staggers: 0, dodged: 0, abilities: 0, byUnit: {}, byFoe: {}, bosses: {}, families: {}, healed: 0, climbs: 0, interrupts: 0, breaks: 0, zaps: 0, blownOurs: 0, blownFoes: 0, steams: 0
             }
         };
         if (cfg.off) [].concat(cfg.off).forEach(function (k) { g.off[k] = 1; });
@@ -209,7 +209,7 @@
             burn: 0, burnD: 0, chill: 0, root: 0, stun: 0, fear: 0, sauce: 0, wet: 0, poison: 0, poisonN: 0, poisonD: 0, panic: 0, mark: 0, immune: 0, ground: 0,
             atkB: 0, atkBT: 0, hasteB: 0, hasteT: 0, speedB: 0, tauntT: 0, curlT: 0, kbLeft: 0, dash: 0, dashV: 0, dashHit: null, dashMult: 0, dashKb: 0, home: 0, c3: 0,
             t1: 0, t2: 0, t3: 0, c1: 0, c2: 0, flag1: false, flag2: false, last: 0, stack: 0, first: 1, duel: 0, lit: 0, money: 0, cargo: null, fuse: 0, ramW: 0, anchor: 0,
-            poise: 0, gloat: 0, phase: 0, moveI: 0, moveT: 60, cast: 0, cloak: false, vent: 0, ventR: 0, ventM: 0, tideR: 0, stagger: 0, guard: 0, opened: false, turn: false, homeX: 0, returning: false, spawnT: 0, bounty: T.bounty || 0
+            poise: 0, gloat: 0, phase: 0, moveI: 0, moveT: 60, cast: 0, cloak: false, vent: 0, ventR: 0, ventM: 0, tideR: 0, stagger: 0, veil: 0, blind: 0, guard: 0, opened: false, turn: false, homeX: 0, returning: false, spawnT: 0, bounty: T.bounty || 0
         };
         if (u.boss) { u.homeX = o.x; u.moveT = 90; }
         g.units.push(u); (side ? g.B : g.A).push(u);
@@ -275,7 +275,7 @@
         const boss = v.boss, scale = src && src.atk ? src.atk : power || 20;
         if (boss && (kind === 'stun' || kind === 'root' || kind === 'fear')) { addPoise(g, v, kind === 'stun' ? 16 : kind === 'root' ? 13 : 11); }
         if (kind === 'burn') {
-            if (v.chill > 0 && combo(g, v, 'steam', src)) { v.chill = 0; blast(g, 1 - v.side, v.lane, v.x, 100, scale * 15 * cm(g, v), src, 'combo'); return; }
+            if (v.chill > 0 && combo(g, v, 'steam', src)) { v.chill = 0; steam(g, v, scale * 20 * cm(g, v), src); return; }
             if (v.poisonN > 0 && combo(g, v, 'toxic', src)) { const n = v.poisonN, d = v.poisonD; v.poisonN = 0; v.poison = 0; blast(g, 1 - v.side, v.lane, v.x, 95, n * d * 21 * cm(g, v), src, 'combo'); }
             if (v.root > 0 && combo(g, v, 'crisp', src)) { v.root = 0; apply(g, v, 'stun', 26, 0, src); hurt(g, v, scale * 10 * cm(g, v), src, 'combo'); }
             if (g.fx.rain) dur *= 0.5; if (g.fx.heat) dur *= 1.8;
@@ -289,7 +289,7 @@
             return;
         }
         if (kind === 'chill') {
-            if (v.burn > 0 && combo(g, v, 'steam', src)) { v.burn = 0; blast(g, 1 - v.side, v.lane, v.x, 100, scale * 15 * cm(g, v), src, 'combo'); return; }
+            if (v.burn > 0 && combo(g, v, 'steam', src)) { v.burn = 0; steam(g, v, scale * 20 * cm(g, v), src); return; }
             if (v.wet > 0 && combo(g, v, 'freeze', src)) { v.wet = 0; v.chill = 40; if (boss) addPoise(g, v, 24); else v.stun = max(v.stun, floor(56 * (v.side ? (1 + (g.m.combo - 1) * 0.3) : 1))); hurt(g, v, scale * 4 * cm(g, v), src, 'combo'); return; }
             v.chill = max(v.chill, floor(dur * (v.side ? g.m.chillDur : 1) * (boss ? 0.6 : 1)));
             return;
@@ -324,6 +324,15 @@
         }
         emit(g, { t: 'combo', kind: id, x: v.x, lane: v.lane, id: v.id, side: v.side });
         return true;
+    }
+    /** ไอน้ำระเบิด: ระเบิดแล้วทิ้งม่านไอน้ำ · ในม่าน ศัตรูมองเห็นแค่ประชิดและตีช้า ส่วนพวกเราที่หลบอยู่ตัวยิงไกลเล็งไม่เห็น */
+    const STEAM = { r: 150, time: 160, sight: 70, slow: 0.35 };
+    function steam(g, v, dmg, src) {
+        if (!g.off.steamfog) { addZone(g, 'steam', 1 - v.side, v.lane, v.x, STEAM.r, STEAM.time, 0); g.stats.steams++; }
+        blast(g, 1 - v.side, v.lane, v.x, 100, dmg, src, 'combo');
+    }
+    function stepSteam(g) {
+        for (let i = 0; i < g.zones.length; i++) { const z = g.zones[i]; if (z.kind !== 'steam') continue; for (let j = 0; j < g.units.length; j++) { const u = g.units[j]; if (u.dead || u.fort || u.boss && u.side === z.side || u.lane !== z.lane || abs(u.x - z.x) > z.r) continue; if (u.side === z.side) u.veil = 2; else u.blind = 2; } }
     }
     function addPoise(g, b, n) {
         if (!b.boss || b.stagger > 0 || b.dead || g.off.poise) return;
@@ -554,6 +563,7 @@
     function hasteOf(g, u) {
         let h = u.hasteT > 0 ? 1 + u.hasteB : 1;
         if (u.chill > 0) h *= 0.65;
+        if (u.blind > 0) h *= STEAM.slow;
         if (u.side && g.tw.dawnrush) h *= 1 + min(0.6, g.stageTick / 2500);
         if (u.side === 0) { h *= g.m.haste; if (u.el === 'sour') h *= g.m.sourHaste; }
         if (u.tr.frenzy) h *= 1 + u.tr.frenzy.step * min(u.tr.frenzy.max, u.stack);
@@ -685,6 +695,7 @@
         let range = u.range;
         if (u.side === 0 && g.order === 2 && range > 60) range *= D.ORDER.hold.range;
         if (g.fx.wind && range > 90 && !u.boss) range *= 1 + g.fx.wind * u.dir * WIND.range;
+        if (u.blind > 0) range = min(range, STEAM.sight);
         const dim = g.fx.dark && range > 60 && !u.tr.sonar && !u.boss;
         let best = null, score = -1e9;
         for (let i = 0, n = L.length; i < n; i++) {
@@ -694,6 +705,7 @@
             if (v.air && !u.aa && v.ground <= 0) continue;
             const d = abs(v.x - u.x);
             if (d > range + (v.boss ? 24 : 0)) continue;
+            if (v.veil > 0 && d > STEAM.sight) continue;
             if (dim && d > range * 0.45 && v.lit <= 0 && d > 60) continue;
             if (u.duel && !u.boss && v.id === u.duel) return v;
             let s = -d;
@@ -954,7 +966,7 @@
         if (u.poison > 0) { u.poison--; if (g.stageTick % 5 === 0) hurt(g, u, u.poisonN * u.poisonD / 4, null, 'dot'); if (u.poison === 0) u.poisonN = 0; }
         if (u.dead) return;
         if (u.chill > 0) u.chill--; if (u.root > 0) u.root--; if (u.sauce > 0) u.sauce--; if (u.wet > 0) u.wet--; if (u.panic > 0) u.panic--; if (u.mark > 0) u.mark--;
-        if (u.immune > 0) u.immune--; if (u.atkBT > 0) u.atkBT--; if (u.hasteT > 0) { u.hasteT--; if (!u.hasteT) u.speedB = 0; } if (u.tauntT > 0) u.tauntT--; if (u.curlT > 0) u.curlT--; if (u.lit > 0) u.lit--; if (u.anchor > 0) u.anchor--; if (u.cover > 0) u.cover--; if (u.hide > 0) u.hide--; if (u.ground > 0) u.ground--;
+        if (u.immune > 0) u.immune--; if (u.atkBT > 0) u.atkBT--; if (u.hasteT > 0) { u.hasteT--; if (!u.hasteT) u.speedB = 0; } if (u.tauntT > 0) u.tauntT--; if (u.curlT > 0) u.curlT--; if (u.lit > 0) u.lit--; if (u.veil > 0) u.veil--; if (u.blind > 0) u.blind--; if (u.anchor > 0) u.anchor--; if (u.cover > 0) u.cover--; if (u.hide > 0) u.hide--; if (u.ground > 0) u.ground--;
         if (u.fort) return;
         if (u.escort) return tickEscort(g, u);
         if (u.climb > 0) { if (--u.climb === CLIMB / 2) u.lane = u.toLane; if (u.climb === 0) u.lane = u.toLane; setIf(u, 'climb'); return; }
@@ -1319,6 +1331,7 @@
         stepRoar(g);
         if (g.order === 3 || g.order === 2 && m.holdHeal || g.syn.canal >= 4) for (let i = 0; i < g.A.length; i++) { const u = g.A[i]; if (u.dead || u.still || u.escort) continue; if (g.order === 3 && u.x < g.cartX + 160) heal(g, u, u.maxHp * D.ORDER.retreat.heal, null); if (g.order === 2 && m.holdHeal) heal(g, u, u.maxHp * m.holdHeal, null); if (g.syn.canal >= 4 && u.T.clan === 'canal') heal(g, u, u.maxHp * 0.0009, null); }
         if (g.fx.dark && g.stageTick % 4 === 0) for (let i = 0; i < g.B.length; i++) if (g.B[i].burn > 0 || lightAt(g, g.B[i].x, g.B[i].lane)) g.B[i].lit = max(g.B[i].lit, 5);
+        stepSteam(g);
         if (g.frozen) { for (let i = 0; i < g.A.length; i++) tickUnit(g, g.A[i]); }
         else for (let i = 0; i < g.units.length; i++) { const u = g.units[i]; if (!u.dead) tickUnit(g, u); }
         stepTeles(g);

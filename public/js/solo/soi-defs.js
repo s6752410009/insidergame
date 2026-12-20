@@ -27,7 +27,7 @@
     };
     /** สถานะชนกัน = คอมโบ */
     const COMBOS = {
-        steam: { title: 'ไอน้ำระเบิด', mix: ['chill', 'burn'], desc: 'ระเบิดวงกว้าง' },
+        steam: { title: 'ไอน้ำระเบิด', mix: ['chill', 'burn'], desc: 'ระเบิดแล้วทิ้งม่านไอน้ำ 8 วินาที ผีในม่านตาบอดและตีช้า พวกเราในม่านไม่ถูกยิงไกล' },
         flambe: { title: 'ไฟลุกกระทะ', mix: ['sauce', 'burn'], desc: 'ไฟลามไปทั้งกลุ่ม' },
         toxic: { title: 'ควันพิษ', mix: ['poison', 'burn'], desc: 'พิษที่สะสมระเบิดทันที' },
         crisp: { title: 'ข้าวตังกรอบ', mix: ['root', 'burn'], desc: 'กรอบจนมึน' },

@@ -136,7 +136,12 @@ step('boss phases');
     const shoot = g => { if (g.shots && g.wires && !g.wires.cool && g.B.some(u => u.lane === 1 && u.x > g.wires.x0 && u.x < g.wires.x1)) { const a = C.solveAim(g, 1, (g.wires.x0 + g.wires.x1) / 2); if (a) C.act(g, 'fire', C.encodeFire(a.angle, a.power)); } };
     const w = run('3-1', [], 1500, shoot); assert.ok(w.g.stats.zaps > 0 && w.ev.some(e => e.t === 'zap' && e.shot) && w.ev.some(e => e.t === 'wireReady'), 'shooting the wires sets them off, then they recharge');
 }
-step('wind, wires');
+{ // ไอน้ำ: ม่านบังตา ผีในม่านเห็นแค่ประชิด
+    let fog = false, blind = 0, far = 0; const st = S.getStage('3-4'), g = C.createGame(Object.assign(A.loadout(st), { seed: 'fog', dish: 'chilli', dish2: 'ice' })), bot = A.PROFILES.expert('fog');
+    while (!g.over) { bot.tick(g); C.step(g); g.zones.forEach(z => { if (z.kind === 'steam') fog = true; }); g.B.forEach(u => { if (u.blind > 1 && u.range > 90) { blind++; const v = u.tgt && g.A.find(w => w.id === u.tgt); if (v && u.wind === 1 && Math.abs(v.x - u.x) > 200) far++; } }); }
+    assert.ok(fog && g.stats.steams > 0, 'chill on fire leaves a steam cloud'); assert.equal(far, 0, 'nobody shoots far from inside it');
+}
+step('wind, wires, steam');
 
 // ---------- ของปลอม ----------
 const day = new Date('2026-12-20T05:00:00Z'), ctx = { now: day };
@@ -206,7 +211,7 @@ const concurrency = (async () => {
 
     const sweep = (kind, n, filter) => { const out = execFileSync(process.execPath, [path.join(__dirname, 'soi-autoplayer.js'), 'ablate', kind, String(n || 0), filter || ''], { encoding: 'utf8' }); return /(\d+) tested, (\d+) without effect: ?(.*)/.exec(out); };
     if (FULL) ['combos', 'clans', 'rules', 'relics', 'skills', 'twists', 'bosses', 'dishes', 'abilities', 'modifiers'].forEach(k => { const m = sweep(k); console.log(`  ${k}: ${m[1]} tested, without effect: ${m[3] || 'none'}`); assert.equal(m[2], '0', k + ': ' + m[3]); });
-    else { assert.equal(sweep('combos', 100, 'freeze,flambe,shatter')[2], '0', 'dish combos matter'); assert.equal(sweep('placebo', 40, 'placebo 3')[2], '1', 'the test rejects a placebo'); }
+    else { assert.equal(sweep('combos', 100, 'freeze,flambe,shatter')[2], '0', 'dish combos matter'); assert.equal(sweep('combos', 200, 'steam')[2], '0', 'steam matters'); assert.equal(sweep('placebo', 40, 'placebo 3')[2], '1', 'the test rejects a placebo'); }
     step('ablation');
     console.log('soi engine: ok');
 })();
