@@ -132,7 +132,7 @@ test('every specialisation, person, skill, card and location changes the market'
 
 test('events: every choice does something and none is always the wrong one', () => {
     const snaps = []; for (const skills of ['active', 'premium', 'offline']) A.simulate({ who: 'casual', days: 5, seed: skills, policy: { skills }, onVisit(S) { if (Object.keys(S.stalls).length >= 6) snaps.push(clone(S)); } });
-    const use = snaps.filter((x, i) => i % 4 === 0), never = [];
+    const use = snaps.filter((x, i) => i % 2 === 0), never = []; assert.ok(use.length >= 20);
     E.EVENT_IDS.forEach(id => {
         const ev = E.EVENTS[id], win = ev.choices.map(() => 0);
         use.forEach(S => { S.buffs = []; [true, false].forEach(on => Object.values(A.LENSES).forEach(lens => { const v = ev.choices.map((ch, c) => [ch, c]).filter(([ch]) => !ch.once && C.choiceNeed(S, ch.need)).map(([ch, c]) => [A.choiceValue(S, ch, on, lens), c]).sort((a, b) => b[0] - a[0]); win[v[0][1]]++; })); });
@@ -292,6 +292,50 @@ test('the holiday table is real and has at least a year left', () => {
     const on = d => (E.festivalOn(d) || {}).id; assert.equal(on('2027-04-02'), 'holiday'); assert.equal(on('2027-04-01'), undefined); assert.equal(on('2027-05-15'), 'holiday'); assert.equal(on('2027-05-16'), undefined); assert.equal(on('2027-10-11'), undefined); assert.equal(on('2027-10-12'), 'holiday'); assert.equal(on('2027-11-01'), undefined);
     const soon = new Date(Date.now() + 365 * DAY).toISOString().slice(0, 10);
     for (const id of ['kidsday', 'chinesenewyear', 'vegfest', 'loykrathong']) { const last = E.CALENDAR.filter(r => r[0] === id).map(r => r[2]).sort().pop(); assert.ok(last >= soon, `ต่อปฏิทิน ${id} ใน market-events.js (มีถึง ${last})`); }
+});
+
+test('fix: cover from rain, wind and trains only takes the harm away', () => {
+    for (const [loc, state, who] of [['roof', 'rain', 'duo'], ['roof', 'wind', 'duo'], ['rail', 'train', 'duo'], ['roof', 'rain', 'umbrella'], ['roof', 'wind', 'umbrella']]) {
+        const S = market({ loc, staff: false }); let t = T0; while (C.scene(S, t).state !== state) t += MIN;
+        const rail = loc === 'rail'; let better = 0;
+        C.placedIds(S).forEach(id => {
+            const near = C.placedIds(S).find(o => o !== id && L.neighbours(S.stalls[id].cell, C.grid(S)).includes(S.stalls[o].cell)); if (!near) return;
+            S.staff.nat = { xp: 0, mood: 80, at: id }; S.staff.chod = { xp: 0, mood: 80, at: null }; const ratio = at => { const d = C.rates(S, at, 'base').stalls[id].d; S.staff.nat.at = null; const raw = C.rates(S, at, 'base').stalls[id].d; S.staff.nat.at = id; return [d, raw]; };
+            if (who === 'umbrella') { S.staff.nat.at = null; S.staff.chod.at = id; } const before = C.rates(S, t, 'base').stalls[id].d; // คนเดียวกันยืนที่เดิม ต่างแค่มีที่กำบังหรือไม่
+            if (who === 'umbrella') { const flag = D.STAFF.chod.flag; D.STAFF.chod.flag = null; const bare = C.rates(S, t, 'base').stalls[id].d; D.STAFF.chod.flag = flag; assert.ok(before >= bare - 1e-9, `${loc} ${state} ${id}: ${bare} -> ${before}`); if (before > bare + 1e-9) better++; S.staff.chod.at = null; return; }
+            const flag = D.STAFF.chod.flag; D.STAFF.chod.flag = null; S.staff.chod.at = near; assert.deepEqual(C.duosOn(S), ['rider']); const keep = D.DUOS.rider.flag, on = C.rates(S, t, 'base').stalls[id].d; D.DUOS.rider.flag = null; const off = C.rates(S, t, 'base').stalls[id].d; D.DUOS.rider.flag = keep; D.STAFF.chod.flag = flag;
+            assert.ok(on >= off - 1e-9, `${loc} ${state} ${id}: ${off} -> ${on}`); if (on > off + 1e-9) better++; S.staff.chod.at = null;
+        });
+        assert.ok(better > 0, `${who} helps somebody in ${state}`); if (rail) assert.ok(better <= C.grid(S).rows);
+    }
+});
+
+test('fix: the clip duo says exactly which stalls it helps', () => {
+    const S = market({ staff: false, loc: 'rail' }), at = c => C.placedIds(S).find(q => S.stalls[q].cell === c); S.staff.fah = { xp: 0, mood: 80, at: at(6) }; S.staff.tle = { xp: 0, mood: 80, at: at(7) }; assert.deepEqual(C.duosOn(S), ['clip']);
+    const on = C.rates(S, T0 + 10 * MIN, 'base').stalls, ring = D.DUOS.clip.ring; D.DUOS.clip.ring = null; const off = C.rates(S, T0 + 10 * MIN, 'base').stalls; D.DUOS.clip.ring = ring; const won = C.placedIds(S).filter(q => on[q].d > off[q].d * 1.3).map(q => S.stalls[q].cell);
+    assert.ok(won.includes(6) && won.includes(7) && won.includes(1)); assert.match(D.DUOS.clip.text, /สองแผงนี้และแผงรอบๆ/);
+});
+
+test('knowing the customers pays off: hearts', () => {
+    const S = market(), ids = Object.keys(S.stalls); ids.forEach(id => { S.stalls[id].lv = 60; S.stalls[id].spec = C.rightSpec(S, id); });
+    let h = C.heartsToday(S); assert.deepEqual([h.got, h.right, h.of], [3, ids.length, ids.length]);
+    const wrongN = n => { ids.forEach((id, i) => { S.stalls[id].spec = i < n ? 3 - C.rightSpec(S, id) : C.rightSpec(S, id); }); return C.heartsToday(S).got; };
+    assert.equal(wrongN(1), 2); assert.equal(wrongN(Math.floor(ids.length / 2)), 1); assert.equal(wrongN(ids.length), 0); wrongN(1); const bad = ids[0]; C.apply(S, { a: 'place', s: bad, cell: -1 }); assert.equal(C.heartsToday(S).got, 2, 'hiding a stall in storage does not help');
+    ids.slice(2).forEach(id => { S.stalls[id].lv = 49; }); assert.equal(C.heartsToday(S).got, 0, 'needs three grown stalls');
+    // ปิดวันตอนเที่ยงคืน ครั้งเดียว เฉพาะวันที่เปิดเกม รวมเที่ยงคืนวันอาทิตย์ที่รสนิยมเปลี่ยน
+    const W = market(), end = T0 + 6 * DAY; W.t = end; W.seen = end; W.day = C.dateOf(end); W.week = C.weekOf(end); Object.keys(W.stalls).forEach(id => { W.stalls[id].lv = 60; W.stalls[id].spec = C.rightSpec(W, id); });
+    const r0 = C.rates(W, end, 'base').total; C.advance(W, end + 8 * HOUR); assert.equal(W.hearts, 3); assert.equal(W.heartDay.got, 3); assert.ok(Math.abs(C.bag(W).perm / C.bag(Object.assign({}, W, { hearts: 0 })).perm - Math.pow(D.HEART_PERK, 3)) < 1e-9); assert.ok(r0 > 0);
+    C.advance(W, end + 60 * HOUR); assert.equal(W.hearts, 3, 'days without a visit add nothing'); C.advance(W, end + 30 * DAY); assert.equal(W.hearts, 3);
+    // ย้ายทำเลวันนั้นไม่เสียหัวใจ · หัวใจอยู่ต่อ
+    const M = market(); Object.keys(M.stalls).forEach(id => { M.stalls[id].lv = 60; M.stalls[id].spec = C.rightSpec(M, id); }); M.hearts = 5; M.life = N.pow10(40); const loc = C.locsOpen(M).find(l => l !== M.loc); assert.ok(C.apply(M, { a: 'move', loc, card: C.cardOffer(M)[0] }).ok); assert.equal(M.hearts, 5); C.advance(M, M.t + DAY); assert.equal(M.hearts, 8);
+    const p = C.specPreview(S, ids[1]); assert.equal(p.filter(x => x.right).length, 1); assert.ok(p.find(x => x.right).inc > p.find(x => !x.right).inc * 1.2);
+    assert.equal(C.load(Object.assign(JSON.parse(JSON.stringify(M)), { hearts: 1e9, kept: -1 }), M.t).S.hearts, 0); const old = JSON.parse(JSON.stringify(M)); delete old.hearts; delete old.kept; assert.equal(C.load(old, M.t).S.hearts, 0);
+});
+
+test('choosing the right way pays off over a month and choosing badly is no wall', () => {
+    const avg = a => a.reduce((x, y) => x + y, 0) / a.length, run = spec => { const l = []; for (let seed = 1; seed <= 6; seed++) l.push(A.human({ seed, days: 30, spec })); return { money: avg(l.map(x => x.days[29].total)), moves: avg(l.map(x => x.moves.length)), places: Math.min(...l.map(x => x.locs.size)), first: avg(l.map(x => x.moves[0])), wait: Math.max(...l.map(x => Math.max(...x.moves.map((m, i) => m - (x.moves[i - 1] || 0))))) }; };
+    const right = run('right'), first = run('first'), random = run('random'), wrong = run('wrong'); console.log('   month, moves / 10^money: ' + Object.entries({ right, first, random, wrong }).map(([k, v]) => `${k} ${v.moves.toFixed(1)} / ${v.money.toFixed(1)}`).join(', '));
+    assert.ok(right.moves >= first.moves + .5 && right.moves >= random.moves + .5); assert.ok(right.money >= first.money + 1 && right.money >= random.money + 1); assert.ok(wrong.moves >= 7 && wrong.places >= 5 && wrong.first <= 2 && wrong.wait < 12);
 });
 
 test('pacing for simulated people: first minutes, moves, places, something new', () => {

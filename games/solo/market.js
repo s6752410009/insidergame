@@ -92,7 +92,7 @@ const ADMIN = {
 function reveal(S) {
     const next = S.ev ? null : JSON.parse(JSON.stringify(S));
     if (next) { next.evNext = next.t; C.advance(next, next.t + 1); }
-    return { nextEventAt: S.ev ? null : S.evNext, nextEvent: next && next.ev ? next.ev.id : S.ev && S.ev.id, race: Race.setup(S.race.week), cardOffer: C.cardOffer(S), followUps: S.next, taste: C.taste(S.loc, S.t), twist: C.twist(S), ranked: !S.debug && !S.race.debug, notes: { reset: RESET_NOTE, touched: 'ใช้คำสั่งที่แก้เซฟ = เซฟนี้ไม่ติดอันดับจนกว่าจะล้างเซฟ' } };
+    return { nextEventAt: S.ev ? null : S.evNext, nextEvent: next && next.ev ? next.ev.id : S.ev && S.ev.id, race: Race.setup(S.race.week), cardOffer: C.cardOffer(S), followUps: S.next, taste: C.taste(S.loc, S.t), hearts: C.heartsToday(S), twist: C.twist(S), ranked: !S.debug && !S.race.debug, notes: { reset: RESET_NOTE, touched: 'ใช้คำสั่งที่แก้เซฟ = เซฟนี้ไม่ติดอันดับจนกว่าจะล้างเซฟ' } };
 }
 
 // ---------- อันดับ ----------

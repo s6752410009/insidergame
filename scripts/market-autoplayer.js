@@ -143,8 +143,11 @@ function tick(S, policy, mem, leaving) {
     doSkills(S, policy);
     C.placedIds(S).forEach(id => {
         const s = S.stalls[id];
-        if (s.lv < D.SPEC_LEVEL || s.spec) return;
-        let k = 1;
+        if (s.lv < D.SPEC_LEVEL) return;
+        let k = 1 + (policy.spec === 'random' ? Math.floor(C.hash('sp|' + id + S.moves) * 2) : 0);
+        const right = C.rightSpec(S, id);
+        if (s.spec) { if (policy.spec === 'smart' && s.spec !== right && S.tix >= 3) act(S, { a: 'spec', s: id, k: right }); return; } // รสนิยมเปลี่ยนสัปดาห์ใหม่
+        if (policy.spec === 'wrong') k = 3 - right;
         if (policy.spec === 'smart') { const v = [1, 2].map(x => { s.spec = x; const y = score(S); s.spec = 0; return y; }); k = v[1] > v[0] ? 2 : 1; mem.specs[id] = mem.specs[id] || [0, 0]; mem.specs[id][k - 1]++; }
         act(S, { a: 'spec', s: id, k });
     });
@@ -237,7 +240,7 @@ function human(o) {
     const drain = () => {
         let fresh = 0; const add = (k, id, lv) => { const key = k + id + (lv || ''); if (!seen.has(key)) { seen.add(key); fresh++; out.log.push({ t: t - START, k, id, lv }); } };
         S.news.forEach(n => { if (!['order', 'orderauto', 'ach'].includes(n.k)) add(n.k, n.id, n.lv); }); S.news = [];
-        if (S.ev) add('event', S.ev.id);
+        if (S.lastEv) add('event', S.lastEv); // รวมเรื่องที่โผล่แล้วตอบในจังหวะเดียวกัน
         return fresh;
     };
     const amount = () => pick(S.t - START < 20 * MIN ? [1, 1, 10] : [1, 10, 10, 'max']);
@@ -245,7 +248,8 @@ function human(o) {
         if (S.away && S.away.ms >= C.AWAY_MIN) return A({ a: 'collect', c: pick(C.returnChoices(S)) });
         if (S.ev && r() < .5) return A({ a: 'event', n: S.ev.n, c: pick(C.eventChoices(S).filter(c => c.open && c.met)).c });
         const oi = S.orders.findIndex(q => q.done && !q.got); if (oi >= 0 && r() < .5) return A({ a: 'order', i: oi });
-        const ids = C.placedIds(S), sp = ids.find(id => S.stalls[id].lv >= D.SPEC_LEVEL && !S.stalls[id].spec); if (sp && r() < .3) return A({ a: 'spec', s: sp, k: 1 + Math.floor(r() * 2) });
+        const ids = C.placedIds(S), sp = ids.find(id => S.stalls[id].lv >= D.SPEC_LEVEL && !S.stalls[id].spec); if (sp && r() < .3) { const any = 1 + Math.floor(r() * 2), ok = C.rightSpec(S, sp); return A({ a: 'spec', s: sp, k: o.spec === 'right' ? ok : o.spec === 'wrong' ? 3 - ok : o.spec === 'first' ? 1 : any }); }
+        if (o.spec === 'right' && S.tix >= 3 && r() < .3) { const id = ids.find(q => S.stalls[q].spec && S.stalls[q].spec !== C.rightSpec(S, q)); if (id) return A({ a: 'spec', s: id, k: C.rightSpec(S, id) }); }
         if (C.has(S, 'skills') && C.spent(S) < C.skillPoints(S) && r() < .3) return A({ a: 'skill', id: pick(Object.keys(D.SKILLS)) });
         const idle = Object.keys(S.staff).filter(id => !S.staff[id].at), free = ids.filter(id => !Object.values(S.staff).some(p => p.at === id));
         if (idle.length && free.length && r() < .3) { const st = pick(idle), d = D.STAFF[st], ok = free.filter(id => d.cat === '*' || D.STALLS[id].cat === d.cat || D.STALLS[id].tags.includes(d.tag)); return A({ a: 'staff', st, s: ok.length && r() < .6 ? pick(ok) : pick(free) }); }
@@ -298,6 +302,11 @@ if (require.main === module) {
     const PLAYERS = { casual: ['casual'], engaged: ['engaged'], neglect: ['neglect'], 'mindless-casual': ['casual', MINDLESS], 'mindless-engaged': ['engaged', MINDLESS], 'first-choice': ['casual', Object.assign({}, MINDLESS, { events: 'first', orders: true, tap: true })] };
     if (mode === 'all') Object.keys(PLAYERS).filter(k => !only || k === only).forEach(k => row(k, simulate({ who: PLAYERS[k][0], policy: PLAYERS[k][1], days })));
     if (mode === 'humans') for (const who of only || process.argv[5] ? [process.argv[5] || 'normal'] : ['normal', 'slow']) humanTable(who, days, Number(process.argv[4]) || 4);
+    if (mode === 'taste') { // เลือกทางพิเศษถูกใจย่านคุ้มแค่ไหนในหนึ่งเดือน: taste <days> <runs>
+        const runs = Number(process.argv[4]) || 8, avg = a => a.reduce((p, q) => p + q, 0) / a.length;
+        for (const spec of ['right', 'random', 'first', 'wrong']) { const l = []; for (let seed = 1; seed <= runs; seed++) l.push(human({ seed, days, spec })); console.log(pad('คน ' + spec, 12), `หัวใจ ${avg(l.map(q => q.S.hearts)).toFixed(0)} เงินรวม 10^${avg(l.map(q => q.days[days - 1].total)).toFixed(1)} ย้าย ${avg(l.map(q => q.moves.length)).toFixed(1)} ครั้งที่ 5/7/8/9 วันที่ ${[4, 6, 7, 8].map(i => { const m = l.filter(q => q.moves.length > i).map(q => q.moves[i]); return m.length ? avg(m).toFixed(1) + (m.length < runs ? `(${m.length})` : '') : '-'; }).join(' / ')} ว่างสัปดาห์ 4 ${(avg(l.map(q => q.empty(3))) * 100).toFixed(0)}%`); }
+        if (process.argv[5] === 'bots') for (const [name, spec] of [['right', 'smart'], ['random', 'random'], ['first', 'first'], ['wrong', 'wrong']]) { const q = simulate({ who: 'casual', days, policy: { spec } }); console.log(pad('บอท ' + name, 12), `หัวใจ ${q.S.hearts} เงินรวม 10^${q.days[days - 1].total.toFixed(1)} ย้าย ${q.moves.length}: ${q.moves.map(m => m.toFixed(1)).join(',')}`); }
+    }
     if (mode === 'styles') for (const who of only ? [only] : ['casual', 'engaged']) for (const skills of ['active', 'premium', 'offline']) row(who + ' ' + skills, simulate({ who, days, policy: { skills } }));
     if (mode === 'ablate') for (const [n, p] of Object.entries({ full: {}, 'ไม่จัดผัง': { layout: false }, 'พนักงานมั่ว': { staff: 'first' }, 'ไม่มีพนักงาน': { staff: 'none' }, 'ไม่สนเหตุการณ์': { events: 'ignore' }, 'ไม่แตะ': { tap: false }, 'ซื้อถูกสุด': { buy: 'cheapest' }, 'spec แรกเสมอ': { spec: 'first' } })) row(n, simulate({ who: 'casual', days, policy: p }));
     console.log('เวลา', Date.now() - t0, 'ms');

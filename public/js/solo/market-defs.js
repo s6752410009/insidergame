@@ -86,6 +86,8 @@
         quick: { name: 'ชอบของทันใจ', icon: '⚡', text: 'แผงที่เลือกทางทันใจขายดีขึ้นครึ่งหนึ่ง' }
     };
     const TASTE_RIGHT = 1.5, TASTE_WRONG = .7;
+    // รู้ใจลูกค้า: หัวใจแต่ละดวง = รายได้ +5% ทบต้นถาวร (วันละไม่เกิน 3 ดวง) ดู core.heartsToday
+    const HEART_PERK = 1.05, HEART_MIN = 3, HEART_CAP = 2000;
     /** เลเวลที่รายได้แผงนั้นคูณสอง และหน้าตาแผงเปลี่ยน (tier) */
     const MILESTONES = [10, 25, 50, 100, 150, 200, 250, 300];
     const TIERS = [1, 10, 25, 50, 100, 200];
@@ -197,7 +199,7 @@
         band: duo('bo', 'dej', 'วงดนตรีหน้าตลาด', '🎸🎧', 'คนเข้าทั้งตลาดเพิ่ม 12%', { all: { flow: .12 } }),
         spa: duo('sai', 'lin', 'สปาหรู', '💆✨', 'ราคาทั้งตลาดสูงขึ้น 10%', { all: { price: .1 } }),
         fixers: duo('chai', 'keng', 'ช่างคู่ใจ', '🔧🚉', 'เพื่อนบ้านรบกวนกันน้อยลงครึ่งหนึ่งทั้งตลาด', { all: { bad: -.5 } }),
-        clip: duo('fah', 'tle', 'คลิปพระอาทิตย์ตก', '🎬🌅', 'แผงรอบๆ ทั้งคู่คนซื้อเพิ่ม 35%', { ring: { d: .35 } }),
+        clip: duo('fah', 'tle', 'คลิปพระอาทิตย์ตก', '🎬🌅', 'สองแผงนี้และแผงรอบๆ คนซื้อเพิ่ม 35%', { ring: { d: .35 } }),
         charcoal: duo('dum', 'noi', 'เตาถ่านริมน้ำ', '🔥🛶', 'สองแผงนี้ทำทันขึ้น 60%', { both: { k: .6 } })
     };
     const DUO_IDS = Object.keys(DUOS);
@@ -310,7 +312,7 @@
     LOC_IDS.forEach((id, i) => { LOCS[id].id = id; LOCS[id].index = i; });
     const STAGE_CELLS = [6, 7, 8];      // หน้าเวทีของงานวัด
     /** ยอดขายสะสมในทำเลปัจจุบันที่ต้องถึงก่อนย้าย: 10^x ตามจำนวนครั้งที่ย้ายมาแล้ว */
-    const MOVE_LOG = [14.6, 16.8, 18.6, 20.2, 21.7, 23.2, 25, 26.6, 28.5, 30.3, 31.9, 33.2, 34.2, 35.3], MOVE_LOG_STEP = 1.9;
+    const MOVE_LOG = [14.8, 16.8, 18.6, 20.2, 21.7, 23.2, 25, 26.6, 28.5, 30.3, 32.1, 33.8, 35.4, 37], MOVE_LOG_STEP = 2;
 
     // ---------- ทักษะ ----------
     // ผลต่อแต้มเป็นคีย์ของถุงผลรวมทั้งตลาด (ดู core.bag) · cap = ท่าไม้ตาย เลือกได้สายเดียว
@@ -376,7 +378,7 @@
     const MAX_FAME = 80;
 
     return {
-        CATS, TAGS, STALLS, STALL_IDS, MILESTONES, TIERS, SPEC_LEVEL, TASTES, TASTE_RIGHT, TASTE_WRONG, MAX_LEVEL, COLS, ROWS, GRID, RULES, STAFF, DUOS, DUO_IDS, STAFF_MAX_LV, STAFF_XP,
+        CATS, TAGS, STALLS, STALL_IDS, MILESTONES, TIERS, SPEC_LEVEL, TASTES, TASTE_RIGHT, TASTE_WRONG, HEART_PERK, HEART_MIN, HEART_CAP, MAX_LEVEL, COLS, ROWS, GRID, RULES, STAFF, DUOS, DUO_IDS, STAFF_MAX_LV, STAFF_XP,
         CUSTOMERS, PAL_STEPS, PAL_STORY, PAL_NAMES, PAL_FLOW, PAL_REWARD, PHASES, LOCS, LOC_IDS, STAR_PERK, STAR_REWARD, STAGE_CELLS, MOVE_LOG, MOVE_LOG_STEP, SKILLS, BRANCHES, CARDS, CARD_IDS, CARD_MAX, cardSlots,
         FEATURES, fameNeed, MAX_FAME
     };

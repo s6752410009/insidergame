@@ -84,7 +84,7 @@
             seen: now, till: N.of(0), tillMs: 0, away: null, buffs: [], ev: null, evNext: now + 2 * MIN, evN: 0, evBank: 0, evSeen: {},
             energy: { v: 30, at: now }, combo: { n: 0, at: 0 }, hype: 0,
             day: dateOf(now), orders: [], reroll: 1, week: weekOf(now), proj: { pts: 0, got: 0, gave: '' }, plaques: 0,
-            cust: [], ach: [], fests: [], st: {}, news: [], flags: {}, locs: ['fair'], next: [], duos: [], pals: {}, stars: {}, here: {}, callAt: 0, race: Race.fresh(weekOf(now)), raceLast: null, debug: 0
+            cust: [], ach: [], fests: [], st: {}, news: [], flags: {}, locs: ['fair'], next: [], duos: [], pals: {}, stars: {}, here: {}, callAt: 0, hearts: 0, kept: 0, heartDay: null, race: Race.fresh(weekOf(now)), raceLast: null, debug: 0
         };
         return S;
     }
@@ -122,7 +122,7 @@
         G.twist = twist(S);
         if (G.twist) { G.good = (1 + G.good) * (G.twist.good || 1) - 1; G.bad = (1 + Math.max(-1, G.bad)) * (G.twist.bad || 1) - 1; }
         G.flow += palCount(S) * D.PAL_FLOW + S.cust.length * .012 + S.plaques * .02;
-        G.perm = S.rep * (1 + S.ach.length * .01) * (1 + starCount(S) * D.STAR_PERK);
+        G.perm = S.rep * (1 + S.ach.length * .01) * (1 + starCount(S) * D.STAR_PERK) * heartMul(S);
         return G;
     }
     const tillCap = (S, G) => Math.round(Math.min(12 * HOUR, 2 * HOUR + Math.min(5 * HOUR, (S.fame.lv - 1) * 12 * MIN) + (G || bag(S)).offcap * MIN));
@@ -155,8 +155,9 @@
         else if (loc === 'rail') { if (c === 1) { d = 1.75; k = 1.15; if (env.state === 'train' && !shelter) d = 0; } else if (env.state === 'train') d = 1.35; }
         else if (loc === 'float') { if (env.state === 'high' ? r >= 2 : r < 2) { d = 1.55; k = 1.1; } }
         else if (loc === 'roof') {
-            if (env.state === 'rain' && !shelter) { d = c === 0 ? 1.35 : .6; if (tag('hot') || v.cat === 'service') d *= 1.3; }
-            else if (env.state === 'wind' && !shelter) { if (tag('fabric')) d = .65; if (v.cat === 'games') d = 1.25; }
+            // มีที่กำบัง = หายเฉพาะข้อเสีย ข้อดีของฝนกับลมยังอยู่
+            if (env.state === 'rain') { d = c === 0 ? 1.35 : shelter ? 1 : .6; if (tag('hot') || v.cat === 'service') d *= 1.3; }
+            else if (env.state === 'wind') { if (tag('fabric') && !shelter) d = .65; if (v.cat === 'games') d = 1.25; }
         } else if (loc === 'beach') {
             if (env.state === 'day') { if (tag('cold')) d = 1.7; else if (tag('hot')) d = .7; if (r === 0) d *= 1.2; }
             else { if (tag('smoky') || tag('loud')) d = 1.5; else if (tag('cold')) d = .85; if (r >= 3) d *= 1.15; }
@@ -498,9 +499,26 @@
             addFame(S, r.fame);
         }
     }
+    /**
+     * รู้ใจลูกค้า: ปิดวันด้วยแผงเลเวล 50+ ที่เลือกทางถูกใจย่าน ครบทุกแผง 3 ดวง, 3 ใน 4 = 2, ครึ่งหนึ่ง = 1 (ต้องมีอย่างน้อย 3 แผง)
+     * แผงในคลังนับด้วย เก็บแผงที่เลือกผิดไปซ่อนไม่ได้ · หัวใจติดตัวถาวร ไม่มีวันลด
+     */
+    function heartsToday(S, t) {
+        const ids = Object.keys(S.stalls).filter(id => S.stalls[id].lv >= D.SPEC_LEVEL), like = taste(S.loc, t === undefined ? S.t : t);
+        const right = ids.filter(id => S.stalls[id].spec && D.STALLS[id].specs[S.stalls[id].spec - 1].kind === like[D.STALLS[id].cat]).length, part = ids.length ? right / ids.length : 0;
+        const now = ids.length < D.HEART_MIN ? 0 : part === 1 ? 3 : part >= .75 ? 2 : part >= .5 ? 1 : 0;
+        return { got: Math.max(now, S.kept), right, of: ids.length, need: D.HEART_MIN, total: S.hearts, mul: heartMul(S) };
+    }
+    const heartMul = S => Math.pow(D.HEART_PERK, S.hearts);
     function rollDay(S, t) {
         const day = dateOf(t);
         if (day !== S.day) {
+            if (dateOf(S.seen) === S.day) { // เฉพาะวันที่เปิดตลาด · รสนิยมของวันที่เพิ่งจบ (เที่ยงคืนวันอาทิตย์ยังเป็นสัปดาห์เก่า)
+                const h = heartsToday(S, Date.parse(S.day + 'T00:00:00Z') - TZ);
+                S.hearts = Math.min(D.HEART_CAP, S.hearts + h.got);
+                S.heartDay = { day: S.day, got: h.got, right: h.right, of: h.of };
+            }
+            S.kept = 0;
             S.orders.forEach(o => { if (o.done && !o.got) { payOrder(S, o, t); news(S, 'orderauto', o.id); } }); // ลืมกดรับก็ไม่หาย
             S.day = day;
             if (has(S, 'orders')) dealOrders(S);
@@ -528,11 +546,12 @@
         return needMet(S, need, S.t);
     }
     function pickEvent(S, salt, t) {
-        const list = E.EVENT_IDS.filter(id => {
+        let list = E.EVENT_IDS.filter(id => {
             const e = E.EVENTS[id];
             return !e.chain && S.fame.lv >= (e.fame || 0) && (!e.loc || e.loc === S.loc) && (!e.need || choiceNeed(S, e.need)) && S.lastEv !== id;
         });
-        const weight = id => E.EVENTS[id].w * (S.evSeen[id] ? 1 / (1 + .15 * Math.min(12, S.evSeen[id])) : t - S.born < 30 * MIN ? 30 : 3);
+        if (t - S.born < 30 * MIN) { const unseen = list.filter(id => !S.evSeen[id]); if (unseen.length) list = unseen; } // ครึ่งชั่วโมงแรกไม่เล่าเรื่องซ้ำ
+        const weight = id => E.EVENTS[id].w * (S.evSeen[id] ? 1 / (1 + .15 * Math.min(12, S.evSeen[id])) : 3);
         let x = hash('e|' + S.seed + '|' + salt) * list.reduce((n, id) => n + weight(id), 0);
         for (const id of list) { x -= weight(id); if (x < 0) return id; }
         return list[list.length - 1];
@@ -944,6 +963,7 @@
             if (N.log10(S.life) < moveNeed(S)) return no('life');
             const offer = cardOffer(S);
             if (offer.length && offer.indexOf(x.card) < 0) return no('bad');
+            S.kept = heartsToday(S).got; // วันที่ย้ายทำเล หัวใจของตลาดเดิมไม่หาย
             S.rep = Math.min(1e200, S.rep * moveGain(S));
             if (offer.length) {
                 S.cards[x.card] = (S.cards[x.card] || 0) + 1;
@@ -1011,6 +1031,13 @@
     // ---------- ผู้ช่วยของ UI และบอท ----------
     /** ทางเลือก (1|2) ที่ถูกใจย่านนี้สัปดาห์นี้ */
     const rightSpec = (S, id) => (D.STALLS[id].specs[0].kind === taste(S.loc, S.t)[D.STALLS[id].cat] ? 1 : 2);
+    /** เทียบสองทางก่อนเลือก: [{ k, kind, right, inc: บาท/วินาทีของแผงนี้, total: ทั้งตลาด, cost: ตั๋ว }] */
+    function specPreview(S, id) {
+        return [1, 2].map(k => {
+            const me = S.stalls[id], r = rates(Object.assign({}, S, { stalls: Object.assign({}, S.stalls, { [id]: Object.assign({}, me, { spec: k }) }) }), S.t, 'base');
+            return { k, kind: D.STALLS[id].specs[k - 1].kind, right: rightSpec(S, id) === k, inc: r.stalls[id] ? r.stalls[id].inc : 0, total: r.total, cost: me.spec && me.spec !== k ? 3 : 0 };
+        });
+    }
     /** แผงว่างที่ติดกับคู่หูของคนนี้ หรือ null */
     function duoSpot(S, st) {
         const mate = S.staff[D.STAFF[st].mate], home = mate && at(S, mate);
@@ -1070,6 +1097,8 @@
         }
         if (has(S, 'skills') && spent(S) < skillPoints(S)) return { a: 'skill' };
         if (has(S, 'golden') && S.hype >= HYPE_FULL) return { a: 'golden' };
+        const wrong = S.tix >= 3 && placedIds(S).find(id => S.stalls[id].spec && S.stalls[id].spec !== rightSpec(S, id));
+        if (wrong) return { a: 'spec', s: wrong, k: rightSpec(S, wrong), change: true };
         const buy = D.STALL_IDS.filter(id => stallOpen(S, id) && (S.stalls[id] || freeCell(S) >= 0)).map(id => ({ id, v: bestValue(S, id) })).sort((p, q) => q.v - p.v)[0];
         return buy ? { a: 'buy', s: buy.id, ready: maxBuy(S, buy.id, 1) > 0 } : null;
     }
@@ -1115,6 +1144,7 @@
         S.deck = S.deck.filter(id => own(S.cards, id)); S.cust = S.cust.filter(id => own(D.CUSTOMERS, id)); S.ach = S.ach.filter(id => own(E.ACHIEVEMENTS, id));
         S.duos = S.duos.filter(id => own(D.DUOS, id)); S.next = S.next.filter(x => x && own(E.EVENTS, x.id)); keep(S.stars, D.LOCS);
         S.orders = S.orders.filter(o => o && own(E.ORDERS, o.id));
+        S.hearts = int(S.hearts, 0, D.HEART_CAP) ? S.hearts : 0; S.kept = int(S.kept, 0, 3) ? S.kept : 0;
         S.grid = clamp(S.grid | 0, 0, D.GRID.length - 1);
         if (!own(D.LOCS, S.loc)) S.loc = 'fair';
         S.locs = S.locs.filter(id => own(D.LOCS, id)); if (S.locs.indexOf(S.loc) < 0) S.locs.push(S.loc);
@@ -1135,7 +1165,7 @@
         bag, rates, layoutOf, tillCap, offEff, minutesWorth, costOf, maxBuy, gridCost, stallOpen, freeCell, grid, placedIds, tierOf, milestoneMul, nextMilestone, bestValue,
         staffLv, skillPoints, spent, has, measure, needMet, hire, meet, addFame, addProject, earn, levelUp, settle, spawn, scheduleEvent, dealOrders, orderProgress, projectOf,
         choiceOpen, choiceNeed, priceOf, returnChoices, returnPreview, energyNow, energyMax, moveNeed, moveGain, locsOpen, cardOffer, previewLayout, nextStep,
-        palLv, taste, twist, duosOn, duoSpot, rightSpec, buffsNow, cellEffects, stallAt, markCell, starProgress, starsHere, comboNow, energyInfo, eventChoices, hitsOf, compareLayout,
+        palLv, taste, twist, duosOn, duoSpot, rightSpec, specPreview, heartsToday, buffsNow, cellEffects, stallAt, markCell, starProgress, starsHere, comboNow, energyInfo, eventChoices, hitsOf, compareLayout,
         GLOW, GLOW_MS, COMBO_GAP, TIX_AWAY, CALL_WAIT, GOLD_SEC, TAP_SEC, RESPEC_WAIT
     };
 });
