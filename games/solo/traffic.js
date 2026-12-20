@@ -10,6 +10,7 @@ const D = require('../../public/js/solo/traffic-defs');
 const L = require('../../public/js/solo/traffic-levels');
 const C = require('../../public/js/solo/traffic-core');
 const P = require('../../public/js/solo/traffic-progress');
+const replayQueue = require('./lib/replayQueue');
 
 const GAME_ID = 'traffic';
 const SLICE_MS = 8;             // เล่นซ้ำต่อช่วงไม่เกินเท่านี้ แล้วคืนคิวให้งานอื่น
@@ -166,51 +167,8 @@ function* judge(info, now) {
 }
 
 // ---------- คิวเล่นซ้ำ ----------
-let active = 0;
-const waiting = [];
 const busyPlayers = new Set();
-// ผลที่ผู้เล่นรออยู่ไปก่อนเสมอ · ตรวจจุดเก็บ (check) เป็นงานเบื้องหลัง: ใช้ได้ทีละหนึ่งช่อง และไม่กินที่ในแถวของผล
-let checking = 0;
-const checks = [];
-function pump() {
-    while (active < MAX_ACTIVE && waiting.length) { active++; waiting.shift()(); }
-    if (active < MAX_ACTIVE && !checking && checks.length) { active++; checking++; checks.shift()(); }
-}
-async function acquire(check) {
-    const line = check ? checks : waiting;
-    if (active >= MAX_ACTIVE && line.length >= (check ? MAX_LIVE : MAX_WAITING)) busy('ระบบกำลังตรวจผลหลายคน ลองใหม่อีกครั้ง', 503);
-    await new Promise(resolve => { line.push(resolve); pump(); });
-}
-function release(check) { active--; if (check) checking--; pump(); }
-/** เดินตัวเล่นซ้ำจนจบ (หรือถึง r.until) แบบแบ่งช่วง */
-function drive(r) {
-    return new Promise((resolve, reject) => {
-        const slice = () => {
-            try {
-                const until = Date.now() + SLICE_MS;
-                while (!r.run(120)) if (Date.now() >= until) { setImmediate(slice); return; }
-                resolve(r);
-            } catch (error) { reject(error); }
-        };
-        slice();
-    });
-}
-
-/** รัน generator ที่ yield [run, mark] โดยเล่นซ้ำผ่านคิว */
-async function solve(gen) {
-    let step = gen.next();
-    while (!step.done) {
-        await acquire();
-        let replay; try { replay = await drive(C.createReplay(...step.value)); } finally { release(); }
-        step = gen.next(replay);
-    }
-    return step.value;
-}
-function solveNow(gen) {
-    let step = gen.next();
-    while (!step.done) { const r = C.createReplay(...step.value); while (!r.run(5000)) { /* เรียกตรง (เทสต์) */ } step = gen.next(r); }
-    return step.value;
-}
+const { acquire, release, drive, solve, solveNow } = replayQueue({ make: (run, mark) => C.createReplay(run, mark), busy, sliceMs: SLICE_MS, maxActive: MAX_ACTIVE, maxWaiting: MAX_WAITING, maxChecks: MAX_LIVE });
 
 /** เรียกก่อน recordResult (app.js) — ส่วนที่กินเวลา ทำแบบ async */
 async function verifyResult(prevData, payload, ctx) {
