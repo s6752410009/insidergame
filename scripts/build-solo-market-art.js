@@ -33,7 +33,7 @@ function dressing(place, cols, rows) {
     const L = -66, R = (cols - 1) * CELL.w + 66, top = -(rows - 1) * CELL.h, out = [], add = (img, x, y, z) => out.push({ img, x, y, z: z === undefined ? y : z });
     add('back', (cols - 1) * CELL.w / 2, top - 92, -9999);
     const extra = [], more = (img, x, y, z) => extra.push({ img, x, y, z: z === undefined ? y : z }), mid = (cols - 1) * CELL.w / 2;
-    const view = { x: L - 13, y: top - 330, w: R - L + 26, h: 330 - top + 215 };
+    const view = { x: L - 13, y: top - 330, w: R - L + 26, h: 330 - top + 345 };
     if (place === 'air') { // a hall: no light poles
         add('planter', L - 2, 96); add('planter', R + 2, 96); add('bin', R + 2, 150); add('planter', L - 2, top - 40); add('planter', R + 2, top - 40);
         more('rope', mid, 152); more('trolley', L + 10, 168); more('seats', mid, 196); more('trolley', R - 14, 190); return { view, items: out, extra };
@@ -113,17 +113,17 @@ async function pack() {
     if (M.projects) M.projects.note = PROJECT_NOTE;
     for (const k of ['events', 'duos', 'cards', 'stickers', 'spec', 'projects']) PLAN[k].ids = PLAN[k].ids.filter(i => !((M[k] || {}).frames || {})[i]); PLAN.festivals.ids = PLAN.festivals.ids.filter(i => !((M.festivals || {}).sets || {})[i]);
     for (const k of ['stalls', 'places']) PLAN[k].ids = (k === 'stalls' ? D.STALL_IDS : D.LOC_IDS).filter(i => !(M[k] || {})[i]);
-    const first = { always: ['ui/icons.webp', 'ui/stalls.webp', 'ui/fx.webp', 'ui/props.webp'], place: ['floor', 'back', 'fx', 'track (rail)', 'floorLow (float, when the tide is low)'], stalls: 'only the current tier of every stall that is placed', people: 'keepers and hired staff on stalls, then 6 customers; the rest one by one when the page is idle', later: ['ui/faces-staff.webp', 'ui/faces-customer.webp'] };
+    const first = { always: ['ui/icons.webp', 'ui/stalls.webp', 'ui/fx.webp', 'ui/props.webp'], place: ['floor', 'back', 'fx', 'track (rail)', 'floorLow (float, when the tide is low)'], stalls: 'only the current tier of every stall that is placed', festival: 'places/festival-<id>.webp only while it runs', project: 'places/projects.webp once a project is finished', windows: 'ui/events, duos, cards, stickers and spec when their window opens', people: 'keepers and hired staff on stalls, then 6 customers; the rest one by one when the page is idle', later: ['ui/faces-staff.webp', 'ui/faces-customer.webp'] };
     Object.assign(M, LAYOUT, { plan: PLAN, load: first, ready: { stalls: Object.keys(M.stalls || {}), customers: Object.keys((M.people || {}).customer || {}), staff: Object.keys((M.people || {}).staff || {}), places: Object.keys(M.places || {}), ...Object.fromEntries(['events', 'duos', 'cards', 'stickers', 'spec', 'projects'].map(k => [k, Object.keys((M[k] || {}).frames || {})])), festivals: Object.keys((M.festivals || {}).sets || {}) } });
     fs.writeFileSync(MAN, JSON.stringify(M)); console.log(Object.entries(sum).map(([k, v]) => k + ' ' + (v / 1024).toFixed(0) + ' KB').join(', ')); await b.close();
 }
-const FEST_NOTE = 'While a festival runs: arch at x = centre of the market, y = 176 (entrance); side at both outer edges, x = -30 and last column + 30, y = 150; swag replaces props.swag at the same places and z.';
-const PROJECT_NOTE = 'The finished project stands in front of the entrance: x = centre of the market, y = 196. One at a time.';
+const FEST_NOTE = 'While a festival runs: arch at x = centre of the market, y = 232 (entrance); side at both outer edges, x = -30 and last column + 30, y = 238; swag replaces props.swag at the same places and z.';
+const PROJECT_NOTE = 'The finished project stands in front of the entrance: x = centre of the market, y = 322, so it never meets the festival arch. One at a time.';
 const SPOT = { claw: { side: true }, carousel: { side: true }, photobooth: { side: true }, karaoke: { side: true }, massage: { side: true } };
 const EVENT_IDS = 'rain powercut wind heat celeb viral critic busker lostchild wallet oldcouple student rival inspector landlord copycat tour wedding bulk supplier film contest birthday quarrel cat grandma gamble influencerask charity repair traindelay boatjam rooftopparty turtle delay walletback tourdeal kittens criticreturn weddingback graduate firstshop letter library truce'.split(' ');
 const FESTIVAL_IDS = 'newyear kidsday chinesenewyear valentine songkran holiday vegfest halloween loykrathong mothersday fathersday'.split(' ');
 /** colour over the floor and scenery per night phase */
-const TINT = { dusk: { c: '#ff7ab8', a: .1, b: 'soft-light' }, peak: null, late: { c: '#2a1f9c', a: .28, b: 'multiply' }, dawn: { c: '#7fc8ff', a: .22, b: 'soft-light' } };
+const TINT = { dusk: { c: '#ff8fc0', a: .42, b: 'multiply' }, peak: null, late: { c: '#3a2fb0', a: .5, b: 'multiply' }, dawn: { c: '#ffb0d8', a: .34, b: 'screen' } };
 /** how the special things of a place are used. Numbers are CSS px; names are frames of places[p].fx */
 const RULES = {
     rail: { track: 'draw places.rail.track instead of the floor tile on every cell of column index 1, and above and below the market', trackCol: 1, folded: 'state train: on column 1 draw fx folded-<category> (z as back) in place of back + front, without its person and queue', train: { frames: ['train-nose', 'train-mid', 'train-mid'], step: 182, z: 'y of its anchor + 60', note: 'x = centre of column 1. The nose leads, every car follows step px behind (smaller y). It comes from the top and leaves at the bottom; speed about 420 px/s, then repeat with a pause while the state lasts' }, signal: 'fx signal-clear / signal-train beside the first row: x = -8 + 116 * 1.5, y = 72' },
@@ -156,6 +156,8 @@ async function mock() {
     const pf = (n, x, y, z, i) => { const f = pl.fx.frames[n]; spr(pl.fx.file, i === undefined ? f : f[i], x, y, z); }, top = -(sc.rows - 1) * 130; if (pl.fx) put(pl.fx.file); const tiles = { floor: sc.state === 'low' ? pl.floorLow.file : pl.floor.file, track: pl.track && pl.track.file }; Object.values(tiles).filter(Boolean).forEach(put);
     for (let r = 0; r < sc.rows; r++) for (let c = 0; c < sc.cols; c++) { const x = c * 116, y = -r * 130, cell = r * 5 + c; if (sc.place === 'float') { pf('boat-' + c % 4, x, y, -4990); continue; } prop((sc.place === 'fair' ? D.STAGE_CELLS.includes(cell) : sc.place === 'rail' ? c === 1 : sc.place === 'roof' ? c === 0 : sc.place === 'beach' && r === 0) && sc.place !== 'rail' ? 'pad-mark' : cell === sc.selected ? 'pad-select' : 'pad-plain', x, y, -5000); }
     for (const i of g.items) if (i.img === 'back') spr(pl.back.file, pl.back.frame, i.x, i.y, i.z); else prop(i.img, i.x, i.y, i.z);
+    const cx = (sc.cols - 1) * 58; if (sc.project) { put(M.projects.file); spr(M.projects.file, M.projects.frames[sc.project], cx, 322, 322); }
+    if (sc.festival) { const f = M.festivals.sets[sc.festival]; spr(f.file, f.frames.arch, cx, 232, 232); spr(f.file, f.frames.side, -30, 238, 238); spr(f.file, f.frames.side, (sc.cols - 1) * 116 + 30, 238, 238); for (const d of draw) if (d.f === M.props.file && d.r === M.props.frames.swag) { d.f = f.file; d.r = f.frames.swag; } }
     for (const i of g.extra || []) pf(i.img, i.x, i.y, i.z, Array.isArray(pl.fx.frames[i.img][0]) ? 0 : undefined);
     if (sc.place === 'beach') for (let c = -1; c <= sc.cols; c++) pf('wave', c * 116, top - 148, -9998, 1);
     if (sc.state === 'train') [['train-nose', 0], ['train-mid', 1], ['train-mid', 2]].forEach(([n, k]) => pf(n, 116, -60 - k * 182, 0 - k * 182)); if (sc.place === 'rail') pf(sc.state === 'train' ? 'signal-train' : 'signal-clear', 166, 72, 72);

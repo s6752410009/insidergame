@@ -80,12 +80,12 @@ EV = {
     'truce': lambda: (base('#5bc0ff'), man(who('boss'), -.55, 0, yaw=-70, glad=1), man(P(hs='spike', hair=H1, top=NAVY), .55, 0, yaw=-110, glad=1, arm=1), rod((.2, -.35, .9), (.2, -.35, 2.4), .035, GOLD), slab((.6, -.35, 2.1), (.4, .02, .26), W, r=.03)),
 }
 def set_events():
-    for u, f in EV.items(): yield u, f'event.{u}', f, (2.0, 2.0, .7, 3.1), dict(shadow=False, el=18, ppu=64, studio=True)
+    for u, f in EV.items(): yield u, f'event.{u}', f, (2.1, 2.1, .95, 3.3), dict(shadow=False, el=18, ppu=64, studio=True)
 DU = {'lunch': ('jaew', 'mint', RED), 'bargain': ('tong', 'ploy', BLUE), 'cheer': ('ton', 'tam', PINK), 'gossip': ('moo', 'boss', VIO), 'vault': ('yam', 'pim', NAVY), 'rider': ('nat', 'chod', AQUA), 'school': ('aor', 'anna', '#5b7cff'), 'band': ('bo', 'dej', VIO), 'spa': ('sai', 'lin', PINK), 'fixers': ('chai', 'keng', ORA), 'clip': ('fah', 'tle', '#ff6ab0'), 'charcoal': ('dum', 'noi', '#ff6a3c')}
 def set_duos():
     for u, (a, b, c) in DU.items():
         def fn(a=a, b=b, c=c): cyl((0, .5, .95), .98, .08, GOLD, rot=(90, 0, 0)); cyl((0, .45, .95), .88, .08, c, rot=(90, 0, 0)); [man(who(n), q * .36, -.05, yaw=-90 + q * 12, glad=1, arm=.3, far=.2, zoom=.92) for n, q in ((a, -1), (b, 1))]
-        yield u, f'duo.{u}', fn, (1.15, 1.15, .2, 2.1), dict(shadow=False, el=8, ppu=56, studio=True)
+        yield u, f'duo.{u}', fn, (1.5, 1.5, .3, 2.25), dict(shadow=False, el=8, ppu=56, studio=True)
 def book_(c): slab((0, 0, .5), (.46, .1, .6), c, r=.05); slab((.04, -.02, .5), (.43, .09, .55), W, r=.02); slab((0, -.1, .5), (.46, .03, .6), c, r=.04)
 CARD = {
     'lights': lambda: (rope((-.85, 0, 1.0), (.85, 0, 1.0), .5, .025, NAVY, n=8, bulbs=BULB, size=.13), rope((-.85, .2, .55), (.85, .2, .55), .4, .025, NAVY, n=7, bulbs=BULB[::-1], size=.12)),
@@ -113,7 +113,7 @@ def set_stickers():
         def fn(l=l):
             n = len(l); cyl((0, .7, .95), 1.12, .04, W, rot=(90, 0, 0)); cyl((0, .66, .95), 1.02, .04, COLS[sum(map(ord, u)) % 6], rot=(90, 0, 0))
             for j, d in enumerate(l): man(d, (j - (n - 1) / 2) * .62, (0, .2, -.15)[j], yaw=-84, glad=1, arm=.2 if d['item'] == 'selfie' else 1.0 if not d['item'] else .35, far=1.05, zoom=.9 if n > 1 else 1.05)
-        yield u, f'sticker.{u}', fn, (1.2, 1.2, .25, 2.15), dict(shadow=False, el=8, ppu=66, studio=True)
+        yield u, f'sticker.{u}', fn, (1.3, 1.3, .4, 2.35), dict(shadow=False, el=8, ppu=66, studio=True)
 def set_spec():
     for u, f in SIGNS.items():
         for k in (1, 2):
