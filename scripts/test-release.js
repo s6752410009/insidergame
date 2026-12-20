@@ -11,7 +11,7 @@ const groups = {
         ['smoke-codenames-play'], ['smoke-wavelength-play'], ['smoke-colorcards-play'], ['smoke-traffic-api'], ['smoke-market-api'], ['smoke-soi-api', { SOLO_PREVIEW: 'soi' }] ],
     'slave-browser': [ ['smoke-slave-ux'], ['smoke-slave-tools'], ['smoke-slave-play'] ],
     'website-browser': [ ['browser-dummy-mobile'], ['browser-liardice-mobile'], ['browser-poker-history'], ['browser-dice-mobile'], ['browser-mystery-mobile'], ['browser-party-play'], ['browser-codenames-bots-lobby'], ['browser-setthi-boot'], ['smoke-player-profile'], ['smoke-player-profile-browser'], ['smoke-profile-history'], ['smoke-admin-insights-browser'], ['smoke-admin-tables-browser'], ['browser-play-flow'], ['browser-leaderboard-rank'], ['browser-blackmarket-board'], ['smoke-seo'],
-        ['smoke-coup-rules'], ['smoke-admin-coup'], ['smoke-wavelength-browser'], ['smoke-wavelength-teams-browser'], ['browser-avalon-ux'], ['browser-colorcards'], ['browser-bots-mobile'], ['browser-bots-mobile', { BOTS_MOBILE_MODE: 'werewolf' }], ['browser-traffic-mobile'], ['browser-soi-mobile'], ['browser-soi-save'], ['browser-market-mobile'], ['browser-traffic-save'] ]
+        ['smoke-coup-rules'], ['smoke-admin-coup'], ['smoke-wavelength-browser'], ['smoke-wavelength-teams-browser'], ['browser-avalon-ux'], ['browser-colorcards'], ['browser-bots-mobile'], ['browser-bots-mobile', { BOTS_MOBILE_MODE: 'werewolf' }], ['browser-traffic-mobile'], ['browser-soi-mobile'], ['browser-soi-save'], ['browser-market-mobile'], ['browser-market-world'], ['browser-traffic-save'] ]
 };
 const requested = process.argv.slice(2);
 const selected = requested.length ? requested : Object.keys(groups);

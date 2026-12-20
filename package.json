@@ -228,6 +228,7 @@
     "smoke:solo:market": "node scripts/smoke-market-engine.js",
     "smoke:solo:market:api": "node scripts/smoke-market-api.js",
     "smoke:solo:market:browser": "node scripts/browser-market-mobile.js",
+    "smoke:solo:market:world": "node scripts/browser-market-world.js",
     "sim:solo:market": "node scripts/market-autoplayer.js",
     "smoke:solo:solitaire:browser": "node scripts/browser-solo-solitaire.js",
     "solitaire:seeds": "node scripts/gen-solitaire-seeds.js",
