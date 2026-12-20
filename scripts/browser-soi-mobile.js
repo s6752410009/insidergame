@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+/**
+ * ศึกปากซอย — เทสเบราว์เซอร์จริงด้วยนิ้ว (touch) บนเซิร์ฟเวอร์ชั่วคราว
+ * ชนะ 1-1 ด้วยการแตะ/ลากจริงบนจอที่หมุนเอง, ผลถึง server แม้ส่งครั้งแรกไม่ผ่าน, รีเฟรชกลางศึกแล้วเล่นต่อ, พัก/สลับแท็บ,
+ * ความเร็ว x1-x8 เห็นตลอด, พอดีจอและเป้าแตะ ≥44px ทุกขนาด, /m เฉพาะแอดมิน
+ *
+ * รัน: npm run smoke:solo:soi:browser   (SHOTS_DIR=<โฟลเดอร์> เพื่อเก็บภาพ)
+ */
+const { DATA_DIR } = require('./isolateTestData');
+const assert = require('assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+const { randomUUID } = require('crypto');
+const { chromium } = require('playwright');
+
+const PORT = Number(process.env.SOI_BROWSER_PORT) || 8497, BASE = `http://127.0.0.1:${PORT}`, SHOTS = process.env.SHOTS_DIR || null;
+if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+const delay = ms => new Promise(r => setTimeout(r, ms));
+const admin = randomUUID(), now = new Date().toISOString();
+fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({ [admin]: { playerId: admin, playerName: 'แอดมิน', color: '#3498db', avatar: '👤', avatarFrame: 'none', isSiteAdmin: true, approved: true, createdAt: now, lastSeen: now } }));
+const errors = [];
+let browser;
+
+async function openPage(opts = {}) {
+    const ctx = await browser.newContext({ viewport: { width: opts.w || 390, height: opts.h || 844 }, hasTouch: !opts.desktop, isMobile: !opts.desktop, deviceScaleFactor: 1 });
+    await ctx.addInitScript(() => { delete Element.prototype.requestFullscreen; /* เหมือน Safari บน iPhone */ try { sessionStorage.setItem('insiderPromoSeen', '1'); } catch (e) { /* ignore */ } });
+    const page = await ctx.newPage();
+    page.on('pageerror', e => errors.push('pageerror ' + e.message));
+    page.on('console', m => { const at = (m.location() || {}).url || ''; if (m.type() === 'error' && (!at || at.startsWith(BASE)) && !/ (503|429) /.test(m.text())) errors.push('console ' + m.text() + ' ' + at); });
+    await page.goto(`${BASE}/?playerId=${opts.id || randomUUID()}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE + '/solo/soi', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('html.so-ready', { timeout: 20000 });
+    return page;
+}
+const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png') }); };
+const waitState = (page, state, timeout = 25000) => page.waitForFunction(s => window.SoiPlay.state === s, state, { timeout });
+const serverState = page => page.evaluate(() => fetch('/api/solo/soi/state').then(r => r.json()));
+/** จุดกลางปุ่มบนจอจริง (คิดการหมุนให้แล้วจาก getBoundingClientRect) */
+const center = (page, sel) => page.evaluate(q => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
+const tap = async (page, sel) => { const [x, y] = await center(page, sel); await page.touchscreen.tap(x, y); };
+/** ลากนิ้ว: พิกัดสนาม → จอจริง */
+async function dragShot(page, from, world) {
+    const pts = await page.evaluate(([q, w]) => {
+        const P = window.SoiPlay, b = P.box, r = document.querySelector(q).getBoundingClientRect(), vw = innerWidth;
+        const x = b.x + P.scene.px(w), y = b.y + P.scene.ly(0) - 10;
+        return { a: [r.left + r.width / 2, r.top + r.height / 2], b: P.rotated ? [vw - y, x] : [x, y] };
+    }, [from, world]);
+    const cdp = await page.context().newCDPSession(page), send = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p[0], y: p[1] }] : [] });
+    await send('touchStart', pts.a); for (let i = 1; i <= 4; i++) await send('touchMove', [pts.a[0] + (pts.b[0] - pts.a[0]) * i / 4, pts.a[1] + (pts.b[1] - pts.a[1]) * i / 4]);
+    await delay(60); await send('touchEnd'); await cdp.detach();
+}
+/** เล่นด้วยนิ้ว: ส่งตัวที่พร้อม + ยิงเมื่อมีกระสุน จนจบ */
+async function fight(page, until) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < 90000) {
+        const s = await page.evaluate(() => { const P = window.SoiPlay, g = P.game; if (!g || P.state !== 'run') return { state: P.state }; const i = g.deck.findIndex((c, n) => window.SoiCore.canDeploy(g, n, 0)), f = g.B.find(u => u.x < 900); return { state: 'run', tick: g.tick, i, shots: g.shots, foe: f ? f.x : 0 }; });
+        if (s.state !== 'run' || until && s.tick >= until) return s;
+        if (s.i >= 0) await tap(page, `[data-card="${s.i}"]`); else if (s.shots > 1 && s.foe) await dragShot(page, '#soGun', s.foe);
+        await delay(90);
+    }
+    throw new Error('สู้ไม่จบใน 90 วินาที');
+}
+/** ไม่มีอะไรล้นจอ และปุ่มที่เห็นใหญ่พอ */
+async function fits(page, label) {
+    const r = await page.evaluate(() => {
+        const bad = [], W = innerWidth, H = innerHeight;
+        document.querySelectorAll('#so button').forEach(b => { if (!b.offsetParent || b.closest('.so-dists')) return; const q = b.getBoundingClientRect(); if (Math.min(q.width, q.height) < 43.5) bad.push(`${b.id || b.className || b.textContent} ${q.width.toFixed(0)}x${q.height.toFixed(0)}`); if (b.closest('#soPlay') && (q.left < -1 || q.top < -1 || q.right > W + 1 || q.bottom > H + 1)) bad.push(`ล้นจอ ${b.id || b.className}`); });
+        const hud = [...document.querySelectorAll('.so-hud > *')].map(e => e.getBoundingClientRect()); hud.forEach((a, i) => hud.slice(i + 1).forEach(b => { if (a.width && b.width && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) bad.push('HUD ทับกัน'); }));
+        return { bad, sw: document.documentElement.scrollWidth - W, play: !document.getElementById('soPlay').hidden && document.documentElement.scrollHeight - H };
+    });
+    assert.deepEqual(r.bad, [], `${label}: ${r.bad.join(', ')}`); assert.ok(r.sw <= 1, `${label}: เลื่อนแนวนอนได้ ${r.sw}px`);
+}
+
+(async () => {
+    const server = spawn(process.execPath, ['app.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, NODE_ENV: 'test', SOLO_PREVIEW: 'soi', PORT: String(PORT), MONGO_URL: '', MONGODB_URI: '', ALLOW_LEGACY_SOCKET_IDENTITY: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
+    let log = ''; server.stderr.on('data', d => { log += d; });
+    try {
+        for (let i = 0; ; i++) { try { if ((await fetch(BASE + '/solo/soi')).ok) break; } catch (e) { /* ยังไม่ขึ้น */ } if (i > 60) throw new Error('server ไม่ขึ้น ' + log.slice(-400)); await delay(250); }
+        browser = await chromium.launch();
+
+        // 1) มือถือแนวตั้ง: จอหมุนเอง ชนะ 1-1 ด้วยนิ้ว ส่งผลครั้งแรกไม่ผ่าน
+        const page = await openPage();
+        assert.equal(await page.locator('#soMBtn').count(), 0, 'ผู้เล่นทั่วไปต้องไม่มี /m');
+        await fits(page, 'หน้าหลัก 390x844'); await shot(page, 'hub-390');
+        await page.tap('.so-panel .so-btn--primary'); await page.tap('[data-go="play"]'); await waitState(page, 'run');
+        assert.equal(await page.evaluate(() => window.SoiPlay.rotated), true, 'แนวตั้งต้องหมุนสนามให้');
+        await page.waitForFunction(() => !document.getElementById('soHand').hidden, null, { timeout: 8000 }); await shot(page, 'teach-390');
+        await fits(page, 'สนามหมุน 390x844');
+        for (const n of [2, 8, 4]) { await tap(page, `[data-speed="${n}"]`); assert.equal(await page.evaluate(() => window.SoiPlay.speed), n); }
+        await fight(page, 260);
+        // พัก → รีเฟรช → กลับมาที่เดิม
+        await tap(page, '#soPause'); await waitState(page, 'pause'); await delay(300); await shot(page, 'pause-390');
+        const was = await page.evaluate(() => window.SoiPlay.game.tick);
+        await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('html.so-ready'); await waitState(page, 'pause');
+        assert.equal(await page.evaluate(() => window.SoiPlay.game.tick), was, 'รีเฟรชแล้วต้องกลับมา tick เดิม');
+        await tap(page, '[data-go="resume"]'); await waitState(page, 'run');
+        let failed = 0; await page.route('**/api/solo/soi/result', r => failed++ ? r.continue() : r.fulfill({ status: 503, contentType: 'application/json', body: '{"success":false,"retry":true}' }));
+        await fight(page);
+        const end = await page.evaluate(() => ({ state: window.SoiPlay.state, over: window.SoiPlay.game && window.SoiPlay.game.over }));
+        assert.equal(end.over, 'win', 'ต้องชนะ 1-1 ' + JSON.stringify(end));
+        await page.waitForSelector('.so-over', { timeout: 6000 }); await delay(900); await shot(page, 'win-390'); await fits(page, 'ผล 390x844');
+        await page.waitForFunction(() => window.SoiStore.pending() === 0, null, { timeout: 15000 });
+        let s = await serverState(page); assert.equal(s.data.stages['1-1'].wins, 1); assert.ok(s.data.stages['1-1'].stars >= 1 && s.data.coins > 0); assert.ok(failed >= 2, 'ต้องส่งซ้ำเอง');
+        assert.equal(await page.evaluate(() => Object.values(window.SoiStore.status)[0]), 'ok');
+
+        // 2) ปิดหน้าทันทีที่จบ ก่อนแผ่นสรุปขึ้น: ผลต้องไม่หาย
+        await tap(page, '[data-go="next"]'); await waitState(page, 'run'); await tap(page, '[data-speed="8"]');
+        await page.route('**/api/solo/soi/result', r => r.abort());
+        await fight(page); assert.equal(await page.evaluate(() => window.SoiPlay.state), 'over');
+        await page.unroute('**/api/solo/soi/result'); await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('html.so-ready');
+        await page.waitForFunction(() => window.SoiStore.pending() === 0, null, { timeout: 15000 });
+        s = await serverState(page); assert.equal(s.data.stages['1-2'].plays, 1, 'ผล 1-2 ต้องถึง server');
+        errors.splice(0, errors.length, ...errors.filter(e => !/ERR_FAILED/.test(e)));
+
+        // 3) หมุนเครื่องจริง → เลิกหมุนภาพ · สลับแท็บ → พักเอง
+        await page.evaluate(() => window.SoiUI.playStage('1-1')); await waitState(page, 'run'); await page.setViewportSize({ width: 844, height: 390 }); await delay(500);
+        assert.equal(await page.evaluate(() => window.SoiPlay.rotated), false); await fits(page, '844x390'); await fight(page, 200); await shot(page, 'battle-844');
+        await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+        await waitState(page, 'pause', 3000); await fits(page, 'พัก 844x390');
+        await page.evaluate(() => { delete document.hidden; });
+
+        // 4) ขนาดจออื่น
+        for (const [w, h] of [[640, 360], [740, 360], [360, 640]]) {
+            await page.evaluate(() => window.SoiUI.home(true)); await page.setViewportSize({ width: w, height: h }); await delay(150); await fits(page, `หน้าหลัก ${w}x${h}`); await shot(page, `hub-${w}x${h}`);
+            await page.evaluate(() => window.SoiUI.playStage('1-1')); await waitState(page, 'run'); await fight(page, 130); await fits(page, `สนาม ${w}x${h}`); await shot(page, `battle-${w}x${h}`);
+        }
+        await page.evaluate(() => window.SoiPlay.setUpright(true)); await delay(400); await fits(page, 'แนวตั้ง 360x640'); await shot(page, 'upright-360x640');
+        await page.setViewportSize({ width: 390, height: 844 }); await delay(400); await fits(page, 'แนวตั้ง 390x844'); await shot(page, 'upright-390x844');
+        await page.context().close();
+
+        // 5) เดสก์ท็อป + คีย์บอร์ด + แอดมิน
+        const desk = await openPage({ w: 1280, h: 800, desktop: true, id: admin }); assert.equal(await desk.locator('#soMBtn').count(), 1, 'แอดมินต้องมี /m'); await shot(desk, 'hub-1280');
+        await desk.evaluate(() => window.SoiUI.playStage('1-1')); await waitState(desk, 'run'); await delay(400); await desk.keyboard.press('1'); await delay(300);
+        assert.equal(await desk.evaluate(() => window.SoiPlay.game.stats.deployed), 1, 'ปุ่ม 1 ต้องส่งตัวแรก'); await desk.click('[data-card="0"]', { force: true }); await delay(2500); await fits(desk, '1280x800'); await shot(desk, 'battle-1280');
+        await desk.setViewportSize({ width: 1920, height: 1000 }); await delay(400); await fits(desk, '1920x1000'); await shot(desk, 'battle-1920');
+
+        assert.deepEqual(errors, []);
+        console.log('browser-soi-mobile: ผ่าน');
+    } finally { if (browser) await browser.close().catch(() => {}); server.kill('SIGTERM'); }
+})().catch(error => { console.error('browser-soi-mobile ไม่ผ่าน:', error.message, errors.slice(0, 4)); process.exitCode = 1; setTimeout(() => process.exit(1), 300); });

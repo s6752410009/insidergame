@@ -7,7 +7,7 @@
 (function () {
     'use strict';
     const C = window.SoiCore, D = window.SoiDefs, A = window.SoiArt;
-    const DW = 844, X0 = 48, KX = 0.748, ROOF = 127, KY = ROOF / C.ROOF_Y, SIZE = 0.8, APART = 12; // APART: ดันสองฝ่ายออกจากกันเวลาชนกัน (ภาพเท่านั้น)
+    const DW = 844, X0 = 48, KX = 0.748, ROOF = 127, KY = ROOF / C.ROOF_Y, SIZE = 0.86, APART = 12; // APART: ดันสองฝ่ายออกจากกันเวลาชนกัน (ภาพเท่านั้น)
     const reduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
     const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
     const STATUS = { burn: '#ff6a2b', chill: '#7fe0ff', root: '#ffffff', stun: '#ffe14a', fear: '#c58bff', sauce: '#ff9d2e', wet: '#4aa8ff', poison: '#c44dff', mark: '#ff3f6e' };
@@ -56,7 +56,7 @@
                 (l === 'front' ? fr : b).drawImage(im.img, r[0] * f * k, (r[1] * f - top) * k, r[2] * f * k, r[3] * f * k);
             });
             // ให้ตัวละครเด่นกว่าฉาก: กดฉากหลังลงเล็กน้อย
-            b.fillStyle = 'rgba(16,14,64,.16)'; b.fillRect(0, 0, W, H);
+            b.fillStyle = 'rgba(16,14,64,.05)'; b.fillRect(0, 0, W, H);
             if (waits.length) Promise.all(waits).then(() => { if (g && sceneKey === key) paint(); });
         }
         const IDLE = { units: 'base' };
