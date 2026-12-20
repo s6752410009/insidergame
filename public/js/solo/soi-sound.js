@@ -67,9 +67,59 @@
         ready() { tone(880, 0.1, 'sine', 0.14, 1320); }, star(i) { tone(660 * Math.pow(2, i * 4 / 12), 0.3, 'triangle', 0.25); },
         lose() { [0, -3, -7].forEach((n, i) => tone(392 * Math.pow(2, n / 12), 0.3, 'triangle', 0.2, 0, i * 0.18)); }
     };
-    /** จังหวะพื้น: กลอง + เบสสั้นๆ ตั้งล่วงหน้าทีละห้อง · level 0 ปกติ 1 บอส/รถเข็นใกล้พัง */
-    function music(level) {
-        if (!on() || !ready()) { stop(); return; }
+    // ---------- เพลง: hub / battle / boss ----------
+    // ไฟล์อยู่ใน music/ และต้องมีชื่อใน music.json · ยังไม่มี/ยังโหลดไม่เสร็จ = ใช้จังหวะสังเคราะห์ (เฉพาะตอนสู้)
+    const MUSIC = '/assets/games/solo/soi/music/', LEVEL = 0.3, FADE = 0.9, V = '?v=' + encodeURIComponent((window.SOI_BOOT || {}).build || '');
+    const tracks = {}, from = {};                  // ชื่อ → { buffer, start, end, gain } · ตำแหน่งที่เล่นค้างไว้
+    let bus = null, duckG = null, now = null, want = null, loading = false, bossAt = -99;
+    let musicOn = true; try { musicOn = localStorage.getItem('soi:music:v1') !== 'off'; } catch (e) { /* ปิดที่เก็บไว้ */ }
+    function wire() { if (bus) return; bus = ac.createGain(); bus.gain.value = LEVEL; duckG = ac.createGain(); duckG.connect(bus); bus.connect(ac.destination); }
+    /** ตัดความเงียบหัวท้ายที่ตัวเข้ารหัส mp3 เติมมา ไม่งั้นวนแล้วสะดุด */
+    function edges(b) {
+        const chans = []; for (let i = 0; i < b.numberOfChannels; i++) chans.push(b.getChannelData(i));
+        const loud = i => chans.some(d => Math.abs(d[i]) > 0.0015), max = Math.floor(b.sampleRate * 0.15); let a = 0, z = b.length - 1;
+        while (a < max && !loud(a)) a++; while (b.length - 1 - z < max && !loud(z)) z--;
+        return { start: a < max ? a / b.sampleRate : 0, end: b.length - 1 - z < max ? (z + 1) / b.sampleRate : b.duration };
+    }
+    async function loadMusic() {
+        if (loading || !musicOn) return; loading = true;
+        let list = null; try { const r = await fetch(MUSIC + 'music.json' + V); list = r.ok ? (await r.json()).tracks : null; } catch (e) { loading = false; return; }
+        for (const name of ['battle', 'hub', 'boss']) { // ทีละไฟล์ เพลงตอนสู้มาก่อน ไม่แย่งเน็ตกับภาพ
+            const t = list && list[name]; if (!t || !t.file || tracks[name]) continue;
+            try {
+                const r = await fetch(MUSIC + t.file + V); if (!r.ok) continue;
+                const data = await r.arrayBuffer(), buffer = await new Promise((ok, no) => { const p = ac.decodeAudioData(data, ok, no); if (p && p.catch) p.catch(no); }), e = edges(buffer);
+                tracks[name] = { buffer, start: t.start === undefined ? e.start : t.start, end: t.end === undefined ? e.end : t.end, gain: t.gain || 1 }; follow();
+            } catch (e) { /* ไฟล์นี้ใช้ไม่ได้: เล่นจังหวะสังเคราะห์ต่อ */ }
+        }
+    }
+    function fadeOut(p, sec) {
+        const t = ac.currentTime, len = p.t.end - p.t.start; from[p.name] = p.t.start + ((p.offset - p.t.start) + (t - p.at)) % len;
+        p.g.gain.cancelScheduledValues(t); p.g.gain.setValueAtTime(p.g.gain.value, t); p.g.gain.linearRampToValueAtTime(0.0001, t + sec); try { p.src.stop(t + sec + 0.05); } catch (e) { /* หยุดไปแล้ว */ }
+    }
+    /** ให้เพลงที่เล่นอยู่ตรงกับที่ต้องการ (เฟดสลับ) */
+    function follow() {
+        const name = on() && musicOn && want && (tracks[want] ? want : want === 'boss' && tracks.battle ? 'battle' : null);
+        if ((now ? now.name : null) === (name || null)) return;
+        if (now) { fadeOut(now, name ? FADE : 0.25); now = null; }
+        if (!name || !ready()) return;
+        wire(); beat = null; const t = tracks[name], src = ac.createBufferSource(), g = ac.createGain(), at = ac.currentTime, offset = name === 'boss' ? t.start : from[name] || t.start;
+        src.buffer = t.buffer; src.loop = true; src.loopStart = t.start; src.loopEnd = t.end; g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(t.gain, at + FADE); src.connect(g); g.connect(duckG); src.start(at, offset);
+        now = { name, src, g, t, at, offset };
+    }
+    /** 'hub' | 'battle' | 'boss' | null = หยุด · เรียกซ้ำทุกเฟรมได้ */
+    function scene(name) {
+        if (name === 'boss') bossAt = performance.now(); else if (name === 'battle' && want === 'boss' && performance.now() - bossAt < 4000) name = 'boss'; // ไม่สลับไปมาถี่ๆ
+        if (name !== want) want = name;
+        if (want && ac && on()) loadMusic();
+        follow(); if (!now && musicOn && (want === 'battle' || want === 'boss')) drums(want === 'boss'); else if (!want) beat = null;
+    }
+    const DUCK = { fire: [0.55, 0.3], boss: [0.25, 1.3], bossDie: [0.25, 1.2], slam: [0.45, 0.45], airhorn: [0.4, 0.8], lose: [0.2, 1.4], tada: [0.2, 2], train: [0.45, 0.7] };
+    function duck(name) { const d = DUCK[name]; if (!d || !now) return; const t = ac.currentTime, p = duckG.gain; p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.linearRampToValueAtTime(d[0], t + 0.04); p.setValueAtTime(d[0], t + 0.04 + d[1]); p.linearRampToValueAtTime(1, t + 0.04 + d[1] + 0.35); }
+    function setMusic(v) { musicOn = Boolean(v); try { localStorage.setItem('soi:music:v1', musicOn ? 'on' : 'off'); } catch (e) { /* จำไม่ได้ */ } if (musicOn && want) { ready(); scene(want); } else follow(); }
+    /** จังหวะสังเคราะห์: กลอง + เบสสั้นๆ ตั้งล่วงหน้าทีละห้อง · level 1 = บอส/รถเข็นใกล้พัง */
+    function drums(level) {
+        if (!on() || !ready()) { beat = null; return; }
         if (!beat) beat = { at: ac.currentTime + 0.1, n: 0 };
         const step = level ? 0.17 : 0.2, bass = [0, 0, 7, 0, 3, 3, 10, 7];
         if (beat.at < ac.currentTime) beat.at = ac.currentTime + 0.05;
@@ -81,9 +131,12 @@
             beat.n++; beat.at += step;
         }
     }
-    function stop() { beat = null; if (ac && ac.state === 'running') ac.suspend().catch(() => {}); }
-    function play(name, arg) { if (SFX[name] && on()) SFX[name](arg); }
-    function cue(name) { if (!on()) return; const a = new Audio('/static/sound/' + name + '.mp3'); a.volume = 0.3; const p = a.play(); if (p && p.catch) p.catch(() => {}); }
+    function stop() { scene(null); beat = null; }
+    document.addEventListener('visibilitychange', () => { if (document.hidden && ac && ac.state === 'running') ac.suspend().catch(() => {}); else if (!document.hidden && now && ac) ac.resume().catch(() => {}); });
+    // สวิตช์เสียงกลางเปลี่ยนจากที่อื่น: เพลงต้องเงียบตามทันที
+    setInterval(() => { if (!document.hidden && (now || want === 'hub')) { if (!on() && now) follow(); else if (on() && !now && want === 'hub' && ac) scene('hub'); } }, 400);
+    function play(name, arg) { if (SFX[name] && on()) { SFX[name](arg); duck(name); } }
+    function cue(name) { if (!on()) return; duck(name); const a = new Audio('/static/sound/' + name + '.mp3'); a.volume = 0.3; const p = a.play(); if (p && p.catch) p.catch(() => {}); }
     function haptic(p) { if (typeof window.gameHaptic === 'function') window.gameHaptic(p); }
-    window.SoiSound = { play, cue, haptic, music, stop, unlock: ready, enabled: on };
+    window.SoiSound = { play, cue, haptic, scene, stop, unlock: ready, enabled: on, setMusic, get music() { return musicOn; }, get playing() { return now ? now.name : null; }, tracks };
 })();

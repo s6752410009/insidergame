@@ -102,7 +102,10 @@
         closeSheet(true); launch(game, { runId: St.id('run'), mode: h ? 'hard' : 'campaign', stageId: id }, { title: `${id} ${S.getStage(id).title}` });
     }
     function launch(game, meta, opts) { $('soHub').hidden = true; Play.start(game, meta, opts); }
-    function home(forget) { closeSheet(true); Play.exit(forget); $('soHub').hidden = false; render(); }
+    function home(forget) { closeSheet(true); Play.exit(forget); $('soHub').hidden = false; render(); Snd.scene('hub'); }
+    root.addEventListener('pointerup', () => { if (!Play.game) { Snd.unlock(); Snd.scene('hub'); } }); // เพลงเริ่มหลังแตะครั้งแรก
+    function musicBtn() { const b = $('soMusic'); b.innerHTML = icon(Snd.music ? 'music' : 'musicOff', 24); b.setAttribute('aria-pressed', String(Snd.music)); b.setAttribute('aria-label', Snd.music ? 'ปิดเพลง' : 'เปิดเพลง'); }
+    $('soMusic').addEventListener('click', () => { Snd.setMusic(!Snd.music); musicBtn(); });
     function resumeSaved(paused) {
         const s = St.loadRun(); if (!s) { St.saveRun(null); return false; }
         const done = s.meta.runId && St.data().recent.some(r => r.runId === s.meta.runId); if (done) { St.saveRun(null); return false; } // อีกแท็บเล่นจบไปแล้ว
@@ -117,7 +120,7 @@
             ${g.relics.length ? `<div class="so-owned">${g.relics.map(id => `<span title="${D.RELICS[id].desc}">${icon(UI.relicIcon ? UI.relicIcon(D.RELICS[id]) : 'bag', 20)}${D.RELICS[id].title}</span>`).join('')}</div>` : ''}
             <button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="resume">${icon('play', 22)}เล่นต่อ</button>
             <div class="so-btnrow">${r ? `<button type="button" class="so-btn so-btn--tonal" data-go="endrun">${icon('flag', 20)}จบและเก็บคะแนน</button>` : `<button type="button" class="so-btn so-btn--tonal" data-go="restart">${icon('rotate', 20)}เริ่มใหม่</button>`}<button type="button" class="so-btn so-btn--tonal" data-go="leave">${icon('back', 20)}หน้าหลัก</button></div>
-            <div class="so-btnrow">${Play.touch && Math.min(window.innerWidth, window.innerHeight) < 600 ? `<button type="button" class="so-btn so-btn--text" data-go="upright">${icon('rotate', 20)}${up ? 'เล่นแนวนอน' : 'เล่นแนวตั้ง'}</button>` : ''}<button type="button" class="so-btn so-btn--text" data-go="sound">${Snd.enabled() ? 'ปิดเสียง' : 'เปิดเสียง'}</button></div>`, { locked: true, cls: 'so-sheet--pause' });
+            <div class="so-btnrow">${Play.touch && Math.min(window.innerWidth, window.innerHeight) < 600 ? `<button type="button" class="so-btn so-btn--text" data-go="upright">${icon('rotate', 20)}${up ? 'เล่นแนวนอน' : 'เล่นแนวตั้ง'}</button>` : ''}<button type="button" class="so-btn so-btn--text" data-go="music">${icon(Snd.music ? 'music' : 'musicOff', 20)}${Snd.music ? 'ปิดเพลง' : 'เปิดเพลง'}</button><button type="button" class="so-btn so-btn--text" data-go="sound">${Snd.enabled() ? 'ปิดเสียง' : 'เปิดเสียง'}</button></div>`, { locked: true, cls: 'so-sheet--pause' });
         void meta;
     }
     let overRun = null;
@@ -164,6 +167,7 @@
         case 'tomodes': home(false); go('modes'); break; case 'leave': home(false); break; case 'home': home(false); break;
         case 'endrun': closeSheet(true); Play.endRun(); break;
         case 'upright': Play.setUpright(!St.prefs.upright); pauseSheet(Play.game, m); break;
+        case 'music': Snd.setMusic(!Snd.music); musicBtn(); pauseSheet(Play.game, m); break;
         case 'sound': if (window.partyPlay && window.partyPlay.setSoundEnabled) window.partyPlay.setSoundEnabled(!Snd.enabled()); else $('soSound').click(); pauseSheet(Play.game, m); break;
         default: if (UI.actions[d.go]) UI.actions[d.go](b, d);
         }
@@ -174,7 +178,10 @@
     Object.defineProperty(UI, 'tabNow', { get: () => cur });
     tab({ id: 'map', title: 'ด่าน', icon: 'flag', render: mapTab });
 
-    if (window.gameCues && window.gameCues.bindToggle) window.gameCues.bindToggle($('soSound'));
+    // gameCues.js โหลดจาก layout หลังสคริปต์ของเกม จึงต้องรอให้หน้าโหลดครบก่อนผูกปุ่มเสียง
+    const bindSound = () => { if (window.gameCues && window.gameCues.bindToggle) window.gameCues.bindToggle($('soSound')); };
+    if (window.gameCues) bindSound(); else document.addEventListener('DOMContentLoaded', bindSound, { once: true });
+    musicBtn();
     document.querySelector('#soCart .so-baricon').innerHTML = icon('heart', 20);
     A.ready.then(() => {
         render(); St.flush(); St.refresh();

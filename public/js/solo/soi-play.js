@@ -275,13 +275,13 @@
         if (drag && drag.dirty) { drag.dirty = false; if (drag.pt.y > box.h - 4) { drag.aim = null; scene.setAim(null); } else aimTo(drag.pt); }
         scene.frame(Math.min(1, acc), dt * Math.min(3, Math.sqrt(speed) * (speed > 1 ? 1.1 : 1)), dt);
         hud(); teach();
-        Snd.music(g.cart / g.cartMax < 0.3 || g.B.some(u => u.boss) ? 1 : 0);
+        Snd.scene(g.over ? null : g.cart / g.cartMax < 0.3 || g.B.some(u => u.boss && !u.dead) ? 'boss' : 'battle');
         const cost = performance.now() - t0; slow = cost > 15 ? slow + 1 : Math.max(0, slow - 0.25); if (slow > 40) { slow = -400; scene.setQuality(0.72); }
         if (t - savedAt > 5000) { savedAt = t; keep(); }
     }
     function keep() { if (g && !g.over && !g.debug && meta) St.saveRun(g, meta); }
     function finish() {
-        state = 'over'; cancelDrag(); point(null); lesson = null; hud(true);
+        state = 'over'; Snd.stop(); cancelDrag(); point(null); lesson = null; hud(true);
         const result = C.result(g), win = result.win, m = meta; let preview = null;
         St.saveRun(null);
         if (!g.debug) preview = St.submit(C.exportRun(g, m.runId), result, { ranked: m.ranked, date: m.date, sendBase: m.sendBase });
@@ -301,7 +301,7 @@
         const token = ++loadToken; stop(); const o = opts || {};
         g = game; meta = m; state = 'load'; acc = 0; slow = 0; lane = St.prefs.lane === 1 && g.lanes > 1 ? 1 : 0;
         play.hidden = false; document.documentElement.classList.add('so-playing'); $('soDebugTag').hidden = !g.debug;
-        goWide(); Snd.unlock();
+        goWide(); Snd.unlock(); Snd.stop();
         lesson = g.mode === 'campaign' && g.stage.tip && !St.seen[g.stage.tip] ? { tip: g.stage.tip, hit: false } : g.dishes.length > 1 && !St.seen.swap ? { tip: 'swap' } : null;
         $('soLoad').hidden = false; $('soLoadName').textContent = o.title || g.stage.title || ''; $('soLoadArt').src = o.art || A.cardUrl(g.deck[0].id, A.lookOf(g.deck[0].evo, g.deck[0].branch));
         buildTray(); scene.setGame(g); layout(); setSpeed(ranked() ? Math.min(RANKED_SPEED, St.prefs.speed) : St.prefs.speed || 1, true);
