@@ -102,6 +102,7 @@ step('relic choice in a battle');
     const forged = JSON.parse(JSON.stringify(run)); forged.log.unshift([0, 8, 0]); const f = C.createReplay(forged); while (!f.run(5000)); assert.equal(f.error, 'rejected', 'an empty bar cannot cast'); assert.equal(C.checkRun(Object.assign({}, run, { log: [[0, 9, 0]] })), 'log');
     assert.equal(A.play(A.loadout(S.getStage('1-2')), 'expert', 'p').game.stats.casts, 0, 'skills open at 1-3');
 }
+{ const g = C.createGame(Object.assign(A.loadout(S.getStage('2-1')), { seed: 'dbg' })); assert.ok(C.act(g, 'dbgCharge')); assert.ok(g.debug && g.deck.every(c => c.charge === 100)); }
 step('card skills');
 
 // ---------- ของปลอม ----------

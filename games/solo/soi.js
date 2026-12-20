@@ -19,7 +19,7 @@ const PAUSE_BUDGET_MS = 60 * 60 * 1000; // รอบรายวัน: เว�
 const TOWER_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_SPEED = 8;                    // หน้าเว็บเร่งได้ถึง x8
 const DAILY_SECRET = process.env.SOI_DAILY_SECRET || process.env.SESSION_SECRET || 'soi-daily';
-const DEBUG_ACTIONS = ['reveal', 'unlock', 'lock', 'money', 'killall', 'spawn', 'skip', 'freeze', 'bosshp', 'relic', 'win'];
+const DEBUG_ACTIONS = ['reveal', 'unlock', 'lock', 'money', 'killall', 'spawn', 'skip', 'freeze', 'bosshp', 'relic', 'win', 'charge'];
 const RUN_ID = /^[a-z0-9-]{6,40}$/;
 
 function fail(message) { throw new Error(message); }

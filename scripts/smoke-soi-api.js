@@ -81,7 +81,7 @@ const win = (data, stageId, tag) => { for (let i = 1; i < 40; i++) { const r = r
         const price = buys.find(x => x.status === 200).json.price; st = (await a.call('GET', api + '/state')).json.data; assert.equal(st.coins, have - price); assert.equal(st.units[unit].lv, 2);
         for (const b of [{ kind: 'unit', id: 'elephant' }, { kind: 'unit', id: '__proto__' }, { kind: 'part', id: 'wheel', level: 5 }, { kind: 'coins', id: 'x' }, {}]) assert.equal((await a.call('POST', api + '/buy', b)).status, 400, JSON.stringify(b));
         assert.equal((await a.call('POST', api + '/buy', 'kind=unit', 'application/x-www-form-urlencoded')).status, 415);
-        assert.equal((await a.call('POST', api + '/equip', { deck: ['elephant'] })).status, 400); assert.equal((await a.call('POST', api + '/equip', { deck: st.deck.slice().reverse() })).status, 200);
+        assert.equal((await a.call('POST', api + '/equip', { deck: ['elephant'] })).status, 400); assert.equal((await a.call('POST', api + '/equip', { dish2: 'durian' })).status, 400, 'a locked second dish'); await bad({ seed: 'other8', log: [[0, 8, 0]] }, 'a skill with an empty bar'); assert.equal((await a.call('POST', api + '/equip', { deck: st.deck.slice().reverse() })).status, 200);
 
         // หอคอย: seed จาก server, ต้องเริ่มก่อน, ต้องใช้เวลาจริง
         const tower = (seed, runId) => body(run(st, { mode: 'tower', seed, deck: st.deck, dish: 'chilli', ability: 'airhorn' }, 'cheapUp').game, runId);
@@ -136,7 +136,7 @@ const win = (data, stageId, tag) => { for (let i = 1; i < 40; i++) { const r = r
         // /m
         assert.equal((await a.call('POST', api + '/debug', { action: 'unlock' })).status, 403, '/m is for site admins'); assert.equal((await anon.call('POST', api + '/debug', { action: 'unlock' })).status, 403);
         r = await boss.call('POST', api + '/debug', { action: 'unlock', detail: 'all' }); assert.equal(r.status, 200); assert.equal(r.json.data.debugUnlock, true);
-        assert.equal((await boss.call('POST', api + '/debug', { action: 'nope' })).status, 400);
+        assert.equal((await boss.call('POST', api + '/debug', { action: 'nope' })).status, 400); assert.equal((await boss.call('POST', api + '/debug', { action: 'charge' })).status, 200);
         const bd = r.json.data, g = C.createGame(P.buildRun(bd, { mode: 'campaign', stageId: '1-1', seed: 'admin', deck: bd.deck, dish: 'chilli', ability: 'airhorn' }).run); C.step(g); assert.ok(C.act(g, 'dbgWin', 0)); while (!g.over) C.step(g);
         r = await boss.call('POST', api + '/result', body(g, 'api-admin-1')); assert.equal(r.status, 400); assert.equal((await boss.call('GET', api + '/stats')).json.data.plays, 0);
 
