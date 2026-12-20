@@ -52,7 +52,7 @@
             const order = A.scenes.order.filter(l => set[l]), waits = [];
             order.forEach(l => {
                 const im = A.image(set[l].file), r = set[l].rect;
-                if (!im.ok) { waits.push(im.done); return; }
+                if (!im.ok) { if (!im.dead) waits.push(im.done); return; }
                 (l === 'front' ? fr : b).drawImage(im.img, r[0] * f * k, (r[1] * f - top) * k, r[2] * f * k, r[3] * f * k);
             });
             // ให้ตัวละครเด่นกว่าฉาก: กดฉากหลังลงเล็กน้อย
@@ -74,6 +74,13 @@
             let n = 0; if (tell) tell(0, jobs.length);
             return Promise.all(jobs.map(j => j.then(() => { n++; if (tell) tell(n, jobs.length); })));
         }
+        /** ไฟล์ภาพที่ด่านนี้ใช้ (ที่เหลือคืนหน่วยความจำได้) · บอสเก็บทุกช่วง */
+        function files(game) {
+            const set = A.scenes.items[game.stage.bg] || A.scenes.items.market || {}, out = Object.keys(set).map(l => set[l].file), add = (t, l) => { const e = A.entry(t, l); if (e && e.atlas) out.push(e.atlas); };
+            need(game).forEach(x => { if (D.BOSSES[x[0]]) Object.keys(A.sets.bosses[x[0]] || {}).forEach(l => add(x[0], l)); else { add(x[0], x[1]); if (D.UNITS[x[0]] && A.image(A.entry(x[0], x[1]).atlas).dead) add(x[0], 'base'); } });
+            ['s1', 's2'].forEach(l => { add('cart', l); add('gate', l); }); return out;
+        }
+        function close() { g = null; sceneKey = ''; }
         function setGame(game) { g = game; views = new Map(); parts = []; nums = []; corpses = []; rings = []; fireT = cartHit = gateHit = gateRoar = trainT = zapT = -9; aimShot = null; windV = 0; now = 0; teleLast = {}; sceneKey = ''; resize(); }
 
         // ---------- ตัวละคร ----------
@@ -403,7 +410,7 @@
         }
         /** จุดบนฉาก (css px) → ตำแหน่งโลก + เลนที่ใกล้สุด */
         function toWorld(x, y) { const wx = (x / k - X0) / KX, mid = (ly(0) + ly(1)) / 2 - 12 * k; return { x: wx, lane: g && g.lanes > 1 && y < mid ? 1 : 0 }; }
-        return { resize, setGame, preload, frame, onEvent, toWorld, setAim: o => { aimShot = o; if (o) lastAngle = o.angle; }, setLane: (n, hot) => { laneMark = n; laneHot = Boolean(hot); }, setQuality: n => { q = n; resize(); }, px, ly, shake, views: () => views, get k() { return k; }, get count() { return { parts: parts.length, nums: nums.length, views: views.size }; } };
+        return { resize, setGame, close, files, preload, frame, onEvent, toWorld, setAim: o => { aimShot = o; if (o) lastAngle = o.angle; }, setLane: (n, hot) => { laneMark = n; laneHot = Boolean(hot); }, setQuality: n => { q = n; resize(); }, px, ly, shake, views: () => views, get k() { return k; }, get count() { return { parts: parts.length, nums: nums.length, views: views.size }; } };
     }
     window.SoiScene = { create };
 })();

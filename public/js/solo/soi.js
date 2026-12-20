@@ -186,7 +186,11 @@
     if (window.gameCues) bindSound(); else document.addEventListener('DOMContentLoaded', bindSound, { once: true });
     musicBtn();
     document.querySelector('#soCart .so-baricon').innerHTML = icon('heart', 20);
-    A.ready.then(() => {
+    A.ready.then(ok => {
+        if (!ok) { // ไม่มีรายการภาพ = สนามว่างเปล่า: บอกตรงๆ แล้วให้โหลดใหม่ (รอบที่ค้างไว้ยังอยู่)
+            $('soPanels').innerHTML = `<div class="so-fail" role="alert">${icon('rotate', 44)}<b>โหลดภาพเกมไม่สำเร็จ</b><button type="button" class="so-btn so-btn--primary so-btn--xl" id="soReload">โหลดใหม่</button></div>`; $('soNav').hidden = true;
+            $('soReload').addEventListener('click', () => location.reload()); document.documentElement.classList.add('so-failed'); return;
+        }
         render(); St.flush(); St.refresh();
         const resumed = St.hasSavedRun() && resumeSaved(true); // รีเฟรชกลางศึก: กลับเข้าสนามเดิมแบบพักไว้
         document.documentElement.classList.add('so-ready'); void resumed;

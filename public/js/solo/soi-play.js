@@ -241,7 +241,7 @@
         case 'shrine': if (e.owner === 1) { Snd.play('up'); banner('ยึดศาลได้แล้ว', '', 'is-good', 1200); } else if (e.owner === -1) banner('ผียึดศาล', '', 'is-bad', 1200); break;
         case 'sale': Snd.play('ui'); break; case 'steal': Snd.play('no'); break;
         case 'floor': Snd.play('combo'); banner(g.mode === 'tower' ? `ผ่านชั้น ${e.n}` : `ผ่านยก ${e.n}`, '', 'is-good', 1300); break;
-        case 'stage': buildTray(); scene.resize(box.w, box.h); hooks.stage && hooks.stage(g); scene.preload(g); break;
+        case 'stage': buildTray(); A.release(scene.files(g)); scene.resize(box.w, box.h); hooks.stage && hooks.stage(g); scene.preload(g); break;
         }
     }
 
@@ -325,7 +325,8 @@
         g = game; meta = m; state = 'load'; acc = 0; slow = 0; lane = St.prefs.lane === 1 && g.lanes > 1 ? 1 : 0;
         play.hidden = false; document.documentElement.classList.add('so-playing'); $('soDebugTag').hidden = !g.debug;
         goWide(); Snd.unlock(); Snd.stop();
-        lesson = nextLesson();
+        keep(); // เก็บรอบไว้ก่อนโหลดภาพ: แอปถูกปิดระหว่างโหลดก็ยังกลับมาเล่นต่อได้
+        lesson = nextLesson(); A.revive(); A.release(scene.files(g));
         $('soLoad').hidden = false; $('soLoadName').textContent = o.title || g.stage.title || ''; $('soLoadArt').src = o.art || A.cardUrl(g.deck[0].id, A.lookOf(g.deck[0].evo, g.deck[0].branch));
         buildTray(); scene.setGame(g); layout(); setSpeed(ranked() ? Math.min(RANKED_SPEED, St.prefs.speed) : St.prefs.speed || 1, true);
         const limit = new Promise(ok => setTimeout(ok, 15000));
@@ -336,12 +337,13 @@
         else if (o.paused || document.hidden) { state = 'run'; scene.frame(1, 0, 0); pause(); }
         else { state = 'run'; const tw = Object.keys(g.tw).find(k => D.TWISTS[k]); banner(g.stage.title || (g.mode === 'tower' ? `ชั้น ${g.floor}` : `ยก ${g.floor}`), tw && D.TWISTS[tw].title !== g.stage.title ? D.TWISTS[tw].title : '', '', 1500); keep(); }
     }
-    function stop() { cancelAnimationFrame(raf); clearTimeout(overTimer); cancelDrag(); point(null); Snd.stop(); g = null; meta = null; state = 'idle'; lesson = null; $('soBanner').classList.remove('show'); }
+    function stop() { cancelAnimationFrame(raf); clearTimeout(overTimer); cancelDrag(); point(null); Snd.stop(); scene.close(); A.cancel(); g = null; meta = null; state = 'idle'; lesson = null; $('soBanner').classList.remove('show'); }
     /** ออกไปหน้าหลัก · forget = ทิ้งรอบที่ค้างด้วย */
     function exit(forget) { if (forget) St.saveRun(null); else keep(); loadToken++; stop(); play.hidden = true; document.documentElement.classList.remove('so-playing'); root.classList.remove('so-rot', 'so-port', 'so-land', 'so-desk', 'so-short'); leaveWide(); }
 
     let resizeT = 0; const again = () => { layout(); clearTimeout(resizeT); resizeT = setTimeout(layout, 260); };
     window.addEventListener('resize', again); window.addEventListener('orientationchange', again); if (window.visualViewport) window.visualViewport.addEventListener('resize', again);
+    window.addEventListener('online', () => { if (g) { A.revive(); layout(); } });
     document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state === 'run') pause(); else keep(); Snd.stop(); } });
     window.addEventListener('pagehide', keep); window.addEventListener('blur', () => { if (drag) cancelDrag(); });
     // กันหน้าเลื่อน/ซูมระหว่างสู้
