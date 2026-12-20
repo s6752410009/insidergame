@@ -318,7 +318,7 @@
         const cost = performance.now() - t0; slow = cost > 15 ? slow + 1 : Math.max(0, slow - 0.25); if (slow > 40) { slow = -400; scene.setQuality(0.72); }
         if (t - savedAt > 5000) { savedAt = t; keep(); }
     }
-    function keep() { if (g && !g.over && !g.debug && meta) St.saveRun(g, meta); }
+    function keep() { if (g && !g.over && !g.debug && meta) { meta.floor = g.floor; St.saveRun(g, meta); } }
     function finish() {
         state = 'over'; Snd.stop(); cancelDrag(); point(null); lesson = null; hud(true);
         const result = C.result(g), win = result.win, m = meta; let preview = null;
