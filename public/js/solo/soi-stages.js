@@ -35,10 +35,10 @@
     // K = ความแกร่งของศัตรูต่อด่าน · มาจาก scripts/soi-autoplayer.js tune
     const K = [
         0.9, 1, 0.96, 1.25, 1.1, 0.97, 1.1, 2.1, 2.05, 1.25,
-        1.15, 1.15, 1.39, 1.27, 1.85, 1.77, 2.11, 2.19, 1.12, 1.94,
-        2.65, 1.81, 2.21, 1.45, 2.82, 2.33, 3.1, 2.33, 1.59, 2.76,
-        2.72, 2.25, 2.48, 2.72, 2.05, 2.48, 2.72, 2.25, 1.54, 3.3,
-        3, 4.39, 4.39, 3.99, 7.77, 3.99, 2.48, 3.84, 3.63, 4.22
+        1.15, 1.15, 1.39, 1.27, 1.85, 1.77, 2.11, 2.19, 1.12, 2.08,
+        2.65, 1.81, 1.95, 1.45, 2.82, 2.33, 3.1, 2.33, 1.59, 2.76,
+        2.72, 2.25, 2.48, 2.72, 2.05, 2.48, 2.72, 2.25, 1.45, 3.3,
+        3, 4.39, 4.39, 3.99, 6.46, 3.99, 2.48, 3.84, 3.63, 2.74
     ];
 
     const G = function (t, n) { return { t: t, n: n }; };
@@ -159,18 +159,19 @@
         wave(r, theme, b * 0.9, 0, false).concat(wave(r, second, b * 0.7, 9 * HZ, Boolean(tw.twoside))).forEach(function (s) { loop.push(s); });
         const order = function (l) { return l.map(function (s, i) { s.i = i; return s; }).sort(function (x, y) { return x.at - y.at || x.i - y.i; }); };
         return {
-            id: o.id, index: -1, district: 0, title: o.title, boss: Boolean(o.boss), lanes: 2, k: o.k, base: o.base, bg: pick(r, DISTRICTS).bg, tw: tw, time: 240, bounty: 1, bossK: o.bossK, roar: !o.boss, money: 130, incomeK: 1.15,
+            id: o.id, index: -1, district: 0, title: o.title, boss: Boolean(o.boss), lanes: 2, k: o.k, base: o.base, bg: pick(r, DISTRICTS).bg, tw: tw, time: o.time || 240, bounty: 1, bossK: o.bossK, roar: !o.boss, money: 130, incomeK: 1.15,
             spawns: order(spawns), loop: { from: (5 + o.waves * 9) * HZ, every: 19 * HZ, spawns: order(loop), grow: 0.1 }, surges: [{ at: 0.5, spawns: parse('0:runner*2@w 1:shade*2@w') }], goals: [], fx: null, el: null, hard: false
         };
     }
     const TOWER_MAX = 50, DAILY_ROUNDS = 5;
-    const TOWER = { k0: 1.1, grow: 1.19, bossK: 0.5 };
+    // ชั้นละราวนาทีเดียวและยากขึ้นเร็ว: คนเก่งจบรอบใน 10-15 นาที
+    const TOWER = { k0: 1, grow: 1.36, bossK: 0.4, waves: 3, base: 380, time: 130 };
     function towerFloor(seed, n, hash) {
         const r = rng(hash(seed + '|floor|' + n)), boss = n % 5 === 0 ? D.BOSS_IDS[(hash(seed + '|boss') + n / 5) % D.BOSS_IDS.length] : null;
         let k = TOWER.k0; for (let i = 1; i < n; i++) k *= TOWER.grow;
-        return randomStage(r, { id: 'floor-' + n, title: 'ชั้น ' + n, boss: boss, k: k, base: 560, budget: 2.6 + Math.min(5, n * 0.22), waves: 4, bossK: TOWER.bossK });
+        return randomStage(r, { id: 'floor-' + n, title: 'ชั้น ' + n, boss: boss, k: k, base: TOWER.base, budget: 2.6 + Math.min(5, n * 0.22), waves: TOWER.waves, time: TOWER.time, bossK: TOWER.bossK });
     }
-    const DAILY = { k0: 1.3, grow: 1.6, bossK: 0.42 };
+    const DAILY = { k0: 1.3, grow: 1.54, bossK: 0.42 };
     function dailySetup(seed, h) {
         const r = rng(h ^ 0x2545F491), deck = [], pool = D.UNIT_IDS.slice();
         const need = [['turtle', 'monitor', 'pangolin', 'goat', 'betta'], ['dog', 'squirrel', 'cat', 'goat', 'bat'], ['macaque', 'gecko', 'hornbill', 'cobra'], ['otter', 'rooster', 'civet', 'frog'], ['crow', 'bat', 'mongoose', 'cat', 'pigeon']];

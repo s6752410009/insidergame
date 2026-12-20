@@ -11,7 +11,7 @@
 })(typeof self !== 'undefined' ? self : this, function (D, C, S) {
     'use strict';
     const HZ = C.HZ, abs = Math.abs, max = Math.max, min = Math.min;
-    const EXPERT = { every: 6, jitter: 3, delay: 5, slip: 0, aim: 0, notice: 1, lanes: true, orders: true, cannon: true, ability: true, upgrade: true, counter: true, swap: true, cast: true };
+    const EXPERT = { every: 6, jitter: 3, delay: 5, slip: 0, aim: 0, notice: 1, lanes: true, orders: true, cannon: true, ability: true, upgrade: true, counter: true, swap: true, cast: true, heed: true };
 
     // น้ำหนักการตัดสินใจ · หาจาก scripts/soi-autoplayer.js learn
     const W = { fore: 0.11, el: 0.576, aa: 0.48, lack: 0.9, bare: 0.6, splash: 0.08, costExp: 0.25, dangerExp: 0.15, waitMax: 16, waitCost: 0.03, rnd: 0.2, upNeed: 180, saveNeed: 7, dangerR: 1.1, dangerX: 151, charge: 1.5, retreat: 0.55, hold: 0.51, hurt: 0.5, shot0: 0.9, shot1: 1.4, shot2: 5, needK: 1.15, ordGap: 30, smart: 0, div: 1, castWait: 12 };
@@ -30,6 +30,7 @@
         const queue = [], seen = {}, w = Object.assign({}, W, o.w || {});
         let next = 10, saving = false, lastOrder = -99, dodging = false;
 
+        const H = function (k) { return o.heed === true || o.heed === k; };
         function field(g) { // ภาพรวมสนามต่อเลน (2 = ข้างหลังตอนโดนล้อม)
             const L = [0, 1, 2].map(function () { return { us: 0, foe: 0, front: g.cartX, foeFront: C.FIELD, n: 0, m: 0, air: 0, armour: 0, tank: 0, back: 0, el: { spicy: 0, sweet: 0, sour: 0 }, shot: 0, under: 0, heal: 0 }; });
             g.A.forEach(function (u) { if (u.still || u.escort || u.ride) return; const l = L[u.rear ? 2 : u.lane], p = bodyPower(u); l.us += p; l.n++; if (!u.rear && u.x > l.front) l.front = u.x; l.tank += u.hp * (FRONT[u.T.role] || 0); if (u.range > 90) l.back++; if (u.T.role === 'healer') l.heal++; });
@@ -74,6 +75,7 @@
             if (!n) return 0;
             const t = g.train;
             if (t && t.warn > 0 && t.warn < 60) { let a = 0; g.A.forEach(function (u) { if (u.lane === 0 && !u.air && !u.rear && u.x > t.x0 - 60 && u.x < t.x1 + 20) a++; }); if (a) return g.A.some(function (u) { return u.lane === 0 && u.x > t.x0; }) ? 3 : 2; }
+            if (H('hold') && g.fx.windIn > 0 && g.fx.windIn < o.delay + o.every + 20 && g.fx.windNext < 0 && g.A.filter(function (u) { return !u.still && u.kbRes < 0.8; }).length >= 2) return 2; // เกาะให้แน่นก่อนลมพัดสวน
             if (g.tw.survive) return us > foe * 1.6 ? 0 : 2;
             if (foe > 0 && us < foe * w.retreat && front > g.cartX + 330) return 3;
             if (g.order === 3 && us < foe * 0.95 && front > g.cartX + 130) return 3;
@@ -107,6 +109,7 @@
                     if (u.boss) v += g.teles.some(function (t) { return t.src === u.id; }) ? 1 : 0.5;
                     s += v;
                 }
+                if (H('wire') && g.wires && !g.wires.cool && c.lane === 1 && c.x >= g.wires.x0 && c.x <= g.wires.x1) g.units.forEach(function (u) { if (!u.dead && u.lane === 1 && !u.still && u.x >= g.wires.x0 && u.x <= g.wires.x1) s += u.side ? 0.9 : -0.6; });
                 if (k !== g.dishI) s *= 0.97;
                 if (s > score) { score = s; best = c; pick = k; }
             }
@@ -197,7 +200,7 @@
             const close = g.B.filter(function (u) { return !u.fort && u.x < g.cartX + 260 && u.x > g.cartX - 260; });
             let threat = 0; close.forEach(function (u) { threat += bodyPower(u); });
             let us = 0, low = 0, n = 0; g.A.forEach(function (u) { if (u.still || u.escort) return; n++; us += bodyPower(u); if (u.hp < u.maxHp * 0.55) low++; });
-            if (boss && (a === 'airhorn' || a === 'neon')) { if (g.teles.some(function (t) { return t.kind === 'overload'; })) return say(g, 'ability', 0); if (boss.poise > boss.T.poise * 0.55) return say(g, 'ability', 0); }
+            if (boss && (a === 'airhorn' || a === 'neon')) { if (g.teles.some(function (t) { return t.kind === 'overload' || t.open && boss.guard > 0 && boss.poise + g.ability.poise * D.GUARD.gain >= boss.T.poise; })) return say(g, 'ability', 0); if (boss.poise > boss.T.poise * 0.55) return say(g, 'ability', 0); }
             if (a === 'airhorn' || a === 'neon') return (threat > us * 0.7 && threat > 60 * g.pow || g.B.length >= 8) && say(g, 'ability', 0);
             if (a === 'feast') return low >= 3 && say(g, 'ability', 0);
             if (a === 'rush') return g.deck.filter(function (c) { return c.cd > 30; }).length >= 3 && g.money < g.cap * 0.6 && say(g, 'ability', 0);

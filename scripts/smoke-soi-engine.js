@@ -105,6 +105,61 @@ step('relic choice in a battle');
 { const g = C.createGame(Object.assign(A.loadout(S.getStage('2-1')), { seed: 'dbg' })); assert.ok(C.act(g, 'dbgCharge')); assert.ok(g.debug && g.deck.every(c => c.charge === 100)); }
 step('card skills');
 
+// ---------- เปลี่ยนเฟสบอส: ข้ามไม่ได้ ท่าเปิดเฟสขึ้นเตือนเสมอ และขัดได้ ----------
+D.BOSS_IDS.forEach(id => D.BOSSES[id].phases.slice(1).forEach(p => { assert.ok(p.moves.some(m => m.id === p.open), id + ' opens with its own move'); assert.ok(['cut', 'lane', 'tank', 'ice', 'hold'].includes(p.answer) && p.hint, id); }));
+{
+    /** เรียกบอสมากลางสนาม ตีแรงเกินจริงทุก tick */
+    const duel = (id, mode) => {
+        const g = C.createGame(Object.assign(A.loadout(S.getStage('5-2')), { seed: 'boss' + id, off: ['pick'] })), out = [];
+        C.act(g, 'dbgSpawn', D.ENEMY_IDS.length + D.BOSS_IDS.indexOf(id)); const b = g.B.find(u => u.boss); b.x = b.homeX = 520;
+        for (let i = 0; i < 4000 && !b.dead && !g.over; i++) {
+            g.money = 600; g.cart = g.cartMax; if (i % 20 === 0) { C.act(g, 'deploy', (i / 20) % g.deck.length); C.act(g, 'dbgKill'); } if (i < 260) { C.step(g); out.push(...g.events); continue; }
+            b.hp = Math.min(b.hp, (D.BOSSES[id].phases[b.phase + 1] || { at: 0 }).at * b.maxHp + 1); if (mode === 'cut' && b.guard > 0 && g.teles.some(t => t.open)) { g.abilityT = 0; g.ability = D.ABILITIES.airhorn; C.act(g, 'ability', 0); } C.step(g); out.push(...g.events);
+        }
+        return { g, b, out };
+    };
+    D.BOSS_IDS.forEach(id => {
+        const { out } = duel(id), n = D.BOSSES[id].phases.length, ph = out.filter(e => e.t === 'phase'), end = out.filter(e => e.t === 'guardEnd' && e.n > 1);
+        assert.deepEqual(ph.map(e => e.n), Array.from({ length: n - 1 }, (_, i) => i + 2), id + ': no phase is skipped, however hard the hit'); assert.equal(end.length, n - 1, id); end.forEach(e => assert.notEqual(e.how, 'time', id + ': the opening move always comes'));
+        ph.forEach(e => assert.ok(out.some(t => t.t === 'tele' && t.open && t.kind === e.move && t.ticks >= D.GUARD.tele), id + ' shows ' + e.move));
+    });
+    const cut = duel('cable', 'cut'); assert.ok(cut.out.some(e => e.t === 'guardEnd' && e.how === 'break') && cut.g.stats.breaks > 0 && !cut.out.some(e => e.t === 'overload'), 'one horn during the warning cancels the attack');
+}
+step('boss phases');
+
+// ---------- ลม ไฟดับ สายไฟ: มีทางแก้ที่เห็นผล ----------
+{
+    const run = (id, off, until, act) => { const g = C.createGame(Object.assign(A.loadout(S.getStage(id)), { seed: 'tw', off: ['pick'].concat(off) })), ev = []; while (g.tick < until && !g.over) { g.money = 600; g.cart = g.cartMax; if (g.tick % 25 === 0) for (let i = 0; i < 6; i++) C.act(g, 'deploy', i + 10 * (i % 2)); if (act) act(g); C.step(g); ev.push(...g.events); } return { g, ev }; };
+    const loose = run('2-4', [], 1500), tight = run('2-4', [], 1500, g => { if (g.fx.windIn && g.fx.windNext < 0 && g.order !== 2) C.act(g, 'order', 2); });
+    assert.ok(loose.g.stats.blownOurs > 0 && tight.g.stats.blownOurs < loose.g.stats.blownOurs / 2, 'holding braces against the gust'); assert.ok(tight.ev.some(e => e.t === 'brace'));
+    const warns = loose.ev.filter(e => e.t === 'warn' && e.kind === 'wind'), gusts = loose.ev.filter(e => e.t === 'wind').slice(1); assert.ok(gusts.length); gusts.forEach((e, i) => assert.equal(e.v, warns[i].v, 'the forecast is true'));
+    const shoot = g => { if (g.shots && g.wires && !g.wires.cool && g.B.some(u => u.lane === 1 && u.x > g.wires.x0 && u.x < g.wires.x1)) { const a = C.solveAim(g, 1, (g.wires.x0 + g.wires.x1) / 2); if (a) C.act(g, 'fire', C.encodeFire(a.angle, a.power)); } };
+    const w = run('3-1', [], 1500, shoot); assert.ok(w.g.stats.zaps > 0 && w.ev.some(e => e.t === 'zap' && e.shot) && w.ev.some(e => e.t === 'wireReady'), 'shooting the wires sets them off, then they recharge');
+}
+{ // ไอน้ำ: ม่านบังตา ผีในม่านเห็นแค่ประชิด
+    let fog = false, blind = 0, far = 0; const st = S.getStage('3-4'), g = C.createGame(Object.assign(A.loadout(st), { seed: 'fog', dish: 'chilli', dish2: 'ice' })), bot = A.PROFILES.expert('fog');
+    while (!g.over) { bot.tick(g); C.step(g); g.zones.forEach(z => { if (z.kind === 'steam') fog = true; }); g.B.forEach(u => { if (u.blind > 1 && u.range > 90) { blind++; const v = u.tgt && g.A.find(w => w.id === u.tgt); if (v && u.wind === 1 && Math.abs(v.x - u.x) > 200) far++; } }); }
+    assert.ok(fog && g.stats.steams > 0, 'chill on fire leaves a steam cloud'); assert.equal(far, 0, 'nobody shoots far from inside it');
+}
+step('wind, wires, steam');
+
+// ---------- หอคอย: รอบหนึ่งจบใน 10-15 นาที และพักแล้วเล่นต่อได้ทุกชั้น ----------
+{
+    const mins = [], mid = l => l.slice().sort((a, b) => a - b)[l.length >> 1]; let g0 = null;
+    for (let i = 0; i < 16; i++) { const g = A.play(A.ranked('tower', 'tower-' + i, i), 'expert', 'tower-' + i).game; mins.push(g.tick / C.HZ / 60); if (!g0 && g.floorsWon >= 5) g0 = g; }
+    assert.ok(mid(mins) >= 7 && mid(mins) <= 15, 'tower median ' + mid(mins).toFixed(1) + ' min');
+    const full = JSON.parse(JSON.stringify(C.exportRun(g0, 'tower-rest-1'))), end = C.result(g0); let floors = 0; // พักที่ทุกชั้น: สร้างใหม่จาก log ถึงตรงนั้น แล้วเล่นต่อ ต้องจบเหมือนเดิม
+    for (const k of full.log.filter(a => a[1] === C.ACTIONS.relic).map(a => a[0])) {
+        const g = C.createGame(full); let i = 0; const go = until => { while (!g.over && (g.tick < until || g.offer)) { while (i < full.log.length && full.log[i][0] === g.tick && (g.tick < until || full.log[i][1] === C.ACTIONS.relic)) { assert.ok(C.act(g, full.log[i][1], full.log[i][2])); i++; } if (!g.offer) C.step(g); else if (g.tick >= until) return; } };
+        go(k); const saved = JSON.parse(JSON.stringify(C.exportRun(g, 'tower-rest-1'))), h = C.createGame(saved); let j = 0;
+        while (h.tick < g.tick || j < saved.log.length) { while (j < saved.log.length && saved.log[j][0] === h.tick) { assert.ok(C.act(h, saved.log[j][1], saved.log[j][2])); j++; } if (h.tick < g.tick) C.step(h); }
+        assert.equal(C.snapshot(h), C.snapshot(g)); for (; !h.over;) { while (i < full.log.length && full.log[i][0] === h.tick) { assert.ok(C.act(h, full.log[i][1], full.log[i][2])); i++; } if (!h.over) C.step(h); }
+        assert.deepEqual(C.result(h), end); floors++;
+    }
+    assert.ok(floors >= 5);
+}
+step('tower length and resting');
+
 // ---------- ของปลอม ----------
 const day = new Date('2026-12-20T05:00:00Z'), ctx = { now: day };
 const fresh = P.normalize(null), campaign = (data, stageId, seed, bot) => A.play(P.buildRun(data, { mode: 'campaign', stageId, seed, deck: data.deck, dish: 'chilli', ability: 'airhorn' }).run, bot || 'expert', seed);
@@ -128,16 +183,16 @@ const concurrency = (async () => {
     assert.ok(refused.length && refused.every(x => x.reason.status === 503 && x.reason.retry)); assert.ok(crowd.some(x => x.status === 'fulfilled'));
     let late = 0, last = Date.now(); const beat = setInterval(() => { late = Math.max(late, Date.now() - last - 5); last = Date.now(); }, 5);
     const big = daily(soi._internal.dailySeed('2026-12-20')), run = C.exportRun(A.play(big, 'expert', big.seed).game, 'run-big001'); last = Date.now(); late = 0;
-    const open = P.normalize(Object.assign({}, fresh, { daily: { open: { date: '2026-12-20', runId: 'run-big001', at: day.getTime() } } }));
+    const open = P.normalize(Object.assign({}, fresh, { daily: { open: { date: '2026-12-20', runId: 'run-big001', at: day.getTime(), seed: big.seed } } }));
     await soi.verifyResult(open, run, { now: new Date(day.getTime() + 3600000), playerId: 'big' }); clearInterval(beat); assert.ok(late < 80, 'checking a long run leaves the server responsive, worst gap ' + late + ' ms');
 
     // ---------- รายวัน ----------
     const seed = soi._internal.dailySeed('2026-12-20'), idle = C.exportRun(A.play(daily(seed), 'idle', seed).game, 'run-daily1'), at = ms => ({ now: new Date(day.getTime() + ms) });
-    const withOpen = (date, when) => P.normalize(Object.assign({}, fresh, { daily: { open: { date, runId: 'run-daily1', at: when } } }));
+    const withOpen = (date, when) => P.normalize(Object.assign({}, fresh, { daily: { open: { date, runId: 'run-daily1', at: when, seed: soi._internal.dailySeed(date) } } }));
     rejects(() => soi.recordResult(fresh, idle, at(0)), 'a run needs a start'); rejects(() => soi.recordResult(withOpen('2026-12-20', day.getTime()), idle, at(1000)), 'too fast');
     rejects(() => soi.recordResult(withOpen('2026-12-20', day.getTime()), Object.assign({}, idle, { runId: 'run-daily9' }), at(600000)), 'practice waits for the ranked run');
     const done = soi.recordResult(withOpen('2026-12-20', day.getTime()), idle, at(600000)); assert.equal(done.lastResult.ranked, true); assert.equal(done.daily.streak, 1);
-    assert.equal(soi.recordResult(withOpen('2026-12-20', day.getTime()), idle, at(75 * 60000)).daily.last.late, true);
+    assert.equal(soi.recordResult(withOpen('2026-12-20', day.getTime()), idle, at(77 * 60000)).daily.last.late, true);
     // เริ่ม 23:55 จบ 00:05 เวลาไทย: ยังนับเป็นของวันที่เริ่ม · วันก่อนหน้านั้นหมดเวลา
     const eve = Date.parse('2026-12-20T16:55:00Z'); assert.equal(P.bangkokDate(new Date(eve)), '2026-12-20'); assert.equal(P.bangkokDate(new Date(eve + 600000)), '2026-12-21');
     const over = soi.recordResult(withOpen('2026-12-20', eve), idle, { now: new Date(eve + 600000) }); assert.equal(over.lastResult.ranked, true); assert.equal(over.daily.lastDate, '2026-12-20');
@@ -173,7 +228,7 @@ const concurrency = (async () => {
 
     const sweep = (kind, n, filter) => { const out = execFileSync(process.execPath, [path.join(__dirname, 'soi-autoplayer.js'), 'ablate', kind, String(n || 0), filter || ''], { encoding: 'utf8' }); return /(\d+) tested, (\d+) without effect: ?(.*)/.exec(out); };
     if (FULL) ['combos', 'clans', 'rules', 'relics', 'skills', 'twists', 'bosses', 'dishes', 'abilities', 'modifiers'].forEach(k => { const m = sweep(k); console.log(`  ${k}: ${m[1]} tested, without effect: ${m[3] || 'none'}`); assert.equal(m[2], '0', k + ': ' + m[3]); });
-    else { assert.equal(sweep('combos', 100, 'freeze,flambe,shatter')[2], '0', 'dish combos matter'); assert.equal(sweep('placebo', 40, 'placebo 3')[2], '1', 'the test rejects a placebo'); }
+    else { assert.equal(sweep('combos', 100, 'freeze,flambe,shatter')[2], '0', 'dish combos matter'); assert.equal(sweep('combos', 200, 'steam')[2], '0', 'steam matters'); assert.equal(sweep('placebo', 40, 'placebo 3')[2], '1', 'the test rejects a placebo'); }
     step('ablation');
     console.log('soi engine: ok');
 })();

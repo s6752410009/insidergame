@@ -11,7 +11,7 @@
     'use strict';
 
     const RECENT_KEEP = 80, SWAP_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
-    const COINS = { star: 75, hardStar: 90, replay: 8, hardReplay: 14, towerFloor: 7, towerCap: 130, dailyRanked: 70, dailyCap: 70, mission: 40, missionAll: 60, achievement: 25, dayCap: 320 };
+    const COINS = { star: 75, hardStar: 90, replay: 8, hardReplay: 14, towerFloor: 12, towerCap: 130, dailyRanked: 70, dailyCap: 70, mission: 40, missionAll: 60, achievement: 25, dayCap: 320 };
     const TOTAL_KEYS = ['deployed', 'lost', 'killed', 'combos', 'shots', 'shellHits', 'recovered', 'trainKills', 'staggers', 'healed', 'dodged', 'interrupts'];
     const START_UNITS = ['dog', 'cat', 'macaque', 'turtle'];
     /** [ตัว, ได้เมื่อผ่านด่าน, ราคา] · ราคา 0 = ได้ฟรีทันทีที่ผ่าน */
@@ -253,7 +253,7 @@
         ach('combo20', 'ครัวระเบิด', 'คอมโบ 20 ครั้งในรอบเดียว', function (d, r) { return r.stats.combos >= 20; }), ach('comboAll', 'สูตรครบเล่ม', 'ทำคอมโบครบ 8 แบบ', function (d) { return count(d.kinds) >= 8; }),
         ach('gunner', 'มือปืนรถเข็น', 'ยิงโดน 300 ตัว', total('shellHits', 300)), ach('train10', 'รอรถไฟ', 'ให้รถไฟทับผี 25 ตัว', total('trainKills', 25)),
         ach('police', 'ตำรวจซอย', 'ทวงเงินคืนจากโจร 500', total('recovered', 500)), ach('poise', 'ผลักเสาไฟ', 'ทำบอสเสียหลัก 20 ครั้ง', total('staggers', 20)), ach('cut', 'ขัดจังหวะ', 'ตัดท่าบอส 10 ครั้ง', total('interrupts', 10)),
-        ach('tower5', 'ชั้นลอย', 'ขึ้นหอคอย 5 ชั้น', function (d) { return d.tower.bestFloor >= 5; }), ach('tower15', 'กลางหมอก', 'ขึ้นหอคอย 15 ชั้น', function (d) { return d.tower.bestFloor >= 15; }), ach('tower25', 'ยอดหอคอย', 'ขึ้นหอคอย 25 ชั้น', function (d) { return d.tower.bestFloor >= 25; }),
+        ach('tower5', 'ชั้นลอย', 'ขึ้นหอคอย 5 ชั้น', function (d) { return d.tower.bestFloor >= 5; }), ach('tower15', 'กลางหมอก', 'ขึ้นหอคอย 10 ชั้น', function (d) { return d.tower.bestFloor >= 10; }), ach('tower25', 'ยอดหอคอย', 'ขึ้นหอคอย 15 ชั้น', function (d) { return d.tower.bestFloor >= 15; }),
         ach('relics', 'นักสะสมของขลัง', 'เคยใช้ของขลัง 20 ชิ้น', function (d) { return count(d.relics) >= 20; }), ach('bestiary', 'สมุดภาพผี', 'ปราบครบทั้ง 18 ชนิด', function (d) { return D.ENEMY_IDS.every(function (id) { return d.foes[id]; }); }),
         ach('bosses', 'ไม่มีบอสเหลือ', 'ล้มบอสครบ 6', function (d) { return count(d.bosses) >= 6; }), ach('family', 'ครอบครัวใหญ่', 'มีครบ 24 ตัว', function (d) { return count(d.units) >= 24; }),
         ach('evolve', 'โตเต็มวัย', 'วิวัฒนาการครั้งที่สอง', function (d) { return D.UNIT_IDS.some(function (id) { return d.units[id] && d.units[id].evo >= 2; }); }), ach('max', 'สุดยอดพี่ใหญ่', 'ตัวหนึ่งเลเวลเต็ม', function (d) { return D.UNIT_IDS.some(function (id) { return d.units[id] && d.units[id].lv >= D.LEVEL_MAX; }); }),
