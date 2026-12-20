@@ -133,6 +133,7 @@
     "smoke:solo:soi:save": "node scripts/smoke-soi-save.js",
     "smoke:solo:soi:save:browser": "node scripts/browser-soi-save.js",
     "soi:keep-engine": "node scripts/keep-soi-engine.js",
+    "smoke:solo:soi:art": "node scripts/smoke-soi-art.js",
     "smoke:solo:soi:api": "SOLO_PREVIEW=soi node scripts/smoke-soi-api.js",
     "smoke:solo:soi:browser": "node scripts/browser-soi-mobile.js",
     "smoke:solo:traffic:save": "node scripts/browser-traffic-save.js",

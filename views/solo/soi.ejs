@@ -33,11 +33,11 @@
                     <button type="button" class="so-hudbtn" id="soPause" aria-label="พักเกม"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
                     <div class="so-bar so-bar--cart" id="soCart"><span class="so-baricon" aria-hidden="true"></span><span class="so-track"><i id="soCartFill"></i></span><b id="soCartN"></b></div>
                     <div class="so-clock" role="timer" aria-label="เวลา"><b id="soTime"></b></div>
-                    <div class="so-bar so-bar--foe" id="soFoe"><span class="so-foewrap"><em id="soFoeName"></em><span class="so-track"><i id="soFoeFill"></i></span><span class="so-poise" hidden><i id="soPoise"></i></span><span class="so-rage"><i id="soRage"></i></span></span><span class="so-baricon" id="soFoeIcon" aria-hidden="true"></span></div>
+                    <div class="so-bar so-bar--foe" id="soFoe"><span class="so-foewrap"><em id="soFoeName"></em><span class="so-track"><i id="soFoeFill"></i><span id="soNotch"></span></span><span class="so-poise" hidden><i id="soPoise"></i></span><span class="so-rage"><i id="soRage"></i></span></span><span class="so-baricon" id="soFoeIcon" aria-hidden="true"></span></div>
                     <div class="so-speeds" id="soSpeeds" role="group" aria-label="ความเร็วเกม"><% [1, 2, 4, 8].forEach(function (n) { %><button type="button" data-speed="<%= n %>" aria-pressed="false" aria-label="เร็ว <%= n %> เท่า">×<%= n %></button><% }) %></div>
                     <% if (isSiteAdmin) { %><button type="button" class="so-hudbtn so-m" id="soMBtn" aria-label="เครื่องมือแอดมิน">/m</button><% } %>
                 </div>
-                <div class="so-info"><div class="so-goals" id="soGoals"></div><div class="so-status" id="soStatus"></div></div>
+                <div class="so-info"><div class="so-goals" id="soGoals"></div><div class="so-status" id="soStatus"></div><div class="so-wind" id="soWind" hidden></div></div>
                 <div class="so-next" id="soNext" aria-label="ผีที่กำลังมา"></div>
                 <div class="so-lanes" id="soLanes" role="group" aria-label="เลือกเลน" hidden></div>
                 <button type="button" class="so-swap" id="soSwap" hidden></button>

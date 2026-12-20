@@ -148,7 +148,7 @@
     function relicSheet(g) {
         const hp = Math.ceil(100 * g.cart / g.cartMax), noFix = g.m.noRepair ? 'ซ่อมไม่ได้' : g.cart >= g.cartMax ? 'เลือดเต็มแล้ว' : '';
         const pick = g.offer || [], camp = g.mode === 'campaign' || g.mode === 'hard', fits = id => camp && C.relicFit && C.relicFit(g, id) === 2;
-        sheet(`<div class="so-relichead"><h2>${camp ? g.picks > 1 ? 'ใกล้ชนะแล้ว!' : 'ได้ของขลัง!' : `ผ่าน${g.mode === 'daily' ? 'ยก' : 'ชั้น'} ${g.floor}`}</h2><b>เลือก 1 อย่าง</b></div><div class="so-relics">${pick.map((id, i) => { const r = D.RELICS[id]; return `<button type="button" data-relic="${i}" data-tier="${r.tier}" style="--i:${i}">${fits(id) ? '<u>เข้ากับทีม</u>' : ''}<span>${icon(UI.relicIcon ? UI.relicIcon(r) : 'bag', 34)}</span><b>${r.title}</b><em>${relicText(g, id)}</em></button>`; }).join('')}<button type="button" data-relic="3" data-tier="0" ${noFix ? 'disabled' : ''}><span>${icon('heal', 34)}</span><b>ซ่อมรถเข็น</b><em>${noFix || `${hp}% → ${Math.min(100, hp + 30)}%`}</em></button></div>`, { locked: true, guard: true, cls: 'so-sheet--relic' });
+        sheet(`<div class="so-relichead"><h2>${camp ? g.picks > 1 ? 'ใกล้ชนะแล้ว!' : 'ได้ของขลัง!' : `ผ่าน${g.mode === 'daily' ? 'ยก' : 'ชั้น'} ${g.floor}`}</h2><b>เลือก 1 อย่าง</b></div><div class="so-relics">${pick.map((id, i) => { const r = D.RELICS[id]; return `<button type="button" data-relic="${i}" data-tier="${r.tier}" style="--i:${i}">${fits(id) ? '<u>เข้ากับทีม</u>' : ''}<span>${icon(UI.relicIcon ? UI.relicIcon(r) : 'bag', 34)}</span><b>${r.title}</b><em>${relicText(g, id)}</em></button>`; }).join('')}<button type="button" data-relic="3" data-tier="0" ${noFix ? 'disabled' : ''}><span>${icon('heal', 34)}</span><b>ซ่อมรถเข็น</b><em>${noFix || `${hp}% → ${Math.min(100, hp + 30)}%`}</em></button></div>${g.mode === 'tower' ? `<button type="button" class="so-btn so-btn--tonal so-rest" data-go="home">${icon('pause', 20)}พักไว้ก่อน</button>` : ''}`, { locked: true, guard: true, cls: 'so-sheet--relic' });
     }
     Play.on({ pause: pauseSheet, over: overSheet, offer: relicSheet });
 
@@ -188,7 +188,11 @@
     if (window.gameCues) bindSound(); else document.addEventListener('DOMContentLoaded', bindSound, { once: true });
     musicBtn();
     document.querySelector('#soCart .so-baricon').innerHTML = icon('heart', 20);
-    A.ready.then(() => {
+    A.ready.then(ok => {
+        if (!ok) { // ไม่มีรายการภาพ = สนามว่างเปล่า: บอกตรงๆ แล้วให้โหลดใหม่ (รอบที่ค้างไว้ยังอยู่)
+            $('soPanels').innerHTML = `<div class="so-fail" role="alert">${icon('rotate', 44)}<b>โหลดภาพเกมไม่สำเร็จ</b><button type="button" class="so-btn so-btn--primary so-btn--xl" id="soReload">โหลดใหม่</button></div>`; $('soNav').hidden = true;
+            $('soReload').addEventListener('click', () => location.reload()); document.documentElement.classList.add('so-failed'); return;
+        }
         render(); St.flush(); St.refresh().then(() => UI.tell());
         const resumed = St.hasSavedRun() && resumeSaved(true); // รีเฟรชกลางศึก: กลับเข้าสนามเดิมแบบพักไว้
         if (window.SOI_BOOT && window.SOI_BOOT.old && !St.hasSavedRun() && scrim.hidden) { location.reload(); return; } // เครื่องเกมรุ่นก่อนมีไว้เล่นศึกที่ค้างเท่านั้น

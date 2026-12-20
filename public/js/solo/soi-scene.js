@@ -25,7 +25,7 @@
         const c = fx.getContext('2d'), b = bg.getContext('2d'), fr = front.getContext('2d');
         const shadow = blob('#0a0a30', 32, 0.2);
         let laneMark = -1, laneHot = false, W = 0, H = 0, dpr = 1, q = 1, k = 1, top = 0, g = null, now = 0, real = 0, shakeT = 0, shakeP = 0, flashT = 0, aimShot = null, hidden = false, size = SIZE;
-        let views = new Map(), parts = [], nums = [], corpses = [], rings = [], fireT = -9, cartHit = -9, gateHit = -9, gateRoar = -9, trainT = -9, zapT = -9, windV = 0, trainX = 0, teleLast = {};
+        let views = new Map(), parts = [], nums = [], corpses = [], rings = [], fireT = -9, cartHit = -9, gateHit = -9, gateRoar = -9, trainT = -9, zapT = -9, trainX = 0, teleLast = {};
         const p = {}, list = [];
 
         // ---------- ขนาดและฉาก ----------
@@ -52,7 +52,7 @@
             const order = A.scenes.order.filter(l => set[l]), waits = [];
             order.forEach(l => {
                 const im = A.image(set[l].file), r = set[l].rect;
-                if (!im.ok) { waits.push(im.done); return; }
+                if (!im.ok) { if (!im.dead) waits.push(im.done); return; }
                 (l === 'front' ? fr : b).drawImage(im.img, r[0] * f * k, (r[1] * f - top) * k, r[2] * f * k, r[3] * f * k);
             });
             // ให้ตัวละครเด่นกว่าฉาก: กดฉากหลังลงเล็กน้อย
@@ -74,7 +74,14 @@
             let n = 0; if (tell) tell(0, jobs.length);
             return Promise.all(jobs.map(j => j.then(() => { n++; if (tell) tell(n, jobs.length); })));
         }
-        function setGame(game) { g = game; views = new Map(); parts = []; nums = []; corpses = []; rings = []; fireT = cartHit = gateHit = gateRoar = trainT = zapT = -9; aimShot = null; windV = 0; now = 0; teleLast = {}; sceneKey = ''; resize(); }
+        /** ไฟล์ภาพที่ด่านนี้ใช้ (ที่เหลือคืนหน่วยความจำได้) · บอสเก็บทุกช่วง */
+        function files(game) {
+            const set = A.scenes.items[game.stage.bg] || A.scenes.items.market || {}, out = Object.keys(set).map(l => set[l].file), add = (t, l) => { const e = A.entry(t, l); if (e && e.atlas) out.push(e.atlas); };
+            need(game).forEach(x => { if (D.BOSSES[x[0]]) Object.keys(A.sets.bosses[x[0]] || {}).forEach(l => add(x[0], l)); else { add(x[0], x[1]); if (D.UNITS[x[0]] && A.image(A.entry(x[0], x[1]).atlas).dead) add(x[0], 'base'); } });
+            ['s1', 's2'].forEach(l => { add('cart', l); add('gate', l); }); return out;
+        }
+        function close() { g = null; sceneKey = ''; }
+        function setGame(game) { g = game; views = new Map(); parts = []; nums = []; corpses = []; rings = []; fireT = cartHit = gateHit = gateRoar = trainT = zapT = -9; aimShot = null; now = 0; teleLast = {}; sceneKey = ''; resize(); }
 
         // ---------- ตัวละคร ----------
         function view(u) {
@@ -116,6 +123,7 @@
             v.x = x; v.y = y - lift * k; v.h = e && e.anims.idle ? -e.anims.idle[0][5] / e.scale * K : 70 * K; v.w = e && e.anims.idle ? e.anims.idle[0][2] / e.scale * K : 40; v.seen = now;
             if (u.under) { mound(x, y); return; }
             const ghost = u.hide > 0 || (u.side && g.fx.dark && !u.boss && u.lit <= 0);
+            if (u.side && g.fx.dark && u.lit > 0 && !u.boss) { c.globalAlpha = 0.42; const r = v.h * 0.8; c.drawImage(glow('#ffb84a'), x - r, y - v.h / 2 - r, r * 2, r * 2); c.globalAlpha = 1; }
             const sw = v.w * 0.92; c.globalAlpha = ghost ? 0.25 : 0.75; c.drawImage(shadow, x - sw / 2, y - sw * 0.11, sw, sw * 0.22); c.globalAlpha = 1;
             if (u.elite) { c.globalAlpha = 0.75; const r = v.h * 0.75; c.drawImage(glow('#ff1f3d'), x - r, y - v.h / 2 - r, r * 2, r * 2); c.globalAlpha = 1; }
             if (u.boss && u.stagger > 0) { c.globalAlpha = 0.5; const r = v.h * 0.7; c.drawImage(glow('#ffe14a'), x - r, y - v.h / 2 - r, r * 2, r * 2); c.globalAlpha = 1; }
@@ -126,10 +134,17 @@
             A.draw(c, src, r, x + kick, y - lift * k, K, flip, 1, sq);
             if (u.hurtT > 0 && !ghost) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.5 * u.hurtT / 4; A.draw(c, src, r, x + kick, y - lift * k, K, flip, 1, sq); c.globalCompositeOperation = 'source-over'; }
             c.globalAlpha = 1;
+            if (ghost && u.side && g.fx.dark && u.hide <= 0) { const ey = y - lift * k - v.h * 0.64, ex = x + p.face * v.w * 0.12, er = 2.6 * k; c.fillStyle = '#ffe14a'; c.beginPath(); c.arc(ex - 5 * k, ey, er, 0, TAU); c.arc(ex + 5 * k, ey, er, 0, TAU); c.fill(); }
+            if (u.boss && u.guard > 0) shield(x, y - v.h * 0.5, Math.max(v.w, v.h) * 0.62, u.guard);
             if (u.fuse > 0 && Math.floor(now * 12) % 2) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.6; A.draw(c, e, r, x, y - lift * k, K, flip); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; }
             bar(u, v); status(u, v);
         }
         function mound(x, y) { c.fillStyle = '#2a2470'; c.beginPath(); c.ellipse(x, y - 2 * k, 24 * k, 9 * k, 0, 0, TAU); c.fill(); c.fillStyle = '#5a4fc0'; for (let i = 0; i < 5; i++) { c.beginPath(); c.arc(x + (i - 2) * 9 * k, y - (5 + 4 * Math.abs(Math.sin(now * 9 + i))) * k, 5 * k, 0, TAU); c.fill(); } }
+        /** โล่บอสตอนเปลี่ยนช่วง: โดมหกเหลี่ยมใส กะพริบถี่ขึ้นก่อนหมด */
+        function shield(x, y, r, left) {
+            const a = left < 40 && Math.floor(now * 8) % 2 ? 0.45 : 1; c.globalAlpha = 0.16 * a; c.fillStyle = '#7fb4ff'; c.strokeStyle = '#d6e6ff'; c.lineWidth = 3 * k; c.lineJoin = 'round';
+            c.beginPath(); for (let i = 0; i < 6; i++) { const t = i / 6 * TAU + Math.PI / 6; c[i ? 'lineTo' : 'moveTo'](x + Math.cos(t) * r, y + Math.sin(t) * r * 1.06); } c.closePath(); c.fill(); c.globalAlpha = 0.9 * a; c.stroke(); c.globalAlpha = 1;
+        }
         function bar(u, v) {
             if (u.boss || u.fort && u.hp >= u.maxHp) return;
             const f = clamp(u.hp / u.maxHp, 0, 1), sh = u.shield > 0 ? clamp(u.shield / u.maxHp, 0.08, 1) : 0;
@@ -139,7 +154,17 @@
             c.fillStyle = u.side ? '#ff3f7a' : '#35c8ff'; if (f > 0.02) { c.beginPath(); c.roundRect(x, y, w * f, h, h / 2); c.fill(); }
             if (sh) { c.fillStyle = '#ffffff'; c.beginPath(); c.roundRect(x, y - h * 0.75, w * Math.min(1, sh), h * 0.6, h / 2); c.fill(); }
         }
+        /** หมอกไอน้ำ: ทับตัวละครแบบโปร่ง จางในวินาทีสุดท้าย */
+        function clouds() {
+            for (let i = 0; i < g.zones.length; i++) {
+                const z = g.zones[i]; if (z.kind !== 'steam') continue; const r = z.r * KX * k, y = ly(z.lane) - 26 * k, f = Math.min(1, z.t / 20); c.globalAlpha = 0.34 * f;
+                for (let j = 0; j < 5; j++) { const s = r * (0.62 + 0.1 * Math.sin(now * 1.3 + j * 2)), x = px(z.x) + (j - 2) * r * 0.36 + Math.sin(now * 0.8 + j) * 5 * k; c.drawImage(glow('#ffffff'), x - s, y - s * 0.72 - (j % 2) * 10 * k, s * 2, s * 1.3); }
+            }
+            c.globalAlpha = 1;
+        }
         function status(u, v) {
+            if (u.blind > 0) { c.globalAlpha = 1; c.fillStyle = '#ffffff'; c.font = `700 ${17 * k}px "Chakra Petch",sans-serif`; c.textAlign = 'center'; c.fillText('?', v.x + Math.sin(now * 4 + u.id) * 4 * k, v.y - v.h - 10 * k); }
+            if (u.veil > 0) { c.globalAlpha = 0.65; c.strokeStyle = '#ffffff'; c.lineWidth = 2 * k; c.setLineDash([6 * k, 5 * k]); c.beginPath(); c.ellipse(v.x, v.y - v.h * 0.5, v.w * 0.58, v.h * 0.58, 0, 0, TAU); c.stroke(); c.setLineDash([]); }
             const mid = v.y - v.h * 0.5;
             if (u.burn > 0) for (let i = 0; i < 3; i++) { const t = (now * 2.4 + i * 0.33 + u.id * 0.1) % 1; c.globalAlpha = 1 - t; c.fillStyle = i % 2 ? '#ffd23a' : '#ff6a2b'; c.beginPath(); c.arc(v.x + (i - 1) * v.w * 0.22, v.y - v.h * (0.2 + t * 0.6), (5 - 3.5 * t) * k, 0, TAU); c.fill(); }
             if (u.chill > 0) { c.globalAlpha = 0.85; c.strokeStyle = STATUS.chill; c.lineWidth = 1.8 * k; for (let i = 0; i < 2; i++) { const a = now + i * 2, sx = v.x + (i ? 1 : -1) * v.w * 0.26, s = 5 * k; c.beginPath(); for (let j = 0; j < 3; j++) { const q2 = a + j * TAU / 6; c.moveTo(sx - Math.cos(q2) * s, mid - Math.sin(q2) * s); c.lineTo(sx + Math.cos(q2) * s, mid + Math.sin(q2) * s); } c.stroke(); } }
@@ -226,6 +251,7 @@
             for (let i = 0; i < g.zones.length; i++) {
                 const z = g.zones[i], x = px(z.x), y = ly(z.lane), r = z.r * KX * k, f = Math.min(1, z.t / 20);
                 if (z.kind === 'flare') { c.globalAlpha = 0.34 * f; c.drawImage(glow('#ffd98a'), x - r, y - r * 0.9, r * 2, r * 1.5); }
+                else if (z.kind === 'steam') continue; // วาดทับตัวละครใน clouds()
                 else if (z.kind === 'fruit') { c.globalAlpha = 1; shotDraw('fruit', x, y - (9 + Math.abs(Math.sin(now * 3)) * 4) * k, 0, 1); }
                 else { c.globalAlpha = 0.72 * f; c.fillStyle = z.kind === 'mud' ? '#4a2f8a' : '#1fc3e8'; c.beginPath(); c.ellipse(x, y + 2 * k, Math.max(14 * k, r), 7 * k, 0, 0, TAU); c.fill(); }
             }
@@ -233,7 +259,7 @@
             if (g.shrine) shrineDraw();
             if (g.train) railDraw();
             if (g.esc) { const x = px(g.esc.x), w = g.esc.r * KX * k, warn = g.esc.warn > 0; c.globalAlpha = warn ? 0.75 : 0.35; c.fillStyle = warn ? '#ffc21a' : '#7f8cff'; for (let l = 0; l < g.lanes; l++) { const y = ly(l); for (let i = -2; i <= 2; i++) { const o = ((now * (warn ? 2 : 0.8) + i * 0.2) % 1) * 12 * k; c.beginPath(); c.moveTo(x + i * w * 0.4 - 8 * k, y + (l ? -6 : 6) * k + (l ? o : -o)); c.lineTo(x + i * w * 0.4, y + (l ? 4 : -4) * k + (l ? o : -o)); c.lineTo(x + i * w * 0.4 + 8 * k, y + (l ? -6 : 6) * k + (l ? o : -o)); c.fill(); } } c.globalAlpha = 1; }
-            if (g.wire) strip(g.wire.x0, g.wire.x1, 1, 1 - g.wire.warn / 30, '#ffe14a', true);
+            if (g.wire) strip(g.wire.x0, g.wire.x1, 1, 1 - g.wire.warn / 44, '#ffe14a', true);
             if (g.lock) { const y = ly(g.lock.lane); c.globalAlpha = 0.5; c.fillStyle = '#e11d33'; for (let x = 0; x < W; x += 26 * k) { c.beginPath(); c.moveTo(x, y + 8 * k); c.lineTo(x + 10 * k, y - 10 * k); c.lineTo(x + 18 * k, y - 10 * k); c.lineTo(x + 8 * k, y + 8 * k); c.fill(); } c.globalAlpha = 1; }
             for (let i = 0; i < g.teles.length; i++) { const t = g.teles[i]; if (t.cut) continue; if (t.kind === 'cloak' || t.kind === 'spawn' || t.kind === 'shortchange' || t.kind === 'passengers' || t.kind === 'mannequin' || t.kind === 'army' || t.kind === 'surge') continue; strip(t.x0, t.x1, t.lane, 1 - t.t / t.n, t.kind === 'tidecall' ? '#2f8cff' : '#ff2340', true); }
             for (let i = 0; i < g.B.length; i++) { const u = g.B[i]; if (u.fuse > 0) { const x = px(u.x), r = 105 * KX * k; c.globalAlpha = 0.3; c.fillStyle = '#ff2340'; c.beginPath(); c.ellipse(x, ly(u.lane), r, r * 0.2, 0, 0, TAU); c.fill(); c.globalAlpha = 1; } }
@@ -263,11 +289,25 @@
         function stalls(alpha) { const e = A.sprite('snack', 'base'); for (let i = 0; i < g.stalls.length; i++) { const s = g.stalls[i], x = px(s.px + (s.x - s.px) * alpha), y = ly(0) - 8 * k; if (e) { c.drawImage(shadow, x - 34 * k, y - 6 * k, 68 * k, 14 * k); const l = e.anims.walk || e.anims.idle; A.draw(c, e, l[loop(l.length, 8)], x, y, k * 0.8, s.dir < 0); } } }
         function weather() {
             const f = g.fx;
-            if (f.flood > 0 || f.floodWarn > 0) { const a = f.flood > 0 ? 1 : 0.35, y = ly(0) - (f.flood > 0 ? 22 : 4) * k; c.globalAlpha = 0.5 * a + 0.1; c.fillStyle = '#2a7cf0'; c.beginPath(); c.moveTo(0, H); for (let x = 0; x <= W + 12; x += 12) c.lineTo(x, y + Math.sin(x / (26 * k) + now * 3) * 3 * k); c.lineTo(W, H); c.fill(); c.globalAlpha = 0.8 * a; c.strokeStyle = '#bfe6ff'; c.lineWidth = 2 * k; c.beginPath(); for (let x = 0; x <= W + 12; x += 12) c.lineTo(x, y + Math.sin(x / (26 * k) + now * 3) * 3 * k); c.stroke(); c.globalAlpha = 1; }
+            if (f.flood > 0 || f.floodWarn > 0) { const a = f.flood > 0 ? 1 : 0.35, y = ly(0) - (f.flood > 0 ? 22 : 4) * k; c.globalAlpha = 0.5 * a + 0.1; c.fillStyle = f.foul > 0 ? '#7a2fd6' : '#2a7cf0'; c.beginPath(); c.moveTo(0, H); for (let x = 0; x <= W + 12; x += 12) c.lineTo(x, y + Math.sin(x / (26 * k) + now * 3) * 3 * k); c.lineTo(W, H); c.fill(); c.globalAlpha = 0.8 * a; c.strokeStyle = '#bfe6ff'; c.lineWidth = 2 * k; c.beginPath(); for (let x = 0; x <= W + 12; x += 12) c.lineTo(x, y + Math.sin(x / (26 * k) + now * 3) * 3 * k); c.stroke(); c.globalAlpha = 1; }
+            if (f.foul > 0) { // น้ำของพญาเลน: ดูดเข้าหาตัวมัน
+                const bo = g.B.find(u => u.boss && !u.dead), bx = px(bo ? bo.x : 980), y = ly(0) - 8 * k; c.strokeStyle = '#e3c8ff'; c.lineWidth = 3 * k; c.lineCap = c.lineJoin = 'round';
+                for (let i = 0; i < 8; i++) { const t = (now * 0.45 + i / 8) % 1, x = t * bx; c.globalAlpha = 0.75 * Math.sin(t * Math.PI); c.beginPath(); c.moveTo(x - 6 * k, y - 6 * k); c.lineTo(x, y); c.lineTo(x - 6 * k, y + 6 * k); c.stroke(); } c.globalAlpha = 1;
+            }
+            if (g.wires) cable(g.wires);
             if (f.dark) darkness();
             if (f.rain || g.frogRain > 0) { c.strokeStyle = 'rgba(170,205,255,.5)'; c.lineWidth = 1.3 * k; c.beginPath(); const n = reduced.matches ? 14 : 46; for (let i = 0; i < n; i++) { const x = ((i * 97.3 + now * 60) % (W + 60)) - 20, y = ((i * 53.7 + now * 620 * k) % (H + 30)) - 20; c.moveTo(x, y); c.lineTo(x - 4 * k, y + 15 * k); } c.stroke(); }
-            if (windV) { c.strokeStyle = 'rgba(220,230,255,.42)'; c.lineWidth = 2 * k; c.lineCap = 'round'; c.beginPath(); for (let i = 0; i < 7; i++) { const t = ((now * (0.35 + Math.abs(windV) * 0.3) + i / 7) % 1), x = (windV > 0 ? t : 1 - t) * (W + 160) - 80, y = H * (0.18 + (i * 0.37 % 0.5)); c.moveTo(x, y); c.quadraticCurveTo(x + 30 * k, y - 6 * k, x + 58 * k, y); } c.stroke(); }
+            const windV = f.wind || 0; if (windV) { c.strokeStyle = 'rgba(220,230,255,.42)'; c.lineWidth = 2 * k; c.lineCap = 'round'; c.beginPath(); for (let i = 0; i < 7; i++) { const t = ((now * (0.35 + Math.abs(windV) * 0.3) + i / 7) % 1), x = (windV > 0 ? t : 1 - t) * (W + 160) - 80, y = H * (0.18 + (i * 0.37 % 0.5)); c.moveTo(x, y); c.quadraticCurveTo(x + 30 * k, y - 6 * k, x + 58 * k, y); } c.stroke(); }
             if (f.heat && g.lanes > 1) { const y = ly(1), gr = c.createLinearGradient(0, y - 50 * k, 0, y); gr.addColorStop(0, 'rgba(255,90,40,0)'); gr.addColorStop(1, `rgba(255,90,40,${0.3 + 0.1 * Math.sin(now * 3)})`); c.fillStyle = gr; c.fillRect(0, y - 50 * k, W, 54 * k); }
+        }
+        /** สายไฟบนหลังคา: มีไฟ = เหลืองมีประกาย, หมดไฟ = เทา + แถบชาร์จกลับ · เล็งใส่แล้วสว่าง */
+        function cable(w) {
+            const a = px(w.x0), z = px(w.x1), y = ly(1) - 62 * k, live = !w.cool, hot = live && aimShot && aimShot.lane === 1 && aimShot.x >= w.x0 - 20 && aimShot.x <= w.x1 + 20, sag = t => y + Math.sin(t * Math.PI) * 12 * k;
+            c.lineCap = 'round'; c.strokeStyle = '#2a2f55'; c.lineWidth = 5 * k; c.beginPath(); [a, z].forEach(x => { c.moveTo(x, ly(1)); c.lineTo(x, y - 8 * k); }); c.stroke();
+            const line = (t1, col, lw) => { c.strokeStyle = col; c.lineWidth = lw * k; c.beginPath(); for (let i = 0; i <= 16; i++) { const t = i / 16 * t1; c[i ? 'lineTo' : 'moveTo'](a + (z - a) * t, sag(t)); } c.stroke(); };
+            if (hot) { c.globalAlpha = 0.3; c.fillStyle = '#ffe14a'; c.fillRect(a, y, z - a, ly(1) - y); c.globalAlpha = 1; line(1, '#ffffff', 7); }
+            line(1, live ? '#ffd23a' : '#9aa1c4', 3.5); if (!live) line(1 - w.cool / w.max, '#c9a23a', 3.5);
+            else { const t = (now * 0.7) % 1, x = a + (z - a) * t, yy = sag(t), r = 12 * k; c.drawImage(glow('#ffe14a'), x - r, yy - r, r * 2, r * 2); }
         }
         let mask = null, mc = null;
         function darkness() { // แผ่นมืดความละเอียดต่ำ เจาะรูตรงที่มีไฟ
@@ -275,7 +315,7 @@
             mc.globalCompositeOperation = 'source-over'; mc.clearRect(0, 0, w, h); mc.fillStyle = 'rgba(6,5,34,.62)'; mc.fillRect(0, 0, w, h); mc.globalCompositeOperation = 'destination-out';
             const hole = (x, y, r) => mc.drawImage(glow('#ffffff'), (x - r) * s, (y - r) * s, r * 2 * s, r * 2 * s);
             hole(px(g.cartX + 70), ly(0) - 40 * k, 190 * k); if (g.lanes > 1) hole(px(g.cartX + 70), ly(1) - 30 * k, 150 * k); hole(px(1000), ly(0) - 60 * k, 100 * k);
-            g.zones.forEach(z => { if (z.kind === 'flare') hole(px(z.x), ly(z.lane) - 30 * k, z.r * 1.3 * k); }); g.shells.forEach(o => hole(px(o.x), sy(o.y), 60 * k));
+            g.zones.forEach(z => { if (z.kind === 'flare') hole(px(z.x), ly(z.lane) - 30 * k, z.r * 1.3 * k); }); g.units.forEach(u => { if (!u.dead && u.burn > 0) { const v = views.get(u.id); if (v) hole(v.x, v.y - v.h * 0.5, 70 * k); } }); g.shells.forEach(o => hole(px(o.x), sy(o.y), 60 * k));
             c.drawImage(mask, 0, 0, W, H);
         }
 
@@ -365,8 +405,11 @@
             case 'phase': { const w = views.get(e.id); if (w) { w.phaseT = now; w.look = 'p' + e.n; A.load(w.type, w.look); } ring(v.x, v.y - v.h / 2, 160 * k, '#ff3f7a', false, 0.7); shake(0.5, 7); break; }
             case 'stagger': { word(v.x, v.y - v.h - 12 * k, 'เสียหลัก!', '#ffe14a', true); burst(v.x, v.y - v.h * 0.6, 14, ['#ffe14a', '#ffffff'], 200, 6); shake(0.3, 5); break; }
             case 'train': trainT = now; trainX = e.x; shake(0.8, 4); break;
-            case 'zap': zapT = now; for (let i = 0; i < 6; i++) burst(px(e.x0 + (e.x1 - e.x0) * (i + 0.5) / 6), ly(1) - 12 * k, 4, ['#ffe14a', '#ffffff'], 130, 4); break;
-            case 'wind': windV = e.v; break;
+            case 'blown': if (e.fall) word(v.x, v.y - v.h, 'ตก!', '#d6e6ff', true); burst(v.x, v.y - v.h * 0.4, 5, ['#d6e6ff', '#ffffff'], 130, 3); break;
+            case 'brace': ring(v.x, v.y - v.h * 0.45, 26 * k, '#9fd0ff', false, 0.3); break;
+            case 'guardEnd': if (e.how === 'break') { word(v.x, v.y - v.h - 14 * k, 'โล่แตก!', '#ffe14a', true); burst(v.x, v.y - v.h * 0.5, 24, ['#d6e6ff', '#7fb4ff', '#ffffff'], 260, 7); ring(v.x, v.y - v.h * 0.5, 120 * k, '#d6e6ff', false, 0.5); shake(0.4, 7); } break;
+            case 'wireReady': burst(px((e.x0 + e.x1) / 2), ly(1) - 56 * k, 8, ['#ffe14a', '#ffffff'], 120, 4); break;
+            case 'zap': zapT = now; if (e.shot) { flashT = 0.18; shake(0.3, 6); } for (let i = 0; i < 6; i++) burst(px(e.x0 + (e.x1 - e.x0) * (i + 0.5) / 6), ly(1) - 12 * k, 4, ['#ffe14a', '#ffffff'], 130, 4); break;
             case 'swap': burst(px(g.cartX) + 30 * k, ly(0) - 110 * k, 8, [A.DISH_COLOR[e.dish], '#ffffff'], 110, 4); break;
             case 'upgrade': upT = now; word(px(g.cartX) + 10 * k, ly(0) - 150 * k, e.title, '#ffd23a', true); for (let i = 0; i < 2; i++) ring(px(g.cartX), ly(0) - 50 * k, (90 + i * 60) * k, '#ffd23a', false, 0.5 + i * 0.12); burst(px(g.cartX), ly(0) - 70 * k, 16, ['#ffe14a', '#ffffff', '#ff5fb0'], 190, 5); break;
             case 'gun': { const K = k * CART_K, x0 = px(g.cartX) + GUN[0] * K, y0 = sy(0) + GUN[1] * K, x1 = v.x || px(e.x), y1 = v.id ? v.y - v.h * 0.45 : ly(e.lane) - 26 * k; gunT = now; gunA = Math.atan2(y1 - y0, x1 - x0); for (let i = 0; i < (e.n || 1); i++) shots2.push({ x0: x0 + Math.cos(gunA) * 34 * K, y0: y0 + Math.sin(gunA) * 34 * K, x1, y1: y1 + (i ? 9 * k : 0), t: -i * 0.06 }); break; }
@@ -376,7 +419,7 @@
             case 'recall': ring(v.x, v.y - v.h * 0.4, 46 * k, '#7fe8ff'); burst(v.x, v.y - v.h * 0.4, 8, ['#7fe8ff', '#ffffff'], 140, 4); break;
             case 'pounce': case 'slash': case 'gulp': burst(v.x, v.y - v.h * 0.5, 8, ['#ffffff', '#ffe14a'], 190, 4); ring(v.x, v.y - v.h * 0.5, 34 * k, '#ffffff', false, 0.25); break;
             case 'surgeWave': shake(0.35, 6); for (let i = 0; i < 2; i++) ring(px(980), ly(0) - 70 * k, (200 + i * 80) * k, '#ff3f7a', false, 0.6); break;
-            case 'stage': views.clear(); corpses = []; windV = 0; if (sceneKey !== g.stage.bg) paint(); break;
+            case 'stage': views.clear(); corpses = []; if (sceneKey !== g.stage.bg) paint(); break;
             }
         }
         const gateNum = { id: 3, x: 0, y: 0, h: 0, num: null }; let splats = [], bolts = [], shots2 = [];
@@ -396,14 +439,14 @@
             let i = 0; for (; i < list.length && list[i].lane === 1; i++) drawUnit(list[i], alpha);
             gateDraw(); cartDraw();
             for (; i < list.length; i++) drawUnit(list[i], alpha);
-            trainPass(); projectiles(alpha); splatDraw(dt); weather(); effects(dt); aimDraw();
+            clouds(); trainPass(); projectiles(alpha); splatDraw(dt); weather(); effects(dt); aimDraw();
             if (now - zapT < 0.35 && g.tw.wires) { c.strokeStyle = '#fff7b0'; c.lineWidth = 2.5 * k; c.beginPath(); const a = px(g.tw.wires.x0), z = px(g.tw.wires.x1), y = ly(1) - 16 * k; for (let x = a; x < z; x += 12 * k) c.lineTo(x, y + (Math.random() - 0.5) * 24 * k); c.stroke(); }
             if (flashT > 0) { flashT -= rdt; c.globalAlpha = clamp(flashT * 2, 0, 0.5); c.fillStyle = '#ff9ae0'; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
             if (shakeT > 0) { shakeT -= rdt; const a = shakeP * k * Math.max(0, Math.min(1, shakeT * 4)); wrap.style.transform = shakeT > 0 ? `translate3d(${(Math.sin(real * 71) * a).toFixed(1)}px,${(Math.cos(real * 83) * a * 0.6).toFixed(1)}px,0)` : ''; }
         }
         /** จุดบนฉาก (css px) → ตำแหน่งโลก + เลนที่ใกล้สุด */
         function toWorld(x, y) { const wx = (x / k - X0) / KX, mid = (ly(0) + ly(1)) / 2 - 12 * k; return { x: wx, lane: g && g.lanes > 1 && y < mid ? 1 : 0 }; }
-        return { resize, setGame, preload, frame, onEvent, toWorld, setAim: o => { aimShot = o; if (o) lastAngle = o.angle; }, setLane: (n, hot) => { laneMark = n; laneHot = Boolean(hot); }, setQuality: n => { q = n; resize(); }, px, ly, shake, views: () => views, get k() { return k; }, get count() { return { parts: parts.length, nums: nums.length, views: views.size }; } };
+        return { resize, setGame, close, files, preload, frame, onEvent, toWorld, setAim: o => { aimShot = o; if (o) lastAngle = o.angle; }, setLane: (n, hot) => { laneMark = n; laneHot = Boolean(hot); }, setQuality: n => { q = n; resize(); }, px, ly, shake, views: () => views, get k() { return k; }, get count() { return { parts: parts.length, nums: nums.length, views: views.size }; } };
     }
     window.SoiScene = { create };
 })();

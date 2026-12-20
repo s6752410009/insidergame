@@ -23,22 +23,43 @@
         });
         if (m.scenes) Object.keys(m.scenes).forEach(k => { if (k !== 'items') scenes[k] = m.scenes[k]; else Object.keys(m.scenes.items).forEach(n => { const o = {}; Object.keys(m.scenes.items[n]).forEach(l => { const e = m.scenes.items[n][l]; if (e && e.file) o[l] = { file: dir + e.file, rect: e.rect }; }); scenes.items[n] = o; }); });
     }
-    /** เวอร์ชันไฟล์ที่ไม่มีถือว่าไม่มี ไม่ใช่ error */
-    const ready = Promise.all(SOURCES.map(f => fetch(ROOT + f + V, { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).catch(() => null)))
-        .then(all => { all.forEach(m => { if (m) take(m, ''); }); });
+    const WAITS = [700, 2200]; // ลองใหม่ 2 ครั้ง ห่างขึ้นเรื่อยๆ รวมขอไม่เกิน 3 ครั้งต่อไฟล์
+    const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+    async function readManifest(f) {
+        for (let n = 0; ; n++) {
+            try { const r = await fetch(ROOT + f + V, { credentials: 'same-origin' }); if (r.ok) return await r.json(); } catch (e) { /* ลองใหม่ด้านล่าง */ }
+            if (n >= WAITS.length) return null; await sleep(WAITS[n]);
+        }
+    }
+    /** true = พร้อมเล่น · false = โหลดรายการภาพไม่ได้ (หน้าเกมโชว์ปุ่มโหลดใหม่) */
+    const ready = Promise.all(SOURCES.map(readManifest)).then(all => { all.forEach(m => { if (m) take(m, ''); }); return all.every(Boolean); });
 
     // ---------- atlas ----------
+    // o = { img, ok, dead, done } · dead = ขอครบแล้วไม่ได้ ไม่ขออีกจนกว่าจะ revive() · done จบเสมอ (true/false)
     const cache = new Map();
     function image(file) {
         let o = cache.get(file);
         if (!o) {
-            o = { img: new Image(), ok: false, done: null }; cache.set(file, o);
-            o.img.decoding = 'async';
-            o.done = new Promise(res => { o.img.onload = () => { (o.img.decode ? o.img.decode().catch(() => {}) : Promise.resolve()).then(() => { o.ok = true; res(true); }); }; o.img.onerror = () => { cache.delete(file); res(false); }; });
-            o.img.src = ROOT + file + V;
+            let finish; o = { img: new Image(), ok: false, dead: false, timer: 0, done: new Promise(ok => { finish = ok; }) }; o.finish = finish; cache.set(file, o); let n = 0;
+            o.img.decoding = 'async'; const ask = () => { o.timer = 0; o.img.src = ROOT + file + V + (n ? '&r=' + n : ''); };
+            o.img.onload = () => { (o.img.decode ? o.img.decode().catch(() => {}) : Promise.resolve()).then(() => { if (o.gone) return; o.ok = true; finish(true); }); };
+            o.img.onerror = () => { if (o.gone) return; if (n >= WAITS.length) { o.dead = true; finish(false); return; } o.timer = setTimeout(ask, WAITS[n++]); };
+            ask();
         }
         return o;
     }
+    function drop(file, o) { o.gone = true; clearTimeout(o.timer); o.img.onload = o.img.onerror = null; cache.delete(file); o.finish(false); }
+    /** ออกจากศึก: เลิกรอไฟล์ที่กำลังลองใหม่ */
+    function cancel() { [...cache].forEach(([f, o]) => { if (o.timer) drop(f, o); }); }
+    /** ผู้เล่นเริ่มศึกใหม่หรือเน็ตกลับมา: ให้ไฟล์ที่เคยเสียลองได้อีกรอบ */
+    function revive() { [...cache].forEach(([f, o]) => { if (o.dead) drop(f, o); }); }
+    /** คืนหน่วยความจำ: เก็บเฉพาะไฟล์ในรายการ ที่เหลือโหลดใหม่จากแคชของเบราว์เซอร์เมื่อต้องใช้ */
+    function release(keep) {
+        const stay = new Set(keep); [...cache].forEach(([f, o]) => { if (!stay.has(f)) drop(f, o); });
+        Object.keys(sets).forEach(k => Object.keys(sets[k]).forEach(id => Object.keys(sets[k][id]).forEach(l => { const e = sets[k][id][l]; if (e.img && !stay.has(e.atlas)) delete e.img; })));
+        [...tints].forEach(([key, t]) => { if (!stay.has(t.atlas)) tints.delete(key); });
+    }
+    const loaded = () => [...cache].filter(x => x[1].ok).map(x => x[0]);
     const lookOf = (evo, branch) => evo >= 2 ? branch || 'A' : evo >= 1 ? 'evo' : 'base';
     function setOf(type) { return D.UNITS[type] ? 'units' : D.ENEMIES[type] ? 'enemies' : D.BOSSES[type] ? 'bosses' : 'props'; }
     function entry(type, look) { const t = sets[setOf(type)][type]; return t ? t[look] || t.base || t.p1 || t.s0 || t[Object.keys(t)[0]] : null; }
@@ -47,6 +68,7 @@
         const e = entry(type, look);
         if (!e || !e.atlas) return null;
         const o = image(e.atlas);
+        if (o.dead) { const b = sets[setOf(type)][type].base; return b && b !== e ? sprite(type, 'base') : null; } // ร่างวิวัฒนาการโหลดไม่ได้ ใช้ร่างพื้นฐานแทน
         if (!o.ok) return null;
         e.img = o.img; return e;
     }
@@ -107,5 +129,5 @@
     const EL_COLOR = { spicy: '#ff4b2b', sweet: '#ff5fb0', sour: '#ffc21a' };
     const DISH_COLOR = { chilli: '#ff4b2b', ice: '#58d3ff', sticky: '#ffffff', fishsauce: '#ff9d2e', lime: '#b8f23c', durian: '#ffd633' };
 
-    window.SoiArt = { ready, sets, scenes, fps, get cart() { return cart; }, image, sprite, load, entry, draw, tinted, lookOf, setOf, cardUrl, icon, EL_COLOR, DISH_COLOR, ROOT, V };
+    window.SoiArt = { ready, sets, scenes, fps, get cart() { return cart; }, image, cancel, revive, release, loaded, sprite, load, entry, draw, tinted, lookOf, setOf, cardUrl, icon, EL_COLOR, DISH_COLOR, ROOT, V };
 })();

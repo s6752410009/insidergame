@@ -194,7 +194,7 @@
      */
     let point = { runId: null };
     async function checkpoint(g, meta, force) {
-        if (!(meta.mode === 'tower' || meta.ranked) || g.over) return;
+        if (!(meta.mode === 'tower' || meta.ranked) || g.over || !g.tick) return; // tick 0 = ยังโหลดภาพอยู่: หลุดตรงนี้ยังเริ่มใหม่ได้
         if (point.runId !== meta.runId) point = { runId: meta.runId, have: 0, tick: -1, at: -Infinity, busy: false, off: false };
         const p = point, now = performance.now();
         if (p.off || g.tick <= p.tick && g.log.length <= p.have || (!force && (p.busy || now - p.at < POINT_MS))) return;

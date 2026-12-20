@@ -105,6 +105,19 @@
             o.cast.classList.toggle('is-gold', v === 2); o.cast.setAttribute('aria-label', `ใช้ท่า ${q.title}${v === 2 ? ' จังหวะทอง' : ''}`);
         });
     }
+    /** ปุ่มที่แก้ท่าเปิดช่วงของบอส/ลมสวน เต้นให้เห็นว่ากดอะไร */
+    let answer = null;
+    function answerHud(boss) {
+        const a = boss && boss.guard > 0 ? answer : g.fx.windIn > 0 && g.fx.windNext < 0 ? 'hold' : null, other = g.dishes.length > 1 && g.dishes[1 - g.dishI].dish.id === 'ice', ab = $('soAbility');
+        const on = { cut: ab && g.abilityT <= 0 && (g.ability.id === 'airhorn' || g.ability.id === 'neon') ? [ab] : [E.gun], lane: [$('soLanes')], ice: g.dish.id === 'ice' ? [E.gun] : other ? [$('soSwap')] : [cmds[2]], hold: g.order === 2 ? [] : [cmds[1]], tank: [] }[a] || [];
+        put('answer', (a || '') + on.map(x => x.id || x.dataset.order).join(), () => { root.querySelectorAll('.is-answer').forEach(x => x.classList.remove('is-answer')); on.forEach(x => x.classList.add('is-answer')); });
+    }
+    /** ธงลม: ชี้ทางที่ลมพัดตอนนี้ + นับถอยหลังก่อนเปลี่ยน (แดง = พัดใส่เรา) */
+    function windHud() {
+        const el = $('soWind'), has = Boolean(g.tw.wind); put('windon', has, v => { el.hidden = !v; }); if (!has) return;
+        const v = g.fx.wind || 0, left = g.fx.windIn > 0 ? Math.ceil(g.fx.windIn / HZ) : 0, n = left ? g.fx.windNext : 0, way = x => x < 0 ? 'is-bad' : x > 0 ? 'is-good' : 'is-calm', arrow = x => `<i class="${way(x)}">${x ? A.icon('charge', 16) : '–'}</i>`;
+        put('wind', [Math.sign(v), left, Math.sign(n)].join(), () => { el.innerHTML = A.icon('wind', 16) + arrow(v) + (left ? `<b>${left}</b>${arrow(n)}` : ''); el.classList.toggle('is-soon', left > 0); el.setAttribute('aria-label', v < 0 ? 'ลมพัดใส่เรา' : v > 0 ? 'ลมพัดใส่ผี' : 'ลมสงบ'); });
+    }
     const CART_ICON = { 1: 'wheel', 2: 'gas', 3: 'cannon', 4: 'pan', 5: 'cart' }; // ของที่ได้จากการอัปเกรดครั้งถัดไป
     function hud(force) {
         if (!g) return;
@@ -129,6 +142,8 @@
         gunHud();
         scaleX(E.cart, 'cart', clamp(g.cart / g.cartMax, 0, 1)); put('low', g.cart / g.cartMax < 0.3, v => $('soCart').classList.toggle('is-low', v)); text($('soCartN'), 'cartn', Math.ceil(100 * Math.max(0, g.cart) / g.cartMax) + '%');
         const boss = g.B.find(u => u.boss && !u.dead), kind = boss ? 'boss' : g.tw.survive ? 'survive' : g.tw.escort ? 'escort' : 'base';
+        put('notch', boss ? boss.type : '', () => { $('soNotch').innerHTML = boss ? boss.T.phases.slice(1).map(x => `<s style="right:${x.at * 100}%"></s>`).join('') : ''; });
+        put('guard', Boolean(boss && boss.guard > 0), v => E.foeBar.classList.toggle('is-guard', v)); answerHud(boss); windHud();
         put('kind', kind + (boss ? boss.type : ''), () => { E.foeBar.dataset.kind = kind; E.foeName.textContent = boss ? D.BOSSES[boss.type].title : ''; $('soFoeIcon').innerHTML = A.icon({ boss: 'boss', survive: 'clock', escort: 'flag', base: 'foe' }[kind], 20); });
         scaleX(E.foe, 'foe', boss ? clamp(boss.hp / boss.maxHp, 0, 1) : kind === 'base' ? clamp(g.base / g.baseMax, 0, 1) : kind === 'survive' ? 1 - C.progress(g) : C.progress(g));
         put('hasp', Boolean(boss), v => { E.poise.parentNode.hidden = !v; }); if (boss) scaleX(E.poise, 'poise', clamp(boss.stagger > 0 ? 1 : boss.poise / boss.T.poise, 0, 1));
@@ -138,7 +153,7 @@
         else text($('soFloor'), 'floor', g.mode === 'tower' ? 'ชั้น ' + g.floor : `ยก ${g.floor}/${S.DAILY_ROUNDS}`);
         const next = C.forecast(g, 5 * HZ), seen = []; next.forEach(f => { const k = f.type + '|' + f.lane; if (seen.length < 4 && !seen.some(x => x.k === k)) seen.push({ k, f, n: next.filter(y => y.type === f.type && y.lane === f.lane).length }); });
         put('next', seen.map(x => x.k + x.n).join(), () => { E.next.innerHTML = seen.map(x => `<span class="${D.BOSSES[x.f.type] ? 'is-boss' : ''}"><img src="${A.cardUrl(x.f.type, D.BOSSES[x.f.type] ? 'p1' : 'base')}" alt="">${x.n > 1 ? `<b>${x.n}</b>` : ''}${g.lanes > 1 && (x.f.lane === 'r' || x.f.lane === 's') ? A.icon(x.f.lane === 'r' ? 'roof' : 'street', 12) : ''}</span>`).join(''); });
-        const syn = g.syn ? Object.keys(g.syn).filter(k => g.syn[k] >= 2) : [], fx = g.fx, on = []; if (fx.rain) on.push('rain'); if (fx.dark) on.push('dark'); if (fx.heat) on.push('heat'); if (fx.wind) on.push('wind'); if (g.train) on.push('train');
+        const syn = g.syn ? Object.keys(g.syn).filter(k => g.syn[k] >= 2) : [], fx = g.fx, on = []; if (fx.rain) on.push('rain'); if (fx.dark) on.push('dark'); if (fx.heat) on.push('heat'); if (g.train) on.push('train');
         put('status', syn.map(k => k + g.syn[k]).join() + '|' + on.join() + g.relics.length, () => { E.status.innerHTML = syn.map(k => `<span class="so-clan" title="${D.CLANS[k].title}">${A.icon(k, 14)}${g.syn[k] >= 4 ? '<b>4</b>' : ''}</span>`).join('') + on.map(k => `<span>${A.icon(k, 14)}</span>`).join('') + (g.relics.length ? `<span>${A.icon('bag', 14)}<b>${g.relics.length}</b></span>` : ''); });
     }
 
@@ -229,11 +244,12 @@
         case 'fire': Snd.play('fire'); break; case 'splat': Snd.play('splat'); break; case 'combo': Snd.play('combo'); break; case 'money': Snd.play('coin'); break;
         case 'cart': Snd.play('cart'); Snd.haptic(18); bump($('soCart'), 'is-hit'); bump($('soHurt'), 'show'); break; case 'base': Snd.play('gate'); break;
         case 'boss': Snd.play('boss'); banner(D.BOSSES[e.type].title, '', 'is-bad', 2000); break;
-        case 'phase': Snd.play('boss'); banner(e.title, '', 'is-bad', 1700); break;
+        case 'phase': answer = e.answer || null; Snd.play('boss'); banner(e.title, e.hint || '', 'is-bad', e.hint ? 2800 : 1700); break;
+        case 'guardEnd': answer = null; if (e.how === 'break') { Snd.play('stagger'); Snd.play('combo'); Snd.haptic([20, 30, 50]); banner('โล่แตก!', '', 'is-good', 1300); } break;
         case 'stagger': Snd.play('stagger'); Snd.haptic([15, 30, 30]); break;
         case 'surgeWave': Snd.play('warn'); banner('คลื่นใหญ่มาแล้ว', '', 'is-bad', 1400); break;
         case 'avenger': Snd.play('boss'); banner('ผีคลั่งออกมาแล้ว', '', 'is-bad', 1500); break;
-        case 'warn': Snd.play('warn'); if (e.kind !== 'wires') banner(e.kind === 'tide' ? 'น้ำกำลังขึ้น' : 'รถไฟกำลังมา', '', 'is-warn', 1400); break;
+        case 'warn': Snd.play('warn'); if (e.kind === 'wind') { if (e.v < 0) banner('ตั้งรับ! ลมสวน', '', 'is-warn', 1600); } else if (e.kind !== 'wires') banner(e.kind === 'tide' ? 'น้ำกำลังขึ้น' : 'รถไฟกำลังมา', '', 'is-warn', 1400); break;
         case 'tele': Snd.play('warn'); break; case 'slam': Snd.play('slam'); Snd.haptic(30); break;
         case 'train': Snd.play('train'); break; case 'zap': Snd.play('zap'); break; case 'flood': if (e.on) Snd.play('water'); break;
         case 'howl': case 'crow': Snd.play('howl'); break; case 'ready': Snd.play(e.what === 'ability' || e.what === 'cast' ? 'ready' : 'reload'); if (e.what !== 'ability' && e.what !== 'cast') bump(E.gun, 'is-arrive'); break;
@@ -241,7 +257,7 @@
         case 'shrine': if (e.owner === 1) { Snd.play('up'); banner('ยึดศาลได้แล้ว', '', 'is-good', 1200); } else if (e.owner === -1) banner('ผียึดศาล', '', 'is-bad', 1200); break;
         case 'sale': Snd.play('ui'); break; case 'steal': Snd.play('no'); break;
         case 'floor': Snd.play('combo'); banner(g.mode === 'tower' ? `ผ่านชั้น ${e.n}` : `ผ่านยก ${e.n}`, '', 'is-good', 1300); break;
-        case 'stage': buildTray(); scene.resize(box.w, box.h); hooks.stage && hooks.stage(g); scene.preload(g); break;
+        case 'stage': buildTray(); A.release(scene.files(g)); scene.resize(box.w, box.h); hooks.stage && hooks.stage(g); scene.preload(g); break;
         }
     }
 
@@ -303,7 +319,7 @@
         if (t - savedAt > 5000) { savedAt = t; keep(); }
     }
     /** เก็บในเครื่อง + ส่งจุดเก็บให้ server (รอบจัดอันดับ/หอคอย) · force = ส่งเดี๋ยวนี้ ไม่รอรอบ 15 วิ */
-    function keep(force) { if (g && !g.over && !g.debug && meta) { St.saveRun(g, meta); St.checkpoint(g, meta, Boolean(force)); } }
+    function keep(force) { if (g && !g.over && !g.debug && meta) { meta.floor = g.floor; St.saveRun(g, meta); St.checkpoint(g, meta, Boolean(force)); } }
     function finish() {
         state = 'over'; Snd.stop(); cancelDrag(); point(null); lesson = null; hud(true);
         const result = C.result(g), win = result.win, m = meta; let preview = null;
@@ -326,7 +342,8 @@
         g = game; meta = m; state = 'load'; acc = 0; slow = 0; lane = St.prefs.lane === 1 && g.lanes > 1 ? 1 : 0;
         play.hidden = false; document.documentElement.classList.add('so-playing'); $('soDebugTag').hidden = !g.debug;
         goWide(); Snd.unlock(); Snd.stop();
-        lesson = nextLesson();
+        keep(); // เก็บรอบไว้ก่อนโหลดภาพ: แอปถูกปิดระหว่างโหลดก็ยังกลับมาเล่นต่อได้
+        answer = null; lesson = nextLesson(); A.revive(); A.release(scene.files(g));
         $('soLoad').hidden = false; $('soLoadName').textContent = o.title || g.stage.title || ''; $('soLoadArt').src = o.art || A.cardUrl(g.deck[0].id, A.lookOf(g.deck[0].evo, g.deck[0].branch));
         buildTray(); scene.setGame(g); layout(); setSpeed(ranked() ? Math.min(RANKED_SPEED, St.prefs.speed) : St.prefs.speed || 1, true);
         const limit = new Promise(ok => setTimeout(ok, 15000));
@@ -337,12 +354,13 @@
         else if (o.paused || document.hidden) { state = 'run'; scene.frame(1, 0, 0); pause(); }
         else { state = 'run'; const tw = Object.keys(g.tw).find(k => D.TWISTS[k]); banner(g.stage.title || (g.mode === 'tower' ? `ชั้น ${g.floor}` : `ยก ${g.floor}`), tw && D.TWISTS[tw].title !== g.stage.title ? D.TWISTS[tw].title : '', '', 1500); keep(); }
     }
-    function stop() { cancelAnimationFrame(raf); clearTimeout(overTimer); cancelDrag(); point(null); Snd.stop(); g = null; meta = null; state = 'idle'; lesson = null; $('soBanner').classList.remove('show'); }
+    function stop() { cancelAnimationFrame(raf); clearTimeout(overTimer); cancelDrag(); point(null); Snd.stop(); scene.close(); A.cancel(); g = null; meta = null; state = 'idle'; lesson = null; $('soBanner').classList.remove('show'); }
     /** ออกไปหน้าหลัก · forget = ทิ้งรอบที่ค้างด้วย */
     function exit(forget) { if (forget) St.saveRun(null); else keep(true); loadToken++; stop(); play.hidden = true; document.documentElement.classList.remove('so-playing'); root.classList.remove('so-rot', 'so-port', 'so-land', 'so-desk', 'so-short'); leaveWide(); }
 
     let resizeT = 0; const again = () => { layout(); clearTimeout(resizeT); resizeT = setTimeout(layout, 260); };
     window.addEventListener('resize', again); window.addEventListener('orientationchange', again); if (window.visualViewport) window.visualViewport.addEventListener('resize', again);
+    window.addEventListener('online', () => { if (g) { A.revive(); layout(); } });
     document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state === 'run') pause(); else keep(true); Snd.stop(); } });
     window.addEventListener('pagehide', keep); window.addEventListener('blur', () => { if (drag) cancelDrag(); });
     // กันหน้าเลื่อน/ซูมระหว่างสู้

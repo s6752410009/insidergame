@@ -45,7 +45,7 @@
     function towerCard(d) {
         const saved = St.savedMeta(), mine = saved && saved.mode === 'tower';
         return `<article class="so-mode is-tower"><h2>${icon('tower', 24)}หอคอยผี</h2><p class="so-myscore"><b>${d.tower.bestFloor || 0}</b><span>ชั้นสูงสุด${d.tower.best ? ` · ${num(d.tower.best)} คะแนน` : ''}</span></p><p class="so-tip">${icon('paw', 16)}ใช้ได้ครบ 24 ตัว · เลือกของขลังทุกชั้น</p>
-            ${mine ? `${saved.sendBy ? `<p class="so-tip">${icon('clock', 16)}เล่นต่อได้ถึง ${UI.until(saved.sendBy)}</p>` : ''}<button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="continue">${icon('play', 22)}เล่นต่อจากที่ค้าง</button>` : `<button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="tower">${icon('play', 22)}ขึ้นหอคอย</button>`}</article>`;
+            ${mine ? `${saved.sendBy ? `<p class="so-tip">${icon('clock', 16)}เล่นต่อได้ถึง ${UI.until(saved.sendBy)}</p>` : ''}<button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="continue">${icon('play', 22)}เล่นต่อ ชั้น ${saved.floor || 1}</button>` : `<button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="tower">${icon('play', 22)}ขึ้นหอคอย</button>`}</article>`;
     }
     function modesTab(el, d) {
         const i = St.daily; if ((!i || i.date !== P.bangkokDate(Date.now())) && Date.now() - asked > 15000) { asked = Date.now(); St.refresh(); }
