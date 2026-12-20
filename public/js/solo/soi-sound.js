@@ -64,6 +64,7 @@
         train() { [0, 0.34].forEach(t => { tone(311, 0.28, 'sawtooth', 0.09, 0, t); tone(415, 0.28, 'sawtooth', 0.09, 0, t); }); },
         zap() { noise(0.25, 0.35, 8000); tone(1600, 0.12, 'square', 0.08, 300); }, water() { noise(0.9, 0.3, 700, 0, 1600); },
         reload() { if (gate('reload', 0.15)) { noise(0.05, 0.25, 3000); tone(660, 0.09, 'triangle', 0.16, 990, 0.04); } },
+        cast() { tone(392, 0.16, 'triangle', 0.22, 784); noise(0.14, 0.2, 3200); }, castGold() { chord(523, [0, 4, 7, 12, 16], 0.04, 0.22, 'triangle', 0.2); noise(0.3, 0.32, 5000); tone(120, 0.3, 'sine', 0.3, 50); },
         ready() { tone(880, 0.1, 'sine', 0.14, 1320); }, star(i) { tone(660 * Math.pow(2, i * 4 / 12), 0.3, 'triangle', 0.25); },
         lose() { [0, -3, -7].forEach((n, i) => tone(392 * Math.pow(2, n / 12), 0.3, 'triangle', 0.2, 0, i * 0.18)); }
     };
@@ -114,7 +115,7 @@
         if (want && ac && on()) loadMusic();
         follow(); if (!now && musicOn && (want === 'battle' || want === 'boss')) drums(want === 'boss'); else if (!want) beat = null;
     }
-    const DUCK = { fire: [0.55, 0.3], boss: [0.25, 1.3], bossDie: [0.25, 1.2], slam: [0.45, 0.45], airhorn: [0.4, 0.8], lose: [0.2, 1.4], tada: [0.2, 2], train: [0.45, 0.7] };
+    const DUCK = { castGold: [0.5, 0.45], fire: [0.55, 0.3], boss: [0.25, 1.3], bossDie: [0.25, 1.2], slam: [0.45, 0.45], airhorn: [0.4, 0.8], lose: [0.2, 1.4], tada: [0.2, 2], train: [0.45, 0.7] };
     function duck(name) { const d = DUCK[name]; if (!d || !now) return; const t = ac.currentTime, p = duckG.gain; p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.linearRampToValueAtTime(d[0], t + 0.04); p.setValueAtTime(d[0], t + 0.04 + d[1]); p.linearRampToValueAtTime(1, t + 0.04 + d[1] + 0.35); }
     function setMusic(v) { musicOn = Boolean(v); try { localStorage.setItem('soi:music:v1', musicOn ? 'on' : 'off'); } catch (e) { /* จำไม่ได้ */ } if (musicOn && want) { ready(); scene(want); } else follow(); }
     /** จังหวะสังเคราะห์: กลอง + เบสสั้นๆ ตั้งล่วงหน้าทีละห้อง · level 1 = บอส/รถเข็นใกล้พัง */

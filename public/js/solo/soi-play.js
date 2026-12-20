@@ -60,8 +60,8 @@
     }
     function swap() { if (act('swap', 0)) { Snd.play('reload'); Snd.haptic(12); dishHud(); bump($('soSwap'), 'is-sent'); bump(E.gun, 'is-sent'); cache.gun = undefined; if (drag && drag.aim) drag.dirty = true; } else Snd.play('no'); }
     function buildTray() {
-        $('soCards').innerHTML = g.deck.map((d, i) => { const look = A.lookOf(d.evo, d.branch), u = D.UNITS[d.id]; return `<button type="button" class="so-card" data-card="${i}" data-el="${d.T.el}" aria-label="${d.T.title || u.title}"><img src="${A.cardUrl(d.id, look)}" alt="" draggable="false"><i class="so-el" data-el="${d.T.el}">${A.icon(d.T.el, 13)}</i>${d.T.lanes === 's' && g.lanes > 1 ? `<i class="so-only">${A.icon('street', 12)}</i>` : ''}<span class="so-cd"><u></u></span><b></b></button>`; }).join('');
-        cards = [...$('soCards').children].map(el => ({ el, cd: el.querySelector('.so-cd'), cost: el.querySelector('b'), img: el.querySelector('img') }));
+        $('soCards').innerHTML = g.deck.map((d, i) => { const look = A.lookOf(d.evo, d.branch), u = D.UNITS[d.id]; return `<div class="so-seat"><button type="button" class="so-card" data-card="${i}" data-el="${d.T.el}" aria-label="${d.T.title || u.title}"><img src="${A.cardUrl(d.id, look)}" alt="" draggable="false"><i class="so-el" data-el="${d.T.el}">${A.icon(d.T.el, 13)}</i>${d.T.lanes === 's' && g.lanes > 1 ? `<i class="so-only">${A.icon('street', 12)}</i>` : ''}<span class="so-cd"><u></u></span><span class="so-charge" hidden><i></i></span><b></b></button><button type="button" class="so-cast" data-cast="${i}" hidden></button></div>`; }).join('');
+        cards = [...$('soCards').children].map(box => { const el = box.firstElementChild; return { el, cd: el.querySelector('.so-cd'), cost: el.querySelector('b'), img: el.querySelector('img'), charge: el.querySelector('.so-charge'), cast: box.lastElementChild }; });
         $('soCmds').innerHTML = ['charge', 'hold', 'retreat'].map((id, i) => `<button type="button" class="so-cmd" data-order="${i + 1}" aria-pressed="false" aria-label="${D.ORDER[id].title}" title="${D.ORDER[id].title}">${A.icon(id, 24)}<span class="so-cd"></span></button>`).join('') + `<button type="button" class="so-cmd so-ability" id="soAbility" aria-label="${g.ability.title || D.ABILITIES[g.ability.id].title}" title="${D.ABILITIES[g.ability.id].title}">${A.icon(g.ability.id, 25)}<span class="so-cd"><u></u></span></button>`;
         cmds = [...$('soCmds').querySelectorAll('[data-order]')];
         dishHud();
@@ -92,6 +92,18 @@
         sweep('gun', E.gun.lastElementChild, g.shots ? 0 : 1 - done, g.shots ? 0 : wait);
         put('gunsec', g.shots && !full ? `+1 ใน ${Math.ceil(wait / HZ)}` : full ? 'เต็ม' : '', v => { E.gun.querySelector('em').textContent = v; });
     }
+    const CAST_ICON = { cut: 'stagger', save: 'shield', burst: 'combo', move: 'charge', econ: 'coin' }; // ใช้ตอนไหน
+    /** ท่าของการ์ด: หลอดบนการ์ด · เต็มและมีตัวในสนาม = ปุ่มลอยเหนือการ์ด (แตะการ์ดยังเป็นส่งตัวเหมือนเดิม) · ทอง = จังหวะแรงสุด */
+    function castHud(i, o) {
+        const q = C.castInfo ? C.castInfo(g, i) : null, open = Boolean(q && q.open);
+        put('qo' + i, open, v => { o.charge.hidden = !v; }); if (!open) { put('qr' + i, 0, () => { o.cast.hidden = true; }); return; }
+        scaleX(o.charge.firstElementChild, 'q' + i, q.charge); put('qf' + i, q.full, v => o.charge.classList.toggle('is-full', v));
+        put('qr' + i, q.ready ? q.gold ? 2 : 1 : 0, v => {
+            const was = !o.cast.hidden; o.cast.hidden = !v; if (!v) return;
+            if (!was) { o.cast.innerHTML = A.icon(CAST_ICON[q.use] || 'combo', 24); bump(o.cast, 'is-pop'); }
+            o.cast.classList.toggle('is-gold', v === 2); o.cast.setAttribute('aria-label', `ใช้ท่า ${q.title}${v === 2 ? ' จังหวะทอง' : ''}`);
+        });
+    }
     const CART_ICON = { 1: 'wheel', 2: 'gas', 3: 'cannon', 4: 'pan', 5: 'cart' }; // ของที่ได้จากการอัปเกรดครั้งถัดไป
     function hud(force) {
         if (!g) return;
@@ -107,6 +119,7 @@
             const c = g.deck[i], o = cards[i], cost = C.cost(g, i), full = c.cdMax ? clamp(c.cd / c.cdMax, 0, 1) : 0;
             text(o.cost, 'c' + i, cost); sweep('d' + i, o.cd, full, c.cd); put('w' + i, c.cd > 0, v => o.el.classList.toggle('is-cooling', v));
             put('k' + i, g.money >= cost, v => o.el.classList.toggle('is-poor', !v)); put('r' + i, C.canDeploy(g, i, lane) ? 2 : c.cd <= 0 && g.money >= cost ? 1 : 0, v => { o.el.classList.toggle('is-ready', v === 2); o.el.classList.toggle('is-blocked', v === 1); });
+            castHud(i, o);
             put('s' + i, g.sale ? (g.sale.cheap === i ? 1 : g.sale.dear === i ? 2 : 0) : g.surge && g.surge.card === i ? 2 : 0, v => { o.el.classList.toggle('is-cheap', v === 1); o.el.classList.toggle('is-dear', v === 2); });
         }
         put('order', g.order, v => cmds.forEach((b, i) => b.setAttribute('aria-pressed', String(i + 1 === v)))); cmds.forEach((b, i) => sweep('o' + i, b.lastElementChild, g.orderT / Math.max(1, Math.round(D.ORDER_CD * g.m.orderCd)), 0));
@@ -138,6 +151,7 @@
     function order(n) { const to = g.order === n ? 0 : n; if (act('order', to)) { Snd.play('order'); Snd.haptic(10); } else Snd.play('no'); }
     function upgrade() { const u = C.cartInfo(g); if (act('upgrade', 0)) { Snd.play('up'); Snd.haptic(20); bump(E.up, 'is-sent'); banner(u.next.title, u.next.desc, 'is-good', 1500); } else { Snd.play('no'); bump(E.up, 'is-no'); } }
     function ability() { if (act('ability', 0)) { Snd.play(g.ability.id === 'airhorn' ? 'airhorn' : 'ability'); Snd.haptic([20, 40, 20]); } else { Snd.play('no'); bump($('soAbility'), 'is-no'); } }
+    function cast(i) { const q = cards[i] && C.castInfo ? C.castInfo(g, i) : null; if (q && q.ready && act('cast', i)) { Snd.haptic(q.gold ? [20, 30, 50] : 20); bump(cards[i].el, 'is-sent'); return true; } if (q && q.open) { Snd.play('no'); if (cards[i]) bump(cards[i].el, 'is-no'); } return false; }
     /** เป้าที่ยิงได้ใกล้จุดนี้ที่สุด */
     function solve(x, ln) { const back = Boolean(g.tw.twoside && x < g.cartX); for (const d of [0, 30, -30, 70, -70, 120, 180, 250, -120]) { const s = C.solveAim(g, ln, clamp(x + (back ? -d : d), 10, 985), back); if (s) return { angle: s.angle, power: s.power, x: s.x, lane: ln, back }; } return null; }
     function shoot(a) { if (!a || !act('fire', C.encodeFire(a.angle, a.power, a.back))) { Snd.play('no'); bump(E.gun, 'is-no'); return false; } Snd.haptic(14); return true; }
@@ -185,6 +199,7 @@
         if (state !== 'run') return;
         if (b.dataset.card !== undefined) { if (!e.detail) deploy(Number(b.dataset.card), lane); return; } // detail 0 = คีย์บอร์ด/ตัวช่วยอ่าน (นิ้วจัดการที่ pointerup แล้ว)
         if (b.id === 'soGun') { if (!e.detail) quickFire(); return; }
+        if (b.dataset.cast !== undefined) { cast(Number(b.dataset.cast)); return; }
         if (b.id === 'soSwap') swap(); else if (b.id === 'soUp') upgrade(); else if (b.dataset.order) order(Number(b.dataset.order)); else if (b.id === 'soAbility') ability(); else if (b.dataset.lane) pickLane(Number(b.dataset.lane));
     });
     const ranked = () => g && (g.mode === 'tower' || g.mode === 'daily'), RANKED_SPEED = 8; // เท่ากับ MAX_SPEED ใน games/solo/soi.js
@@ -194,8 +209,8 @@
         const k = e.key.toLowerCase();
         if (k === 'escape' || k === 'p') { if (state === 'run') pause(); return; }
         if (state !== 'run' || e.repeat) return;
-        const n = Number(k);
-        if (n >= 1 && n <= g.deck.length) deploy(n - 1, lane);
+        const n = Number((/^Digit(\d)$/.exec(e.code) || [0, k])[1]);
+        if (n >= 1 && n <= g.deck.length) { if (e.shiftKey) cast(n - 1); else deploy(n - 1, lane); } // Shift+เลข = ใช้ท่า
         else if (k === 'u') upgrade(); else if (k === 'a') order(1); else if (k === 's') order(2); else if (k === 'd') order(3); else if (k === 'f') quickFire(); else if (k === 'q') ability(); else if (k === 'e') swap();
         else if (k === 'arrowup' && g.lanes > 1) pickLane(1); else if (k === 'arrowdown') { if (!$('soLanes').hidden) pickLane(0); } else if (k === 'arrowleft' && g.tw.twoside) pickLane(2);
         else if (k === '+' || k === '=') setSpeed(Math.min(8, speed * 2)); else if (k === '-') setSpeed(Math.max(1, speed / 2)); else return;
@@ -219,7 +234,8 @@
         case 'warn': Snd.play('warn'); if (e.kind !== 'wires') banner(e.kind === 'tide' ? 'น้ำกำลังขึ้น' : 'รถไฟกำลังมา', '', 'is-warn', 1400); break;
         case 'tele': Snd.play('warn'); break; case 'slam': Snd.play('slam'); Snd.haptic(30); break;
         case 'train': Snd.play('train'); break; case 'zap': Snd.play('zap'); break; case 'flood': if (e.on) Snd.play('water'); break;
-        case 'howl': case 'crow': Snd.play('howl'); break; case 'ready': Snd.play(e.what === 'ability' ? 'ready' : 'reload'); if (e.what !== 'ability') bump(E.gun, 'is-arrive'); break;
+        case 'howl': case 'crow': Snd.play('howl'); break; case 'ready': Snd.play(e.what === 'ability' || e.what === 'cast' ? 'ready' : 'reload'); if (e.what !== 'ability' && e.what !== 'cast') bump(E.gun, 'is-arrive'); break;
+        case 'skillCast': Snd.play(e.gold ? 'castGold' : 'cast'); if (e.gold) banner(e.title, 'จังหวะทอง!', 'is-good', 1100); break;
         case 'shrine': if (e.owner === 1) { Snd.play('up'); banner('ยึดศาลได้แล้ว', '', 'is-good', 1200); } else if (e.owner === -1) banner('ผียึดศาล', '', 'is-bad', 1200); break;
         case 'sale': Snd.play('ui'); break; case 'steal': Snd.play('no'); break;
         case 'floor': Snd.play('combo'); banner(g.mode === 'tower' ? `ผ่านชั้น ${e.n}` : `ผ่านยก ${e.n}`, '', 'is-good', 1300); break;
@@ -249,12 +265,17 @@
         } else if (L.tip === 'swap') {
             if (g.stats.swaps) { done('swap'); return; }
             point(g.tick > 60 && g.shots ? { el: $('soSwap') } : null);
+        } else if (L.tip === 'cast') {
+            if (g.stats.casts) { done('cast'); return; }
+            const o = cards.find(x => !x.cast.hidden); point(o ? { el: o.cast } : null);
         } else if (L.tip === 'order') {
             if (g.order === 1) { done('order'); return; }
             point(g.A.length >= 3 && g.orderT <= 0 ? { el: cmds[0] } : null);
         }
     }
-    function done(key) { St.learn(key); lesson = null; point(null); }
+    /** บทสอนถัดไปที่ด่านนี้มีของให้ลองและยังไม่เคยทำ */
+    function nextLesson() { return g.mode === 'campaign' && g.stage.tip && !St.seen[g.stage.tip] ? { tip: g.stage.tip, hit: false } : g.dishes.length > 1 && !St.seen.swap ? { tip: 'swap' } : g.tools.cast && C.castInfo && !St.seen.cast ? { tip: 'cast' } : null; }
+    function done(key) { St.learn(key); lesson = nextLesson(); if (lesson && lesson.tip === key) lesson = null; point(null); }
 
     // ---------- ลูป ----------
     function frame(t) {
@@ -302,7 +323,7 @@
         g = game; meta = m; state = 'load'; acc = 0; slow = 0; lane = St.prefs.lane === 1 && g.lanes > 1 ? 1 : 0;
         play.hidden = false; document.documentElement.classList.add('so-playing'); $('soDebugTag').hidden = !g.debug;
         goWide(); Snd.unlock(); Snd.stop();
-        lesson = g.mode === 'campaign' && g.stage.tip && !St.seen[g.stage.tip] ? { tip: g.stage.tip, hit: false } : g.dishes.length > 1 && !St.seen.swap ? { tip: 'swap' } : null;
+        lesson = nextLesson();
         $('soLoad').hidden = false; $('soLoadName').textContent = o.title || g.stage.title || ''; $('soLoadArt').src = o.art || A.cardUrl(g.deck[0].id, A.lookOf(g.deck[0].evo, g.deck[0].branch));
         buildTray(); scene.setGame(g); layout(); setSpeed(ranked() ? Math.min(RANKED_SPEED, St.prefs.speed) : St.prefs.speed || 1, true);
         const limit = new Promise(ok => setTimeout(ok, 15000));
