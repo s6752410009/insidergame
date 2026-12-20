@@ -56,6 +56,7 @@ html.mk-active .col-lg-12 { padding: 0 !important; }
 .mk-side { position: absolute; z-index: 3; left: calc(10px + var(--sl)); top: calc(var(--hud, 116px) + 6px); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
 .mk-side > button { pointer-events: auto; }
 .mk-event { animation: mkring 2.4s ease-in-out infinite; }
+#mkZoom[aria-pressed="true"] { background: var(--blue); color: #fff; }
 .mk-net { padding: 5px 12px; border-radius: 14px; background: var(--ink); color: #fff; font-size: 13px; }
 .mk-m { min-width: 44px; height: 44px; padding: 0 12px; border-radius: 22px; background: var(--ink); color: #fff; font-weight: 600; text-align: center; box-shadow: var(--e2); }
 
@@ -115,6 +116,8 @@ html.mk-active .col-lg-12 { padding: 0 !important; }
 .mk-seg button { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 4px; border-radius: 22px; font-size: 14px; font-weight: 500; white-space: nowrap; color: var(--muted); } .mk-seg [aria-pressed="true"] { background: #fff; color: var(--red-d); box-shadow: var(--e1); }
 .mk-switch { flex: none; width: 60px; height: 44px; display: flex; align-items: center; justify-content: center; } .mk-switch i { position: relative; width: 52px; height: 32px; border-radius: 16px; background: #b9c1de; transition: background .15s; } .mk-switch i::after { content: ''; position: absolute; left: 4px; top: 4px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: var(--e1); transition: transform .15s; } .mk-switch[aria-checked="true"] i { background: var(--red); } .mk-switch[aria-checked="true"] i::after { transform: translateX(20px); }
 
+.mk-aside { position: absolute; z-index: 4; top: 16px; right: 16px; width: clamp(320px, 34vw, 400px); display: flex; flex-direction: column; border-radius: 28px; background: var(--bg); box-shadow: 0 10px 34px rgba(20, 24, 90, .34); overflow: hidden; }
+
 /* ---------- แผ่นเลื่อนขึ้น ---------- */
 .mk-scrim { position: absolute; inset: 0; z-index: 8; display: flex; align-items: flex-end; justify-content: center; background: rgba(18, 21, 74, .42); }
 .mk-scrim--card { align-items: center; padding: 14px; background: rgba(18, 21, 74, .6); } .mk-scrim--full { align-items: stretch; }
@@ -173,6 +176,7 @@ html.mk-active .col-lg-12 { padding: 0 !important; }
 .mk-menu { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; } .mk-menu button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 2px; border-radius: 18px; background: #fff; font-size: 13px; font-weight: 500; text-align: center; }
 .mk-help { display: grid; gap: 8px; } .mk-help li { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 18px; background: #fff; } .mk-help li > span:last-child { display: flex; flex-direction: column; }
 /* ตลาดจิ๋ว */
+.mk-raceline { height: 48px; display: flex; align-items: center; } .mk-raceline .mk-hits { width: 100%; } .mk-raceline .mk-hits li { min-height: 40px; padding: 4px 10px; }
 .mk-mod { display: flex; align-items: center; gap: 6px; margin: 6px 2px; } .mk-mod b { color: var(--ink); } .mk--low .mk-nights { margin: 4px 0; } .mk--low .mk-mini { gap: 4px; padding: 5px; } .mk--low .mk-mini button { height: 46px; } .mk--low .mk-crew small { display: none; } .mk--wide .mk-racecols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; } .mk--wide .mk-mini { grid-column: 2; grid-row: 1 / 3; align-self: start; }
 .mk-racehead { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .mk-racehead > div { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 16px; background: #fff; } .mk-racehead span:not(.mk-pic) { display: flex; flex-direction: column; } .mk-racehead b { font-size: 17px; }
 .mk-nights { display: flex; gap: 3px; margin: 8px 0; } .mk-nights > span { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 3px 0; border-radius: 8px; background: #e3e8f7; opacity: .6; } .mk-nights small { font-size: 12px; line-height: 1.1; } .mk-nights .open { background: #fff; opacity: 1; } .mk-nights .now { background: var(--red); opacity: 1; } .mk-nights .now small { color: #fff; } .mk-nights .past { opacity: .35; }

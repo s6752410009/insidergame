@@ -21,10 +21,12 @@
         <div class="mk-chips" id="mkChips"></div>
     </div>
     <div class="mk-side" id="mkSide">
+        <button type="button" class="mk-chip mk-chip--ib" id="mkZoom" data-go="zoom" hidden><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M10 3a7 7 0 1 0 4.200 12.600l4.600 4.600 1.400-1.400-4.600-4.600A7 7 0 0 0 10 3zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10zM9 7v2H7v2h2v2h2v-2h2V9h-2V7z"/></svg></button>
         <span class="mk-net" id="mkNet" role="status" hidden></span>
         <% if (isSiteAdmin) { %><button type="button" class="mk-m" id="mkM" data-go="admin" aria-label="เครื่องมือแอดมิน">/m</button><% } %>
     </div>
 
+    <section class="mk-aside" id="mkAside" aria-label="แผงของเรา" hidden></section>
     <section class="mk-dock" id="mkDock" aria-label="คำสั่งตลาด">
         <div class="mk-row" id="mkGoalRow"></div>
         <div class="mk-card" id="mkCard"></div>

@@ -117,8 +117,12 @@
     function hud() {
         const S = St.S, t = St.gameNow(), real = S.cash;
         if (!shown || N.cmp(real, shown) < 0 || !real[0]) shown = real; else { const gap = N.sub(real, shown), k = reduced ? 1 : .45; shown = N.ratio(gap, real) < .0005 ? real : N.add(shown, N.mul(gap, k)); }
-        put($('mkCash'), fmt(shown));
+        put($('mkCash'), fmt(shown)); teachUnit(N.millions(real));
     }
+    let unitSeen = 1; try { unitSeen = Number(localStorage.getItem('market:unit:v1')) || 1; } catch (e) { /* จำไม่ได้ */ }
+    /** เจอหน่วยใหญ่ขึ้นครั้งแรก: บอกชื่อเต็มหนึ่งครั้ง */
+    function teachUnit(n) { if (n <= unitSeen) return; unitSeen = n; try { localStorage.setItem('market:unit:v1', n); } catch (e) { /* จำไม่ได้ */ } toast({ pic: icon('coins', 48), title: `หน่วยใหม่: ${N.unit(n)}`, text: unitText(n), sound: 'good', big: 1, go: 'data-go="open" data-p="income"' }); }
+    const unitText = n => (n <= 4 ? `อ่านว่า ${N.unitWords(n)}` : `ล้าน ${n} ครั้ง หรือ${N.unitWords(n)}`);
     function chips() {
         const S = St.S, t = St.gameNow(), need = D.fameNeed(S.fame.lv), pct = S.fame.lv >= D.MAX_FAME ? 1 : S.fame.xp / need, on = C.buffsNow(S, t), list = S.buffs.filter(b => b.until > t), good = list.filter(b => b.m >= 1).length;
         const soon = list.length ? Math.min(...list.map(b => b.until)) : 0, mul = (on.all || 1) * (on.glow || 1) * (on.gold || 1);
@@ -129,9 +133,24 @@
             ${S.ev ? `<button type="button" class="mk-chip mk-chip--ib mk-event" id="mkEvent" data-key="ev" data-go="open" data-p="event" aria-label="เหตุการณ์: ${E.EVENTS[S.ev.id].title}">${icon('event', 32)}</button>` : ''}
             <button type="button" class="mk-chip mk-chip--ib" data-go="open" data-p="menu" aria-label="เมนู">${svg.menu}</button>`);
     }
+    let phaseWas = '';
+    /** ช่วงของคืนแค่เปลี่ยนว่าใครมาเดิน ตลาดไม่เคยปิด: ผู้เล่นใหม่จึงยังไม่เห็นเวลานับถอยหลัง และช่วงใกล้หมดบอกสิ่งที่กำลังมา */
+    function phaseLine(S, t, sc, ph, st) {
+        const start = Math.floor(t / 1800000) * 1800000, first = S.born >= start && !S.moves;
+        if (S.loc !== 'fair' && !(S.loc === 'air' && sc.state === 'calm')) return `${st.name} ${until(stateEnd(S, t, sc))}`;
+        if (first) return 'เปิดทั้งคืน'; if (sc.next - t < 120000) return `${C.phaseAt(sc.next).name}ใน ${until(sc.next)}`;
+        return `${ph.name} ${until(sc.next)}`;
+    }
+    /** สภาพทำเลนี้อยู่ถึงเมื่อไร (ถามเครื่องคำนวณตรงๆ ทีละนาที) */
+    const ends = { key: '', at: 0 };
+    function stateEnd(S, t, sc) {
+        const key = S.loc + sc.state; if (ends.key === key && ends.at > t) return ends.at;
+        const M = 60000; let at = (Math.floor(t / M) + 1) * M; for (let i = 0; i < 1440 && C.scene(S, at).state === sc.state; i++) at += M; ends.key = key; ends.at = at; return at;
+    }
     function place() {
         const S = St.S, t = St.gameNow(), sc = C.scene(S, t), ph = C.phaseAt(t), st = D.LOCS[S.loc].states[sc.state];
-        put($('mkLoc'), D.LOCS[S.loc].name); put($('mkPhase'), `${S.loc === 'fair' || S.loc === 'air' && sc.state === 'calm' ? ph.name : st.name} ${until(sc.next)}`);
+        put($('mkLoc'), D.LOCS[S.loc].name); put($('mkPhase'), phaseLine(S, t, sc, ph, st));
+        if (phaseWas && phaseWas !== ph.id && !now) toast({ pic: icon('people', 40), title: ph.name + 'แล้ว', text: ph.text, go: 'data-go="open" data-p="place"' }); phaseWas = ph.id;
         const r = rates ? rates.total : 0; if (Math.abs(r - lastRate) > 0) { lastRate = r; put($('mkRate'), r ? `+${fmt(r)} ต่อวินาที` : 'เปิดแผงแรกได้เลย'); } else if (!r) put($('mkRate'), 'เปิดแผงแรกได้เลย');
         if (S.ev) { if (evSeen !== S.ev.n) { evSeen = S.ev.n; if (!now) { Snd.play('bell'); Snd.haptic(20); } } }
     }
@@ -238,7 +257,9 @@
     }
     function dock() { if (!St.S || !A.m) return; put($('mkCard'), card()); put($('mkGoalRow'), voice()); nav(); }
     /** เพิ่งกดอะไรไป: อัปเดตทุกส่วนทันที */
-    function pulse() { if (hooks.state) hooks.state(); hud(); chips(); place(); dock(); refresh(); }
+    function pulse() { if (hooks.state) hooks.state(); hud(); chips(); place(); dock(); aside(); refresh(); }
+    /** จอใหญ่: รายการแผงเปิดค้างไว้เหนือแท่น ไม่ต้องกดเข้าออก */
+    function aside() { const el = $('mkAside'); if (!el.offsetParent || !St.S || now) return; put(el, `<div class="mk-head"><h2>แผงของเรา</h2></div><div class="mk-body">${panels.stalls.body({ aside: 1 })}</div>`); }
     const hooks = {};
-    window.MarketUI = { $, esc, fmt, icon, clock, dur, until, put, panel(name, def) { panels[name] = def; }, actions, open, close, refresh, snack, toast, svg, hooks, hud, chips, place, dock, nav, pulse, quote, holdToast, buy, buyBtn, qtyBar, qtyNow, milestone, goal, pick, shoutOut, nextStall, FEATURE, reduced, sheetEl, setRates(r) { rates = r; }, get rates() { return rates; }, get current() { return St.S ? current() : null; }, get pickedCell() { return pickedCell; }, get now() { return now; } };
+    window.MarketUI = { $, esc, fmt, icon, clock, dur, until, put, panel(name, def) { panels[name] = def; }, actions, open, close, refresh, snack, toast, svg, hooks, aside, stateEnd, unitText, hud, chips, place, dock, nav, pulse, quote, holdToast, buy, buyBtn, qtyBar, qtyNow, milestone, goal, pick, shoutOut, nextStall, FEATURE, reduced, sheetEl, setRates(r) { rates = r; }, get rates() { return rates; }, get current() { return St.S ? current() : null; }, get pickedCell() { return pickedCell; }, get now() { return now; } };
 })();

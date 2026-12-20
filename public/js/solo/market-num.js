@@ -51,8 +51,12 @@
     const valid = a => Array.isArray(a) && a.length === 2 && Number.isFinite(a[0]) && Number.isInteger(a[1])
         && ((a[0] === 0 && a[1] === 0) || (a[0] >= 1 && a[0] < 10 && a[1] >= -12 && a[1] <= MAX_E));
 
-    // หลัง ล้านล้าน ขึ้นไปใช้ ก ข ค ... ทีละพันเท่า (อ่านสั้น เทียบง่าย)
-    const LETTERS = 'กขคงจฉชซญณดตถทธนบปผพฟภมยรลวศสหอฮ';
+    // เลขยก = คำว่า ล้าน กี่ครั้ง: ล้าน² = ล้านล้าน, ล้าน³ = ล้านล้านล้าน (ใช้คำที่คนรู้จัก ไม่ต้องจำตัวย่อ)
+    const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹', up = n => String(n).split('').map(c => SUP[c]).join('');
+    /** เลขนี้มีคำว่า ล้าน กี่ครั้ง */
+    const millions = a => Math.floor(of(a)[1] / 6);
+    /** ชื่อเต็มของหน่วย: ล้านล้านล้าน หรือ เลขศูนย์ 30 ตัว */
+    const unitWords = n => (n <= 4 ? 'ล้าน'.repeat(n) : `เลขศูนย์ ${(n * 6).toLocaleString('en-US')} ตัว`);
     function digits(x) {
         const s = x >= 100 ? Math.floor(x).toString() : x >= 10 ? (Math.floor(x * 10 + 1e-9) / 10).toFixed(1) : (Math.floor(x * 100 + 1e-9) / 100).toFixed(2);
         return s.indexOf('.') < 0 ? s : s.replace(/\.?0+$/, '');
@@ -66,13 +70,9 @@
         if (e < 6) return digits(n / 1e5) + ' แสน';
         if (e < 9) return digits(n / 1e6) + ' ล้าน';
         if (e < 12) return digits(n / 1e9) + ' พันล้าน';
-        if (e < 15) return digits(n / 1e12) + ' ล้านล้าน';
-        const step = Math.floor((e - 15) / 3), head = digits(a[0] * Math.pow(10, (e - 15) % 3));
-        if (step < LETTERS.length) return head + ' ' + LETTERS[step];
-        const two = step - LETTERS.length;
-        if (two < LETTERS.length * LETTERS.length) return head + ' ' + LETTERS[Math.floor(two / LETTERS.length)] + LETTERS[two % LETTERS.length];
-        return digits(a[0]) + 'e' + e;
+        const g = millions(a), k = e - g * 6, unit = 'ล้าน' + up(g);
+        return k < 3 ? digits(a[0] * Math.pow(10, k)) + ' ' + unit : digits(a[0] * Math.pow(10, k - 3)) + ' พัน' + unit;
     }
 
-    return { ZERO, MAX_E, of, norm, pow10, log10, add, sub, mul, cmp, gte, ratio, toNumber, valid, format };
+    return { ZERO, MAX_E, of, norm, pow10, log10, add, sub, mul, cmp, gte, ratio, toNumber, valid, format, millions, unitWords, unit: n => 'ล้าน' + up(n) };
 });

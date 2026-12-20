@@ -59,7 +59,7 @@ test('content is complete and every reference exists', () => {
 
 test('big numbers stay finite and read naturally', () => {
     assert.equal(N.format(N.of(0)), '0'); assert.equal(N.format(N.of(12345)), '12,345'); assert.equal(N.format(N.of(1.5e5)), '1.5 แสน'); assert.equal(N.format(N.of(2.34e6)), '2.34 ล้าน');
-    assert.equal(N.format(N.of(5e12)), '5 ล้านล้าน'); assert.equal(N.format(N.pow10(15)), '1 ก'); assert.match(N.format(N.pow10(3000)), /^1/);
+    assert.equal(N.format(N.of(5e12)), '5 ล้าน²'); assert.equal(N.format(N.of(9.9e11)), '990 พันล้าน'); assert.equal(N.format([1, 15]), '1 พันล้าน²'); assert.equal(N.format([1.23, 19]), '12.3 ล้าน³'); assert.equal(N.format([5, 72]), '5 ล้าน¹²'); assert.equal(N.unitWords(3), 'ล้านล้านล้าน'); assert.match(N.format(N.pow10(3000)), /^1/);
     assert.deepEqual(N.sub(N.of(5), N.of(7)), [0, 0]); assert.equal(N.cmp(N.pow10(400), N.pow10(399)) > 0, true);
     let x = N.pow10(8999.5); for (let i = 0; i < 50; i++) x = N.mul(x, x); assert.ok(N.valid(x)); assert.ok(x[1] <= N.MAX_E);
     for (const bad of [NaN, Infinity, -5, undefined]) assert.ok(N.valid(N.of(bad)), String(bad));

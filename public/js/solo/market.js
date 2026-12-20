@@ -21,10 +21,11 @@
 
     // ---------- ขนาด ----------
     function layout() {
-        const w = window.innerWidth, h = window.innerHeight, wide = w > h && w >= 560; root.classList.toggle('mk--wide', wide); root.classList.toggle('mk--low', h < 700 && !wide);
+        const w = window.innerWidth, h = window.innerHeight, wide = w > h && w >= 560; $('mkAside').hidden = !(wide && w >= 1000 && h >= 620) || Boolean(plan); root.classList.toggle('mk--wide', wide); root.classList.toggle('mk--low', h < 700 && !wide);
         const dock = plan ? $('mkArrange') : $('mkDock'), d = dock.getBoundingClientRect(), hud = $('mkHud').getBoundingClientRect();
         root.style.setProperty('--hud', Math.round(hud.bottom) + 'px'); root.style.setProperty('--dock', Math.round(wide ? 0 : h - d.top) + 'px');
-        scene.resize(); scene.inset(wide ? { t: Math.round(hud.bottom) + 4, r: Math.round(w - d.left), b: 6, l: 6 } : { t: Math.round(hud.bottom) + 2, r: 0, b: Math.round(h - d.top), l: 0 });
+        if (!$('mkAside').hidden) { $('mkAside').style.bottom = Math.round(h - d.top + 12) + 'px'; UI.aside(); }
+        scene.resize(); scene.inset(wide ? { t: Math.round(hud.bottom) + 4, r: Math.round(w - d.left) + 6, b: 6, l: 6 } : { t: Math.round(hud.bottom) + 2, r: 0, b: Math.round(h - d.top), l: 0 }); zoomBtn();
     }
     let sizeT = 0; const relayout = () => { clearTimeout(sizeT); sizeT = setTimeout(() => { if (scene) layout(); }, 60); };
     window.addEventListener('resize', relayout); window.addEventListener('orientationchange', relayout);
@@ -37,6 +38,7 @@
         const r = C.rates(S, t, 'on'); UI.setRates(r); rateAt = performance.now(); scene.set(S, r, t);
         const cur = UI.current; if (cur !== shownPick && S.stalls[cur]) { shownPick = cur; scene.select(cur); } // กรอบบนฉากต้องตรงกับการ์ดด้านล่างเสมอ
         jump = {}; C.placedIds(S).forEach(id => { const lv = S.stalls[id].lv, n = C.nextMilestone(lv); if (D.TIERS.includes(n) && C.maxBuy(S, id, n - lv) >= n - lv) jump[id] = 1; });
+        const ups = Object.keys(jump).sort((a, b) => N.cmp(C.costOf(S, a, S.stalls[a].lv, 1), C.costOf(S, b, S.stalls[b].lv, 1))).slice(0, 2), best = C.nextStep(S), on = {}; if (best && S.stalls[best.s]) on[best.s] = 'best'; ups.forEach(x => { on[x] = 'up'; }); scene.marks(on);
         const id = UI.nextStall(), free = C.freeCell(S), used = C.placedIds(S).map(x => S.stalls[x].cell), want = UI.pickedCell >= 0 && !used.includes(UI.pickedCell) ? UI.pickedCell : free;
         if (id && want >= 0 && C.stallOpen(S, id)) { const q = UI.quote(id, '1'); scene.offer({ id, cell: want, price: fmt(q.cost), ready: q.ok, part: q.part }); } else scene.offer(null);
         const sc = C.scene(S, t), now = S.loc + sc.state + sc.phase; if (lastPhase && now !== lastPhase && sc.state === 'train') Snd.play('train'); lastPhase = now;
@@ -46,7 +48,7 @@
     function step() {
         if (!live || document.hidden || !St.S) return;
         beat++; UI.hud();
-        if (performance.now() - rateAt > 480) { state(); UI.chips(); UI.place(); if (plan) planPanel(); else UI.dock(); UI.refresh(); }
+        if (performance.now() - rateAt > 480) { state(); UI.chips(); UI.place(); if (plan) planPanel(); else { UI.dock(); UI.aside(); } UI.refresh(); }
         if (beat % 8 === 0) scene.pace(UI.now && UI.now.name === 'race' ? 4 : performance.now() - lastTouch > 120000 ? 12 : UI.now || performance.now() - lastTouch > 45000 ? 20 : 30);
         if (beat % 40 === 0) scene.warm();
     }
@@ -95,23 +97,34 @@
     });
     const reducedMs = n => (UI.reduced ? 200 : n);
     const stallAt = cell => C.placedIds(St.S).find(id => St.S.stalls[id].cell === cell) || null;
-    let down = null;
+    let down = null, pinch = null; const fingers = new Map();
+    const span = () => { const [a, b] = [...fingers.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+    function zoomStep() { const v = scene.view; if (v.zoom > 1.05 || v.maxZoom < 1.05) scene.resetView(); else { const w = UI.current && St.S.stalls[UI.current], p = w && w.cell >= 0 ? scene.where(w.cell) : { x: innerWidth / 2, y: innerHeight / 2 }; scene.zoomAt(Math.min(1.8, v.maxZoom), p.x, p.y); } }
+    actions.zoom = () => { zoomStep(); Snd.play('ui'); zoomBtn(); };
+    const zoomBtn = () => { const b = $('mkZoom'), v = scene.view; b.hidden = v.z / v.zoom > .62; b.setAttribute('aria-pressed', String(v.zoom > 1.05)); b.setAttribute('aria-label', v.zoom > 1.05 ? 'ดูทั้งตลาด' : 'ขยายดูใกล้ๆ'); };
+    cv.addEventListener('wheel', e => { if (!live) return; e.preventDefault(); if (e.ctrlKey || !scene.pan(-e.deltaX, -e.deltaY)) scene.zoomAt(Math.exp(-e.deltaY * .0016), e.clientX, e.clientY); zoomBtn(); }, { passive: false });
     cv.addEventListener('pointerdown', e => {
-        if (!live || e.button > 0 || down) return; const cell = scene.cellAt(e.clientX, e.clientY), id = cell >= 0 ? stallAt(cell) : null;
+        if (!live || e.button > 0) return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (fingers.size === 2 && !(plan && plan.id)) { if (down) { clearTimeout(down.timer); down = null; } pinch = span(); return; }
+        if (down || fingers.size > 1) return; const cell = scene.cellAt(e.clientX, e.clientY), id = cell >= 0 ? stallAt(cell) : null;
         down = { id, cell, x: e.clientX, y: e.clientY, p: e.pointerId, moved: false, timer: 0, rep: 0 }; try { cv.setPointerCapture(e.pointerId); } catch (x) { /* บางเครื่องไม่มี */ }
         if (id && plan) down.timer = setTimeout(() => { if (down) grab(); }, 130);
         else if (id) down.timer = setTimeout(() => { if (down && !down.moved) { arrangeStart(id); grab(); Snd.haptic(25); } }, 430);
         else if (cell < 0 && !plan) { const again = () => { if (!down) return; down.rep++; if (UI.shoutOut()) down.timer = setTimeout(again, 160); UI.pulse(); }; down.timer = setTimeout(again, 380); }
     });
     cv.addEventListener('pointermove', e => {
-        if (!down || e.pointerId !== down.p) return; if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 9) { if (!down.moved && plan && down.id && !plan.id) { clearTimeout(down.timer); grab(); } down.moved = true; }
+        if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pinch && fingers.size === 2) { const n = span(); scene.pan(n.x - pinch.x, n.y - pinch.y); scene.zoomAt(n.d / pinch.d, n.x, n.y); pinch = n; zoomBtn(); return; }
+        if (!down || e.pointerId !== down.p) return; if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 9) { if (!down.moved && plan && down.id && !plan.id) { clearTimeout(down.timer); grab(); } if (!down.moved) { down.moved = true; down.lx = e.clientX; down.ly = e.clientY; if (!down.id || !plan) clearTimeout(down.timer); } }
+        if (down.moved && !(plan && plan.id)) { if (!down.rep) scene.pan(e.clientX - down.lx, e.clientY - down.ly); down.lx = e.clientX; down.ly = e.clientY; return; }
         if (plan && plan.id) drag(e.clientX, e.clientY);
     });
     const finish = (e, cancel) => {
+        if (e) { fingers.delete(e.pointerId); if (pinch) { if (fingers.size < 2) pinch = null; return; } }
         if (!down || (e && e.pointerId !== down.p)) return; const d = down; down = null; clearTimeout(d.timer);
         if (plan && plan.id) { drop(cancel); return; } if (cancel || d.rep) return;
         if (plan) { plan.focus = d.id; scene.arrange(plan); planPanel(); Snd.play('ui'); return; }
-        if (d.moved && d.id) return; tapCell(d.cell, d.id);
+        if (d.moved) return; tapCell(d.cell, d.id);
     };
     cv.addEventListener('pointerup', e => finish(e)); cv.addEventListener('pointercancel', e => finish(e, true));
     function tapCell(cell, id) {
@@ -135,9 +148,16 @@
         drag(down.x, down.y); Snd.play('pick'); Snd.haptic(12);
     }
     function drag(x, y) {
-        plan.px = x; plan.py = y; const cell = scene.cellAt(x, y - 18); if (cell === plan.over) return; plan.over = cell; Snd.haptic(5);
+        plan.px = x; plan.py = y; edge(); const cell = scene.cellAt(x, y - 18); if (cell === plan.over) return; plan.over = cell; Snd.haptic(5);
         const S = St.S; plan.hits = null; if (cell >= 0 && cell !== plan.from) { const o = stallAt(cell), stalls = Object.assign({}, S.stalls, { [plan.id]: Object.assign({}, S.stalls[plan.id], { cell }) }); if (o) stalls[o] = Object.assign({}, S.stalls[o], { cell: plan.from }); plan.hits = C.hitsOf(Object.assign({}, S, { stalls }), plan.id); }
         scene.redraw(); planPanel();
+    }
+    let edgeT = 0;
+    /** ลากไปใกล้ขอบตอนตลาดล้นจอ: ฉากเลื่อนตาม */
+    function edge() {
+        if (edgeT || !scene.view.over && scene.view.zoom <= 1.01) return;
+        const b = { l: 44, r: innerWidth - 44, t: $('mkHud').getBoundingClientRect().bottom + 40, d: arr.getBoundingClientRect().top - 40 }; if (root.classList.contains('mk--wide')) { b.r = arr.getBoundingClientRect().left - 44; b.d = innerHeight - 40; }
+        edgeT = setInterval(() => { if (!plan || !plan.id) { clearInterval(edgeT); edgeT = 0; return; } const dx = plan.px < b.l ? 7 : plan.px > b.r ? -7 : 0, dy = plan.py < b.t ? 7 : plan.py > b.d ? -7 : 0; if (dx || dy) { if (scene.pan(dx, dy)) drag(plan.px, plan.py); } }, 33);
     }
     function drop(cancel) {
         const id = plan.id, to = plan.over, from = plan.from; plan.id = null; plan.delta = {}; plan.over = -1; plan.hits = null;

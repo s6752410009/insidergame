@@ -6,7 +6,7 @@
 (function () {
     'use strict';
     const C = window.MarketCore, D = window.MarketDefs, N = window.MarketNum, A = window.MarketArt, L = window.MarketLayout;
-    const CW = 116, CH = 130, QUALITY = [{ dpr: 2, people: 42 }, { dpr: 1.5, people: 30 }, { dpr: 1, people: 18 }];
+    const CW = 116, CH = 130, TAP = 47, QUALITY = [{ dpr: 2, people: 42 }, { dpr: 1.5, people: 30 }, { dpr: 1, people: 18 }];
     const FONT = "'Mitr', 'Kanit', system-ui, sans-serif", rnd = (a, b) => a + Math.random() * (b - a), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
     const cx = cell => (cell % D.COLS) * CW, cy = cell => -Math.floor(cell / D.COLS) * CH;
 
@@ -16,6 +16,7 @@
         let S = null, rates = null, grid = { cols: 3, rows: 4 }, dirty = true, running = false, raf = 0, lastFrame = 0, fps = 30, t0 = performance.now(), frames = 0, cost = 0, slow = 0, drawn = 0;
         let selected = null, pickCell = -1, arrange = null, offer = null, gold = false, phase = 'peak', marks = [], weather = '', train = 0;
         const agents = [], pops = [], bits = [], looks = {}, queues = {}, sellAt = {}, smoothed = {};
+        let zoom = 1, panX = 0, panY = 0, fitZ = 1, baseZ = 1, selAt = 0, marksOn = {}; // ซูมและเลื่อนของผู้เล่น
         let walkers = 0, keepStamp = '', wantPeople = [], idleTimer = 0;
 
         // ---------- ขนาดและกล้อง ----------
@@ -27,12 +28,18 @@
         function camera() {
             const pl = A.m && A.place(S ? S.loc : 'fair'), gr = pl && pl.grids.find(x => x.cols === grid.cols && x.rows === grid.rows), vw = gr ? gr.view.w : (grid.cols - 1) * CW + 158;
             const up = (grid.rows - 1) * CH + 112, down = 92, aw = W - inset.l - inset.r, ah = H - inset.t - inset.b;
-            z = Math.max(.3, Math.min(aw / (vw - 14), ah / (up + down), 1.35));
-            ox = inset.l + aw / 2 - (grid.cols - 1) * CW / 2 * z;
-            const spare = ah - (up + down) * z;
-            oy = H - inset.b - down * z - Math.max(0, spare) * .25;
+            fitZ = Math.min(aw / (vw - 14), ah / (up + down), 1.35); baseZ = Math.max(fitZ, TAP / CW); // ช่องไม่เล็กกว่าเป้านิ้ว: ล้นจอก็เลื่อนดูเอา
+            zoom = clamp(zoom, 1, Math.max(1, 1.35 / baseZ)); z = baseZ * zoom;
+            const fw = (vw - 14) * z, fh = (up + down) * z, mx = Math.max(0, (fw - aw) / 2), spare = ah - fh; // เลื่อนได้แค่ขอบตลาด
+            panX = clamp(panX, -mx, mx); panY = clamp(panY, 0, Math.max(0, -spare));
+            ox = inset.l + aw / 2 - (grid.cols - 1) * CW / 2 * z + panX;
+            oy = H - inset.b - down * z - Math.max(0, spare) * .25 + panY;
             dirty = true;
         }
+        /** เลื่อนด้วยนิ้ว · คืน true ถ้าขยับจริง */
+        function pan(dx, dy) { const a = panX, b = panY; panX += dx; panY += dy; camera(); return a !== panX || b !== panY; }
+        /** ซูมโดยให้จุด (px, py) บนจออยู่กับที่ */
+        function zoomAt(k, px, py) { const wx = (px - ox) / z, wy = (py - oy) / z; zoom *= k; camera(); panX += px - (ox + wx * z); panY += py - (oy + wy * z); camera(); }
         const sx = x => ox + x * z, sy = y => oy + y * z;
         const world = (c, k) => c.setTransform(dpr * z * (k || 1), 0, 0, dpr * z * (k || 1), dpr * ox, dpr * oy);
         const screen = c => c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -146,9 +153,9 @@
                     const a = q.find(x => x.state === 'wait');
                     if (a && r && r.inc > 0) {
                         q.splice(q.indexOf(a), 1); a.state = 'happy'; a.anim = 'happy'; a.until = now + .9; a.path = [];
-                        pop(a.x, a.y - 62, r.inc * Math.min(12, now - s.last), 'sale'); s.last = now;
+                        if (roomFor(a.x, a.y - 62)) { pop(a.x, a.y - 62, r.inc * Math.min(40, now - s.last), 'sale'); s.last = now; }
                         q.forEach((b, i) => { if (b.state === 'wait') { b.path = [slotPos(id, i)]; b.state = 'walk'; } else if (b.path.length) { const p = slotPos(id, i); b.path[b.path.length - 1] = p; if (b.path.length > 1) b.path[b.path.length - 2][0] = p[0]; } });
-                    } else if (s.last < now - 14) s.last = now - 8;
+                    } else if (s.last < now - 45) s.last = now - 30;
                 }
             });
             if (walkers < Math.min(4, ids.length ? 2 : 4) && Math.random() < .03) { const row = Math.floor(rnd(0, grid.rows)), left = Math.random() < .5, a = newAgent(sideX(left) + (left ? -20 : 20), -row * CH + (row ? 48 : 76)); if (a) { a.walker = true; a.out = true; a.path = [[sideX(!left) + (left ? 20 : -20), a.y]]; walkers++; } }
@@ -176,8 +183,10 @@
         }
 
         // ---------- เงินเด้ง ----------
+        /** มีที่ว่างให้เงินเด้งไหม: ไม่เกินสามก้อนพร้อมกันและไม่ทับกัน ก้อนที่รอจะรวมยอดไปเด้งรอบหน้า */
+        function roomFor(x, y) { const n = clock(), live = pops.filter(p => p.kind === 'sale' && n - p.at < 1.15); return live.length < 3 && pops.every(p => Math.abs(p.x - x) * z > 92 || Math.abs(p.y - y) * z > 46); }
         function pop(x, y, amount, kind, text) {
-            if (pops.length > 9) pops.shift();
+            if (pops.length > 5) pops.shift();
             pops.push({ x, y, at: clock(), kind, text: text || '+' + N.format(N.of(Math.max(1, amount))) });
         }
         /** เรียกแขก: เหรียญเด้งจากแผงที่มีคิว */
@@ -253,15 +262,18 @@
                 if (im.ok) { g1.globalAlpha = offer.ready ? 1 : .62; g1.drawImage(im.img, f[0], f[1], f[2], f[3], x - f[2] * s / 2, y - 22 * z - f[3] * s / 2 + (offer.ready ? b : 0) - 8, f[2] * s, f[3] * s); g1.globalAlpha = 1; }
                 pill(g1, x, y + 24 * z, offer.price, { size: 13, icon: 'coin', bg: offer.ready ? '#ef2b45' : '#fff', color: offer.ready ? '#fff' : '#1b2150', part: offer.ready ? undefined : offer.part, fill: '#ffd98a' });
             }
-            if (!arrange) C.placedIds(S).forEach(id => { // เลเวล + ลูกศรเมื่อใกล้โฉมใหม่และซื้อถึงได้เลย
-                const c = cellOf(id), up = hooks.canJump && hooks.canJump(id), x = sx(cx(c) - 44), y = sy(cy(c) + 22);
+            if (!arrange) C.placedIds(S).forEach(id => { // ป้ายเฉพาะแผงที่มีเรื่องตอนนี้: ที่เลือกอยู่ ที่คุ้มสุด ที่จะได้โฉมใหม่
+                const mark = marksOn[id]; if (id !== selected && !mark) return;
+                const c = cellOf(id), up = mark === 'up', x = sx(cx(c) - 44), y = sy(cy(c) + 22);
                 const soon = z > .55 && looks[id] && looks[id].soon; pill(g1, soon ? sx(cx(c)) : x + 8, y, S.stalls[id].lv + (soon ? ' ' + D.STALLS[id].name : ''), { size: z < .6 ? 10 : 11, pad: 6, bg: id === selected ? '#ef2b45' : 'rgba(255,255,255,.94)', color: id === selected ? '#fff' : '#1b2150' });
                 if (up) { const by = y - 22 - Math.abs(Math.sin(now * 3.2)) * 4; g1.fillStyle = '#ef2b45'; g1.beginPath(); g1.arc(x + 8, by, 10, 0, 6.3); g1.fill(); g1.fillStyle = '#fff'; g1.beginPath(); g1.moveTo(x + 8, by - 6); g1.lineTo(x + 13.5, by + 1); g1.lineTo(x + 2.500, by + 1); g1.closePath(); g1.fill(); g1.fillRect(x + 6, by, 4, 5); }
             });
             if (arrange) links(now, used);
-            else if (selected && S.stalls[selected] && cellOf(selected) >= 0) links(now, used, selected);
+            else if (selected && S.stalls[selected] && cellOf(selected) >= 0 && now - selAt < 5) { g1.globalAlpha = clamp((5 - (now - selAt)) * 2, 0, 1); links(now, used, selected); g1.globalAlpha = 1; } // โชว์เพื่อนบ้านตอนเพิ่งแตะ แล้วจางไป
             if (arrange && arrange.id) Object.keys(arrange.delta).forEach(k => { const c = Number(k), d = arrange.delta[k]; if (c === arrange.from) return; pill(g1, sx(cx(c)), sy(cy(c) + 34), Math.abs(d) < .002 ? '0%' : (d > 0 ? '+' : '−') + Math.round(Math.abs(d) * 1000) / 10 + '%', { size: 12, bg: d > .002 ? '#1769ff' : d < -.002 ? '#d3203a' : '#fff', color: Math.abs(d) < .002 ? '#1b2150' : '#fff' }); });
         }
+        /** ป้ายเล็กบนทางเดิน: วงฟ้าเครื่องหมายบวก = ช่วยกัน วงแดงเครื่องหมายลบ = รบกวนกัน */
+        function dot(x, y, bad) { g1.fillStyle = '#fff'; g1.beginPath(); g1.arc(x, y, 10, 0, 6.3); g1.fill(); g1.fillStyle = bad ? '#d3203a' : '#1769ff'; g1.beginPath(); g1.arc(x, y, 8.5, 0, 6.3); g1.fill(); g1.fillStyle = '#fff'; g1.fillRect(x - 4.5, y - 1.25, 9, 2.5); if (!bad) g1.fillRect(x - 1.25, y - 4.5, 2.5, 9); }
         /** เพื่อนบ้านที่ส่งผลกัน: เส้นฟ้า = ดี แดง = รบกวน พร้อมไอคอนของกฎ */
         function links(now, used, only) {
             const seen = {};
@@ -274,9 +286,8 @@
                 });
             });
             Object.keys(seen).forEach(k => {
-                const o = seen[k], x = (sx(cx(o.a)) + sx(cx(o.b))) / 2, y = (sy(cy(o.a)) + sy(cy(o.b))) / 2 - 8 * z, bad = o.bad > 0;
-                g1.font = '14px system-ui'; const w = g1.measureText(o.icon).width + 12; g1.fillStyle = bad ? '#d3203a' : '#1769ff'; round(g1, x - w / 2, y - 12, w, 24, 12); g1.fill(); g1.fillStyle = '#fff'; round(g1, x - w / 2 + 2, y - 10, w - 4, 20, 10); g1.fill();
-                g1.textAlign = 'center'; g1.textBaseline = 'middle'; g1.fillStyle = '#1b2150'; g1.fillText(o.icon, x, y + 1);
+                const o = seen[k], x = (sx(cx(o.a)) + sx(cx(o.b))) / 2, side = Math.floor(o.a / D.COLS) === Math.floor(o.b / D.COLS), y = side ? sy(cy(o.a) + 40) : (sy(cy(o.a)) + sy(cy(o.b))) / 2 + 2 * z, bad = o.bad > 0;
+                dot(x, y, bad);
             });
             void now; void used;
         }
@@ -336,7 +347,8 @@
         }
         return {
             resize, start, stop, warm, set, where, cellAt, bump, shout, rain, burst: (cell, k, n) => burst(cx(cell), cy(cell) - 40, k, n), hitsOf,
-            inset(v) { inset = v; camera(); }, select(id, cell) { if (selected === id && pickCell === (cell === undefined ? -1 : cell)) return; selected = id; pickCell = cell === undefined ? -1 : cell; dirty = true; },
+            inset(v) { inset = v; camera(); }, marks(v) { marksOn = v; }, pan, zoomAt, get view() { return { z, zoom, over: z > fitZ + .001, maxZoom: Math.max(1, 1.35 / baseZ) }; }, resetView() { zoom = 1; panX = panY = 0; camera(); },
+            select(id, cell) { if (id !== selected) selAt = clock(); if (selected === id && pickCell === (cell === undefined ? -1 : cell)) return; selected = id; pickCell = cell === undefined ? -1 : cell; dirty = true; },
             offer(v) { offer = v; }, arrange(v) { arrange = v; hitKey = ''; dirty = true; }, redraw() { dirty = true; }, pace(n) { fps = n; },
             get stats() { return { fps, quality, ms: slow, agents: agents.length, drawn, dpr, z, running }; }, get grid() { return grid; }, get agents() { return agents; }
         };
