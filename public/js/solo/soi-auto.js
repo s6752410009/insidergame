@@ -227,7 +227,7 @@
         };
         return bot;
     }
-    const RELIC_VALUE = { goldTooth: 9, cursedCoin: 7, bigMenu: 9, bloodMoon: 7, vampireFang: 9, holyThread: 8, coffeePot: 5, brokenScale: 7, iceBucket: 5, repairKit: 8, rapidWok: 6, spareWheel: 8, limeCrate: 6, spicyPaste: 6, palmSugar: 6, crowdDrum: 7, manhole: 6, roofTile: 6, nightPass: 7, luckyPaw: 7, thickShell: 5, oldShoe: 4, calmDoll: 5, fishBone: 6 };
+    const RELIC_VALUE = { rapidWok: 10, bigMenu: 10, bloodMoon: 9, comboBook: 9, cursedCoin: 9, luckyPaw: 8, brokenScale: 8, nightPass: 8, featherFan: 8, holyThread: 8, manhole: 8, oldShoe: 7, lonelyBowl: 6, fishBone: 6, spicyPaste: 6, goldTooth: 7, calmDoll: 6, megaPan: 6, glassLadle: 6, thickShell: 5, firecracker: 5, crowdDrum: 5, vampireFang: 5, raincoat: 5, spareWheel: 5, twinGong: 5 };
     function pickRelic(g) { let b = 0, s = -1; g.offer.forEach(function (id, i) { let v = RELIC_VALUE[id] || 4; if (id === 'spicyPaste' || id === 'palmSugar' || id === 'limeCrate') { const el = { spicyPaste: 'spicy', palmSugar: 'sweet', limeCrate: 'sour' }[id]; v = 2 + 2 * g.deck.filter(function (c) { return c.T.el === el; }).length; } if (v > s) { s = v; b = i; } }); if (g.cart < g.cartMax * 0.35 && s < 8) return 3; return b; }
     return { createBot, EXPERT, W, cardPower, bodyPower };
 });

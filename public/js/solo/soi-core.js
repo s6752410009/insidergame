@@ -71,7 +71,7 @@
         const seed = String(cfg.seed || 'x'), mode = cfg.mode;
         const h = hashString(mode + '|' + (cfg.stageId || '') + '|' + seed);
         const g = {
-            v: 1, mode: mode, stageId: cfg.stageId || null, seed: seed, tick: 0, stageTick: 0, over: null, overReason: null, offer: null, off: {}, debug: false, frozen: false,
+            v: 1, mode: mode, stageId: cfg.stageId || null, seed: seed, tick: 0, stageTick: 0, over: null, overReason: null, offer: null, picks: 0, off: {}, debug: false, frozen: false,
             stage: null, floor: 0, floorsWon: 0, roundScore: 0, relics: [], modifiers: [], m: null, syn: {}, pow: 1,
             units: [], A: [], B: [], shots_: null, shells: [], projectiles: [], zones: [], teles: [], stalls: [], nextId: 1,
             money: 0, wallet: 0, cart: 0, cartMax: 0, cartX: 0, base: 0, baseMax: 0, baseOpen: true, deck: [], dish: null, dishLv: 1, ability: null,
@@ -314,7 +314,7 @@
             if (g.m.comboBolt) { // ฟ้าผ่าตัวเลือดเยอะสุด
                 let best = null;
                 for (let i = 0; i < g.B.length; i++) { const w = g.B[i]; if (!w.dead && !w.under && !w.fort && (!best || w.hp > best.hp)) best = w; }
-                if (best) { emit(g, { t: 'bolt', id: best.id, x: best.x, lane: best.lane }); hurt(g, best, 55 * g.pow, null, 'combo'); }
+                if (best) { emit(g, { t: 'bolt', id: best.id, x: best.x, lane: best.lane }); hurt(g, best, 130 * g.pow, null, 'combo'); }
             }
         }
         emit(g, { t: 'combo', kind: id, x: v.x, lane: v.lane, id: v.id, side: v.side });
@@ -1242,6 +1242,7 @@
         g.inStep = false;
         if (g.stats.stolen < 0) g.stats.stolen = 0;
         if (!g.over) check(g);
+        midOffer(g);
         return true;
     }
     function stepZones(g) {
@@ -1296,8 +1297,53 @@
         const sec = g.stageTick / HZ;
         return win ? Math.round(1000 * g.floor + 500 * max(0, g.cart) / g.cartMax + max(0, 900 - sec * 4) + min(300, g.stats.combos * 2)) : Math.round(600 * g.floor * progress(g));
     }
+    /** ของขลังกลางศึก: คืบหน้าครบ 1/3 และ 2/3 ของด่าน (ประตู = เลือดประตู, บอส = เลือดบอสรวม, อยู่รอด = เวลา, พาข้าม = ระยะทาง) */
+    function midOffer(g) {
+        if (g.picks >= 2 || !g.tools.pick || g.over || g.offer || g.off.pick || g.stage.kit || g.mode !== 'campaign' && g.mode !== 'hard') return;
+        if (progress(g) < (g.picks + 1) / 3 && g.stageTick < D.PICK_LATEST[g.picks] * HZ) return;
+        g.picks++; g.offer = rollRelics(g); emit(g, { t: 'offer', n: g.picks });
+    }
+    /** สถานะที่สำรับนี้ทำได้ (ตัวละคร + จาน) */
+    function deckStatuses(g) {
+        const out = {}; g.dishes.forEach(function (d) { out[d.dish.status] = 1; if (d.dish.kb) out.kb = 1; });
+        Object.keys(D.STATUS_FROM).forEach(function (k) { if (g.deck.some(function (c) { return D.STATUS_FROM[k].indexOf(c.id) >= 0; })) out[k] = 1; });
+        return out;
+    }
+    /** 0 = ไม่มีประโยชน์กับสำรับ/ด่านนี้, 1 = ใช้ได้, 2 = เข้ากับสำรับเป็นพิเศษ */
+    function relicFit(g, id) {
+        const has = deckStatuses(g), fx = D.RELICS[id].fx, tw = g.tw, el = fx.spicyAtk ? 'spicy' : fx.sweetHp ? 'sweet' : fx.sourHaste ? 'sour' : null;
+        if (el) { const n = g.deck.filter(function (c) { return c.T.el === el; }).length; return n < 2 ? 0 : n > 2 ? 2 : 1; }
+        if (fx.burn) return has.burn ? 2 : 0;
+        if (fx.vsChill) return has.chill ? 2 : 0;
+        if (fx.kbDmg) return has.kb ? 2 : 0;
+        if (fx.combo || fx.comboBolt) return Object.keys(D.COMBOS).some(function (k) { const x = D.COMBOS[k].mix; return has[x[0]] && has[x[1]]; }) ? 2 : 0;
+        if (fx.roofAtk || fx.streetTaken) return g.lanes > 1 ? 1 : 0;
+        if (fx.envproof) return tw.rain || tw.tide || tw.train || tw.wires || tw.heat ? 2 : 0;
+        if (fx.income && tw.noincome) return 0;
+        if (fx.repair && (g.cart > g.cartMax * 0.7 || g.m.noRepair)) return 0;
+        return 1;
+    }
+    /** ผลที่ปกติคิดตอนลงสนาม/เริ่มด่าน ให้กับของที่อยู่ในศึกแล้ว */
+    function applyNow(g, id) {
+        if (g.off[id]) return;
+        const fx = D.RELICS[id].fx;
+        g.kAtk = (1 + (g.stage.k - 1) * 0.8) * g.m.foeAtk;
+        if (fx.floorMoney) g.money += fx.floorMoney;
+        if (fx.repair && !g.m.noRepair) g.cart = min(g.cartMax, g.cart + g.cartMax * fx.repair);
+        if (fx.abilityCd) { g.abilityMax = Math.round(g.abilityMax * fx.abilityCd); g.abilityT = floor(g.abilityT * fx.abilityCd); }
+        g.A.forEach(function (u) {
+            if (u.dead || !u.card) return;
+            const k = (fx.hp || 1) * (fx.sweetHp && u.T.el === 'sweet' ? fx.sweetHp : 1);
+            u.maxHp *= k; u.hp *= k;
+            if (fx.startShield) u.shield = max(u.shield, u.maxHp * fx.startShield);
+        });
+    }
     function rollRelics(g) {
-        const pool = D.RELIC_IDS.filter(function (id) { return g.relics.indexOf(id) < 0; }), out = [];
+        const mid = g.mode === 'campaign' || g.mode === 'hard', pool = D.RELIC_IDS.filter(function (id) { return g.relics.indexOf(id) < 0 && (!mid || relicFit(g, id) > 0); }), out = [];
+        if (mid) { // ใบแรกเข้ากับสำรับเสมอ ถ้ามี
+            const best = pool.filter(function (id) { return relicFit(g, id) === 2; });
+            if (best.length) { const id = best[floor(rnd(g.rb) * best.length)]; out.push(id); pool.splice(pool.indexOf(id), 1); }
+        }
         while (out.length < 3 && pool.length) { const i = floor(rnd(g.rb) * pool.length), id = pool[i]; if (D.RELICS[id].tier === 2 && g.floor < 4 && rnd(g.rb) < 0.6) continue; out.push(id); pool.splice(i, 1); }
         return out;
     }
@@ -1401,7 +1447,7 @@
         arg = arg === undefined || arg === null ? 0 : arg;
         if (code === undefined || !Number.isInteger(arg) || arg < 0 || arg > 2e6 || g.over || g.inStep || g.log.length >= MAX_ACTIONS) return false;
         const L = g.log;
-        if (L.length >= BURST && L[L.length - BURST][0] > g.tick - HZ) return false;
+        if (code !== ACTIONS.relic && L.length >= BURST && L[L.length - BURST][0] > g.tick - HZ) return false;
         if (g.offer && code !== ACTIONS.relic && code !== ACTIONS.end && code !== ACTIONS.dbgRelic) return false;
         let ok = false;
         if (code === 0) ok = deploy(g, arg % 10, floor(arg / 10));
@@ -1420,7 +1466,9 @@
         if (!g.offer || i > 3 || i < 3 && !g.offer[i]) return false;
         if (i < 3) { g.relics.push(g.offer[i]); emit(g, { t: 'relic', id: g.offer[i] }); }
         else if (!g.relics.some(function (r) { return D.RELICS[r].fx.noRepair; })) g.cart = min(g.cartMax, g.cart + g.cartMax * 0.3); // ไม่เอาของ ซ่อมรถเข็นแทน
+        const id = i < 3 ? g.offer[i] : null;
         g.offer = null; recalcMods(g);
+        if (g.mode === 'campaign' || g.mode === 'hard') { if (id) applyNow(g, id); return true; } // สู้ต่อในศึกเดิม
         if (g.m.repair && !g.m.noRepair) g.cart = min(g.cartMax, g.cart + g.cartMax * g.m.repair);
         startStage(g, S.towerFloor(g.seed, g.floor + 1, hashString));
         return true;
@@ -1434,7 +1482,7 @@
         else if (code === A.dbgSkip) { for (let i = 0; i < min(arg, 120) * HZ && !g.over && !g.offer; i++) step(g); }
         else if (code === A.dbgFreeze) g.frozen = !g.frozen;
         else if (code === A.dbgBoss) g.B.forEach(function (u) { if (u.boss) u.hp = max(1, u.maxHp * min(100, arg) / 100); });
-        else if (code === A.dbgRelic) { const id = D.RELIC_IDS[arg]; if (!id || g.relics.indexOf(id) >= 0) return false; g.relics.push(id); recalcMods(g); }
+        else if (code === A.dbgRelic) { const id = D.RELIC_IDS[arg]; if (!id || g.relics.indexOf(id) >= 0) return false; g.relics.push(id); recalcMods(g); if (g.mode === 'campaign' || g.mode === 'hard') applyNow(g, id); }
         else if (code === A.dbgWin) finish(g, 'win', 'debug');
         else return false;
         return true;
@@ -1542,6 +1590,6 @@
     }
 
     return {
-        HZ, FIELD, ROOF_Y, REAR, ACTIONS, MAX_TICKS, MAX_ACTIONS, BURST, MAX_OURS, hashString, createGame, startStage, step, act, cost, shotReload, cooldowns, cartInfo, canDeploy, trace, solveAim, encodeFire, decodeFire, statMult, elemMult, progress, result, goalValue, checkRun, createReplay, exportRun, pose, posePro, forecast, snapshot, recalcMods
+        HZ, FIELD, ROOF_Y, REAR, ACTIONS, MAX_TICKS, MAX_ACTIONS, BURST, MAX_OURS, hashString, createGame, startStage, step, act, cost, shotReload, cooldowns, cartInfo, canDeploy, trace, solveAim, encodeFire, decodeFire, statMult, elemMult, progress, relicFit, result, goalValue, checkRun, createReplay, exportRun, pose, posePro, forecast, snapshot, recalcMods
     };
 });

@@ -34,11 +34,11 @@
 
     // K = ความแกร่งของศัตรูต่อด่าน · มาจาก scripts/soi-autoplayer.js tune
     const K = [
-        0.9, 1, 1.15, 1.25, 1.1, 1.1, 1.1, 2.1, 2.05, 1.25,
-        1.15, 1.15, 1.39, 1.27, 1.72, 1.45, 1.84, 2.19, 1.12, 1.81,
-        2.41, 1.64, 1.99, 1.45, 2.12, 2.1, 2.56, 2.2, 1.5, 2.35,
-        2.33, 1.71, 1.69, 1.98, 1.86, 2.25, 2.21, 2.25, 1.41, 2.35,
-        2.48, 3.21, 3.63, 2.41, 3.95, 3.29, 3.3, 3.49, 2.48, 2.62
+        0.9, 1, 0.96, 1.25, 1.1, 0.97, 1.1, 2.1, 2.05, 1.25,
+        1.15, 1.15, 1.39, 1.27, 1.85, 1.77, 2.11, 2.19, 1.12, 1.94,
+        2.41, 1.64, 2.14, 1.46, 2.12, 2.1, 2.56, 2.2, 1.5, 2.69,
+        2.33, 2.01, 1.69, 2.14, 1.86, 2.25, 2.38, 2.25, 1.52, 2.88,
+        2.48, 3.21, 3.63, 2.41, 5.18, 3.29, 2.61, 3.49, 2.48, 2.82
     ];
 
     const G = function (t, n) { return { t: t, n: n }; };
@@ -78,7 +78,7 @@
         { id: '3-10', title: 'เจ้าแม่สายไฟ', base: 2000, boss: true, tw: {}, w: '6:runner*3@s 14:lantern*2@r/2 22:cable@r 36:shade*4@s/0.6 50:kite@r 58:pot*2@s/2', loop: [72, 21, '0:shade*3@s 7:lantern@r 12:runner*3@w'], goals: [G('cart', 50), G('stagger', 1)] },
         // ---------- ย่าน 4: ชานชาลาร้าง ----------
         { id: '4-1', title: 'รถด่วนเที่ยวดึก', base: 1500, tw: { train: { x: 480, every: 14 } }, w: '5:shade*4@s/0.6 13:trolley@s 22:runner*4@r/0.6 30:brute@s 38:trolley*2@s/3 48:lantern*2@r/2 54:splitter*3@s/1', loop: [64, 20, '0:trolley@s 3:shade*4@s/0.5 9:runner*3@r 13:brute@s'], goals: [G('train', 1), G('cart', 90)] },
-        { id: '4-2', title: 'พาน้องข้ามราง', base: 9999, tw: { escort: { hp: 1100 }, train: { x: 520, every: 12 } }, w: '7:shade*4@s/0.6 14:runner*4@r/0.5 20:lantern*2@r/2 26:bomber*2@s/2 36:trolley@s 40:pot@r 44:pot*2@s/2 50:splitter*2@r/1 54:kite@r 60:brute@s 72:splitter*3@s/1', loop: [86, 18, '0:shade*4@s/0.6 3:runner*4@r/0.5 5:trolley@s 10:lantern*2@r/2'], goals: [G('escort', 50), G('time', 80)] },
+        { id: '4-2', title: 'พาน้องข้ามราง', base: 9999, incomeK: 0.75, tw: { escort: { hp: 1500 }, train: { x: 520, every: 12 } }, w: '7:shade*4@s/0.6 14:runner*4@r/0.5 20:lantern*2@r/2 26:bomber*2@s/2 36:trolley@s 40:pot@r 44:pot*2@s/2 50:splitter*2@r/1 54:kite@r 60:brute@s 72:splitter*3@s/1', loop: [86, 18, '0:shade*4@s/0.6 3:runner*4@r/0.5 5:trolley@s 10:lantern*2@r/2'], goals: [G('escort', 50), G('time', 80)] },
         { id: '4-3', title: 'ด่านตรวจตั๋ว', base: 1300, tw: { outpost: { at: [{ x: 480, lane: 0, hp: 560 }, { x: 700, lane: 1, hp: 560 }] }, stalls: { n: 3 } }, w: '5:shade*3@s 13:weaver*2@r/2 22:umbrella@s 23:lantern*2@s/2 34:drummer@s 35:pot*2@s/2 46:medic@r 47:splitter*2@r 56:brute@w', loop: [66, 21, '0:umbrella@s 1:weaver@s 3:shade*4@w/0.6 10:drummer@r 11:runner*3@r'], goals: [G('time', 160), G('shells', 32)] },
         { id: '4-4', title: 'เหล็กร้อนกลางราง', base: 1500, tw: { heat: {}, train: { x: 560, every: 15 } }, w: '5:bomber*2@s/2 13:lantern*2@r/2 22:trolley@s 30:bomber*3@r/1.5 38:brute@s 40:medic@s 50:trolley*2@s/2 56:lantern*3@r/1.5', loop: [66, 20, '0:bomber*2@w/1.5 5:trolley@s 9:lantern*2@r/2 13:shade*4@s/0.6'], goals: [G('combo', 2), G('lost', 10)] },
         { id: '4-5', title: 'ล้อมสถานี', base: 1400, tw: { twoside: { x: 340 }, train: { x: 660, every: 17 } }, w: '6:shade*3@s 12:trolley@b 22:runner*4@r/0.6 32:pot*2@b/2 40:brute@s 48:moth*6@r/0.4 56:bomber*2@b/2', loop: [68, 21, '0:shade*4@w/0.6 6:pot@b 9:runner*3@b 14:trolley@s'], goals: [G('cart', 80), G('rage', 0)] },
@@ -105,7 +105,7 @@
         const district = Number(raw.id.split('-')[0]);
         const st = {
             id: raw.id, index: index, district: district, title: raw.title, boss: Boolean(raw.boss), lanes: district === 1 ? 1 : 2, k: K[index], base: raw.base, bg: DISTRICTS[district - 1].bg,
-            tw: raw.tw, time: raw.time || 300, money: raw.money, cap: raw.cap, bounty: raw.bounty || 1, bossK: raw.bossK, rage: raw.rage, tip: raw.tip || null, kit: raw.kit || null,
+            tw: raw.tw, time: raw.time || 300, money: raw.money, cap: raw.cap, bounty: raw.bounty || 1, bossK: raw.bossK, incomeK: raw.incomeK, rage: raw.rage, tip: raw.tip || null, kit: raw.kit || null,
             spawns: parse(raw.w), loop: raw.loop ? { from: Math.round(raw.loop[0] * HZ), every: Math.round(raw.loop[1] * HZ), spawns: parse(raw.loop[2]), grow: raw.boss ? 0.16 : 0.08 } : null,
             roar: district > 1 && !raw.boss && !raw.tw.survive && !raw.tw.escort,
             surges: raw.boss || raw.tw.survive || raw.tw.escort ? [] : [{ at: 0.66, spawns: parse(SURGE[0]) }, { at: 0.33, spawns: parse(SURGE[1]) }],
@@ -182,7 +182,7 @@
         return { deck: deck, units: units, dish: dish, dish2: pick(r, D.DISH_IDS.filter(function (id) { return id !== dish; })), ability: ability, modifiers: [a, b], dishLv: RANKED.dishLv, dishLv2: RANKED.dishLv, parts: {} };
     }
     /** เครื่องมือในศึกเปิดทีละอย่าง (ด่านที่เริ่มใช้ได้) · โหมดอื่นเปิดหมด · อัปเกรดรถเข็นมีตั้งแต่ 1-1 */
-    const TOOL_STAGE = { swap: '1-5' };
+    const TOOL_STAGE = { pick: '1-2', swap: '1-5' };
     function toolsOf(stage) {
         const out = {}; Object.keys(TOOL_STAGE).forEach(function (k) { out[k] = !stage || stage.hard || stage.index >= STAGES.findIndex(function (s) { return s.id === TOOL_STAGE[k]; }); });
         return out;

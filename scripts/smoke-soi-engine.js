@@ -77,6 +77,18 @@ step('cart levels');
 }
 step('two dishes');
 
+{ // ของขลังกลางศึก: สนามค้างระหว่างเลือก, สู้ต่อในศึกเดิม, เข้ากับสำรับ, เล่นซ้ำตรง, ไม่เลือก = ผลไม่ครบ
+    const cfg = A.loadout(S.getStage('2-3')), run = () => { const g = C.createGame(Object.assign({}, cfg, { seed: 'pick' })), bot = A.PROFILES.expert('pick'); while (!g.offer && !g.over) { bot.tick(g); C.step(g); } return { g, bot }; };
+    const { g, bot } = run(), twin = run().g; assert.ok(g.offer, 'an offer comes'); assert.deepEqual(g.offer, twin.offer, 'seeded'); assert.equal(g.offer.length, 3); g.offer.forEach(id => assert.ok(C.relicFit(g, id) > 0, id));
+    const cut = C.createReplay(JSON.parse(JSON.stringify(C.exportRun(g, 'pick-run-1')))); while (!cut.run(5000)); assert.equal(cut.error, 'unfinished');
+    const units = g.units.length, cart = g.cart, at = g.tick; assert.equal(C.step(g), false); assert.equal(g.tick, at, 'the field waits'); assert.equal(C.act(g, 'deploy', 0), false); assert.equal(C.act(g, 'swap'), false);
+    for (let i = g.log.length; i < 40; i++) g.log.push([g.tick, 99, 0]); const real = g.log.filter(x => x[1] !== 99); assert.ok(C.act(g, 'relic', 1), 'tapping fast never blocks the choice'); g.log = real.concat([g.log[g.log.length - 1]]);
+    assert.equal(g.units.length, units, 'the same battle goes on'); assert.equal(g.relics.length, 1); assert.equal(g.floor, 1); assert.ok(g.cart >= cart);
+    while (!g.over) { bot.tick(g); C.step(g); } assert.ok(g.picks <= 2); const r = C.createReplay(JSON.parse(JSON.stringify(C.exportRun(g, 'pick-run-2')))); while (!r.run(5000)); assert.equal(r.error, null); assert.equal(C.snapshot(r.game), C.snapshot(g));
+    const first = A.play(A.loadout(S.getStage('1-1')), 'expert', 'p').game; assert.equal(first.picks, 0, '1-1 has no choice yet'); S.STAGES.filter(s => s.index && !s.kit).forEach(s => assert.ok(A.play(A.loadout(s), 'expert', 'p').game.picks > 0, s.id + ' offers a choice'));
+}
+step('relic choice in a battle');
+
 // ---------- ของปลอม ----------
 const day = new Date('2026-12-20T05:00:00Z'), ctx = { now: day };
 const fresh = P.normalize(null), campaign = (data, stageId, seed, bot) => A.play(P.buildRun(data, { mode: 'campaign', stageId, seed, deck: data.deck, dish: 'chilli', ability: 'airhorn' }).run, bot || 'expert', seed);
