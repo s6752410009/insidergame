@@ -1,0 +1,144 @@
+/**
+ * ตลาดนัดไม่มีวันหลับ (solo "market") art, step 2 of 2: trims and packs the pictures of build-solo-market-art.py and writes the manifest.
+ *
+ *   node scripts/build-solo-market-art.js pack --raw DIR [--only stalls,people,ui,fx,props,places,faces]
+ *   node scripts/build-solo-market-art.js mock --out FILE.png [--scene scene.json]     a 390x844 screen drawn only from the packed files
+ *
+ * Needs cwebp. The contract for the game is documented in public/assets/games/solo/market/manifest.json ("about" and "draw").
+ */
+const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
+const D = require('../public/js/solo/market-defs.js');
+const argv = process.argv.slice(2), arg = (n, d) => argv.includes(n) ? argv[argv.indexOf(n) + 1] : d;
+const ROOT = path.join(__dirname, '../public/assets/games/solo/market'), MAN = path.join(ROOT, 'manifest.json');
+let chromium; try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require(path.join(__dirname, '../../../node_modules/playwright'))); }
+const CELL = { w: 116, h: 130 }, uri = f => `data:image/${f.endsWith('png') ? 'png' : 'webp'};base64,` + fs.readFileSync(f).toString('base64');
+
+/** runs in the page: cut the faint haze of the shadow floor, trim, shelf-pack */
+const PAGE = `
+  window.load = u => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u; });
+  window.trim = (i, haze) => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(i, 0, 0); const im = x.getImageData(0, 0, c.width, c.height), d = im.data; let a = c.width, b = c.height, r = 0, e = 0;
+    for (let y = 0; y < c.height; y++) for (let q = 0; q < c.width; q++) { const k = (y * c.width + q) * 4 + 3; if (haze && d[k] < 90) d[k] = Math.max(0, (d[k] - haze) * 90 / (90 - haze)); if (d[k] > 6) { if (q < a) a = q; if (q > r) r = q; if (y < b) b = y; if (y > e) e = y; } }
+    x.putImageData(im, 0, 0); return { c, x: a, y: b, w: Math.max(1, r - a + 1), h: Math.max(1, e - b + 1), cut: a === 0 || b === 0 || r === i.width - 1 || e === i.height - 1 }; };
+  window.pack = async (list, haze) => { const t = (await Promise.all(list.map(load))).map(i => trim(i, haze)); const area = t.reduce((s, b) => s + (b.w + 2) * (b.h + 2), 0);
+    const W = Math.max(Math.ceil(Math.sqrt(area) * 1.06), ...t.map(b => b.w + 2)), ord = t.map((b, i) => i).sort((p, q) => t[q].h - t[p].h), at = []; let x = 0, y = 0, h = 0;
+    for (const i of ord) { if (x + t[i].w + 2 > W) { x = 0; y += h; h = 0; } at[i] = { x: x + 1, y: y + 1 }; x += t[i].w + 2; h = Math.max(h, t[i].h + 2); }
+    const c = document.createElement('canvas'); c.width = W; c.height = y + h; const g = c.getContext('2d'); t.forEach((b, i) => g.drawImage(b.c, b.x, b.y, b.w, b.h, at[i].x, at[i].y, b.w, b.h));
+    return { url: c.toDataURL(), size: [W, y + h], frames: t.map((b, i) => [at[i].x, at[i].y, b.w, b.h, b.x, b.y]), cut: t.map(b => b.cut) }; };`;
+async function page(w = 800, h = 600, k = 1) { const b = await chromium.launch(), p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: k }); await p.setContent('<body style="margin:0"></body>'); await p.addScriptTag({ content: PAGE }); return { b, p }; }
+function webp(url, f, q) { const t = f + '.png'; fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(t, Buffer.from(url.split(',')[1], 'base64')); execFileSync('cwebp', ['-quiet', '-q', String(q), '-alpha_q', '85', '-m', '6', '-sharp_yuv', t, '-o', f]); fs.unlinkSync(t); return fs.statSync(f).size; }
+
+/** where everything of a place stands, for one market size. x, y in CSS px from the centre of cell 0, y down; z = sort key */
+function dressing(place, cols, rows) {
+    const L = -66, R = (cols - 1) * CELL.w + 66, top = -(rows - 1) * CELL.h, out = [], add = (img, x, y, z) => out.push({ img, x, y, z: z === undefined ? y : z });
+    add('back', (cols - 1) * CELL.w / 2, top - 92, -9999);
+    const lines = [64 + 0]; for (let r = 1; r < rows; r += 2) lines.push(-(r + .5) * CELL.h); if (lines[lines.length - 1] > top - 60) lines.push(top - 65);
+    for (const y of lines) { add('pole', L, y); add('pole', R, y); }
+    for (const y of lines.slice(1)) for (let c = 0; c < cols; c++) add('swag', c * CELL.w, y, 9000);
+    for (let i = 0; i < lines.length - 1; i++) for (let y = lines[i]; y > lines[i + 1] + 1; y -= CELL.h) { const h = Math.min(CELL.h, y - lines[i + 1]); if (h > CELL.h * .6) { add('swagside', L, y - CELL.h / 2, 9000); add('swagside', R, y - CELL.h / 2, 9000); } }
+    add('crates', 0, 128); add('planter', R - 60, 124); add('planter', R - 18, 130); add('bench', (cols - 1) * CELL.w / 2, 168); add('bin', L + 8, 172); add('table', R - 20, 188);
+    return { view: { x: L - 13, y: top - 330, w: R - L + 26, h: 330 - top + 215 }, items: out };
+}
+const ABOUT = {
+    about: 'Art of the solo game "market". All positions are CSS px, y down. A frame is [x, y, w, h, dx, dy]: draw the w*h pixels found at x, y of the file at anchor + (dx, dy); w, h, dx, dy are in picture px, divide them by "scale" for CSS px. Ids are the ids of market-defs.js. "ready" lists what is drawn; for anything else use the fallback given in "fallback".',
+    draw: ['1. places[p].floor repeated every cell.w x cell.h, one tile centred on every cell centre, over the whole view', '2. places[p].tint of the current phase (globalAlpha = a, blend mode b) over the floor and the back picture only',
+        '3. pads: props.pad-plain under every cell of the grid, pad-mark on cells with a mark, pad-select / pad-good / pad-bad while choosing or dragging, pad-next on cells of the next size',
+        '4. everything else sorted by z (z = y of its anchor on the ground when not given): stall parts, people, props. A stall at cell y sorts as: back y + 20, person y + 21, front y + 22', '5. swags (z 9000), then effects, then the interface'],
+    cells: 'Cell = row * 5 + column, row 0 is the entrance (bottom). Centre of a cell: x = column * 116, y = -row * 130.'
+};
+async function pack() {
+    const raw = arg('--raw'), want = arg('--only', 'stalls,people,ui,fx,props,places,faces').split(','), meta = JSON.parse(fs.readFileSync(path.join(raw, 'meta.json'))), all = fs.readdirSync(raw).filter(f => f.endsWith('.png')).map(f => f.slice(0, -4)), { b, p } = await page();
+    const M = fs.existsSync(MAN) ? JSON.parse(fs.readFileSync(MAN)) : {}, sum = {}; Object.assign(M, { version: 1, scale: 2 }, ABOUT);
+    const base = n => meta[n] || meta[n.replace(/\.(back|front)$/, '')];
+    async function atlas(file, names, q, haze = 0, anchored = true) {
+        const r = await p.evaluate(([l, h]) => pack(l, h), [names.map(n => uri(path.join(raw, n + '.png'))), haze]); sum[file.split('/')[0]] = (sum[file.split('/')[0]] || 0) + webp(r.url, path.join(ROOT, file), q);
+        r.cut.forEach((c, i) => c && !/floor|back/.test(names[i]) && console.log('CUT OFF', names[i])); const o = { file, size: r.size, frames: {} };
+        names.forEach((n, i) => { const f = r.frames[i], a = base(n); o.frames[n] = anchored ? [...f.slice(0, 4), Math.round(f[4] - a.ax), Math.round(f[5] - a.ay)] : f.slice(0, 4); }); return o;
+    }
+    if (want.includes('stalls')) {
+        M.stalls = M.stalls || {};
+        for (const id of D.STALL_IDS) {
+            const e = { tiers: [] };
+            for (let t = 0; t < D.TIERS.length; t++) {
+                const n = all.filter(x => x === `stall.${id}.${t}` || x.startsWith(`stall.${id}.${t}.`)); if (!n.length) break; const a = await atlas(`stalls/${id}-${t}.webp`, n, 78, 16);
+                e.tiers.push({ file: a.file, size: a.size, back: a.frames[`stall.${id}.${t}.back`] || a.frames[`stall.${id}.${t}`], ...(a.frames[`stall.${id}.${t}.front`] ? { front: a.frames[`stall.${id}.${t}.front`] } : {}) });
+            }
+            if (e.tiers.length) M.stalls[id] = Object.assign(e, e.tiers[0].front ? { person: [4, -11] } : { person: [44, 30] }, SPOT[id] || {});
+        }
+    }
+    if (want.includes('people')) {
+        M.people = M.people || {};
+        for (const [kind, ids] of Object.entries({ customer: D.CUSTOMER_IDS || Object.keys(D.CUSTOMERS), staff: D.STAFF_IDS || Object.keys(D.STAFF), keeper: ['food', 'drink', 'fashion', 'games', 'service'] })) for (const id of ids) {
+            const n = all.filter(x => x.startsWith(`${kind}.${id}.`)).sort(); if (!n.length) continue; const a = await atlas(`people/${kind}-${id}.webp`, n, 76), e = { file: a.file, size: a.size, members: [] };
+            for (const x of n) { const [, , j, an, i] = x.split('.'); ((e.members[j] = e.members[j] || {})[an] = e.members[j][an] || [])[i] = a.frames[x]; } (M.people[kind] = M.people[kind] || {})[id] = e;
+        }
+    }
+    const flat = async (key, re, file, q, anchored, name, haze) => { const n = all.filter(x => re.test(x)).sort(); if (!n.length) return; const a = await atlas(file, n, q, haze, anchored), o = { file: a.file, size: a.size, frames: {} }; for (const x of n) { const [k, i] = name(x); if (i === undefined) o.frames[k] = a.frames[x]; else (o.frames[k] = o.frames[k] || [])[i] = a.frames[x]; } M[key] = o; };
+    if (want.includes('ui')) { await flat('icons', /^icon\.ui\./, 'ui/icons.webp', 84, false, x => [x.split('.')[2]]); await flat('stallIcons', /^icon\.stall\./, 'ui/stalls.webp', 84, false, x => [x.split('.')[2]]); }
+    if (want.includes('fx')) await flat('fx', /^fx\./, 'ui/fx.webp', 84, true, x => [x.split('.')[1], +x.split('.')[2]]);
+    if (want.includes('props')) await flat('props', /^(pad|prop)\./, 'ui/props.webp', 80, true, x => [x.startsWith('pad') ? 'pad-' + x.split('.')[1] : x.split('.')[1]], 16);
+    if (want.includes('faces')) for (const k of ['staff', 'customer']) await flat('faces' + k[0].toUpperCase() + k.slice(1), new RegExp(`^face\\.${k}\\.`), `ui/faces-${k}.webp`, 82, false, x => [x.split('.')[2]]);
+    if (want.includes('places')) {
+        M.places = M.places || {};
+        for (const id of D.LOC_IDS) { if (!all.includes(`place.${id}.floor`)) continue; const fl = await atlas(`places/${id}-floor.webp`, [`place.${id}.floor`], 80), bk = await atlas(`places/${id}-back.webp`, [`place.${id}.back`], 78, 16);
+            M.places[id] = { floor: { file: fl.file, size: fl.size }, back: { file: bk.file, size: bk.size, frame: Object.values(bk.frames)[0] }, tint: TINT, grids: D.GRID.map(g => ({ cols: g.cols, rows: g.rows, ...dressing(id, g.cols, g.rows) })) }; }
+    }
+    Object.assign(M, LAYOUT, { ready: { stalls: Object.keys(M.stalls || {}), customers: Object.keys((M.people || {}).customer || {}), staff: Object.keys((M.people || {}).staff || {}), places: Object.keys(M.places || {}) } });
+    fs.writeFileSync(MAN, JSON.stringify(M)); console.log(Object.entries(sum).map(([k, v]) => k + ' ' + (v / 1024).toFixed(0) + ' KB').join(', ')); await b.close();
+}
+const SPOT = {};
+/** colour over the floor and scenery per night phase */
+const TINT = { dusk: { c: '#ff7ab8', a: .1, b: 'soft-light' }, peak: null, late: { c: '#2a1f9c', a: .28, b: 'multiply' }, dawn: { c: '#7fc8ff', a: .22, b: 'soft-light' } };
+const LAYOUT = {
+    cell: CELL,
+    tap: { x: -58, y: -100, w: 116, h: 130, note: 'tap area of a cell, from its centre; the areas touch without overlapping. Test row 0 first.' },
+    customers: {
+        note: 'x, y from the cell centre. queue: where people wait, in order, facing the stall with the "wait" frames. Row 0 has more room, so its queue is longer and nothing hides it. lane: people walk along it with "side" (mirror the picture to walk left), then "up" to their place; after buying play "happy" and leave with "side" or "down".',
+        queueRow0: [[-20, 46], [17, 49], [46, 54], [-50, 58], [-4, 73], [30, 78], [-34, 84], [58, 84]], queue: [[-26, 36], [8, 40], [34, 36], [-48, 40], [50, 41]], laneRow0: 70, lane: 44, side: { left: -66, right: 66, note: 'vertical way between the lanes, x from the first / last column' }, speed: 26
+    },
+    anims: { side: { fps: 9, loop: true }, up: { fps: 7, loop: true }, down: { fps: 7, loop: true }, wait: { fps: .7, loop: true }, happy: { fps: 4, loop: true }, idle: { fps: .8, loop: true }, work: { fps: 5, loop: true } },
+    fallback: { stall: 'draw props.pad-plain with stallIcons or icons.lock', customer: 'draw another customer from ready.customers', staff: 'draw people.keeper[category of the stall]', place: 'fair' },
+    shadow: { rx: 12, ry: 5, color: 'rgba(22,20,90,.28)', note: 'people have no shadow of their own: fill this ellipse at their anchor first' }
+};
+module.exports = { dressing };
+
+/** a screen drawn only from the packed files, in the order the manifest describes. scene = { place, cols, rows, phase, selected, stalls: [[id, cell, tier, staff?]] } */
+const SCENE = { place: 'fair', cols: 3, rows: 4, phase: 'peak', selected: 1, at: 1.3, stalls: [['thaitea', 0, 2, 'mint'], ['meatball', 1, 3, 'jaew'], ['icecream', 2, 2], ['tee', 5, 2, 'tong'], ['balloon', 6, 2], ['smoothie', 7, 1], ['claw', 10, 2], ['roti', 11, 1], ['karaoke', 12, 1], ['carousel', 15, 2], ['photobooth', 16, 1], ['bag', 17, 0, 'ploy']] };
+async function mock() {
+    const M = JSON.parse(fs.readFileSync(MAN)), sc = arg('--scene') ? JSON.parse(fs.readFileSync(arg('--scene'))) : SCENE, { b, p } = await page(390, 844, 2), used = new Set(), need = f => (used.add(f), f);
+    const files = {}, pl = M.places[sc.place], put = f => files[need(f)] = uri(path.join(ROOT, f)); [pl.floor.file, pl.back.file, M.props.file, M.fx.file, M.icons.file, M.stallIcons.file].forEach(put);
+    const g = pl.grids.find(v => v.cols === sc.cols && v.rows === sc.rows), draw = [], S = M.scale, spr = (f, r, x, y, z, flip) => { put(f); draw.push({ f, r, x, y, z, flip }); }, prop = (n, x, y, z) => spr(M.props.file, M.props.frames[n], x, y, z);
+    for (let r = 0; r < sc.rows; r++) for (let c = 0; c < sc.cols; c++) prop(D.STAGE_CELLS.includes(r * 5 + c) && sc.place === 'fair' ? 'pad-mark' : r * 5 + c === sc.selected ? 'pad-select' : 'pad-plain', c * 116, -r * 130, -5000);
+    for (const i of g.items) if (i.img === 'back') spr(pl.back.file, pl.back.frame, i.x, i.y, i.z); else prop(i.img, i.x, i.y, i.z);
+    const cust = Object.keys(M.people.customer); let n = 3; const rnd = () => (n = (n * 1103515245 + 12345) % 2147483648) / 2147483648, shadow = [];
+    const man = (kind, id, j, an, i, x, y, z, flip) => { const e = M.people[kind][id], m = e.members[j % e.members.length]; spr(e.file, m[an][i % m[an].length], x, y, z === undefined ? y : z, flip); if (z === undefined) shadow.push([x, y]); };
+    for (const [id, cell, tier, staff] of sc.stalls) {
+        const x = cell % 5 * 116, r = Math.floor(cell / 5), y = -r * 130, e = M.stalls[id], t = e.tiers[tier]; spr(t.file, t.back, x, y, y + 20); if (t.front) spr(t.file, t.front, x, y, y + 22);
+        if (t.front || staff) { staff ? man('staff', staff, 0, 'work', 1 + cell, x + e.person[0], y + e.person[1], y + (t.front ? 21 : 30)) : man('keeper', D.STALLS[id].cat, 0, 'idle', cell, x + e.person[0], y + e.person[1], y + 21); }
+        const q = r ? M.customers.queue : M.customers.queueRow0, k = cell === sc.selected ? 5 : 1 + Math.floor(rnd() * 3);
+        for (let i = 0; i < k; i++) { const u = cust[Math.floor(rnd() * cust.length)]; man('customer', u, i, rnd() < .25 ? 'happy' : 'wait', i, x + q[i][0], y + q[i][1]); }
+    }
+    for (let r = 0; r < sc.rows; r++) { const u = cust[Math.floor(rnd() * cust.length)], f = rnd() < .5; man('customer', u, 0, 'side', Math.floor(rnd() * 6), [58, 174, 58, 174][r], -r * 130 + (r ? M.customers.lane : M.customers.laneRow0 + 12), undefined, f); }
+    const hud = arg('--bare') ? '' : HUD(M, f => files[f] || put(f)); const ox = -g.view.x, oy = sc.oy || 602;
+    await p.evaluate(async ({ files, draw, shadow, ox, oy, S, floor, tint, g, hud }) => {
+        const im = {}; for (const f in files) im[f] = await load(files[f]); document.body.innerHTML = '<canvas width=780 height=1688 style="position:absolute;width:390px;height:844px"></canvas>' + hud; const c = document.querySelector('canvas').getContext('2d'); c.scale(2, 2); c.translate(ox, oy);
+        for (let r = -4; r < g.rows + 4; r++) for (let q = -2; q < g.cols + 2; q++) c.drawImage(im[floor], q * 116 - 58, -r * 130 - 65, 116, 130);
+        draw.sort((a, b) => a.z - b.z); let sh = 0; for (const d of draw) { if (!sh && d.z > -4000) { sh = 1; if (tint) { c.save(); c.globalAlpha = tint.a; c.globalCompositeOperation = tint.b; c.fillStyle = tint.c; c.fillRect(-ox, -oy, 390, 844); c.restore(); } c.fillStyle = 'rgba(22,20,90,.28)'; for (const [x, y] of shadow) { c.beginPath(); c.ellipse(x, y, 12, 5, 0, 0, 7); c.fill(); } }
+            const [x, y, w, h, a, b] = d.r; c.save(); c.translate(d.x, d.y); if (d.flip) c.scale(-1, 1); c.drawImage(im[d.f], x, y, w, h, a / S, b / S, w / S, h / S); c.restore(); }
+        await document.fonts.ready;
+    }, { files, draw, shadow, ox, oy, S, floor: pl.floor.file, tint: pl.tint[sc.phase], g, hud });
+    await p.waitForTimeout(1500); await p.screenshot({ path: arg('--out', 'mock.png') }); await b.close();
+    const kb = [...used].map(f => [f, fs.statSync(path.join(ROOT, f)).size]); console.log('files', kb.length, 'total', (kb.reduce((s, v) => s + v[1], fs.statSync(MAN).size) / 1024).toFixed(0), 'KB with the manifest');
+}
+/** sample interface: layout after Material Design 3 (Apache-2.0), font Mitr (OFL-1.1). Words and numbers are samples, not part of the pictures */
+function HUD(M, src) {
+    const ic = (n, s, set = 'icons') => { const a = M[set], [x, y, w, h] = a.frames[n], k = s / Math.max(w, h); return `<i style="display:inline-block;flex:none;width:${s}px;height:${s}px;position:relative"><i style="position:absolute;left:${(s - w * k) / 2}px;top:${(s - h * k) / 2}px;width:${w * k}px;height:${h * k}px;background:url(${src(a.file)}) -${x * k}px -${y * k}px/${a.size[0] * k}px ${a.size[1] * k}px"></i></i>`; };
+    return `<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&display=block" rel="stylesheet"><style>*{box-sizing:border-box;margin:0}body{font-family:Mitr;color:#1b2150;overflow:hidden}.c{background:#fff;border-radius:20px;box-shadow:0 6px 18px rgba(20,24,90,.28)}.a{position:absolute}
+.top{left:12px;right:12px;top:14px;display:flex;gap:8px}.cash{flex:1;display:flex;align-items:center;gap:8px;padding:6px 12px 6px 8px;height:58px}.cash b{font-size:24px;font-weight:600;line-height:26px;display:block}.cash span{font-size:13px;color:#1769ff;font-weight:500}.loc{height:58px;padding:8px 14px;background:#ef2b45;color:#fff}.loc b{font-size:16px;font-weight:600;display:block;line-height:22px}.loc span{font-size:13px}
+.ev{left:12px;top:82px;display:flex;align-items:center;gap:6px;padding:4px 12px 4px 6px;border-radius:16px;font-size:13px;font-weight:500}.g{font-size:18px;font-weight:600;color:#ffe14a;text-shadow:0 2px 0 #b3142e,0 0 6px rgba(120,0,40,.6);display:flex;align-items:center;gap:2px}
+.sheet{left:0;right:0;bottom:0;background:#f3f5fc;border-radius:26px 26px 0 0;box-shadow:0 -6px 24px rgba(20,24,90,.35);padding:12px 12px 0}.st{display:flex;align-items:center;gap:12px;padding:10px}.pic{width:66px;height:66px;border-radius:16px;background:#dfe7ff;display:grid;place-items:center;flex:none}.st h3{font-size:18px;font-weight:600;line-height:24px}.lv{font-size:13px;color:#5a628f;display:flex;justify-content:space-between}.bar{height:9px;border-radius:9px;background:#dfe4f6;margin-top:4px}.bar u{display:block;height:100%;width:60%;border-radius:9px;background:#ffb300}
+.btn{background:#ef2b45;color:#fff;border-radius:16px;height:66px;width:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:600;font-size:17px;line-height:22px;flex:none}.btn small{font-size:14px;font-weight:500;display:flex;gap:4px;align-items:center}nav{display:flex;margin:6px -4px 0;padding-bottom:12px}nav div{flex:1;text-align:center;font-size:12px;font-weight:500;color:#5a628f}nav span{display:grid;place-items:center;width:58px;height:34px;border-radius:17px;margin:0 auto 2px}nav .on{color:#ef2b45}nav .on span{background:#ffd9df}</style>
+<div class="a top"><div class="c cash">${ic('coins', 42)}<div><b>1.28 ล้าน</b><span>+4,650 ต่อวินาที</span></div></div><div class="c loc"><b>ลานงานวัด</b><span>คนแน่น 04:12</span></div></div><div class="a c ev">${ic('event', 30)}วงเด็กซอยขึ้นเวที</div>
+<div class="a g" style="left:222px;top:604px">${ic('coin', 18)}+240</div><div class="a g" style="left:12px;top:470px;font-size:15px">+130</div><div class="a g" style="left:326px;top:452px;font-size:15px">+95</div>
+<div class="a sheet"><div class="c st"><div class="pic">${ic('meatball', 54, 'stallIcons')}</div><div style="flex:1"><h3>ลูกชิ้นปิ้ง</h3><div class="lv"><span>ระดับ 62</span><span>อีก 38 ร้านใหม่</span></div><div class="bar"><u></u></div></div><div class="btn">อัปเกรด<small>${ic('coin', 16)}34,200</small></div></div><nav>${[['storage', 'แผง', 1], ['staff', 'ลูกทีม'], ['layout', 'จัดผัง'], ['order', 'ออร์เดอร์'], ['skill', 'ความสามารถ']].map(([i, t, on]) => `<div class="${on ? 'on' : ''}"><span>${ic(i, 28)}</span>${t}</div>`).join('')}</nav></div>`;
+}
+if (require.main === module) ({ pack, mock })[argv[0]]().catch(e => { console.error(e); process.exit(1); });
