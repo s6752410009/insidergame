@@ -53,11 +53,11 @@
     // ---------- แถบล่าง ----------
     let cards = [], cmds = [];
     function buildTray() {
-        $('soCards').innerHTML = g.deck.map((d, i) => { const look = A.lookOf(d.evo, d.branch), u = D.UNITS[d.id]; return `<button type="button" class="so-card" data-card="${i}" data-el="${d.T.el}" aria-label="${d.T.title || u.title}"><img src="${A.cardUrl(d.id, look)}" alt="" draggable="false"><i class="so-el" data-el="${d.T.el}">${A.icon(d.T.el, 13)}</i>${d.T.lanes === 's' && g.lanes > 1 ? `<i class="so-only">${A.icon('street', 12)}</i>` : ''}<span class="so-cd"></span><b></b></button>`; }).join('');
+        $('soCards').innerHTML = g.deck.map((d, i) => { const look = A.lookOf(d.evo, d.branch), u = D.UNITS[d.id]; return `<button type="button" class="so-card" data-card="${i}" data-el="${d.T.el}" aria-label="${d.T.title || u.title}"><img src="${A.cardUrl(d.id, look)}" alt="" draggable="false"><i class="so-el" data-el="${d.T.el}">${A.icon(d.T.el, 13)}</i>${d.T.lanes === 's' && g.lanes > 1 ? `<i class="so-only">${A.icon('street', 12)}</i>` : ''}<span class="so-cd"><u></u></span><b></b></button>`; }).join('');
         cards = [...$('soCards').children].map(el => ({ el, cd: el.querySelector('.so-cd'), cost: el.querySelector('b'), img: el.querySelector('img') }));
-        $('soCmds').innerHTML = ['charge', 'hold', 'retreat'].map((id, i) => `<button type="button" class="so-cmd" data-order="${i + 1}" aria-pressed="false" aria-label="${D.ORDER[id].title}" title="${D.ORDER[id].title}">${A.icon(id, 24)}</button>`).join('') + `<button type="button" class="so-cmd so-ability" id="soAbility" aria-label="${g.ability.title || D.ABILITIES[g.ability.id].title}" title="${D.ABILITIES[g.ability.id].title}"><span class="so-cd"></span>${A.icon(g.ability.id, 25)}</button>`;
+        $('soCmds').innerHTML = ['charge', 'hold', 'retreat'].map((id, i) => `<button type="button" class="so-cmd" data-order="${i + 1}" aria-pressed="false" aria-label="${D.ORDER[id].title}" title="${D.ORDER[id].title}">${A.icon(id, 24)}<span class="so-cd"></span></button>`).join('') + `<button type="button" class="so-cmd so-ability" id="soAbility" aria-label="${g.ability.title || D.ABILITIES[g.ability.id].title}" title="${D.ABILITIES[g.ability.id].title}">${A.icon(g.ability.id, 25)}<span class="so-cd"><u></u></span></button>`;
         cmds = [...$('soCmds').querySelectorAll('[data-order]')];
-        $('soGun').innerHTML = `${A.icon(g.dish.id, 34)}<span class="so-pips">${'<i></i>'.repeat(g.shotMax)}</span><em>ยิง</em>`; $('soGun').style.setProperty('--dish', A.DISH_COLOR[g.dish.id]);
+        $('soGun').innerHTML = `${A.icon(g.dish.id, 34)}<span class="so-pips">${'<i></i>'.repeat(g.shotMax)}</span><em>ยิง</em><span class="so-cd"><u></u></span>`; $('soGun').style.setProperty('--dish', A.DISH_COLOR[g.dish.id]);
         const lanes = g.tw.twoside ? g.lanes > 1 ? [1, 0, 2] : [0, 2] : g.lanes > 1 ? [1, 0] : [];
         $('soLanes').innerHTML = lanes.map(n => `<button type="button" data-lane="${n}" aria-pressed="false" aria-label="${['ถนน', 'หลังคา', 'ข้างหลัง'][n]}">${A.icon(['street', 'roof', 'rear'][n], 22)}</button>`).join('');
         $('soLanes').hidden = !lanes.length; if (lanes.indexOf(lane) < 0) lane = 0; if (!lanes.length) scene.setLane(-1); else pickLane(lane, true);
@@ -72,6 +72,18 @@
     const text = (el, key, v) => put(key, v, x => { el.textContent = x; });
     const scaleX = (el, key, v) => put(key, Math.round(v * 200), x => { el.style.transform = `scaleX(${x / 200})`; });
     const E = { money: $('soMoney'), cap: $('soCap'), up: $('soUp'), price: $('soPrice'), cart: $('soCartFill'), foe: $('soFoeFill'), foeBar: $('soFoe'), foeName: $('soFoeName'), poise: $('soPoise'), time: $('soTime'), rage: $('soRage'), gun: $('soGun'), next: $('soNext'), status: $('soStatus') };
+    /** ม่านกวาดแบบนาฬิกา + วินาทีที่เหลือ: ภาษาเดียวกันทั้งการ์ด แตร ปืน คำสั่ง · left = ส่วนที่ยังต้องรอ 0..1 */
+    function sweep(key, el, left, ticks) {
+        put(key, Math.round(clamp(left, 0, 1) * 72), v => el.style.setProperty('--p', v / 72));
+        const n = ticks > 0 ? ticks / HZ : 0; put(key + 's', n >= 1 ? String(Math.ceil(n)) : n > 0 ? n.toFixed(1) : '', v => { if (el.firstElementChild) el.firstElementChild.textContent = v; });
+    }
+    function gunHud() {
+        const full = g.shots >= g.shotMax, need = C.shotReload(g), wait = full ? 0 : need - g.shotT, done = full ? 0 : clamp(g.shotT / need, 0, 1);
+        put('shots', g.shots, v => { E.gun.classList.toggle('is-empty', !v); E.gun.setAttribute('aria-label', v ? `ยิงปืน มี ${v} นัด ลากเพื่อเล็ง` : 'ปืนกำลังบรรจุ'); });
+        put('pip', g.shots * 100 + Math.round(done * 24), () => [...E.gun.querySelectorAll('.so-pips i')].forEach((p, i) => { p.classList.toggle('on', i < g.shots); p.style.setProperty('--f', i < g.shots ? 1 : i === g.shots ? done : 0); }));
+        sweep('gun', E.gun.lastElementChild, g.shots ? 0 : 1 - done, g.shots ? 0 : wait);
+        put('gunsec', g.shots && !full ? `+1 ใน ${Math.ceil(wait / HZ)}` : full ? 'เต็ม' : '', v => { E.gun.querySelector('em').textContent = v; });
+    }
     function hud(force) {
         if (!g) return;
         if (force) cache = {};
@@ -81,13 +93,13 @@
         put('upok', !noUp && g.money >= price, v => { E.up.classList.toggle('is-ready', v); E.up.setAttribute('aria-disabled', String(!v)); });
         for (let i = 0; i < cards.length; i++) {
             const c = g.deck[i], o = cards[i], cost = C.cost(g, i), full = c.cdMax ? clamp(c.cd / c.cdMax, 0, 1) : 0;
-            text(o.cost, 'c' + i, cost); put('d' + i, Math.round(full * 60), v => { o.cd.style.transform = `scaleY(${v / 60})`; });
+            text(o.cost, 'c' + i, cost); sweep('d' + i, o.cd, full, c.cd); put('w' + i, c.cd > 0, v => o.el.classList.toggle('is-cooling', v));
             put('k' + i, g.money >= cost, v => o.el.classList.toggle('is-poor', !v)); put('r' + i, C.canDeploy(g, i, lane) ? 2 : c.cd <= 0 && g.money >= cost ? 1 : 0, v => { o.el.classList.toggle('is-ready', v === 2); o.el.classList.toggle('is-blocked', v === 1); });
             put('s' + i, g.sale ? (g.sale.cheap === i ? 1 : g.sale.dear === i ? 2 : 0) : g.surge && g.surge.card === i ? 2 : 0, v => { o.el.classList.toggle('is-cheap', v === 1); o.el.classList.toggle('is-dear', v === 2); });
         }
-        put('order', g.order, v => cmds.forEach((b, i) => b.setAttribute('aria-pressed', String(i + 1 === v)))); put('orderT', g.orderT > 0, v => $('soCmds').classList.toggle('is-wait', v));
-        const ab = $('soAbility'); if (ab) { put('ab', Math.round(60 * clamp(g.abilityT / g.abilityMax, 0, 1)), v => { ab.firstElementChild.style.transform = `scaleY(${v / 60})`; ab.classList.toggle('is-ready', v <= 0); }); }
-        put('shots', g.shots, v => { [...E.gun.querySelectorAll('.so-pips i')].forEach((p, i) => p.classList.toggle('on', i < v)); E.gun.classList.toggle('is-empty', !v); });
+        put('order', g.order, v => cmds.forEach((b, i) => b.setAttribute('aria-pressed', String(i + 1 === v)))); cmds.forEach((b, i) => sweep('o' + i, b.lastElementChild, g.orderT / Math.max(1, Math.round(D.ORDER_CD * g.m.orderCd)), 0));
+        const ab = $('soAbility'); if (ab) { sweep('ab', ab.lastElementChild, g.abilityT / g.abilityMax, g.abilityT); put('abok', g.abilityT <= 0, v => { ab.classList.toggle('is-ready', v); if (v && !force) bump(ab, 'is-arrive'); }); }
+        gunHud();
         scaleX(E.cart, 'cart', clamp(g.cart / g.cartMax, 0, 1)); put('low', g.cart / g.cartMax < 0.3, v => $('soCart').classList.toggle('is-low', v)); text($('soCartN'), 'cartn', Math.ceil(100 * Math.max(0, g.cart) / g.cartMax) + '%');
         const boss = g.B.find(u => u.boss && !u.dead), kind = boss ? 'boss' : g.tw.survive ? 'survive' : g.tw.escort ? 'escort' : 'base';
         put('kind', kind + (boss ? boss.type : ''), () => { E.foeBar.dataset.kind = kind; E.foeName.textContent = boss ? D.BOSSES[boss.type].title : ''; $('soFoeIcon').innerHTML = A.icon({ boss: 'boss', survive: 'clock', escort: 'flag', base: 'foe' }[kind], 20); });
@@ -195,7 +207,7 @@
         case 'warn': Snd.play('warn'); if (e.kind !== 'wires') banner(e.kind === 'tide' ? 'น้ำกำลังขึ้น' : 'รถไฟกำลังมา', '', 'is-warn', 1400); break;
         case 'tele': Snd.play('warn'); break; case 'slam': Snd.play('slam'); Snd.haptic(30); break;
         case 'train': Snd.play('train'); break; case 'zap': Snd.play('zap'); break; case 'flood': if (e.on) Snd.play('water'); break;
-        case 'howl': case 'crow': Snd.play('howl'); break; case 'ready': if (e.what === 'ability') Snd.play('ready'); else bump(E.gun, 'is-sent'); break;
+        case 'howl': case 'crow': Snd.play('howl'); break; case 'ready': Snd.play(e.what === 'ability' ? 'ready' : 'reload'); if (e.what !== 'ability') bump(E.gun, 'is-arrive'); break;
         case 'shrine': if (e.owner === 1) { Snd.play('up'); banner('ยึดศาลได้แล้ว', '', 'is-good', 1200); } else if (e.owner === -1) banner('ผียึดศาล', '', 'is-bad', 1200); break;
         case 'sale': Snd.play('ui'); break; case 'steal': Snd.play('no'); break;
         case 'floor': Snd.play('combo'); banner(g.mode === 'tower' ? `ผ่านชั้น ${e.n}` : `ผ่านยก ${e.n}`, '', 'is-good', 1300); break;

@@ -63,6 +63,7 @@
         ability() { chord(523, [0, 4, 7, 11, 12], 0.05, 0.3, 'triangle', 0.17); },
         train() { [0, 0.34].forEach(t => { tone(311, 0.28, 'sawtooth', 0.09, 0, t); tone(415, 0.28, 'sawtooth', 0.09, 0, t); }); },
         zap() { noise(0.25, 0.35, 8000); tone(1600, 0.12, 'square', 0.08, 300); }, water() { noise(0.9, 0.3, 700, 0, 1600); },
+        reload() { if (gate('reload', 0.15)) { noise(0.05, 0.25, 3000); tone(660, 0.09, 'triangle', 0.16, 990, 0.04); } },
         ready() { tone(880, 0.1, 'sine', 0.14, 1320); }, star(i) { tone(660 * Math.pow(2, i * 4 / 12), 0.3, 'triangle', 0.25); },
         lose() { [0, -3, -7].forEach((n, i) => tone(392 * Math.pow(2, n / 12), 0.3, 'triangle', 0.2, 0, i * 0.18)); }
     };

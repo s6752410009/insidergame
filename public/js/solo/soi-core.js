@@ -1185,7 +1185,7 @@
         g.cap = capOf(g);
         g.income = g.tw.noincome ? 0 : (w.income[g.wallet] * (1 + g.parts.sign * D.PARTS.sign.step) * (g.stage.incomeK || 1) + inc) * m.income + (g.shrine && g.shrine.owner === 1 ? 9 : 0);
         if (g.money < g.cap) g.money = min(g.cap, g.money + g.income / HZ);
-        if (g.shots < g.shotMax) { const rl = D.SHOT.reload * m.reload * (1 - g.parts.barrel * D.PARTS.barrel.step); if (++g.shotT >= rl) { g.shotT = 0; g.shots++; emit(g, { t: 'ready', what: 'shot' }); } }
+        if (g.shots < g.shotMax) { if (++g.shotT >= shotReload(g)) { g.shotT = 0; g.shots++; emit(g, { t: 'ready', what: 'shot' }); } }
         if (g.abilityT > 0 && --g.abilityT === 0) emit(g, { t: 'ready', what: 'ability' });
         if (g.orderT > 0) g.orderT--;
         if (g.threadT > 0) g.threadT--;
@@ -1269,6 +1269,8 @@
     }
 
     // ---------- การกระทำของผู้เล่น ----------
+    /** tick ต่อกระสุน 1 นัด รวมอะไหล่กับของขลังแล้ว (UI ใช้ตัวนี้บอกเวลาที่เหลือ) */
+    function shotReload(g) { return D.SHOT.reload * g.m.reload * (1 - g.parts.barrel * D.PARTS.barrel.step); }
     function cost(g, i) {
         const c = g.deck[i]; let p = c.T.cost * g.m.cost * (g.stage.costK || 1);
         if (g.sale) { if (g.sale.cheap === i) p *= 0.5; else if (g.sale.dear === i) p *= 1.5; }
@@ -1497,6 +1499,6 @@
     }
 
     return {
-        HZ, FIELD, ROOF_Y, REAR, ACTIONS, MAX_TICKS, MAX_ACTIONS, BURST, MAX_OURS, hashString, createGame, startStage, step, act, cost, canDeploy, trace, solveAim, encodeFire, decodeFire, statMult, elemMult, progress, result, goalValue, checkRun, createReplay, exportRun, pose, posePro, forecast, snapshot, recalcMods
+        HZ, FIELD, ROOF_Y, REAR, ACTIONS, MAX_TICKS, MAX_ACTIONS, BURST, MAX_OURS, hashString, createGame, startStage, step, act, cost, shotReload, canDeploy, trace, solveAim, encodeFire, decodeFire, statMult, elemMult, progress, result, goalValue, checkRun, createReplay, exportRun, pose, posePro, forecast, snapshot, recalcMods
     };
 });

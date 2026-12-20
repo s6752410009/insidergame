@@ -122,6 +122,12 @@ async function fits(page, label) {
         await waitState(page, 'pause', 3000); await fits(page, 'พัก 844x390');
         await page.evaluate(() => { delete document.hidden; });
 
+        // คูลดาวน์อ่านออก: กระสุนหมด = ปุ่มทึบ + วินาทีที่เหลือ, การ์ดติดคูลดาวน์ต่างจากเงินไม่พอ
+        await page.evaluate(() => window.SoiUI.playStage('1-1')); await waitState(page, 'run'); await tap(page, '[data-speed="1"]'); await delay(200);
+        await dragShot(page, '#soGun', 500); await tap(page, '[data-card="0"]'); await delay(250);
+        const cd = await page.evaluate(() => { const q = s => document.querySelector(s), g = window.SoiPlay.game; return { empty: q('#soGun').classList.contains('is-empty'), sec: q('#soGun .so-cd u').textContent, left: (window.SoiCore.shotReload(g) - g.shotT) / 20, cool: q('[data-card="0"]').className, card: q('[data-card="0"] .so-cd u').textContent, poor: q('[data-card="2"]').className }; });
+        assert.ok(cd.empty && Math.abs(Number(cd.sec) - cd.left) <= 1.1, 'ปืนต้องบอกวินาที ' + JSON.stringify(cd)); assert.ok(/is-cooling/.test(cd.cool) && Number(cd.card) > 0 && /is-poor/.test(cd.poor) && !/is-cooling/.test(cd.poor), JSON.stringify(cd)); await shot(page, 'cooldown-844');
+
         // 4) ขนาดจออื่น
         for (const [w, h] of [[640, 360], [740, 360], [844, 390], [360, 640]]) {
             await page.evaluate(() => window.SoiUI.home(true)); await page.setViewportSize({ width: w, height: h }); await delay(150); await fits(page, `หน้าหลัก ${w}x${h}`); await shot(page, `hub-${w}x${h}`);
