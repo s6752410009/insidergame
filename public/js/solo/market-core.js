@@ -24,7 +24,9 @@
     const BLOCK = 10 * MIN;             // งานเบ็ดเตล็ด (อารมณ์ ประสบการณ์ เช็กรางวัล) ทำทุกขอบ 10 นาที
     const ONLINE_MS = 90 * 1000;        // ได้ยินจาก client ล่าสุดไม่เกินนี้ = อยู่หน้าจอ
     const AWAY_MIN = 5 * MIN;           // หายไปเกินนี้ถึงมีหน้าจอ "ยินดีต้อนรับกลับ" แบบมีตัวเลือก
-    const TAP_SEC = 4, HYPE_FULL = 50, GOLD_SEC = 60, COMBO_GAP = 12 * 1000;
+    const TAP_SEC = 4, HYPE_FULL = 50, GOLD_SEC = 60, COMBO_GAP = 12 * 1000, ENERGY_MS = 18 * 1000;
+    const GLOW = 1.35, GLOW_MS = 3 * HOUR;         // นาทีทองจบแล้วตลาดยังคึกคักต่อ (นับตอนไม่อยู่ด้วย)
+    const TIX_AWAY = 30 * MIN, CALL_WAIT = 30 * MIN; // หายไปนานเท่านี้ถึงเลือกตั๋วได้ · เรียกเหตุการณ์ด้วยตั๋วได้ทุกเท่านี้
     const LONG_MS = 3 * DAY; // นานกว่านี้ข้ามช่วงกลาง
     const START_CASH = 15, RESPEC_WAIT = 6 * HOUR, MAX_NEWS = 40, MAX_BUFFS = 24;
     const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -51,23 +53,45 @@
         return dateCache.get(d);
     }
 
+    // ---------- ของที่เปลี่ยนทุกสัปดาห์ ----------
+    const weekNo = t => Math.floor(((t + TZ) / DAY + 3) / 7); // เปลี่ยนเที่ยงคืนวันจันทร์ไทย
+    const tasteCache = new Map();
+    /** รสนิยมย่านสัปดาห์นี้: 'premium' | 'quick' ของแต่ละหมวดในทำเลนั้น */
+    function taste(loc, t) {
+        const key = loc + weekNo(t);
+        if (!tasteCache.has(key)) {
+            if (tasteCache.size > 200) tasteCache.clear();
+            const out = {};
+            Object.keys(D.CATS).forEach(c => { out[c] = hash('taste|' + weekNo(t) + '|' + loc + '|' + c) < .5 ? 'premium' : 'quick'; });
+            tasteCache.set(key, out);
+        }
+        return tasteCache.get(key);
+    }
+    /** ธีมตลาดประจำสัปดาห์ (ชุดเดียวกับโจทย์ตลาดจิ๋ว แต่คนละอันกัน) · ยังไม่ปลดล็อก = null */
+    function twist(S, t) {
+        if (!has(S, 'twist')) return null;
+        const w = weekNo(t === undefined ? S.t : t);
+        return Race.MODS[Math.floor(hash('twist|' + w) * Race.MODS.length)];
+    }
+
     // ---------- สร้าง ----------
     function create(now, opts) {
         const o = opts || {};
         const S = {
-            v: VERSION, seed: o.seed === undefined ? null : String(o.seed), look: o.look === undefined ? 1 : o.look, t: now, born: now, skew: 0,
+            v: VERSION, seed: o.seed === undefined || o.seed === null ? null : String(o.seed), look: o.look === undefined ? 1 : o.look, t: now, born: now, skew: 0,
             loc: 'fair', locAt: now, moves: 0, rep: 1, cash: N.of(START_CASH), life: N.of(0), total: N.of(0), grid: 0, ref: 0, stalls: {}, staff: {},
             fame: { lv: 1, xp: 0 }, skills: {}, skillAt: 0, cards: {}, deck: [], tix: 0,
             seen: now, till: N.of(0), tillMs: 0, away: null, buffs: [], ev: null, evNext: now + 2 * MIN, evN: 0, evBank: 0, evSeen: {},
             energy: { v: 30, at: now }, combo: { n: 0, at: 0 }, hype: 0,
             day: dateOf(now), orders: [], reroll: 1, week: weekOf(now), proj: { pts: 0, got: 0, gave: '' }, plaques: 0,
-            cust: [], ach: [], fests: [], st: {}, news: [], flags: {}, race: Race.fresh(weekOf(now)), raceLast: null, debug: 0
+            cust: [], ach: [], fests: [], st: {}, news: [], flags: {}, locs: ['fair'], next: [], duos: [], pals: {}, stars: {}, here: {}, callAt: 0, race: Race.fresh(weekOf(now)), raceLast: null, debug: 0
         };
         return S;
     }
     const stat = (S, k) => S.st[k] || 0;
     const bump = (S, k, n) => { S.st[k] = stat(S, k) + (n === undefined ? 1 : n); };
     const grid = S => D.GRID[S.grid];
+    const at = (S, p) => (p.at && S.stalls[p.at] && S.stalls[p.at].cell >= 0 ? p.at : null); // แผงในคลัง = ไม่มีใครยืน
     const placedIds = S => Object.keys(S.stalls).filter(id => S.stalls[id].cell >= 0);
     function staffLv(p) { let lv = 1; while (lv < D.STAFF_MAX_LV && p.xp >= D.STAFF_XP[lv + 1]) lv++; return lv; }
     const has = (S, feature) => S.fame.lv >= D.FEATURES[feature];
@@ -78,14 +102,27 @@
 
     // ---------- ถุงผลรวมทั้งตลาด ----------
     const staffPower = (S, p, G) => (.55 + .065 * staffLv(p)) * (.65 + .45 * p.mood / 100) * (1 + (G.staff || 0));
+    const touching = (a, b) => Math.abs(a % D.COLS - b % D.COLS) + Math.abs(Math.floor(a / D.COLS) - Math.floor(b / D.COLS)) === 1;
+    /** คู่หูที่ยืนติดกันอยู่ตอนนี้ */
+    function duosOn(S) {
+        const cell = id => { const p = S.staff[id], s = p && at(S, p); return s ? S.stalls[s].cell : -1; };
+        return D.DUO_IDS.filter(id => { const a = cell(D.DUOS[id].who[0]), b = cell(D.DUOS[id].who[1]); return a >= 0 && b >= 0 && touching(a, b); });
+    }
+    const starCount = S => Object.keys(S.stars).reduce((n, loc) => n + S.stars[loc].length, 0);
+    const palLv = n => D.PAL_STEPS.filter(x => n >= x).length;
+    const palCount = S => Object.keys(S.pals).reduce((n, id) => n + palLv(S.pals[id]), 0);
     function bag(S) {
         const G = { flow: 0, price: 0, cap: 0, on: 0, off: 0, offcap: 0, tap: 0, emax: 0, regen: 0, combo: 0, gold: 0, goldlen: 0, mood: 0, xp: 0, event: 0, order: 0, ret: 0, good: 0, bad: 0, staff: 0, calm: 0, encore: 0, cheap: 0 };
         const put = (eff, m) => Object.keys(eff).forEach(k => { G[k] = (G[k] || 0) + eff[k] * m; });
         Object.keys(S.skills).forEach(id => put(D.SKILLS[id].eff, S.skills[id]));
         S.deck.forEach(id => put(D.CARDS[id].eff, 1 + .35 * ((S.cards[id] || 1) - 1)));
-        Object.keys(S.staff).forEach(id => { const p = S.staff[id], all = D.STAFF[id].all; if (p.at && all) put(all, staffPower(S, p, G)); });
-        G.flow += S.cust.length * .012 + S.plaques * .02;
-        G.perm = S.rep * (1 + S.ach.length * .01);
+        Object.keys(S.staff).forEach(id => { const p = S.staff[id], all = D.STAFF[id].all; if (all && at(S, p)) put(all, staffPower(S, p, G)); });
+        G.duos = duosOn(S);
+        G.duos.forEach(id => { if (D.DUOS[id].all) put(D.DUOS[id].all, 1); });
+        G.twist = twist(S);
+        if (G.twist) { G.good = (1 + G.good) * (G.twist.good || 1) - 1; G.bad = (1 + Math.max(-1, G.bad)) * (G.twist.bad || 1) - 1; }
+        G.flow += palCount(S) * D.PAL_FLOW + S.cust.length * .012 + S.plaques * .02;
+        G.perm = S.rep * (1 + S.ach.length * .01) * (1 + starCount(S) * D.STAR_PERK);
         return G;
     }
     const tillCap = (S, G) => Math.round(Math.min(12 * HOUR, 2 * HOUR + Math.min(5 * HOUR, (S.fame.lv - 1) * 12 * MIN) + (G || bag(S)).offcap * MIN));
@@ -130,6 +167,28 @@
         return { d, k, p };
     }
 
+    /** ช่องพิเศษประจำทำเล (ชื่ออยู่ที่ D.LOCS[loc].mark) */
+    function markCell(loc, cell) {
+        const c = cell % D.COLS, r = Math.floor(cell / D.COLS);
+        return loc === 'fair' ? D.STAGE_CELLS.indexOf(cell) >= 0 : loc === 'rail' ? c === 1 : loc === 'roof' ? c === 0 : loc === 'beach' ? r === 0 : false;
+    }
+    const PLAIN = { tags: [], cat: '' };
+    /**
+     * ผลของทำเลต่อทุกช่องในตารางตอนนี้ (ยังไม่นับว่าแผงไหนยืน ดู stallAt)
+     * [{ cell, mark: ชื่อช่องพิเศษ|null, d, k, p, mood: 'stop' | 'good' | 'bad' | 'plain' }]
+     */
+    function cellEffects(S, t) {
+        const env = scene(S, t), g = grid(S), out = [];
+        for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) {
+            const cell = r * D.COLS + c, m = locMul(S.loc, env, cell, PLAIN, false), v = m.d * m.k * m.p;
+            const name = S.loc === 'float' ? (m.d > 1 ? D.LOCS.float.mark : null) : markCell(S.loc, cell) ? D.LOCS[S.loc].mark : null;
+            out.push({ cell, mark: name, d: m.d, k: m.k, p: m.p, mood: !m.d ? 'stop' : S.loc === 'air' ? 'plain' : v > 1.01 ? 'good' : v < .99 ? 'bad' : 'plain' });
+        }
+        return out;
+    }
+    /** ผลของทำเลถ้าแผงนี้อยู่ช่องนี้ (ไม่นับคนกันฝน) → { d, k, p } ตัวคูณ */
+    const stallAt = (S, id, cell, t) => locMul(S.loc, scene(S, t), cell, L.variant(id, S.stalls[id] ? S.stalls[id].spec : 0), false);
+
     // ---------- รายได้ ----------
     const tierOf = lv => { let n = 0; while (n < D.TIERS.length - 1 && lv >= D.TIERS[n + 1]) n++; return n; };
     function milestoneMul(lv) {
@@ -145,6 +204,8 @@
     /** มูลค่าของแผงก่อนคิดคน/ราคา (หารค่าตั้งต้นของแผงออกแล้ว) */
     const rawOf = (id, lv) => D.STALLS[id].inc * lv * milestoneMul(lv);
     const bundle = lv => .006 + .013 * tierOf(lv);
+    /** ความสามารถของพนักงานใช้กับแผงนี้ได้ไหม */
+    const fits = (x, st, v) => x.cat === '*' || x.cat === st.cat || Boolean(x.tag && v.tags.indexOf(x.tag) >= 0);
     const layoutCache = new Map();
     function layoutOf(S, G) {
         const who = {}, items = [];
@@ -175,6 +236,16 @@
      * รายได้ต่อวินาที ณ เวลา t · mode: 'on' อยู่หน้าจอ, 'off' ไม่อยู่, 'base' ปกติ (ไม่นับบัฟ ใช้ตีราคาเหตุการณ์และรางวัล)
      * คืน { total, people, stalls: { id: { inc, d, k, p, queue } } }
      */
+    /** บัฟที่มีผลจริง ณ เวลา t: คีย์เดียวกันนับเฉพาะผลดีที่แรงสุดกับผลเสียที่แรงสุด → { คีย์: ตัวคูณ } */
+    function buffsNow(S, t) {
+        const up = {}, dn = {}, out = {};
+        S.buffs.forEach(b => {
+            if (b.until <= t) return;
+            if (b.m >= 1) up[b.k] = Math.max(up[b.k] || 1, b.m); else dn[b.k] = Math.min(dn[b.k] || 1, b.m);
+        });
+        Object.keys(up).concat(Object.keys(dn)).forEach(k => { out[k] = (up[k] || 1) * (dn[k] || 1); });
+        return out;
+    }
     function rates(S, t, mode, bagIn) {
         const G = bagIn || bag(S), lay = layoutOf(S, G), ph = phaseAt(t), env = scene(S, t), loc = D.LOCS[S.loc], fest = festivalAt(t);
         let flow = (1 + G.flow) * (1 + .012 * lay.items.length), price = 1 + G.price, cap = 1 + G.cap, all = G.perm;
@@ -185,44 +256,54 @@
             flow *= (fest.flow || 1) * (fest.loc === S.loc ? 1.2 : 1); price *= fest.price || 1;
             Object.keys(fest.cat || {}).forEach(c => { cat[c] *= fest.cat[c]; });
         }
-        if (mode !== 'base') S.buffs.forEach(b => {
-            if (b.until <= t) return;
-            if (b.k === 'all') all *= b.m; else if (b.k === 'flow') flow *= b.m; else if (b.k === 'price') price *= b.m; else if (b.k === 'cap') cap *= b.m;
-            else if (b.k === 'gold') { if (mode === 'on') all *= b.m; }
-            else if (b.k.slice(0, 4) === 'tag.') tag[b.k.slice(4)] = (tag[b.k.slice(4)] || 1) * b.m;
-            else tag['@' + b.k] = (tag['@' + b.k] || 1) * b.m; // เหตุการณ์ของหมวด: คนมาจ่ายหนักขึ้น ไม่ติดเพดานความเร็ว
-        });
+        const week = G.twist, likes = taste(S.loc, t);
+        if (week) { flow *= week.flow || 1; price *= week.price || 1; Object.keys(week.cat || {}).forEach(c => { cat[c] *= week.cat[c]; }); }
+        if (mode !== 'base') {
+            const on = buffsNow(S, t);
+            Object.keys(on).forEach(k => {
+                if (k === 'all' || k === 'glow') all *= on[k]; else if (k === 'flow') flow *= on[k]; else if (k === 'price') price *= on[k]; else if (k === 'cap') cap *= on[k];
+                else if (k === 'gold') { if (mode === 'on') all *= on[k]; }
+                else if (k.slice(0, 4) === 'tag.') tag[k.slice(4)] = on[k];
+                else tag['@' + k] = on[k]; // เหตุการณ์ของหมวด: คนมาจ่ายหนักขึ้น ไม่ติดเพดานความเร็ว
+            });
+        }
         if (mode === 'on') flow *= 1 + G.on;
         if (mode === 'off') all *= offEff(G);
         flow = Math.max(.2, flow); price = Math.max(.2, price);
 
         const who = {}, stalls = {};
-        Object.keys(S.staff).forEach(id => { const p = S.staff[id]; if (p.at) who[p.at] = { def: D.STAFF[id], pow: staffPower(S, p, G) }; });
+        Object.keys(S.staff).forEach(id => { const p = S.staff[id]; if (p.at) who[p.at] = { def: D.STAFF[id], pow: staffPower(S, p, G), duo: G.duos.indexOf(D.STAFF[id].duo) >= 0 ? D.DUOS[D.STAFF[id].duo] : null }; });
         let total = 0, people = 0, worth = 0;
         lay.items.forEach(it => {
             const st = D.STALLS[it.id], s = S.stalls[it.id], a = lay.at[it.id], v = L.variant(it.id, it.spec), w = who[it.id];
             const sp = it.spec ? st.specs[it.spec - 1].eff : null;
-            let shelter = w && w.def.flag === 'shelter', d = st.d * flow * cat[st.cat] * (1 + a.d), k = st.k * cap * (1 + a.k) * (1 + .14 * tierOf(s.lv)), p = price * (1 + a.p);
+            const cover = w && w.duo && w.duo.flag === 'cover';
+            let shelter = cover || (w && w.def.flag === 'shelter'), d = st.d * flow * cat[st.cat] * (1 + a.d), k = st.k * cap * (1 + a.k) * (1 + .14 * tierOf(s.lv)), p = price * (1 + a.p);
             if (sp) { d *= 1 + (sp.d || 0); k *= 1 + (sp.k || 0); p *= 1 + (sp.p || 0); }
             if (w) {
-                const x = w.def, f = w.pow * (x.cat === '*' || x.cat === st.cat || (x.tag && v.tags.indexOf(x.tag) >= 0) ? 1 : .45);
-                d *= 1 + (x.self.d || 0) * f; k *= 1 + (x.self.k || 0) * f; p *= 1 + (x.self.p || 0) * f;
+                const x = w.def, f = w.pow, both = w.duo && w.duo.both;
+                if (fits(x, st, v)) { d *= 1 + (x.self.d || 0) * f; k *= 1 + (x.self.k || 0) * f; p *= 1 + (x.self.p || 0) * f; }
+                if (both) { d *= 1 + (both.d || 0); k *= 1 + (both.k || 0); p *= 1 + (both.p || 0); }
             }
+            let ring = null;
             a.near.forEach(o => {
                 const y = who[o];
                 if (!y) return;
+                if (y.duo && y.duo.ring) ring = y.duo.ring; // อยู่ข้างทั้งสองคนก็นับครั้งเดียว
                 if (y.def.flag === 'shelter') shelter = true;
                 if (y.def.aura) { d *= 1 + (y.def.aura.d || 0) * y.pow; k *= 1 + (y.def.aura.k || 0) * y.pow; p *= 1 + (y.def.aura.p || 0) * y.pow; }
             });
+            if (ring) d *= 1 + (ring.d || 0);
             let td = 0;
             v.tags.forEach(x => { td += (ph.tag[x] || 0) + (fest && fest.tag && fest.tag[x] || 0); if (tag[x]) p *= tag[x]; });
             if (tag['@' + st.cat]) p *= tag['@' + st.cat];
             d *= Math.max(.3, 1 + td);
             const lm = locMul(S.loc, env, it.cell, v, shelter);
             d *= lm.d; k *= lm.k; p *= lm.p;
+            if (it.spec) p *= st.specs[it.spec - 1].kind === likes[st.cat] ? D.TASTE_RIGHT : D.TASTE_WRONG;
             if (G.calm && d < k * 1.5) p *= 1 + G.calm;
             let sold = L.served(d, k);
-            if (w && w.def.flag === 'spill') sold += .45 * clamp(w.pow, 0, 1.4) * Math.max(0, d - sold);
+            if (w && (cover || w.def.flag === 'spill')) sold += .45 * clamp(w.pow, 0, 1.4) * Math.max(0, d - sold);
             stalls[it.id] = { inc: 0, d, k, p, queue: k > 0 ? d / k : 0, sold };
             people += sold;
             worth += rawOf(it.id, s.lv);
@@ -244,7 +325,8 @@
     const priceOf = (S, n, t) => minutesWorth(S, n, t, S.ref);
 
     // ---------- ราคา ----------
-    const cheap = S => 1 - Math.min(.3, S.deck.reduce((x, id) => x + (D.CARDS[id].eff.cheap || 0) * (1 + .35 * ((S.cards[id] || 1) - 1)), 0));
+    const cheap = S => ((twist(S) || {}).cheap || 1) * (1 - cardCheap(S));
+    const cardCheap = S => Math.min(.3, S.deck.reduce((x, id) => x + (D.CARDS[id].eff.cheap || 0) * (1 + .35 * ((S.cards[id] || 1) - 1)), 0));
     /** ราคาซื้อ n เลเวลต่อจากเลเวล lv */
     function costOf(S, id, lv, n) {
         const st = D.STALLS[id], l = Math.log10(st.g);
@@ -294,7 +376,9 @@
             case 'grid': return stat(S, 'grid');
             case 'staffN': return Object.keys(S.staff).length;
             case 'staffLv': return Object.keys(S.staff).reduce((m, id) => Math.max(m, staffLv(S.staff[id])), 0);
-            case 'working': return Object.keys(S.staff).filter(id => S.staff[id].at).length;
+            case 'working': return Object.keys(S.staff).filter(id => at(S, S.staff[id])).length;
+            case 'duosN': return S.duos.length;
+            case 'starsN': return starCount(S);
             case 'custN': return S.cust.length;
             case 'pairs': return layoutOf(S, bag(S)).pairs;
             case 'tidy': { const l = layoutOf(S, bag(S)); return l.bad ? 0 : l.items.length; }
@@ -332,6 +416,19 @@
         news(S, 'cust', id);
         return true;
     }
+    /** ความคืบหน้าของเป้าดาว { now, n } (D.LOCS[loc].stars[i].need) */
+    function starProgress(S, need, t) {
+        const ids = placedIds(S), n = x => ({ now: x, n: need.n || need.cells || need.pairs || need.right || need.stalls || need.duos });
+        if (need.cells) return n(ids.filter(id => markCell(S.loc, S.stalls[id].cell)).length);
+        if (need.cat) return n(ids.filter(id => D.STALLS[id].cat === need.cat).length);
+        if (need.tag) return n(ids.filter(id => L.variant(id, S.stalls[id].spec).tags.indexOf(need.tag) >= 0).length);
+        if (need.pairs) return n(measure(S, 'pairs'));
+        if (need.stalls) return n(ids.length);
+        if (need.duos) return n(duosOn(S).length);
+        if (need.here) return n(stat(S, need.here) - (S.here[need.here] || 0));
+        const likes = taste(S.loc, t);
+        return n(ids.filter(id => { const s = S.stalls[id], st = D.STALLS[id]; return s.spec && st.specs[s.spec - 1].kind === likes[st.cat]; }).length);
+    }
     /** ตรวจของที่ปลดล็อกได้ — เรียกหลังทุกการกระทำและทุกขอบ 10 นาที */
     function settle(S, t) {
         S.st.stallsN = Math.max(stat(S, 'stallsN'), Object.keys(S.stalls).length);
@@ -347,6 +444,17 @@
             S.tix += E.ACH_REWARD.tix;
             news(S, 'ach', id);
             addFame(S, E.ACH_REWARD.fame);
+        });
+        duosOn(S).forEach(id => { if (S.duos.indexOf(id) < 0) { S.duos.push(id); news(S, 'duo', id); addFame(S, 20); } });
+        D.LOCS[S.loc].stars.forEach((x, i) => {
+            const got = S.stars[S.loc] || (S.stars[S.loc] = []);
+            if (got.indexOf(i) >= 0) return;
+            const v = starProgress(S, x.need, t);
+            if (v.now < v.n) return;
+            got.push(i);
+            S.tix += D.STAR_REWARD.tix;
+            news(S, 'star', S.loc, { lv: i + 1 });
+            addFame(S, D.STAR_REWARD.fame);
         });
         S.orders.forEach(o => { if (!o.done && orderProgress(S, o) >= o.n) { o.done = 1; news(S, 'order', o.id); } });
     }
@@ -398,7 +506,7 @@
             if (has(S, 'orders')) dealOrders(S);
         }
         const week = weekOf(t);
-        if (week !== S.week) { S.week = week; S.proj = { pts: 0, got: 0, gave: '' }; }
+        if (week !== S.week) { S.week = week; S.proj = { pts: 0, got: 0, gave: '' }; if (has(S, 'twist')) news(S, 'week', week); }
         if (S.race.week !== week) {
             if (S.race.night > 0) S.raceLast = { week: S.race.week, value: S.race.value, night: S.race.night, debug: S.race.debug || 0 };
             S.race = Race.fresh(week);
@@ -419,12 +527,12 @@
         if (need.stall) return Boolean(S.stalls[need.stall] && S.stalls[need.stall].cell >= 0);
         return needMet(S, need, S.t);
     }
-    function pickEvent(S, salt) {
+    function pickEvent(S, salt, t) {
         const list = E.EVENT_IDS.filter(id => {
             const e = E.EVENTS[id];
-            return S.fame.lv >= (e.fame || 0) && (!e.loc || e.loc === S.loc) && (!e.need || choiceNeed(S, e.need)) && S.lastEv !== id;
+            return !e.chain && S.fame.lv >= (e.fame || 0) && (!e.loc || e.loc === S.loc) && (!e.need || choiceNeed(S, e.need)) && S.lastEv !== id;
         });
-        const weight = id => E.EVENTS[id].w * (S.evSeen[id] ? 1 / (1 + .15 * Math.min(12, S.evSeen[id])) : 3);
+        const weight = id => E.EVENTS[id].w * (S.evSeen[id] ? 1 / (1 + .15 * Math.min(12, S.evSeen[id])) : t - S.born < 30 * MIN ? 30 : 3);
         let x = hash('e|' + S.seed + '|' + salt) * list.reduce((n, id) => n + weight(id), 0);
         for (const id of list) { x -= weight(id); if (x < 0) return id; }
         return list[list.length - 1];
@@ -434,11 +542,13 @@
         S.lastEv = id;
     }
     function maybeSpawn(S, t) {
-        if (S.seed === null || S.ev || !has(S, 'events') || t < S.evNext || !placedIds(S).length) return;
-        spawn(S, t, pickEvent(S, S.evN));
+        if (S.seed == null || S.ev || !has(S, 'events') || t < S.evNext || !placedIds(S).length) return;
+        const i = S.next.findIndex(x => x.at <= t); // เรื่องที่เคยเลือกไว้มาก่อนเรื่องใหม่
+        spawn(S, t, i >= 0 ? S.next.splice(i, 1)[0].id : pickEvent(S, S.evN, t));
     }
     function scheduleEvent(S, t) {
-        const early = Math.min(1, .1 + stat(S, 'events') * .025);
+        // ครึ่งชั่วโมงแรกของผู้เล่นใหม่: เรื่องใหม่ทุกราว 2 นาที แล้วค่อยๆ ห่างเป็นครึ่งชั่วโมง
+        const early = t - S.born < 30 * MIN ? .06 : Math.min(1, .1 + stat(S, 'events') * .025);
         S.evNext = t + (S.evBank > 0 ? 5000 : Math.round((24 + 16 * hash('g|' + S.seed + '|' + S.evN)) * early * MIN));
         if (S.evBank > 0) S.evBank--;
     }
@@ -466,9 +576,13 @@
         return got;
     }
     function addBuff(S, k, m, until, src) {
+        const weaker = (a, b) => a.k === b.k && (a.m >= 1) === (b.m >= 1) && (a.m >= 1 ? a.m <= b.m : a.m >= b.m) && a.until <= b.until;
+        const me = { k, m, until, src };
+        if (S.buffs.some(b => weaker(me, b))) return;
+        S.buffs = S.buffs.filter(b => !weaker(b, me));
         const same = S.buffs.find(b => b.k === k && b.src === src);
         if (same && Math.abs(same.m - m) < 1e-9) { same.until = Math.max(same.until, until); return; }
-        S.buffs.push({ k, m, until, src });
+        S.buffs.push(me);
         if (S.buffs.length > MAX_BUFFS) S.buffs.shift();
     }
 
@@ -490,7 +604,7 @@
         const p = S.staff[id], x = D.STAFF[id];
         if (!p.at) return 100;
         const st = D.STALLS[p.at], v = L.variant(p.at, S.stalls[p.at].spec);
-        const right = x.cat === '*' || x.cat === st.cat || (x.tag && v.tags.indexOf(x.tag) >= 0);
+        const right = fits(x, st, v);
         const bad = lay.at[p.at] ? lay.at[p.at].hits.filter(h => !h.good).length : 0;
         return clamp((right ? 72 : 48) - bad * 8 + G.mood, 15, 100);
     }
@@ -503,7 +617,7 @@
             p.mood = Math.round((p.mood + (moodTarget(S, id, G, lay) - p.mood) * .07) * 1e4) / 1e4;
             if (p.at && lay.at[p.at]) gainXp(S, id, (1 + G.xp) / 6 * (lay.at[p.at].near.some(n => mentors.indexOf(n) >= 0) ? 2 : 1));
         });
-        if (S.ev && S.ev.until <= t) { S.ev = null; if (S.seed !== null) scheduleEvent(S, t); else S.evNext = Infinity; }
+        if (S.ev && S.ev.until <= t) { S.ev = null; if (S.seed != null) scheduleEvent(S, t); else S.evNext = null; }
         S.buffs = S.buffs.filter(b => b.until > t);
         settle(S, t);
         S.ref = Math.max((S.ref || 0) * .97, rates(S, t, 'base').total);
@@ -514,7 +628,7 @@
     /** หายไปหลายวัน: กล่องเงินเต็มไปนานแล้ว ข้ามช่วงกลาง แต่ประสบการณ์พนักงานยังได้ครบ (จำกัดงานต่อคำขอ) */
     function leap(S, to) {
         const ms = to - S.t, G = bag(S);
-        Object.keys(S.staff).forEach(id => { if (S.staff[id].at) gainXp(S, id, ms / HOUR * (1 + G.xp)); });
+        Object.keys(S.staff).forEach(id => { if (at(S, S.staff[id])) gainXp(S, id, ms / HOUR * (1 + G.xp)); });
         if (S.away) S.away.ms += ms;
         bump(S, 'offMs', ms);
         S.t = to;
@@ -533,7 +647,7 @@
             const cut = x => { if (x > t && x < next) next = x; };
             if (isOn) cut(S.seen + ONLINE_MS);
             S.buffs.forEach(b => cut(b.until));
-            if (!S.ev) cut(S.evNext);
+            if (!S.ev && S.evNext) cut(S.evNext);
             if (S.loc === 'rail') cut(Math.floor(t / (30 * MIN)) * 30 * MIN + 4 * MIN);
             const dt = next - t, paid = isOn ? dt : Math.min(dt, Math.max(0, cap - S.tillMs)); // กล่องเต็มกลางช่วง = คิดถึงแค่ตอนเต็ม
             if (paid > 0) {
@@ -554,7 +668,7 @@
             }
             S.t = next;
             if (next % BLOCK === 0) { onBlock(S, next); G = null; rate = null; }
-            if (!S.ev && next >= S.evNext) maybeSpawn(S, next);
+            if (!S.ev && S.evNext && next >= S.evNext) maybeSpawn(S, next);
         }
         return S;
     }
@@ -565,13 +679,18 @@
             S.till = N.of(0); S.tillMs = 0; S.away = null;
         }
         else if (S.away && now - S.seen > ONLINE_MS) S.evBank = Math.min(2, Math.max(S.evBank, Math.floor(S.away.ms / (2 * HOUR)))); // เรื่องที่เกิดตอนไม่อยู่ รอให้ตัดสินใจต่อกัน
+        if (now - S.seen > TIX_AWAY) crowd(S, now).forEach(id => { // กลับมาเปิดตลาด: คนที่เดินอยู่สนิทขึ้น
+            const lv = palLv(S.pals[id] || 0);
+            S.pals[id] = Math.min(999, (S.pals[id] || 0) + 1);
+            if (palLv(S.pals[id]) > lv) { news(S, 'pal', id, { lv: lv + 1 }); S.tix += D.PAL_REWARD.tix; addFame(S, D.PAL_REWARD.fame); }
+        });
         S.seen = now;
     }
     /** ตัวเลือกตอนกลับมา: เงินสดเสมอ + อีกสองแบบหมุนเวียน */
     function returnChoices(S) {
         if (!S.away || S.away.ms < AWAY_MIN) return [];
         const all = ['crowd', 'team', 'tix'], skip = Math.floor(hash('r|' + S.look + '|' + stat(S, 'collects')) * 3);
-        return ['cash'].concat(all.filter((x, i) => i !== skip));
+        return ['cash'].concat(all.filter((x, i) => i !== skip && (x !== 'tix' || S.away.ms >= TIX_AWAY)));
     }
     function returnPreview(S) {
         const G = bag(S), ms = S.tillMs, h = ms / HOUR;
@@ -580,11 +699,15 @@
 
     // ---------- พลังเสียง ----------
     const energyMax = G => 60 + G.emax;
-    function energyNow(S, t, G) { return Math.min(energyMax(G), S.energy.v + (t - S.energy.at) / (18 * 1000) * (1 + G.regen)); }
+    function energyNow(S, t, G) { return Math.min(energyMax(G), S.energy.v + (t - S.energy.at) / ENERGY_MS * (1 + G.regen)); }
 
     // ---------- ย้ายทำเล ----------
     const moveNeed = S => (S.moves < D.MOVE_LOG.length ? D.MOVE_LOG[S.moves] : D.MOVE_LOG[D.MOVE_LOG.length - 1] + (S.moves - D.MOVE_LOG.length + 1) * D.MOVE_LOG_STEP);
-    const locsOpen = S => D.LOC_IDS.slice(0, Math.min(D.LOC_IDS.length, S.moves + 2));
+    /** ย้ายไปไหนได้: ทำเลที่ยังไม่เคยไปสองแห่งถัดไปก่อน ไปครบแล้วค่อยเลือกได้ทุกแห่ง (รวมที่ยืนอยู่ไว้ในรายการด้วย) */
+    function locsOpen(S) {
+        const fresh = D.LOC_IDS.filter(id => S.locs.indexOf(id) < 0);
+        return fresh.length >= 2 ? [S.loc].concat(fresh.slice(0, 2)) : D.LOC_IDS.slice();
+    }
     const moveGain = S => 4.5 + 1.5 * clamp(N.log10(S.life) - moveNeed(S), 0, 2);
     function cardOffer(S) {
         return D.CARD_IDS.filter(id => (S.cards[id] || 0) < D.CARD_MAX).map(id => [hash('k|' + S.look + '|' + S.moves + '|' + id), id]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]);
@@ -594,7 +717,7 @@
     const ERRORS = {
         bad: 'คำสั่งนี้ไม่ถูกต้อง', cash: 'เงินยังไม่พอ', tix: 'ตั๋วตลาดยังไม่พอ', locked: 'ยังไม่ปลดล็อก', max: 'เต็มที่แล้ว', full: 'ช่องเต็มแล้ว',
         none: 'ตอนนี้ยังไม่มีให้ทำ', need: 'ยังไม่ครบเงื่อนไขของตัวเลือกนี้', wait: 'รออีกสักพักแล้วลองใหม่', done: 'รับไปแล้ว', points: 'แต้มทักษะยังไม่พอ',
-        energy: 'พักเสียงแป๊บหนึ่ง', life: 'ยอดขายยังไม่ถึงเป้าย้าย', race_done: 'สัปดาห์นี้เล่นครบ 14 คืนแล้ว', race_wait: 'พรุ่งนี้เปิดได้อีก 2 คืน', race_empty: 'วางแผงก่อนเปิดตลาด'
+        energy: 'พักเสียงแป๊บหนึ่ง', hype: 'เสียงเชียร์ยังไม่เต็ม', rerolled: 'วันนี้เปลี่ยนใบไปแล้ว', gave: 'วันนี้ช่วยไปแล้ว', life: 'ยอดขายยังไม่ถึงเป้าย้าย', race_done: 'สัปดาห์นี้เล่นครบ 14 คืนแล้ว', race_wait: 'พรุ่งนี้เปิดได้อีก 2 คืน', race_empty: 'วางแผงก่อนเปิดตลาด'
     };
     const int = (x, a, b) => Number.isInteger(x) && x >= a && x <= b;
     const isStall = x => typeof x === 'string' && own(D.STALLS, x);
@@ -608,6 +731,7 @@
             if (!stallOpen(S, x.s)) return no('locked');
             const fresh = !S.stalls[x.s], lv = fresh ? 0 : S.stalls[x.s].lv;
             if (lv >= D.MAX_LEVEL) return no('max');
+            if (fresh && freeCell(S) < 0) return no('full');
             const n = maxBuy(S, x.s, x.n === 'max' ? D.MAX_LEVEL : x.n || 1);
             if (!n) return no('cash');
             S.cash = N.sub(S.cash, costOf(S, x.s, lv, n));
@@ -620,7 +744,7 @@
             levelUp(S, x.s, n);
             bump(S, 'levels', n);
             bump(S, 'lv_' + D.STALLS[x.s].cat, n);
-            return ok({ n });
+            return ok({ n, lv: S.stalls[x.s].lv, cell: S.stalls[x.s].cell });
         },
         /** { s, cell } ย้าย/สลับ · cell -1 = เก็บเข้าคลัง */
         place(S, x) {
@@ -718,16 +842,18 @@
                 if (!N.gte(S.cash, c)) return no('cash');
                 S.cash = N.sub(S.cash, c);
             }
-            const win = !ch.p || (S.seed !== null && hash('x|' + S.seed + '|' + S.ev.n + '|' + x.c) < ch.p);
+            if (ch.p && S.seed == null) { S.ev = null; S.evNext = null; return ok({ pending: true }); } // client: ผลเสี่ยงดวงรอ server บอก
+            const win = !ch.p || hash('x|' + S.seed + '|' + S.ev.n + '|' + x.c) < ch.p;
             const id = S.ev.id, got = grant(S, win ? ch.fx : ch.alt, t);
             S.evSeen[id] = (S.evSeen[id] || 0) + 1;
             S.ev = null;
+            if (ch.next && win && !S.next.some(q => q.id === ch.next.id)) { S.next.push({ id: ch.next.id, at: t + ch.next.h * HOUR }); if (S.next.length > 12) S.next.shift(); }
             bump(S, 'events');
             if (def.cust && meet(S, def.cust)) addFame(S, 10);
             addFame(S, 8);
             addProject(S, 4);
-            scheduleEvent(S, t);
-            return ok({ id, win, say: win ? ch.say : ch.sayAlt, got });
+            if (S.seed != null) scheduleEvent(S, t); else S.evNext = null;
+            return ok({ id, win, more: Boolean(ch.next && win), say: win ? ch.say : ch.sayAlt, got });
         },
         /** { c: 'cash' | 'crowd' | 'team' | 'tix' } เปิดกล่องเงินตอนกลับมา */
         collect(S, x) {
@@ -756,8 +882,7 @@
             const avg = (mul(S.combo.n) + mul(S.combo.n + n)) / 2;
             S.combo = { n: S.combo.n + n, at: t };
             let r = rates(S, t, 'on', G).total;
-            const gold = S.buffs.find(b => b.k === 'gold' && b.until > t);
-            if (gold && !G.encore) r /= gold.m;
+            if (!G.encore) r /= buffsNow(S, t).gold || 1;
             const cash = N.of(Math.max(n, n * TAP_SEC * (1 + G.tap) * avg * r));
             earn(S, cash);
             if (has(S, 'golden')) S.hype = Math.min(HYPE_FULL, S.hype + n);
@@ -766,10 +891,11 @@
         },
         golden(S) {
             if (!has(S, 'golden')) return no('locked');
-            if (S.hype < HYPE_FULL) return no('energy');
+            if (S.hype < HYPE_FULL) return no('hype');
             const G = bag(S), t = S.t;
             S.hype = 0;
             addBuff(S, 'gold', 3 + G.gold, t + (GOLD_SEC + G.goldlen) * 1000, 'gold');
+            addBuff(S, 'glow', GLOW, t + GLOW_MS, 'gold');
             if (G.encore) S.energy = { v: Math.min(energyMax(G), energyNow(S, t, G) + 40), at: t };
             bump(S, 'golds');
             return ok();
@@ -784,7 +910,7 @@
         },
         reroll(S, x) {
             if (!int(x.i, 0, 2) || !S.orders[x.i] || S.orders[x.i].done) return no('bad');
-            if (!S.reroll) return no('done');
+            if (!S.reroll) return no('rerolled');
             S.reroll = 0;
             S.orders[x.i] = makeOrder(S, S.day + '|r', S.orders.map(o => o.id));
             return ok();
@@ -792,7 +918,7 @@
         /** ลงแรงช่วยโปรเจกต์วันละครั้ง (จ่ายเท่ารายได้ 15 นาที ได้ 12 แต้ม) */
         donate(S) {
             if (!has(S, 'project')) return no('locked');
-            if (S.proj.gave === S.day) return no('done');
+            if (S.proj.gave === S.day) return no('gave');
             const c = priceOf(S, 15, S.t);
             if (!N.gte(S.cash, c)) return no('cash');
             S.cash = N.sub(S.cash, c);
@@ -805,10 +931,11 @@
             const price = x.k === 'energy' ? 3 : x.k === 'event' ? 2 : 0;
             if (!price) return no('bad');
             if (x.k === 'event' && (S.ev || !has(S, 'events'))) return no('none');
+            if (x.k === 'event' && S.t < S.callAt) return no('wait');
             if (S.tix < price) return no('tix');
             S.tix -= price;
             if (x.k === 'energy') S.energy = { v: energyMax(bag(S)), at: S.t };
-            else S.evNext = S.t;
+            else { S.callAt = S.t + CALL_WAIT; S.evNext = S.seed == null ? null : S.t; }
             return ok();
         },
         /** { loc, card } ย้ายทำเล (prestige): แผง เงิน ตารางเริ่มใหม่ · ชื่อเสียง พนักงาน ทักษะ การ์ด สมุดสะสมอยู่ครบ */
@@ -825,10 +952,12 @@
             }
             S.moves++;
             S.loc = x.loc; S.locAt = S.t;
+            if (S.locs.indexOf(x.loc) < 0) S.locs.push(x.loc);
             S.cash = N.of(START_CASH); S.life = N.of(0); S.grid = 0; S.ref = 0; S.stalls = {};
             S.till = N.of(0); S.tillMs = 0; S.away = null; S.buffs = []; S.ev = null; S.hype = 0;
             Object.keys(S.staff).forEach(id => { S.staff[id].at = null; });
-            if (S.seed !== null) S.evNext = S.t + 3 * MIN;
+            S.here = { events: stat(S, 'events'), golds: stat(S, 'golds') };
+            S.evNext = S.seed == null ? null : S.t + 3 * MIN;
             news(S, 'loc', x.loc);
             addFame(S, 250 + 40 * S.moves);
             return ok();
@@ -880,6 +1009,44 @@
     }
 
     // ---------- ผู้ช่วยของ UI และบอท ----------
+    /** ทางเลือก (1|2) ที่ถูกใจย่านนี้สัปดาห์นี้ */
+    const rightSpec = (S, id) => (D.STALLS[id].specs[0].kind === taste(S.loc, S.t)[D.STALLS[id].cat] ? 1 : 2);
+    /** แผงว่างที่ติดกับคู่หูของคนนี้ หรือ null */
+    function duoSpot(S, st) {
+        const mate = S.staff[D.STAFF[st].mate], home = mate && at(S, mate);
+        if (!home) return null;
+        return placedIds(S).find(id => touching(S.stalls[id].cell, S.stalls[home].cell) && !Object.keys(S.staff).some(p => S.staff[p].at === id)) || null;
+    }
+    /** ตัวคูณคอมโบตอนนี้ { n, mul, left: ms ก่อนคอมโบหาย, max } */
+    function comboNow(S, t) {
+        const left = Math.max(0, S.combo.at + COMBO_GAP - t), n = left ? S.combo.n : 0, top = .5 + bag(S).combo;
+        return { n, mul: 1 + Math.min(1, n / 60) * top, left, max: 1 + top };
+    }
+    /** แรงเชียร์ { now, max, sec: วินาทีต่อแต้ม } */
+    function energyInfo(S, t) { const G = bag(S); return { now: energyNow(S, t, G), max: energyMax(G), sec: ENERGY_MS / 1000 / (1 + G.regen) }; }
+    /** ปุ่มของเหตุการณ์ที่รออยู่: [{ c, text, open, need, cost: เงิน|null, afford, chance, next }] */
+    function eventChoices(S) {
+        if (!S.ev) return [];
+        return E.EVENTS[S.ev.id].choices.map((ch, c) => {
+            const cost = ch.cost ? priceOf(S, ch.cost * E.SCALE, S.t) : null;
+            return { c, text: ch.t, open: choiceOpen(S, ch), need: ch.need || null, met: choiceNeed(S, ch.need), cost, afford: !cost || N.gte(S.cash, cost), chance: ch.p || 1, next: Boolean(ch.next) };
+        });
+    }
+    /** กฎที่แผงนี้โดนอยู่ พร้อมไอคอนและข้อความ: [{ rule, icon, text, good, from, eff: { d, k, p } }] */
+    function hitsOf(S, id) {
+        const a = layoutOf(S, bag(S)).at[id];
+        return a ? a.hits.map(h => { const r = RULE[h.rule]; return { rule: h.rule, icon: r.icon, text: r.text, good: h.good, from: h.from, eff: h.eff }; }) : [];
+    }
+    const RULE = {};
+    D.RULES.forEach(r => { RULE[r.id] = r; });
+    /** ลากแผง: เทียบก่อน/หลัง { total: [ก่อน, หลัง], stalls: { id: [ก่อน, หลัง] } } บาทต่อวินาที */
+    function compareLayout(S, map, t) {
+        const a = rates(S, t === undefined ? S.t : t, 'base'), b = previewLayout(S, map, t), stalls = {};
+        Object.keys(S.stalls).forEach(id => { stalls[id] = [a.stalls[id] ? a.stalls[id].inc : 0, b.stalls[id] ? b.stalls[id].inc : 0]; });
+        return { total: [a.total, b.total], stalls };
+    }
+    /** ดาวของทำเลนี้ [{ text, got, now, n }] */
+    const starsHere = S => D.LOCS[S.loc].stars.map((x, i) => { const v = starProgress(S, x.need, S.t); return { text: x.text, got: (S.stars[S.loc] || []).indexOf(i) >= 0, now: Math.min(v.now, v.n), n: v.n }; });
     /** รายได้ถ้าจัดผังแบบนี้ (ไม่แก้ S) · map = { stallId: cell } */
     function previewLayout(S, map, t) {
         const stalls = {};
@@ -893,13 +1060,13 @@
         const i = S.orders.findIndex(o => o.done && !o.got);
         if (i >= 0) return { a: 'order', i };
         const spec = placedIds(S).find(id => S.stalls[id].lv >= D.SPEC_LEVEL && !S.stalls[id].spec);
-        if (spec) return { a: 'spec', s: spec };
+        if (spec) return { a: 'spec', s: spec, k: rightSpec(S, spec) };
         if (N.log10(S.life) >= moveNeed(S)) return { a: 'move' };
         const ex = gridCost(S);
         if (ex && N.gte(S.cash, ex)) return { a: 'expand' };
         if (has(S, 'staff')) {
             const st = Object.keys(S.staff).find(id => !S.staff[id].at), free = placedIds(S).find(id => !Object.keys(S.staff).some(p => S.staff[p].at === id));
-            if (st && free) return { a: 'staff', st, s: free };
+            if (st && free) return { a: 'staff', st, s: duoSpot(S, st) || free };
         }
         if (has(S, 'skills') && spent(S) < skillPoints(S)) return { a: 'skill' };
         if (has(S, 'golden') && S.hype >= HYPE_FULL) return { a: 'golden' };
@@ -921,7 +1088,7 @@
     /** ตัดสิ่งที่ client ไม่ควรรู้ออก + แนบค่าที่คิดแล้ว */
     function view(S) {
         const out = JSON.parse(JSON.stringify(S));
-        delete out.seed;
+        out.seed = null;
         return out;
     }
     const MIGRATIONS = {}; // { 1: save => save เวอร์ชัน 2, ... }
@@ -941,14 +1108,16 @@
         const base = create(Number.isFinite(S.t) ? S.t : now, { seed: S.seed, look: S.look });
         Object.keys(base).forEach(k => {
             const a = base[k], b = S[k];
-            if (b === undefined || (b === null && a !== null && k !== 'seed') || (a !== null && typeof a !== typeof b) || Array.isArray(a) !== Array.isArray(b)) S[k] = a;
+            if (b === undefined || (b === null && a !== null && k !== 'seed' && k !== 'evNext') || (a !== null && b !== null && typeof a !== typeof b) || Array.isArray(a) !== Array.isArray(b)) S[k] = a;
         });
         const keep = (o, defs) => Object.keys(o).forEach(id => { if (!own(defs, id) || !o[id]) delete o[id]; });
-        keep(S.stalls, D.STALLS); keep(S.staff, D.STAFF); keep(S.skills, D.SKILLS); keep(S.cards, D.CARDS); keep(S.evSeen, E.EVENTS);
+        keep(S.stalls, D.STALLS); keep(S.staff, D.STAFF); keep(S.skills, D.SKILLS); keep(S.cards, D.CARDS); keep(S.evSeen, E.EVENTS); keep(S.pals, D.CUSTOMERS);
         S.deck = S.deck.filter(id => own(S.cards, id)); S.cust = S.cust.filter(id => own(D.CUSTOMERS, id)); S.ach = S.ach.filter(id => own(E.ACHIEVEMENTS, id));
+        S.duos = S.duos.filter(id => own(D.DUOS, id)); S.next = S.next.filter(x => x && own(E.EVENTS, x.id)); keep(S.stars, D.LOCS);
         S.orders = S.orders.filter(o => o && own(E.ORDERS, o.id));
         S.grid = clamp(S.grid | 0, 0, D.GRID.length - 1);
         if (!own(D.LOCS, S.loc)) S.loc = 'fair';
+        S.locs = S.locs.filter(id => own(D.LOCS, id)); if (S.locs.indexOf(S.loc) < 0) S.locs.push(S.loc);
         if (S.ev && !own(E.EVENTS, S.ev.id)) S.ev = null;
         const used = {};
         Object.keys(S.stalls).forEach(id => {
@@ -965,6 +1134,8 @@
         create, load, view, advance, touch, apply, hash, dateOf, weekOf, dayIndex, phaseAt, festivalAt, scene, crowd, online,
         bag, rates, layoutOf, tillCap, offEff, minutesWorth, costOf, maxBuy, gridCost, stallOpen, freeCell, grid, placedIds, tierOf, milestoneMul, nextMilestone, bestValue,
         staffLv, skillPoints, spent, has, measure, needMet, hire, meet, addFame, addProject, earn, levelUp, settle, spawn, scheduleEvent, dealOrders, orderProgress, projectOf,
-        choiceOpen, choiceNeed, priceOf, returnChoices, returnPreview, energyNow, energyMax, moveNeed, moveGain, locsOpen, cardOffer, previewLayout, nextStep
+        choiceOpen, choiceNeed, priceOf, returnChoices, returnPreview, energyNow, energyMax, moveNeed, moveGain, locsOpen, cardOffer, previewLayout, nextStep,
+        palLv, taste, twist, duosOn, duoSpot, rightSpec, buffsNow, cellEffects, stallAt, markCell, starProgress, starsHere, comboNow, energyInfo, eventChoices, hitsOf, compareLayout,
+        GLOW, GLOW_MS, COMBO_GAP, TIX_AWAY, CALL_WAIT, GOLD_SEC, TAP_SEC, RESPEC_WAIT
     };
 });

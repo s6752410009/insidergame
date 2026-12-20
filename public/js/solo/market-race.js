@@ -95,6 +95,12 @@
         return { total: Math.floor(total), per, layout: lay };
     }
 
+    /** พยากรณ์คืนที่ night ด้วยผังตอนนี้: { night, kind, total, per: { stallId: บาท }, layout } */
+    function preview(race, night) {
+        const set = setup(race.week), n = Math.min(NIGHTS - 1, night === undefined ? race.night : night);
+        return Object.assign({ night: n, kind: NIGHT_KINDS.find(x => x.id === set.nights[n]) }, income(race, set, n));
+    }
+
     const own = (o, key) => Object.prototype.hasOwnProperty.call(o, key);
     /** act: { op: 'buy', s, n } | { op: 'place', s, cell } | { op: 'staff', st, s|null } | { op: 'open' } */
     function apply(race, act, dayIndex) {
@@ -136,10 +142,10 @@
             if (!Object.keys(race.stalls).length) return bad('race_empty');
             const got = income(race, set).total;
             race.cash += got; race.value += got; race.night++;
-            return { ok: true, got, night: race.night, done: race.night >= NIGHTS };
+            return { ok: true, got, cash: race.cash, value: race.value, night: race.night, done: race.night >= NIGHTS };
         }
         return bad('bad');
     }
 
-    return { NIGHTS, PER_DAY, GRID, MODS, NIGHT_KINDS, MAX_LV, setup, fresh, openNights, cost, income, apply };
+    return { NIGHTS, PER_DAY, GRID, MODS, NIGHT_KINDS, MAX_LV, setup, fresh, openNights, cost, income, preview, apply };
 });

@@ -57,7 +57,7 @@
 
     /**
      * items: [{ id, spec, cell, flag }] · opt: { good, bad } ตัวคูณผลดี/ผลเสีย
-     * คืน { at: { [stallId]: { d, k, p, hits, near } }, pairs, bad }  hits = [{ rule, from, good }]
+     * คืน { at: { [stallId]: { d, k, p, hits, near } }, pairs, bad }  hits = [{ rule, from, good, eff }]  eff = ผลก่อนคูณโบนัส
      */
     function evaluate(items, grid, opt) {
         const good = (opt && opt.good) || 1, badMul = opt && opt.bad !== undefined ? opt.bad : 1;
@@ -83,7 +83,7 @@
                 out.d += (eff.d || 0) * ((eff.d || 0) < 0 ? badMul : m);
                 out.k += (eff.k || 0) * ((eff.k || 0) < 0 ? badMul : m);
                 out.p += (eff.p || 0) * ((eff.p || 0) < 0 ? badMul : m);
-                out.hits.push({ rule: rule.id, from, good: !bad });
+                out.hits.push({ rule: rule.id, from, good: !bad, eff });
                 if (bad) badCount++;
             };
             const cells = neighbours(cell, grid), count = {}, cats = new Set();

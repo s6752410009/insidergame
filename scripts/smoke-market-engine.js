@@ -12,7 +12,8 @@ const A = require('./market-autoplayer');
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR, T0 = A.START;
 const clone = x => JSON.parse(JSON.stringify(x));
 let checks = 0;
-const test = (name, fn) => { const t = Date.now(); fn(); checks++; console.log(`ok ${name} (${Date.now() - t} ms)`); };
+const only = process.argv[2];
+const test = (name, fn) => { if (only && !name.includes(only)) return; const t = Date.now(); fn(); checks++; console.log(`ok ${name} (${Date.now() - t} ms)`); };
 const near = (a, b, tol) => Math.abs(N.log10(a) - N.log10(b)) < tol;
 /** ตลาดกลางเกม: แผง n แผง เลเวล lv พนักงานครบ */
 function market(opts) {
@@ -180,14 +181,14 @@ test('forged, hostile and extreme input never breaks the save', () => {
 
 test('taps are limited by energy, not by how fast a client claims to tap', () => {
     const S = market(), G = C.bag(S); S.energy = { v: C.energyMax(G), at: S.t }; let n = 0; for (let i = 0; i < 50; i++) { const r = C.apply(S, { a: 'tap', n: 100 }); if (r.ok) n += r.n; } assert.ok(n <= C.energyMax(G)); assert.equal(C.apply(S, { a: 'tap', n: 1 }).code, 'energy');
-    assert.ok(S.hype === C.HYPE_FULL); assert.ok(C.apply(S, { a: 'golden' }).ok); assert.equal(C.apply(S, { a: 'golden' }).code, 'energy');
+    assert.ok(S.hype === C.HYPE_FULL); assert.ok(C.apply(S, { a: 'golden' }).ok); assert.equal(C.apply(S, { a: 'golden' }).code, 'hype');
 });
 
 test('saves load, migrate and refuse what they do not understand', () => {
     const S = market(); const a = C.load(clone(S), T0); assert.ok(!a.error); assert.deepEqual(a.S, clone(S));
     const old = clone(S); delete old.plaques; delete old.flags; delete old.race; old.stalls.ghost = { lv: 9, cell: 0, spec: 0 }; old.staff.ghost = { xp: 1 }; old.stalls.meatball.cell = 77; const b = C.load(old, T0).S; assert.equal(b.plaques, 0); assert.ok(b.race.week); assert.ok(!b.stalls.ghost && !b.staff.ghost); assert.equal(b.stalls.meatball.cell, -1);
     const up = C.load(clone(S), T0, { version: 3, migrations: { 1: s => { s.coins2 = s.cash; return s; }, 2: s => { s.tix += 5; return s; } } }); assert.equal(up.S.v, 3); assert.equal(up.S.tix, S.tix + 5); assert.ok(up.S.coins2);
-    assert.equal(C.load(Object.assign(clone(S), { v: 99 }), T0).error, 'newer'); assert.equal(C.load(Object.assign(clone(S), { cash: 'lots' }), T0).error, 'broken'); assert.equal(C.load(null, T0).error, 'broken'); assert.equal(C.view(S).seed, undefined);
+    assert.equal(C.load(Object.assign(clone(S), { v: 99 }), T0).error, 'newer'); assert.equal(C.load(Object.assign(clone(S), { cash: 'lots' }), T0).error, 'broken'); assert.equal(C.load(null, T0).error, 'broken'); assert.equal(C.view(S).seed, null);
 });
 
 function raceRun(week, smart) {
@@ -222,10 +223,91 @@ test('weekly race: same start for everyone, no waiting advantage, skill decides'
     C.advance(poor, T0 + 7 * DAY); assert.equal(poor.race.night, 0); assert.equal(poor.raceLast.night, 2);
 });
 
-test('pacing: first 20 minutes, first week, thoughtful beats mindless, styles stay close', () => {
-    const f = A.firstMinutes(); console.log('   longest gap without something new in the first 20 min: ' + f.gap.toFixed(2) + ' min, ' + f.log.length + ' new things'); assert.ok(f.gap <= 2.1, 'gap ' + f.gap);
+test('fix: a client built from the wire save never invents events or outcomes', () => {
+    const S = market(); S.ev = null; S.evNext = T0 + 5 * MIN; const wire = clone(Object.assign(C.view(S), { evNext: null })); assert.ok('seed' in wire && wire.seed === null, 'the wire says the seed is hidden');
+    for (const make of [x => x, x => C.load(x, T0).S, x => { delete x.seed; return x; }]) {
+        const c = make(clone(wire)); C.advance(c, T0 + 1000); C.apply(c, { a: 'tap', n: 1 }); C.advance(c, T0 + 13 * HOUR); C.apply(c, { a: 'use', k: 'event' }); C.advance(c, c.t + HOUR); assert.equal(c.ev, null);
+        c.ev = { id: 'gamble', at: c.t, until: c.t + HOUR, n: 4 }; const before = JSON.stringify([c.tix, c.buffs]), r = C.apply(c, { a: 'event', n: 4, c: 0 }); assert.ok(r.ok && r.pending, 'a risky choice waits for the server'); assert.equal(JSON.stringify([c.tix, c.buffs]), before);
+    }
+});
+
+test('fix: buffs do not stack past the strongest, short breaks and tickets cannot be farmed', () => {
+    const S = market(), base = C.rates(S, S.t, 'on').total; [2, 1.5, 1.9, 3].forEach((m, i) => S.buffs.push({ k: 'all', m, until: T0 + HOUR, src: 'e' + i })); assert.ok(Math.abs(C.rates(S, S.t, 'on').total / base - 3) < 1e-9, 'strongest bonus only');
+    S.buffs.push({ k: 'all', m: .5, until: T0 + HOUR, src: 'x' }, { k: 'all', m: .8, until: T0 + HOUR, src: 'y' }); assert.ok(Math.abs(C.rates(S, S.t, 'on').total / base - 1.5) < 1e-9, 'and the strongest penalty');
+    for (const [min, tix] of [[7, false], [29, false], [33, true]]) { let any = false; for (let i = 0; i < 12; i++) { const x = market(); x.st.collects = i; x.seen = T0; C.advance(x, T0 + min * MIN + C.ONLINE_MS); any = any || C.returnChoices(x).includes('tix'); } assert.equal(any, tix, min + ' min'); }
+    const u = market(); u.tix = 50; u.ev = null; u.evNext = T0 + 9 * HOUR; assert.ok(C.apply(u, { a: 'use', k: 'event' }).ok); assert.ok(u.ev); C.apply(u, { a: 'event', n: u.ev.n, c: 0 }); u.ev = null; u.evNext = T0 + 9 * HOUR; assert.equal(C.apply(u, { a: 'use', k: 'event' }).code, 'wait'); C.advance(u, u.t + 31 * MIN); u.ev = null; u.evNext = T0 + 9 * HOUR; assert.ok(C.apply(u, { a: 'use', k: 'event' }).ok);
+});
+
+test('fix: stored stalls, full grids and refusal words', () => {
+    const S = market({ n: 6, staff: false }); S.staff.moo = { xp: 20, mood: 80, at: 'tee' }; C.settle(S, S.t); C.settle(S, S.t); const flow = C.bag(S).flow; C.apply(S, { a: 'place', s: 'tee', cell: -1 }); assert.ok(C.bag(S).flow < flow, 'nobody works in storage'); assert.equal(C.measure(S, 'working'), 0);
+    const F = market({ n: 12, grid: 0, staff: false }), cash = F.cash.slice(); assert.equal(C.apply(F, { a: 'buy', s: D.STALL_IDS[12], n: 1 }).code, 'full'); assert.deepEqual(F.cash, cash); assert.ok(!F.stalls[D.STALL_IDS[12]]);
+    const g = market(); g.hype = 0; assert.match(C.apply(g, { a: 'golden' }).error, /เสียงเชียร์ยังไม่เต็ม/); C.dealOrders(g); g.orders.forEach(o => { o.done = 0; o.n = 1e9; }); assert.ok(C.apply(g, { a: 'reroll', i: 0 }).ok); assert.match(C.apply(g, { a: 'reroll', i: 1 }).error, /วันนี้เปลี่ยนใบไปแล้ว/); assert.ok(C.apply(g, { a: 'donate' }).ok); assert.match(C.apply(g, { a: 'donate' }).error, /วันนี้ช่วยไปแล้ว/);
+});
+
+test('weekly taste, twist, afterglow, duos, location stars and returning friends', () => {
+    // รสนิยม: ถูก x1.5 ผิด x0.7 เปลี่ยนทุกสัปดาห์
+    const S = market({ staff: false }), id = 'meatball', bare = k => { S.stalls[id].spec = k; const x = C.rates(S, S.t, 'base').stalls[id]; return x.p; }, right = C.rightSpec(S, id);
+    const eff = k => 1 + (D.STALLS[id].specs[k - 1].eff.p || 0); assert.ok(Math.abs((bare(right) / eff(right)) / (bare(3 - right) / eff(3 - right)) - D.TASTE_RIGHT / D.TASTE_WRONG) < .01);
+    D.STALL_IDS.forEach(x => assert.deepEqual(D.STALLS[x].specs.map(q => q.kind).sort(), ['premium', 'quick'])); const weeks = new Set(); for (let w = 0; w < 10; w++) weeks.add(JSON.stringify(C.taste('fair', T0 + w * 7 * DAY))); assert.ok(weeks.size > 6); assert.deepEqual(C.taste('fair', T0), C.taste('fair', T0 + 6 * DAY));
+    const twists = new Set(); for (let w = 0; w < 40; w++) twists.add(C.twist(S, T0 + w * 7 * DAY).id); assert.ok(twists.size >= 8); const young = market(); young.fame.lv = 1; assert.equal(C.twist(young, T0), null);
+    const marks = new Set(); for (let w = 0; w < 40; w++) { const x = market({ staff: false }); x.t = T0 + w * 7 * DAY; x.fame.lv = 20; const a = C.rates(x, x.t, 'base').total, c = C.costOf(x, 'tee', 5, 1); x.fame.lv = 1; if (a !== C.rates(x, x.t, 'base').total || N.cmp(c, C.costOf(x, 'tee', 5, 1))) marks.add(C.twist(Object.assign(x, { fame: { lv: 20 } }), x.t).id); } assert.equal(marks.size, twists.size, 'every twist changes the market');
+    // นาทีทองทิ้งความคึกคักไว้ แม้ปิดเกม
+    const g = market(); g.hype = C.HYPE_FULL; C.apply(g, { a: 'golden' }); assert.ok(Math.abs(C.rates(g, T0 + 2 * MIN, 'off').total / C.rates(Object.assign({}, g, { buffs: [] }), T0 + 2 * MIN, 'off').total - C.GLOW) < 1e-6); C.advance(g, T0 + C.GLOW_MS + MIN); assert.ok(!C.buffsNow(g, g.t).glow);
+    // คู่หู: ติดกันเท่านั้น ทุกคู่มีผลที่เห็นได้ ทุกคนมีคู่เดียว
+    assert.equal(D.DUO_IDS.length, 12); assert.equal(new Set(D.DUO_IDS.flatMap(x => D.DUOS[x].who)).size, 24);
+    D.DUO_IDS.forEach(x => {
+        const d = D.DUOS[x], M = market({ staff: false, loc: 'rail' }); assert.ok(/[ก-๙]/.test(d.name + d.text) && d.icon); d.who.forEach((p, i) => { M.staff[p] = { xp: 20, mood: 80, at: C.placedIds(M).find(q => M.stalls[q].cell === (i ? 14 : 6)) }; }); assert.deepEqual(C.duosOn(M), []);
+        const snap = () => { const G = C.bag(M), r = C.rates(M, M.t, 'base'); return JSON.stringify([G.tap, G.event, G.off, G.offcap, G.xp, G.flow, G.price, G.bad, Object.values(r.stalls).map(q => [q.d, q.k, q.p].map(z => z.toFixed(6)))]); };
+        M.staff[d.who[1]].at = C.placedIds(M).find(q => M.stalls[q].cell === 7); assert.deepEqual(C.duosOn(M), [x]); const on = snap(), keep = D.DUOS[x]; D.DUO_IDS.splice(D.DUO_IDS.indexOf(x), 1); const without = snap(); D.DUO_IDS.splice(keep.index, 0, x); if (d.flag !== 'cover') assert.notEqual(on, without, x);
+        if (d.flag === 'cover') { const train = Math.ceil(T0 / (30 * MIN)) * 30 * MIN + MIN; assert.ok(C.rates(M, train, 'base').stalls[M.staff.nat.at].inc > 0, 'both stalls stay open for the train'); }
+        C.settle(M, M.t); assert.ok(M.duos.includes(x)); assert.ok(M.news.some(n => n.k === 'duo' && n.id === x));
+    });
+    const P = market({ staff: false }); P.staff.jaew = { xp: 0, mood: 80, at: 'padthai' }; P.staff.mint = { xp: 0, mood: 80, at: null }; const spot = C.duoSpot(P, 'mint'); assert.ok(spot); P.staff.mint.at = spot; assert.deepEqual(C.duosOn(P), ['lunch']);
+    // ดาวทำเล 18 ดวง ทุกดวงทำได้ และรางวัลติดตัวถาวร
+    assert.equal(D.LOC_IDS.reduce((n, l) => n + D.LOCS[l].stars.length, 0), 18);
+    D.LOC_IDS.forEach(loc => { const M = market({ loc }); M.here = {}; M.st.events = 5; M.st.golds = 5; D.STALL_IDS.forEach(x => { M.stalls[x].spec = C.rightSpec(M, x); }); A.improveLayout(M); A.smartStaff(M); M.staff.jaew.at = null; M.staff.mint.at = null; const a = 'meatball', b = C.placedIds(M).find(q => q !== a && L.neighbours(M.stalls[a].cell, C.grid(M)).includes(M.stalls[q].cell)); C.apply(M, { a: 'staff', st: 'jaew', s: a }); C.apply(M, { a: 'staff', st: 'mint', s: b }); const left = C.starsHere(M).filter(x => !x.got && x.now < x.n); assert.deepEqual(left, [], loc); assert.equal(M.stars[loc].length, 3); });
+    const before = market(), r0 = C.rates(before, T0, 'base').total; before.stars = { fair: [0, 1, 2] }; assert.ok(Math.abs(C.rates(before, T0, 'base').total / r0 - 1 - 3 * D.STAR_PERK) < 1e-9);
+    // ลูกค้าสนิทขึ้นเมื่อกลับมา ไม่ใช่เมื่อกดรัวๆ
+    const V = market(); V.cust = Object.keys(D.CUSTOMERS); C.advance(V, T0 + HOUR); C.touch(V, V.t); const met = Object.values(V.pals).reduce((a, b) => a + b, 0); assert.equal(met, 5); C.advance(V, V.t + MIN); C.touch(V, V.t); assert.equal(Object.values(V.pals).reduce((a, b) => a + b, 0), 5); Object.values(D.CUSTOMERS).forEach(c => assert.match(c.story, /[ก-๙]/));
+});
+
+test('follow-up stories come back because of an earlier choice', () => {
+    const chains = E.EVENT_IDS.filter(id => E.EVENTS[id].chain), from = {}; E.EVENT_IDS.forEach(id => E.EVENTS[id].choices.forEach((ch, c) => { if (ch.next) { assert.ok(E.EVENTS[ch.next.id].chain); (from[ch.next.id] = from[ch.next.id] || []).push([id, c]); } }));
+    assert.ok(chains.length >= 6); assert.deepEqual(chains.filter(id => !from[id]), []);
+    const S = market(); S.ev = { id: 'wallet', at: T0, until: T0 + HOUR, n: 1 }; assert.equal(C.apply(S, { a: 'event', n: 1, c: 0 }).more, true); assert.equal(S.next[0].id, 'walletback'); let t = T0; const seen = [];
+    for (let i = 0; i < 80 && !seen.includes('walletback'); i++) { t += HOUR / 2; C.advance(S, t); C.touch(S, t); if (S.ev) { seen.push(S.ev.id); if (S.ev.id === 'walletback') assert.ok(t - T0 >= 8 * HOUR); S.ev = null; S.evNext = t + MIN; } } assert.ok(seen.includes('walletback')); assert.ok(!S.next.length);
+    const other = market(); other.ev = { id: 'wallet', at: T0, until: T0 + HOUR, n: 1 }; C.apply(other, { a: 'event', n: 1, c: 1 }); assert.equal(other.next[0].id, 'tourdeal', 'a different choice leads elsewhere');
+});
+
+test('helpers for the screen agree with the engine', () => {
+    for (const loc of D.LOC_IDS) for (let h = 0; h < 12; h++) { const S = market({ loc, staff: false }), t = T0 + h * 37 * MIN; const list = C.cellEffects(S, t); assert.equal(list.length, 30); assert.ok(D.LOCS[loc].states[C.scene(S, t).state], loc + C.scene(S, t).state); list.forEach(c => { assert.ok(['stop', 'good', 'bad', 'plain'].includes(c.mood)); assert.equal(c.mood === 'stop', c.d === 0); }); }
+    const S = market({ n: 8, staff: false }), id = 'meatball'; C.apply(S, { a: 'place', s: id, cell: 18 }); C.apply(S, { a: 'place', s: id, cell: 0 }); const m = C.compareLayout(S, { [id]: 18 }); C.apply(S, { a: 'place', s: id, cell: 18 }); assert.ok(Math.abs(C.rates(S, S.t, 'base').total / m.total[1] - 1) < 1e-9); assert.equal(Object.keys(m.stalls).length, 8);
+    C.placedIds(S).forEach(x => C.hitsOf(S, x).forEach(h => { assert.ok(h.icon && h.text && h.eff); assert.equal(h.good, !L.isBad(h.eff)); }));
+    S.energy = { v: 10, at: S.t }; C.apply(S, { a: 'tap', n: 10 }); const c = C.comboNow(S, S.t); assert.equal(c.n, 10); assert.ok(c.mul > 1 && c.mul < c.max); assert.equal(C.comboNow(S, S.t + C.COMBO_GAP).mul, 1); const e = C.energyInfo(S, S.t + 60000); assert.ok(Math.abs(e.now - 60 / e.sec) < 1e-6);
+    S.ev = { id: 'rain', at: S.t, until: S.t + HOUR, n: 9 }; S.cash = N.mul(C.eventChoices(S)[0].cost, 3); const ch = C.eventChoices(S), cash = S.cash; assert.ok(ch[0].cost && ch[0].afford); C.apply(S, { a: 'event', n: 9, c: 0 }); assert.ok(near(N.sub(cash, S.cash), ch[0].cost, 1e-3));
+    const set = R.setup(S.race.week), s = set.stalls[0]; C.apply(S, { a: 'race', op: 'buy', s, n: 3 }); const p = R.preview(S.race, 0); assert.equal(p.kind.id, set.nights[0]); const open = C.apply(S, { a: 'race', op: 'open' }); assert.equal(open.got, p.total); assert.ok(open.cash >= 0 && open.value === S.race.value);
+});
+
+test('the holiday table is real and has at least a year left', () => {
+    const on = d => (E.festivalOn(d) || {}).id; assert.equal(on('2027-04-02'), 'holiday'); assert.equal(on('2027-04-01'), undefined); assert.equal(on('2027-05-15'), 'holiday'); assert.equal(on('2027-05-16'), undefined); assert.equal(on('2027-10-11'), undefined); assert.equal(on('2027-10-12'), 'holiday'); assert.equal(on('2027-11-01'), undefined);
+    const soon = new Date(Date.now() + 365 * DAY).toISOString().slice(0, 10);
+    for (const id of ['kidsday', 'chinesenewyear', 'vegfest', 'loykrathong']) { const last = E.CALENDAR.filter(r => r[0] === id).map(r => r[2]).sort().pop(); assert.ok(last >= soon, `ต่อปฏิทิน ${id} ใน market-events.js (มีถึง ${last})`); }
+});
+
+test('pacing for simulated people: first minutes, moves, places, something new', () => {
+    const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+    for (const [who, gap] of [['normal', 2.5], ['slow', 3]]) {
+        const list = []; for (let seed = 1; seed <= 12; seed++) list.push(A.human({ who, seed, days: 1 })); const worst = Math.max(...list.map(x => x.gap));
+        console.log(`   ${who}: longest wait for something new in 20 min ${worst.toFixed(2)} min (12 people)`); assert.ok(worst <= gap + .01, who + ' ' + worst);
+    }
+    const month = []; for (let seed = 1; seed <= 6; seed++) month.push(A.human({ who: 'normal', seed, days: 30 })); const first = month.map(x => x.moves[0]), places = month.map(x => x.locs.size), empty = avg(month.map(x => x.empty(3)));
+    console.log(`   normal, 30 days: first move day ${first.map(x => x.toFixed(1)).join(' ')}, places ${places.join(' ')}, moves ${month.map(x => x.moves.length).join(' ')}, empty visits in week 4 ${(empty * 100).toFixed(0)}%`);
+    assert.ok(avg(first) >= .9 && Math.max(...first) <= 2); assert.ok(Math.min(...places) >= 5); assert.ok(empty < .2);
+});
+
+test('pacing for optimal play: thoughtful beats mindless, styles stay close', () => {
     const days = 8, smart = A.simulate({ who: 'casual', days }), dull = A.simulate({ who: 'casual', days, policy: A.MINDLESS });
-    assert.ok(smart.firstWeekDry <= 1, 'dry visits ' + smart.firstWeekDry); assert.ok(smart.moves.length >= dull.moves.length * 2); assert.ok(smart.moves[1] * 2 < (dull.moves[1] || days));
+    assert.ok(smart.firstWeekDry <= 1, 'dry visits ' + smart.firstWeekDry); assert.ok(smart.moves.length >= dull.moves.length + 3); assert.ok(smart.days[days - 1].total > dull.days[days - 1].total + 3);
     console.log(`   day ${days}: thoughtful 10^${smart.days[days - 1].total.toFixed(1)} (${smart.moves.length} moves), mindless 10^${dull.days[days - 1].total.toFixed(1)} (${dull.moves.length} moves)`);
     const ends = ['active', 'premium', 'offline'].map(skills => (skills === 'premium' ? smart : A.simulate({ who: 'casual', days, policy: { skills } })).days[days - 1].total); console.log('   styles at day 8: ' + ends.map(x => x.toFixed(1)).join(' / ')); assert.ok(Math.max(...ends) - Math.min(...ends) < 1.5);
 });

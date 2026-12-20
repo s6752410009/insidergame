@@ -5,6 +5,7 @@
  *   node scripts/market-autoplayer.js                 ตารางสรุปทุกแบบ 30 วัน
  *   node scripts/market-autoplayer.js first           20 นาทีแรกแบบละเอียด
  *   node scripts/market-autoplayer.js all 30 casual       เฉพาะผู้เล่นแบบเดียว (casual engaged neglect mindless-casual mindless-engaged first-choice)
+ *   node scripts/market-autoplayer.js humans 30 4 [normal|slow]   คนจริงจำลอง (ช้า ไม่คำนวณ กดมั่วบ้าง) — จังหวะเกมปรับจากตารางนี้
  *   node scripts/market-autoplayer.js styles 30 casual    สามสายทักษะ
  *   node scripts/market-autoplayer.js ablate 14           ตัดทีละอย่างว่าหายไปเท่าไร
  */
@@ -224,9 +225,69 @@ function firstMinutes(who) {
     return { log, gap: Math.max(gap, 20 * MIN - last) / MIN, run: r };
 }
 
+// ---------- คนจริง (แบบจำลอง ไม่ใช่ข้อมูลผู้เล่น) ----------
+// ทำหนึ่งอย่างทุก 4 วินาที (normal) หรือ 8 วินาที (slow) · ตามปุ่มเรืองแสงครึ่งหนึ่ง · เหตุการณ์ ทักษะ ทางพิเศษ การ์ด และทำเลเลือกมั่ว
+// แทบไม่จัดผัง · พลาดการเข้าเล่น 15% · ใช้ปุ่ม x10/สูงสุดหลัง 20 นาทีแรก
+const HUMANS = { normal: { gap: 4000 }, slow: { gap: 8000 }, 'slow-2': { gap: 8000, visits: [[0, 4], [820, 3]] } };
+function human(o) {
+    let x = o.seed * 7919 + 13; const r = () => (x = (x * 48271) % 2147483647) / 2147483647, pick = a => a[Math.floor(r() * a.length)];
+    const who = HUMANS[o.who || 'normal'], S = C.create(START, { seed: 'h' + o.seed, look: o.seed }), seen = new Set(), out = { S, log: [], days: [], moves: [], visits: [], locs: new Set(['fair']) };
+    let t = START;
+    const A = a => C.apply(S, a, t);
+    const drain = () => {
+        let fresh = 0; const add = (k, id, lv) => { const key = k + id + (lv || ''); if (!seen.has(key)) { seen.add(key); fresh++; out.log.push({ t: t - START, k, id, lv }); } };
+        S.news.forEach(n => { if (!['order', 'orderauto', 'ach'].includes(n.k)) add(n.k, n.id, n.lv); }); S.news = [];
+        if (S.ev) add('event', S.ev.id);
+        return fresh;
+    };
+    const amount = () => pick(S.t - START < 20 * MIN ? [1, 1, 10] : [1, 10, 10, 'max']);
+    function one() {
+        if (S.away && S.away.ms >= C.AWAY_MIN) return A({ a: 'collect', c: pick(C.returnChoices(S)) });
+        if (S.ev && r() < .5) return A({ a: 'event', n: S.ev.n, c: pick(C.eventChoices(S).filter(c => c.open && c.met)).c });
+        const oi = S.orders.findIndex(q => q.done && !q.got); if (oi >= 0 && r() < .5) return A({ a: 'order', i: oi });
+        const ids = C.placedIds(S), sp = ids.find(id => S.stalls[id].lv >= D.SPEC_LEVEL && !S.stalls[id].spec); if (sp && r() < .3) return A({ a: 'spec', s: sp, k: 1 + Math.floor(r() * 2) });
+        if (C.has(S, 'skills') && C.spent(S) < C.skillPoints(S) && r() < .3) return A({ a: 'skill', id: pick(Object.keys(D.SKILLS)) });
+        const idle = Object.keys(S.staff).filter(id => !S.staff[id].at), free = ids.filter(id => !Object.values(S.staff).some(p => p.at === id));
+        if (idle.length && free.length && r() < .3) { const st = pick(idle), d = D.STAFF[st], ok = free.filter(id => d.cat === '*' || D.STALLS[id].cat === d.cat || D.STALLS[id].tags.includes(d.tag)); return A({ a: 'staff', st, s: ok.length && r() < .6 ? pick(ok) : pick(free) }); }
+        if (ids.length > 2 && r() < .06) { // ลากแผง: เห็นตัวเลขตอนลาก แย่ลงก็ย้ายกลับเกือบทุกครั้ง
+            const id = pick(ids), g = C.grid(S), cell = Math.floor(r() * g.rows) * D.COLS + Math.floor(r() * g.cols), from = S.stalls[id].cell, b = base(S); A({ a: 'place', s: id, cell }); if (base(S) < b && r() < .8) A({ a: 'place', s: id, cell: from }); return;
+        }
+        if (S.hype >= C.HYPE_FULL) return A({ a: 'golden' });
+        if (r() < .15) { const e = C.energyNow(S, t, C.bag(S)); if (e >= 5) return A({ a: 'tap', n: Math.min(10, Math.floor(e)) }); }
+        const ex = C.gridCost(S); if (ex && N.gte(S.cash, ex) && r() < .5) return A({ a: 'expand' });
+        if (r() < .5) { const n = C.nextStep(S); if (n && n.a === 'buy') return n.ready ? A({ a: 'buy', s: n.s, n: amount() }) : null; }
+        const list = D.STALL_IDS.filter(id => C.stallOpen(S, id) && (S.stalls[id] || C.freeCell(S) >= 0) && C.maxBuy(S, id, 1)); if (list.length) A({ a: 'buy', s: pick(list), n: amount() });
+    }
+    for (let day = 0; day < o.days; day++) {
+        for (const [at, len0] of who.visits || VISITS.casual) {
+            const first = day + at === 0; if (!first && r() < .15) continue;
+            const from = START + day * DAY + (at + (first ? 0 : r() * 60)) * MIN; if (from < t) continue;
+            t = from; C.advance(S, t); C.touch(S, t); let fresh = 0;
+            for (let q = 0; q <= (first ? 20 : len0) * MIN; q += who.gap) { t = from + q; C.advance(S, t); C.touch(S, t); one(); fresh += drain(); }
+            if (N.log10(S.life) >= C.moveNeed(S) && r() < .7) { const loc = pick(C.locsOpen(S).filter(l => l !== S.loc)); if (A({ a: 'move', loc, card: pick(C.cardOffer(S)) }).ok) { out.moves.push((t - START) / DAY); out.locs.add(loc); fresh += drain(); } }
+            out.visits.push({ day, fresh });
+        }
+        out.days.push({ total: N.log10(S.total), moves: S.moves, fame: S.fame.lv, stalls: Object.keys(S.stalls).length, staff: Object.keys(S.staff).length, locs: out.locs.size, duos: S.duos.length, stars: C.measure(S, 'starsN') });
+    }
+    let last = 0; out.gap = 0; out.gapAt = 0; out.log.filter(l => l.t <= 20 * MIN).concat({ t: 20 * MIN }).forEach(l => { if (l.t - last > out.gap) { out.gap = l.t - last; out.gapAt = last / MIN; } last = l.t; }); out.gap /= MIN;
+    out.empty = week => { const v = out.visits.filter(q => q.day >= week * 7 && q.day < week * 7 + 7); return v.length ? v.filter(q => !q.fresh).length / v.length : 0; };
+    out.at = id => { const l = out.log.find(q => q.k === 'feature' && q.id === id); return l ? l.t : Infinity; };
+    return out;
+}
+const median = a => a.slice().sort((p, q) => p - q)[Math.floor(a.length / 2)];
+function humanTable(who, days, runs) {
+    const list = []; for (let seed = 1; seed <= runs; seed++) list.push(human({ who, seed, days }));
+    const f = (a, n) => `${Math.min(...a).toFixed(n)}-${Math.max(...a).toFixed(n)}`, col = (name, fn) => f(list.map(fn), name);
+    console.log(`${who}: ${runs} คน ${days} วัน`);
+    for (const d of [1, 7, 14, 30].filter(i => i <= days)) console.log(`  วัน ${d}: เงินรวม 10^${col(1, q => q.days[d - 1].total)} ย้าย ${col(0, q => q.days[d - 1].moves)} ทำเล ${col(0, q => q.days[d - 1].locs)} Lv ${col(0, q => q.days[d - 1].fame)} แผง ${col(0, q => q.days[d - 1].stalls)} พนักงาน ${col(0, q => q.days[d - 1].staff)} คู่หู ${col(0, q => q.days[d - 1].duos)} ดาว ${col(0, q => q.days[d - 1].stars)}`);
+    console.log(`  20 นาทีแรก: ห่างสุด ${list.map(q => q.gap.toFixed(1) + '@' + q.gapAt.toFixed(0)).join(' ')} นาที · ปลดล็อก (นาที) ${Object.keys(D.FEATURES).map(k => { const m = median(list.map(q => q.at(k))); return k + ' ' + (m < 3 * HOUR ? (m / MIN).toFixed(1) : m < Infinity ? (m / DAY).toFixed(1) + 'วัน' : '-'); }).join(', ')}`);
+    if (days >= 7) { console.log(`  วันที่ย้าย: ${list.map(q => q.moves.map(m => m.toFixed(1)).join(',')).join(' | ')}`); console.log(`  เข้าเล่นแล้วไม่มีของใหม่: ${[0, 1, 2, 3].filter(k => k * 7 < days).map(k => 'สัปดาห์ ' + (k + 1) + ' ' + list.map(q => Math.round(q.empty(k) * 100) + '%').join('/')).join(' · ')}`); }
+    return list;
+}
+
 /** เลนส์ของผู้เล่นแต่ละแบบ: เงินตอนนี้ / ชื่อเสียงกับของสะสม / ดูแลทีม */
 const LENSES = { cash: {}, climb: { fame: 3, tix: 3, proj: 3 }, team: { mood: 3, xp: 2.5, lvl: 1.6 } };
-module.exports = { LENSES, simulate, firstMinutes, improveLayout, smartStaff, choiceValue, fxValue, shop, POLICY, MINDLESS, BUILDS, buildOf, START, VISITS, score };
+module.exports = { HUMANS, human, humanTable, LENSES, simulate, firstMinutes, improveLayout, smartStaff, choiceValue, fxValue, shop, POLICY, MINDLESS, BUILDS, buildOf, START, VISITS, score };
 
 if (require.main === module) {
     const mode = process.argv[2] || 'all', t0 = Date.now();
@@ -236,6 +297,7 @@ if (require.main === module) {
     const only = process.argv[4];
     const PLAYERS = { casual: ['casual'], engaged: ['engaged'], neglect: ['neglect'], 'mindless-casual': ['casual', MINDLESS], 'mindless-engaged': ['engaged', MINDLESS], 'first-choice': ['casual', Object.assign({}, MINDLESS, { events: 'first', orders: true, tap: true })] };
     if (mode === 'all') Object.keys(PLAYERS).filter(k => !only || k === only).forEach(k => row(k, simulate({ who: PLAYERS[k][0], policy: PLAYERS[k][1], days })));
+    if (mode === 'humans') for (const who of only || process.argv[5] ? [process.argv[5] || 'normal'] : ['normal', 'slow']) humanTable(who, days, Number(process.argv[4]) || 4);
     if (mode === 'styles') for (const who of only ? [only] : ['casual', 'engaged']) for (const skills of ['active', 'premium', 'offline']) row(who + ' ' + skills, simulate({ who, days, policy: { skills } }));
     if (mode === 'ablate') for (const [n, p] of Object.entries({ full: {}, 'ไม่จัดผัง': { layout: false }, 'พนักงานมั่ว': { staff: 'first' }, 'ไม่มีพนักงาน': { staff: 'none' }, 'ไม่สนเหตุการณ์': { events: 'ignore' }, 'ไม่แตะ': { tap: false }, 'ซื้อถูกสุด': { buy: 'cheapest' }, 'spec แรกเสมอ': { spec: 'first' } })) row(n, simulate({ who: 'casual', days, policy: p }));
     console.log('เวลา', Date.now() - t0, 'ms');

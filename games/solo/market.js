@@ -71,7 +71,7 @@ const ADMIN = {
     unlock(S, x) {
         if (x.what === 'stalls') D.STALL_IDS.forEach(id => { if (!S.stalls[id]) S.stalls[id] = { lv: 1, cell: C.freeCell(S), spec: 0 }; });
         else if (x.what === 'staff') Object.keys(D.STAFF).forEach(id => C.hire(S, id));
-        else if (x.what === 'locs') S.moves = Math.max(S.moves, D.LOC_IDS.length - 1);
+        else if (x.what === 'locs') S.locs = D.LOC_IDS.slice();
         else if (x.what === 'features') while (S.fame.lv < 20) C.addFame(S, D.fameNeed(S.fame.lv) - S.fame.xp);
         else return false;
         return true;
