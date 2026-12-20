@@ -500,14 +500,14 @@
         }
     }
     /**
-     * รู้ใจลูกค้า: ปิดวันด้วยแผงเลเวล 50+ ที่เลือกทางถูกใจย่าน ครบทุกแผง 3 ดวง, 3 ใน 4 = 2, ครึ่งหนึ่ง = 1 (ต้องมีอย่างน้อย 3 แผง)
+     * รู้ใจลูกค้า: ปิดวันด้วยแผงเลเวล 50+ ที่เลือกทางถูกใจย่าน ครบทุกแผงและไม่น้อยกว่าครึ่งของแผงที่มี 3 ดวง, 3 ใน 4 = 2, ครึ่งหนึ่ง = 1 (ต้องมีอย่างน้อย 3 แผง)
      * แผงในคลังนับด้วย เก็บแผงที่เลือกผิดไปซ่อนไม่ได้ · หัวใจติดตัวถาวร ไม่มีวันลด
      */
     function heartsToday(S, t) {
         const ids = Object.keys(S.stalls).filter(id => S.stalls[id].lv >= D.SPEC_LEVEL), like = taste(S.loc, t === undefined ? S.t : t);
-        const right = ids.filter(id => S.stalls[id].spec && D.STALLS[id].specs[S.stalls[id].spec - 1].kind === like[D.STALLS[id].cat]).length, part = ids.length ? right / ids.length : 0;
-        const now = ids.length < D.HEART_MIN ? 0 : part === 1 ? 3 : part >= .75 ? 2 : part >= .5 ? 1 : 0;
-        return { got: Math.max(now, S.kept), right, of: ids.length, need: D.HEART_MIN, total: S.hearts, mul: heartMul(S) };
+        const right = ids.filter(id => S.stalls[id].spec && D.STALLS[id].specs[S.stalls[id].spec - 1].kind === like[D.STALLS[id].cat]).length, part = ids.length ? right / ids.length : 0, half = Math.ceil(Object.keys(S.stalls).length / 2);
+        const now = ids.length < D.HEART_MIN ? 0 : part === 1 && right >= half ? 3 : part >= .75 ? 2 : part >= .5 ? 1 : 0;
+        return { got: Math.max(now, S.kept), right, of: ids.length, need: D.HEART_MIN, half, total: S.hearts, mul: heartMul(S) };
     }
     const heartMul = S => Math.pow(D.HEART_PERK, S.hearts);
     function rollDay(S, t) {

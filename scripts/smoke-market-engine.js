@@ -321,6 +321,10 @@ test('knowing the customers pays off: hearts', () => {
     let h = C.heartsToday(S); assert.deepEqual([h.got, h.right, h.of], [3, ids.length, ids.length]);
     const wrongN = n => { ids.forEach((id, i) => { S.stalls[id].spec = i < n ? 3 - C.rightSpec(S, id) : C.rightSpec(S, id); }); return C.heartsToday(S).got; };
     assert.equal(wrongN(1), 2); assert.equal(wrongN(Math.floor(ids.length / 2)), 1); assert.equal(wrongN(ids.length), 0); wrongN(1); const bad = ids[0]; C.apply(S, { a: 'place', s: bad, cell: -1 }); assert.equal(C.heartsToday(S).got, 2, 'hiding a stall in storage does not help');
+    { // ถือแผงไว้ที่เลเวล 49 ไม่ช่วย: ครบ 3 ดวงต้องมีแผงถูกใจอย่างน้อยครึ่งตลาด
+        const H = market({ n: 8 }), own = Object.keys(H.stalls); own.forEach((id, i) => { H.stalls[id].lv = i < 3 ? 60 : 49; H.stalls[id].spec = i < 3 ? C.rightSpec(H, id) : 0; }); assert.deepEqual([C.heartsToday(H).got, C.heartsToday(H).half], [2, 4]);
+        H.stalls[own[3]].lv = 60; H.stalls[own[3]].spec = C.rightSpec(H, own[3]); assert.equal(C.heartsToday(H).got, 3);
+    }
     ids.slice(2).forEach(id => { S.stalls[id].lv = 49; }); assert.equal(C.heartsToday(S).got, 0, 'needs three grown stalls');
     // ปิดวันตอนเที่ยงคืน ครั้งเดียว เฉพาะวันที่เปิดเกม รวมเที่ยงคืนวันอาทิตย์ที่รสนิยมเปลี่ยน
     const W = market(), end = T0 + 6 * DAY; W.t = end; W.seen = end; W.day = C.dateOf(end); W.week = C.weekOf(end); Object.keys(W.stalls).forEach(id => { W.stalls[id].lv = 60; W.stalls[id].spec = C.rightSpec(W, id); });
