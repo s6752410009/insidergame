@@ -113,6 +113,7 @@
         const r = g.mode === 'tower' || g.mode === 'daily', up = St.prefs.upright;
         sheet(`<div class="so-sheethead"><h2>พักเกม</h2></div>
             ${!r ? `<ul class="so-goallist">${g.stage.goals.map(x => { const v = C.goalValue(g, x); return `<li>${icon('star', 20, v.met ? 'so-gold' : 'so-off')}${icon(Play.goalIcon(x), 18)}<span>${Play.goalText(x)}</span>${x.t === 'win' ? '' : `<b>${v.value}</b>`}</li>`; }).join('')}</ul>` : ''}
+            ${g.relics.length ? `<div class="so-owned">${g.relics.map(id => `<span title="${D.RELICS[id].desc}">${icon(UI.relicIcon ? UI.relicIcon(D.RELICS[id]) : 'bag', 20)}${D.RELICS[id].title}</span>`).join('')}</div>` : ''}
             <button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="resume">${icon('play', 22)}เล่นต่อ</button>
             <div class="so-btnrow">${r ? `<button type="button" class="so-btn so-btn--tonal" data-go="endrun">${icon('flag', 20)}จบและเก็บคะแนน</button>` : `<button type="button" class="so-btn so-btn--tonal" data-go="restart">${icon('rotate', 20)}เริ่มใหม่</button>`}<button type="button" class="so-btn so-btn--tonal" data-go="leave">${icon('back', 20)}หน้าหลัก</button></div>
             <div class="so-btnrow">${Play.touch && Math.min(window.innerWidth, window.innerHeight) < 600 ? `<button type="button" class="so-btn so-btn--text" data-go="upright">${icon('rotate', 20)}${up ? 'เล่นแนวนอน' : 'เล่นแนวตั้ง'}</button>` : ''}<button type="button" class="so-btn so-btn--text" data-go="sound">${Snd.enabled() ? 'ปิดเสียง' : 'เปิดเสียง'}</button></div>`, { locked: true, cls: 'so-sheet--pause' });
@@ -137,8 +138,8 @@
         sheetEl._again = { mode: r.mode, id: r.stageId };
     }
     function relicSheet(g) {
-        const pick = g.offer || [];
-        sheet(`<div class="so-relichead"><h2>ผ่านชั้น ${g.floor}</h2><b>เลือก 1 อย่าง</b></div><div class="so-relics">${pick.map((id, i) => { const r = D.RELICS[id]; return `<button type="button" data-relic="${i}" data-tier="${r.tier}"><span>${icon(UI.relicIcon ? UI.relicIcon(r) : 'bag', 34)}</span><b>${r.title}</b><em>${r.desc}</em></button>`; }).join('')}<button type="button" data-relic="3" data-tier="0"><span>${icon('heal', 34)}</span><b>ซ่อมรถเข็น</b><em>เลือดเหลือ ${Math.ceil(100 * g.cart / g.cartMax)}%</em></button></div>`, { locked: true, guard: true, cls: 'so-sheet--relic' });
+        const pick = g.offer || [], camp = g.mode === 'campaign' || g.mode === 'hard', fits = id => camp && C.relicFit && C.relicFit(g, id) === 2;
+        sheet(`<div class="so-relichead"><h2>${camp ? g.picks > 1 ? 'ใกล้ชนะแล้ว!' : 'ได้ของขลัง!' : `ผ่าน${g.mode === 'daily' ? 'ยก' : 'ชั้น'} ${g.floor}`}</h2><b>เลือก 1 อย่าง</b></div><div class="so-relics">${pick.map((id, i) => { const r = D.RELICS[id]; return `<button type="button" data-relic="${i}" data-tier="${r.tier}" style="--i:${i}">${fits(id) ? '<u>เข้ากับทีม</u>' : ''}<span>${icon(UI.relicIcon ? UI.relicIcon(r) : 'bag', 34)}</span><b>${r.title}</b><em>${r.desc}</em></button>`; }).join('')}<button type="button" data-relic="3" data-tier="0"><span>${icon('heal', 34)}</span><b>ซ่อมรถเข็น</b><em>${Math.ceil(100 * g.cart / g.cartMax)}% → ${Math.min(100, Math.ceil(100 * g.cart / g.cartMax + 30))}%</em></button></div>`, { locked: true, guard: true, cls: 'so-sheet--relic' });
     }
     Play.on({ pause: pauseSheet, over: overSheet, offer: relicSheet });
 
