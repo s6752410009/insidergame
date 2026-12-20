@@ -64,6 +64,7 @@ async function fits(page, label) {
         const right = wide ? dock.left : W, floor = wide ? H : dock.top, v0 = G.view; if (v0.z * 116 < 43.5) bad.push(`ช่องเล็ก ${(v0.z * 116).toFixed(0)}px`);
         for (let y = 0; y < G.grid.rows; y++) for (let x = 0; x < G.grid.cols; x++) { const c = y * 5 + x; let p = G.where(c); if (v0.over) { G.pan(right / 2 - p.x, (top + floor) / 2 - p.y); p = G.where(c); } if (p.x < 0 || p.x > right || p.y < top - 2 || p.y > floor) bad.push(`ช่อง ${x},${y} ถูกบัง`); if (G.cellAt(p.x, p.y) !== c) bad.push(`แตะช่อง ${x},${y} ไม่ตรง`); }
         if (v0.over) G.resetView();
+        document.querySelectorAll('#mk .mk-item .mk-info > span i, #mk .mk-buy b').forEach(e => { if (e.offsetParent && e.scrollWidth - e.clientWidth > 1 && getComputedStyle(e).display !== 'inline') bad.push(`ตัวหนังสือถูกตัด ${e.textContent}`); }); document.querySelectorAll('#mk .mk-buy b').forEach(e => { if (!e.offsetParent) return; const a = box(e), b = box(e.closest('.mk-buy')); if (a.left < b.left - .5 || a.right > b.right + .5) bad.push(`ปุ่มล้น ${e.textContent}`); });
         const body = document.querySelector('.mk-body'); if (body && body.scrollWidth - body.clientWidth > 1) bad.push(`แผ่นเลื่อนแนวนอน ${body.scrollWidth - body.clientWidth}px`);
         return { bad: [...new Set(bad)], sw: document.documentElement.scrollWidth - W, sh: document.documentElement.scrollHeight - H };
     });
@@ -90,6 +91,10 @@ async function fits(page, label) {
         const look0 = await page.evaluate(() => window.MarketCore.tierOf(window.MarketStore.S.stalls.meatball.lv)); await raise(page, 'meatball', 10); assert.ok(await page.evaluate(() => window.MarketCore.tierOf(window.MarketStore.S.stalls.meatball.lv)) > look0, 'ถึงเลเวล 10 ต้องได้โฉมใหม่');
         await raise(page, 'thaitea', 10); await raise(page, 'tee', 1); await settled(page); await delay(1500);
         const alive = await page.evaluate(() => window.MarketGame.scene.stats); assert.ok(alive.running && alive.agents >= 3, 'ต้องมีลูกค้าเดิน ' + JSON.stringify(alive)); await shot(page, '2-three');
+
+        // เพลงคลอเล่นหลังแตะครั้งแรก ปิดด้วยสวิตช์เพลงได้ เปิดกลับได้
+        await page.waitForFunction(() => window.MarketSound.humming, null, { timeout: 5000 }); await page.evaluate(() => window.MarketUI.open('menu')); await delay(300); assert.ok(!/กำลังเตรียม/.test(await page.locator('.mk-sheet').innerText()));
+        await page.tap('[data-go="musToggle"]'); await page.waitForFunction(() => !window.MarketSound.humming, null, { timeout: 3000 }); await page.tap('[data-go="musToggle"]'); await page.waitForFunction(() => window.MarketSound.humming, null, { timeout: 3000 }); await closeSheet(page);
 
         // 2) ลูกทีมมาที่เลเวลตลาด 2 → ให้ยืนแผงด้วยนิ้ว รายได้เพิ่ม
         for (const t0 = Date.now(); !(Object.keys((await save(page)).staff).length);) { if (Date.now() - t0 > 60000) throw new Error('ไม่มีลูกทีมมาสมัคร'); await raise(page, 'meatball', (await save(page)).stalls.meatball.lv + 1); }

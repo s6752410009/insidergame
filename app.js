@@ -6293,7 +6293,6 @@ app.get('/solo/:gameId', function(req, res, next) {
     const game = soloGames.getSoloGame(req.params.gameId);
     if (!game) return next();
     const player = getRenderablePlayer(req.playerId);
-    const soloData = req.playerId ? soloStats.getData(req.playerId, game.meta.id) : null;
     res.render(`solo/${game.meta.id}.ejs`, {
         player,
         soloGame: game.meta,

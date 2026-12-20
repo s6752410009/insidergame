@@ -54,6 +54,9 @@
     }
     root.addEventListener('pointerdown', () => { lastTouch = performance.now(); }, true);
 
+    // เน็ตกลับมาหรือเปิดแท็บอีกครั้ง: ขอภาพที่เคยโหลดไม่ได้ใหม่
+    window.addEventListener('online', () => A.revive()); document.addEventListener('visibilitychange', () => { if (!document.hidden) A.revive(); });
+
     // ---------- สภาพจาก server ----------
     St.on('save', S => {
         if (!live) return;

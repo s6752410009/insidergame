@@ -1,6 +1,6 @@
 # Music for ตลาดนัดไม่มีวันหลับ
 
-No music files yet: the game only plays the short effects made in `public/js/solo/market-sound.js`.
+No music files yet: until a track is listed, `public/js/solo/market-sound.js` plays a soft evening-fair waltz made in the browser. The tune was written for this game and uses no samples.
 
 To add a track, put the file here (about 1 MB or less, mp3 or m4a), list it in `music.json`, and add a row below.
 

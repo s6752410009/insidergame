@@ -1,5 +1,5 @@
 /**
- * ตลาดนัดไม่มีวันหลับ — เสียง: เสียงสั้นสังเคราะห์เอง + ช่องเพลง (music/music.json ยังไม่มีไฟล์)
+ * ตลาดนัดไม่มีวันหลับ — เสียง: เสียงสั้นและเพลงคลอสังเคราะห์เอง + ช่องไฟล์เพลง (music/music.json มาแทนเพลงคลอเมื่อมีไฟล์)
  * เปิด/ปิดด้วยสวิตช์เสียงกลางของเว็บตัวเดียวกัน (partyPlay / ig-sound-enabled) · สั่นผ่าน gameHaptic
  */
 (function () {
@@ -55,7 +55,7 @@
         star() { run(660, [0, 4, 7], .1, .3, 'triangle', .18); }, train() { [0, .34].forEach(t => { tone(311, .28, 'sawtooth', .08, 0, t); tone(415, .28, 'sawtooth', .08, 0, t); }); }
     };
     // ---------- เพลง ----------
-    // ไฟล์อยู่ใน music/ และต้องมีชื่อใน music.json · ชื่อ: market (ปกติ), gold (นาทีทอง), หรือรหัสทำเล เช่น float · ไม่มีไฟล์ = เงียบ
+    // ไฟล์อยู่ใน music/ และต้องมีชื่อใน music.json · ชื่อ: market (ปกติ), gold (นาทีทอง), หรือรหัสทำเล เช่น float · ไม่มีไฟล์ = เพลงคลอสังเคราะห์ (stroll)
     const MUSIC = '/assets/games/solo/market/music/', LEVEL = .28, FADE = .9, V = '?v=' + encodeURIComponent((window.MARKET_BOOT || {}).build || '');
     const tracks = {};
     let list = null, loading = false, now = null, want = [];
@@ -78,18 +78,46 @@
         src.buffer = t.buffer; src.loop = true; src.loopStart = t.start; src.loopEnd = t.end; g.gain.setValueAtTime(.0001, at); g.gain.linearRampToValueAtTime(t.gain * LEVEL, at + FADE); src.connect(g); g.connect(ac.destination); src.start(at, t.start);
         now = { name, src, g };
     }
+    // ---------- เพลงคลอ ----------
+    // ทำนองแต่งเองสำหรับเกมนี้: จังหวะสามเดินเล่นแบบงานวัดตอนค่ำ เสียงเคาะไม้นุ่มๆ เบส และฉาบเบา · นาทีทองเร็วและใสขึ้น · แต่ละทำเลคนละคีย์
+    // ตัวเลข = ครึ่งเสียงจากโน้ตหลัก · null = เว้น · หนึ่งห้องมีหกเขบ็ต
+    const KEYS = { fair: 0, rail: -2, float: 3, roof: 5, beach: 2, air: -4 }, _ = null;
+    const CHORDS = [[0, 4, 7], [-3, 0, 4], [5, 9, 12], [-5, -1, 2], [0, 4, 7], [4, 7, 11], [5, 9, 12], [-5, -1, 2], [5, 9, 12], [4, 7, 11], [2, 5, 9], [-3, 0, 4], [5, 9, 12], [-5, -1, 2], [0, 4, 7], [0, 4, 7]];
+    const TUNE = [
+        [12, _, _, 7, 9, _], [4, _, 7, _, _, _], [9, _, 12, _, 14, _], [11, _, _, _, 7, _], [16, _, _, 14, 12, _], [7, _, _, _, 11, _], [9, _, 12, 9, _, 5], [7, _, _, _, _, _],
+        [_, _, 17, _, 16, _], [14, _, 11, _, _, _], [_, _, 9, _, 14, _], [12, _, 9, _, 4, _], [5, _, 9, _, 12, _], [14, _, 11, _, 7, _], [12, _, _, _, 4, 7], [12, _, _, _, _, _]];
+    let hum = null;
+    function pluck(bus, semi, at, vol, len, bright) {
+        const f = 293.66 * Math.pow(2, semi / 12); [[f, vol, len, 'triangle'], [f * 4, vol * (bright ? .3 : .16), len * .25, 'sine']].forEach(([hz, v, d, type]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = hz; g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(v, at + .012); g.gain.exponentialRampToValueAtTime(.0001, at + d); o.connect(g); g.connect(bus); o.start(at); o.stop(at + d + .02); });
+    }
+    function brush(bus, at, vol) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); if (!noiseBuf) noise(.01, .0001, 400); s.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = 6500; g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(.0001, at + .05); s.connect(f); f.connect(g); g.connect(bus); s.start(at, Math.random() * .8); s.stop(at + .06); }
+    function hush() { if (!hum) return; const h = hum, t = ac.currentTime; hum = null; h.bus.gain.cancelScheduledValues(t); h.bus.gain.setValueAtTime(h.bus.gain.value, t); h.bus.gain.linearRampToValueAtTime(0, t + .5); setTimeout(() => h.bus.disconnect(), 2600); }
+    /** ตั้งโน้ตล่วงหน้าราวหนึ่งวินาที เรียกซ้ำทุกครึ่งวินาทีจากตัวเดินเกม */
+    function stroll() {
+        if (now || !on() || !feel.music || document.hidden || !ready()) { hush(); return; }
+        const gold = want[0] === 'gold', key = KEYS[want[gold ? 1 : 0]] || 0;
+        if (!hum) { const bus = ac.createGain(); bus.gain.value = .0001; bus.gain.linearRampToValueAtTime(.5, ac.currentTime + 1.5); bus.connect(ac.destination); hum = { bus, at: ac.currentTime + .15, n: 0, key }; }
+        if (hum.at < ac.currentTime) hum.at = ac.currentTime + .05;
+        while (hum.at < ac.currentTime + 1.1) {
+            const bar = Math.floor(hum.n / 6), i = hum.n % 6, part = bar % 16, round = Math.floor(bar / 16) % 3, c = CHORDS[part], b = hum.bus, t = hum.at, note = TUNE[part][i];
+            if (i === 0) { hum.key = key; pluck(b, c[0] - 12 + key, t, .13, .7); }
+            if (i === 2 || i === 4) { pluck(b, c[1] + key, t, .035, .3); pluck(b, c[2] + key, t, .035, .3); brush(b, t, gold ? .03 : .016); }
+            if (note !== _ && (gold || round !== 2 || part % 4 > 1)) pluck(b, note + hum.key + (gold ? 12 : 0), t + Math.random() * .012, gold ? .05 : .075, .55, gold); // รอบที่สามเว้นทำนองบางห้อง ไม่ให้ซ้ำจนเบื่อ
+            hum.n++; hum.at += gold ? .2 : .27;
+        }
+    }
     /** ชื่อเพลงที่อยากได้ เรียงตามลำดับ (ตัวแรกที่มีไฟล์ได้เล่น) */
     async function scene(names) {
         want = names;
-        if (!ac || !on() || !feel.music) { if (ac) follow(); return; }
+        if (!ac || !on() || !feel.music) { if (ac) { follow(); hush(); } return; }
         if (!list && !loading) { loading = true; try { const r = await fetch(MUSIC + 'music.json' + V); list = r.ok ? (await r.json()).tracks || {} : {}; } catch (e) { list = {}; } }
         if (list) want.forEach(load);
-        follow();
+        follow(); stroll();
     }
     document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) { if (ac.state === 'running') ac.suspend().catch(() => {}); } else if (on()) ac.resume().catch(() => {}); });
     function play(name, arg) { if (SFX[name] && on() && !document.hidden) SFX[name](arg); }
     function haptic(p) { if (feel.haptic && typeof window.gameHaptic === 'function') window.gameHaptic(p); }
-    function setSound(v) { if (window.partyPlay && typeof window.partyPlay.setSoundEnabled === 'function') window.partyPlay.setSoundEnabled(v); else { try { localStorage.setItem('ig-sound-enabled', v ? 'on' : 'off'); } catch (e) { /* จำไม่ได้ */ } } if (ac) follow(); }
+    function setSound(v) { if (window.partyPlay && typeof window.partyPlay.setSoundEnabled === 'function') window.partyPlay.setSoundEnabled(v); else { try { localStorage.setItem('ig-sound-enabled', v ? 'on' : 'off'); } catch (e) { /* จำไม่ได้ */ } } if (ac) scene(want); }
     function set(k, v) { feel[k] = v; keep(); if (k === 'music') scene(want); }
-    window.MarketSound = { play, haptic, scene, unlock: ready, enabled: on, setSound, set, feel, get tracks() { return list; } };
+    window.MarketSound = { play, haptic, scene, unlock: ready, enabled: on, setSound, set, feel, get tracks() { return list; }, get humming() { return Boolean(hum); } };
 })();

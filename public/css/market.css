@@ -85,7 +85,7 @@ html.mk-active .col-lg-12 { padding: 0 !important; }
 .mk-info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; min-height: 44px; }
 .mk-info > b { font-size: 16px; line-height: 1.25; } .mk-info > b small { font-weight: 400; }
 .mk-info > span { display: flex; gap: 8px; justify-content: space-between; color: var(--muted); font-size: 13px; white-space: nowrap; }
-.mk-info > span i { overflow: hidden; text-overflow: ellipsis; } .mk-info > span i:nth-child(2) { color: var(--blue); font-weight: 500; }
+.mk-item .mk-info > span { flex-wrap: wrap; gap: 0 8px; } .mk-info > span i { overflow: hidden; text-overflow: ellipsis; } .mk-info > span i:nth-child(2) { color: var(--blue); font-weight: 500; }
 .mk .mk-inc { color: var(--blue); font-weight: 500; }
 .mk-card .mk-info > :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mk-card .mk-info small { font-size: 12.5px; }
 .mk-bar { position: relative; display: block; height: 8px; margin: 2px 0; border-radius: 4px; background: var(--line); overflow: hidden; }
@@ -201,7 +201,7 @@ html.mk-active .col-lg-12 { padding: 0 !important; }
 /* ---------- จอเตี้ย ---------- */
 .mk--low .mk-cash { height: 50px; } .mk--low .mk-cash b { font-size: 21px; } .mk--low .mk-loc { padding-block: 2px; }
 .mk--low .mk-dock { padding-top: 6px; } .mk--low .mk-row { margin-bottom: 6px; } .mk--low .mk-card { height: 70px; padding: 5px 7px; } .mk--low .mk-nav button { min-height: 46px; } .mk--low .mk-nav span:not(.mk-pic) { height: 26px; } .mk--low :is(.mk-goal, .mk-round) { min-height: 46px; } .mk--low .mk-sheet--bottom { max-height: 84%; }
-@media (max-width: 379px) { .mk-card { gap: 7px; } .mk .mk-buy { width: 98px; } .mk-nav button { font-size: 12.5px; } .mk-loc { min-width: 96px; padding-inline: 11px; } }
+@media (max-width: 379px) { .mk-card { gap: 7px; } .mk .mk-buy { width: 98px; padding-inline: 3px; } .mk .mk-buy b { font-size: 14px; } .mk-nav button { font-size: 12.5px; } .mk-loc { min-width: 96px; padding-inline: 11px; } }
 
 /* ---------- จอกว้าง / แนวนอน: ตลาดซ้าย แท่นขวา ---------- */
 .mk--wide .mk-dock { left: auto; top: 0; width: calc(clamp(320px, 34vw, 400px) + var(--sr)); padding: calc(10px + var(--st)) calc(12px + var(--sr)) calc(8px + var(--sb)) 12px; border-radius: 24px 0 0 24px; display: flex; flex-direction: column; justify-content: flex-end; }

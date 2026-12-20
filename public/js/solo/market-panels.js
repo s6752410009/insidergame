@@ -274,8 +274,7 @@
     panel('menu', {
         title: 'เมนู',
         body() {
-            const n = Object.keys(Snd.tracks || {}).length;
-            return `<ul class="mk-list">${toggle('เสียงเอฟเฟกต์', Snd.enabled(), 'sndToggle')}${toggle(`เพลง${n ? '' : ' (กำลังเตรียมเพลง)'}`, Snd.feel.music, 'musToggle')}${toggle('สั่นตอนแตะ', Snd.feel.haptic, 'hapToggle')}</ul><div class="mk-menu"><button type="button" ${go('album', ' data-deep="1"')}>${icon('album', 40)}สมุดสะสม</button><button type="button" ${go('race', ' data-deep="1"')}>${icon('race', 40)}ตลาดจิ๋ว</button><button type="button" ${go('move', ' data-deep="1"')}>${icon('move', 40)}ย้ายทำเล</button><button type="button" ${go('help', ' data-deep="1"')}>${icon('layout', 40)}วิธีเล่น</button></div><a class="mk-btn mk-btn--soft" href="/solo">ออกจากตลาด</a><p class="mk-tip">บันทึกให้อัตโนมัติ ปิดเมื่อไรก็ได้ · ${esc(St.slot === 'test' ? 'กำลังใช้เซฟทดสอบ' : 'ความคืบหน้าอยู่ครบทุกเครื่องที่ใช้บัญชีนี้')}</p>`;
+            return `<ul class="mk-list">${toggle('เสียงเอฟเฟกต์', Snd.enabled(), 'sndToggle')}${toggle('เพลง', Snd.feel.music, 'musToggle')}${toggle('สั่นตอนแตะ', Snd.feel.haptic, 'hapToggle')}</ul><div class="mk-menu"><button type="button" ${go('album', ' data-deep="1"')}>${icon('album', 40)}สมุดสะสม</button><button type="button" ${go('race', ' data-deep="1"')}>${icon('race', 40)}ตลาดจิ๋ว</button><button type="button" ${go('move', ' data-deep="1"')}>${icon('move', 40)}ย้ายทำเล</button><button type="button" ${go('help', ' data-deep="1"')}>${icon('layout', 40)}วิธีเล่น</button></div><a class="mk-btn mk-btn--soft" href="/solo">ออกจากตลาด</a><p class="mk-tip">บันทึกให้อัตโนมัติ ปิดเมื่อไรก็ได้ · ${esc(St.slot === 'test' ? 'กำลังใช้เซฟทดสอบ' : 'ความคืบหน้าอยู่ครบทุกเครื่องที่ใช้บัญชีนี้')}</p>`;
         }
     });
     actions.sndToggle = () => { Snd.setSound(!Snd.enabled()); Snd.play('ui'); UI.refresh(); };

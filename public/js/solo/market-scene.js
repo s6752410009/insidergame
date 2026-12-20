@@ -11,6 +11,14 @@
     const FONT = "'Mitr', 'Kanit', system-ui, sans-serif", rnd = (a, b) => a + Math.random() * (b - a), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
     const cx = cell => (cell % D.COLS) * CW, cy = cell => -Math.floor(cell / D.COLS) * CH;
 
+    /** คุณภาพภาพตามเวลาวาดเฉลี่ยต่อ 45 เฟรม: ช้า = ลด · ลื่นต่อเนื่องราว 30 วินาที = คืนหนึ่งขั้น (เคยคืนแล้วช้าอีก = รอนานขึ้นเท่าตัว) */
+    function tuner() {
+        let q = 0, calm = 0, wait = 20, raised = false;
+        return ms => {
+            if (ms > 13) { calm = 0; if (q < 2) { q++; if (raised) { wait = Math.min(160, wait * 2); raised = false; } } } else if (ms < 6 && q) { if (++calm >= wait) { calm = 0; q--; raised = true; } } else calm = 0;
+            return q;
+        };
+    }
     function create(root, hooks) {
         const [bg, mid, top] = ['bg', 'mid', 'top'].map(n => root.querySelector(`[data-layer="${n}"]`)), g0 = bg.getContext('2d'), g1 = mid.getContext('2d'), g2 = top.getContext('2d');
         let W = 0, H = 0, dpr = 1, z = 1, ox = 0, oy = 0, inset = { t: 0, r: 0, b: 0, l: 0 }, quality = 0;
@@ -18,6 +26,7 @@
         let selected = null, pickCell = -1, arrange = null, offer = null, gold = false, phase = 'peak', marks = [], state = '', fest = null, proj = null, stateAt = 0;
         const agents = [], pops = [], bits = [], looks = {}, queues = {}, sellAt = {}, smoothed = {};
         let zoom = 1, panX = 0, panY = 0, fitZ = 1, baseZ = 1, selAt = 0, marksOn = {}; // ซูมและเลื่อนของผู้เล่น
+        const tune = tuner(), tucked = cell => state === 'train' && !arrange && cell % D.COLS === 1; // แผงที่พับหลบรถไฟ: ไม่มีป้ายลอยเหนือราง
         let walkers = 0, keepStamp = '', wantPeople = [], idleTimer = 0;
 
         // ---------- ขนาดและกล้อง ----------
@@ -299,7 +308,7 @@
                 pill(g1, x, y + 24 * z, offer.price, { size: 13, icon: 'coin', bg: offer.ready ? '#ef2b45' : '#fff', color: offer.ready ? '#fff' : '#1b2150', part: offer.ready ? undefined : offer.part, fill: '#ffd98a' });
             }
             if (!arrange) C.placedIds(S).forEach(id => { // ป้ายเฉพาะแผงที่มีเรื่องตอนนี้: ที่เลือกอยู่ ที่คุ้มสุด ที่จะได้โฉมใหม่
-                const mark = marksOn[id]; if (id !== selected && !mark) return;
+                const mark = marksOn[id]; if ((id !== selected && !mark) || tucked(cellOf(id))) return;
                 const c = cellOf(id), up = mark === 'up', x = sx(cx(c) - 44), y = sy(cy(c) + 22);
                 const soon = z > .55 && looks[id] && looks[id].soon; pill(g1, soon ? sx(cx(c)) : x + 8, y, S.stalls[id].lv + (soon ? ' ' + D.STALLS[id].name : ''), { size: z < .6 ? 10 : 11, pad: 6, bg: id === selected ? '#ef2b45' : 'rgba(255,255,255,.94)', color: id === selected ? '#fff' : '#1b2150' });
                 if (up) { const by = y - 22 - Math.abs(Math.sin(now * 3.2)) * 4; g1.fillStyle = '#ef2b45'; g1.beginPath(); g1.arc(x + 8, by, 10, 0, 6.3); g1.fill(); g1.fillStyle = '#fff'; g1.beginPath(); g1.moveTo(x + 8, by - 6); g1.lineTo(x + 13.5, by + 1); g1.lineTo(x + 2.500, by + 1); g1.closePath(); g1.fill(); g1.fillRect(x + 6, by, 4, 5); }
@@ -322,12 +331,12 @@
                 });
             });
             Object.keys(seen).forEach(k => {
-                const o = seen[k], x = (sx(cx(o.a)) + sx(cx(o.b))) / 2, side = Math.floor(o.a / D.COLS) === Math.floor(o.b / D.COLS), y = side ? sy(cy(o.a) + 40) : (sy(cy(o.a)) + sy(cy(o.b))) / 2 + 2 * z, bad = o.bad > 0;
+                const o = seen[k]; if (tucked(o.a) || tucked(o.b)) return; const x = (sx(cx(o.a)) + sx(cx(o.b))) / 2, side = Math.floor(o.a / D.COLS) === Math.floor(o.b / D.COLS), y = side ? sy(cy(o.a) + 40) : (sy(cy(o.a)) + sy(cy(o.b))) / 2 + 2 * z, bad = o.bad > 0;
                 dot(x, y, bad);
             });
             // คู่หูที่ยืนติดกัน: ตราวาดเอง วางกลางทางเดินระหว่างสองแผง
             const ds = A.m.duos, im = ds && A.image(ds.file), at = {}; Object.keys(S.staff).forEach(p => { if (S.staff[p].at) at[p] = S.staff[p].at; });
-            if (im && im.ok) C.duosOn(S).forEach(d => { const w = D.DUOS[d].who.map(p => at[p]), f = ds.frames[d]; if (!f || !w[0] || !w[1] || (only && !w.includes(only))) return; const a = cellOf(w[0]), b = cellOf(w[1]); if (a < 0 || b < 0) return; const side = Math.floor(a / D.COLS) === Math.floor(b / D.COLS), q = 34 / Math.max(f[2], f[3]), x = (sx(cx(a)) + sx(cx(b))) / 2, y = side ? sy(cy(a) - 8) : (sy(cy(a)) + sy(cy(b))) / 2; g1.drawImage(im.img, f[0], f[1], f[2], f[3], x - f[2] * q / 2, y - f[3] * q / 2, f[2] * q, f[3] * q); });
+            if (im && im.ok) C.duosOn(S).forEach(d => { const w = D.DUOS[d].who.map(p => at[p]), f = ds.frames[d]; if (!f || !w[0] || !w[1] || (only && !w.includes(only))) return; const a = cellOf(w[0]), b = cellOf(w[1]); if (a < 0 || b < 0 || tucked(a) || tucked(b)) return; const side = Math.floor(a / D.COLS) === Math.floor(b / D.COLS), q = 34 / Math.max(f[2], f[3]), x = (sx(cx(a)) + sx(cx(b))) / 2, y = side ? sy(cy(a) - 8) : (sy(cy(a)) + sy(cy(b))) / 2; g1.drawImage(im.img, f[0], f[1], f[2], f[3], x - f[2] * q / 2, y - f[3] * q / 2, f[2] * q, f[3] * q); });
             void now; void used;
         }
         let hitKey = '', hitMemo = {};
@@ -346,7 +355,7 @@
             if (!S || !A.m) return;
             refill(now); moveAgents(dt, now); if (dirty) drawStatic(); draw(now);
             frames++; cost += performance.now() - a;
-            if (frames % 45 === 0) { slow = cost / 45; cost = 0; if (slow > 13 && quality < 2) { quality++; resize(); } }
+            if (frames % 45 === 0) { slow = cost / 45; cost = 0; const q = tune(slow); if (q !== quality) { quality = q; resize(); } }
         }
         function start() { if (running || document.hidden) return; running = true; lastFrame = performance.now(); raf = requestAnimationFrame(tick); }
         function stop() { running = false; cancelAnimationFrame(raf); clearTimeout(idleTimer); idleTimer = 0; }
@@ -395,5 +404,5 @@
         };
     }
     void L;
-    window.MarketScene = { create, CW, CH };
+    window.MarketScene = { create, tuner, CW, CH };
 })();
