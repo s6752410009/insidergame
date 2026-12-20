@@ -248,7 +248,7 @@ def plates(col, trim=GOLD):
     def d(P, B):
         m = Skin(k=.03, rough=.25, metal=.35, emit=.06)
         with F(B.c, pit=B.pit * .5):
-            for s in (-1, 1): m.ell((-.1, s * (B.R + .2), .0), (.4 * B.s * 2, .26 * B.s * 2, .34 * B.s * 2), col, rot=(s * -24, 0, 0)); m.tube([(-.08, s * (B.R + .26), .14), (-.16, s * (B.R + .62), .62)], [.15, .012], trim)
+            for s in (-1, 1): m.ell((-.1, s * (B.R + .2), .0), (.4 * B.s * 2, .26 * B.s * 2, .34 * B.s * 2), col, rot=(s * -24, 0, 0)); m.tube([(-.08, s * (B.R + .26), .14), (-.14, s * (B.R + .5), .46)], [.13, .012], trim)
     return d
 
 # ---------------------------------------------------------------- the 72 forms: recolour, size, head items, body items
@@ -272,7 +272,7 @@ FORM = {
              form(1.3, '#ffae12 #8b4dff #ffd3cf #ffc4ea #ff3d2e #ffd21a', [helmet('#23b45a', W, spikes=0)], [studs(GOLD, '#4b1fa0')])),
  'rooster': (form(1.08, '#fbfaff #ffb52e #7a3df0 #ff3f1f', [halo()], [medal()]),
              form(1.13, '#fbfaff #ff9fd0 #1f6bff #8b4dff #7a3df0 #4b2fd6', [phones('#35e6ff', mic=True), orbit('#ffe14a', 3, 'note')], []),
-             form(1.17, '#fbfaff #3a46b8 #1f6bff #e0203a #7a3df0 #ff8a1f', [helmet(GOLD, W, crest=RED)], [cape(RED, GOLD, .9), plates(GOLD, W)])),
+             form(1.17, '#fbfaff #3a46b8 #1f6bff #e0203a #7a3df0 #ff8a1f', [helmet(GOLD, W, crest=RED)], [cape(RED, GOLD, .9), plates(GOLD, RED)])),
  'elephant': (form(1.06, '#7d9bf2 #9a7dff #5f7de0 #6a4be0 #7a3df0 #e0203a', [crown(k=.8)], [horn()]),
               form(1.1, '#7d9bf2 #2fc3ee #5f7de0 #1692c4 #f0142f #2a4be0', [goggles(rim=W)], [tank('#2a7bff', W, 2)]),
               form(1.15, '#7d9bf2 #6f78b8 #5f7de0 #4b548f #f0142f #7a1fa0', [helmet('#c9d6ff', RED, spikes=4)], [spines('#c9d6ff', RED, 5, .34), plates('#c9d6ff', RED)])),
@@ -311,17 +311,17 @@ FORM = {
               form(1.14, '#2d4bff #7a2fe0 #ff7a12 #ff2e6a #2a2360 #3a1280', [goggles('#ff2e6a', rim=W)], [tank('#ff2e6a', W, 2, jet='#ff8a1f')])),
  'oxcart': (form(1.06, '#ffd0e2 #c9b3ff #ff9cc4 #8f6bff', [flowers((GOLD, '#ff5fc0', W))], [pack('#ff8a1f', RED, '#ff4f6a')]),
             form(1.1, '#ffd0e2 #9fb4e8 #ff9cc4 #5f74c0 #f5182f #4b5fc8', [helmet('#c9d6ff', GOLD, spikes=3)], [plates('#c9d6ff')]),
-            form(1.1, '#ffd0e2 #ffb08f #ff9cc4 #ff6a5a #f5182f #8b2fe0', [cone_hat(GOLD, '#ff2e88')], [beads((AQ, '#ff4fa3', GOLD)), flags('#8b2fe0')])),
+            form(1.1, '#ffd0e2 #ff8fd0 #ff9cc4 #f04fa8 #f5182f #8b2fe0', [cone_hat(GOLD, '#ff2e88')], [beads((AQ, '#ff4fa3', GOLD)), flags('#8b2fe0')])),
  'crow': (form(1.08, '#4553c8 #b01f9c #7d8bff #ff5fc0 #2c3596 #5a0f68', [halo('#ff3f6e', 10)], []),
           form(1.15, '#4553c8 #2a2f7a #7d8bff #6f78d8 #2c3596 #15183f', [cap('#b3142e', badge=GOLD, tall=1)], [plates(GOLD, RED), cape('#b3142e', GOLD, .8)]),
           form(1.14, '#4553c8 #1a8fe0 #7d8bff #8fe9ff #2c3596 #0f4f90', [mohawk(('#35e6ff', '#ffffff'), 5, .9), mask('#ffe14a', .3)], [wings('#35e6ff', W, .8)])),
  'mongoose': (form(1.08, '#ffb01f #ff4a2a #ff7a12 #b3142e #3a1d7a #5a0f2c', [], [mane('#ff8a1f', '#ffe14a', h=.36, glow=.5)]),
-              form(1.13, '#ffb01f #5fa0ff #ff7a12 #2a5fe0 #3a1d7a #1a2470', [band(W, badge=RED)], [plates('#2a3aa8', W)]),
+              form(1.13, '#ffb01f #5fa0ff #ff7a12 #2a5fe0 #3a1d7a #1a2470', [band(W, badge=RED)], [plates('#2a3aa8', GOLD)]),
               form(1.13, '#ffb01f #ffe02e #ff7a12 #ff5fa0', [goggles(HOT, AQ, W)], [tank(HOT, W, 2, jet=AQ)])),
  'bat': (form(1.08, '#ff5a2b #ff4fa3 #7a3cf0 #2a6bff #4b22b8 #183a9c #c93410 #c41f6a', [phones(GOLD)], [medal()]),
-         form(1.17, '#ff5a2b #d81f78 #7a3cf0 #ffb52e #4b22b8 #ff6a1f #c93410 #8f0f58', [crown(k=.85)], [bib(W, RED), cape('#6a2fe0', GOLD, .8)]),
+         form(1.17, '#ff5a2b #d81f78 #7a3cf0 #9a4bff #4b22b8 #ffc21a #c93410 #8f0f58', [crown(k=.85)], [bib(W, RED), cape('#6a2fe0', GOLD, .8)]),
          form(1.13, '#ff5a2b #8fb0ff #7a3cf0 #b6f6ff #4b22b8 #4f8fe0 #c93410 #4f6fd0', [mask('#1c2a7a'), orbit(AQ, 3)], [])),
- 'pangolin': (form(1.08, '#e2eaff #ffd85a #b4c3e8 #ffb01f #8794c4 #e07a1f', [], [medal(W, RED), plates(GOLD, W)]),
+ 'pangolin': (form(1.08, '#e2eaff #ffd85a #b4c3e8 #ffb01f #8794c4 #e07a1f', [], [medal(W, RED), plates(GOLD, RED)]),
               form(1.14, '#e2eaff #ff8a9c #b4c3e8 #ff3f5f #8794c4 #d01f4c', [helmet('#e8304f', W)], [flags('#ffd21a', 1)]),
               form(1.15, '#e2eaff #a98cff #b4c3e8 #7a4be8 #8794c4 #4b2aa8', [horns(AQ, .8, glow=.4)], [spines(AQ, W, 7, .5)])),
  'civet': (form(1.08, '#b3abff #ff8fb0 #33266e #8f1a4c', [goggles('#8f1a4c', GOLD, W)], [tank('#ffffff', RED, 2)]),
