@@ -105,6 +105,28 @@ step('relic choice in a battle');
 { const g = C.createGame(Object.assign(A.loadout(S.getStage('2-1')), { seed: 'dbg' })); assert.ok(C.act(g, 'dbgCharge')); assert.ok(g.debug && g.deck.every(c => c.charge === 100)); }
 step('card skills');
 
+// ---------- เปลี่ยนเฟสบอส: ข้ามไม่ได้ ท่าเปิดเฟสขึ้นเตือนเสมอ และขัดได้ ----------
+D.BOSS_IDS.forEach(id => D.BOSSES[id].phases.slice(1).forEach(p => { assert.ok(p.moves.some(m => m.id === p.open), id + ' opens with its own move'); assert.ok(['cut', 'lane', 'tank', 'ice', 'hold'].includes(p.answer) && p.hint, id); }));
+{
+    /** เรียกบอสมากลางสนาม ตีแรงเกินจริงทุก tick */
+    const duel = (id, mode) => {
+        const g = C.createGame(Object.assign(A.loadout(S.getStage('5-2')), { seed: 'boss' + id, off: ['pick'] })), out = [];
+        C.act(g, 'dbgSpawn', D.ENEMY_IDS.length + D.BOSS_IDS.indexOf(id)); const b = g.B.find(u => u.boss); b.x = b.homeX = 520;
+        for (let i = 0; i < 4000 && !b.dead && !g.over; i++) {
+            g.money = 600; g.cart = g.cartMax; if (i % 20 === 0) { C.act(g, 'deploy', (i / 20) % g.deck.length); C.act(g, 'dbgKill'); } if (i < 260) { C.step(g); out.push(...g.events); continue; }
+            b.hp = Math.min(b.hp, (D.BOSSES[id].phases[b.phase + 1] || { at: 0 }).at * b.maxHp + 1); if (mode === 'cut' && b.guard > 0 && g.teles.some(t => t.open)) { g.abilityT = 0; g.ability = D.ABILITIES.airhorn; C.act(g, 'ability', 0); } C.step(g); out.push(...g.events);
+        }
+        return { g, b, out };
+    };
+    D.BOSS_IDS.forEach(id => {
+        const { out } = duel(id), n = D.BOSSES[id].phases.length, ph = out.filter(e => e.t === 'phase'), end = out.filter(e => e.t === 'guardEnd' && e.n > 1);
+        assert.deepEqual(ph.map(e => e.n), Array.from({ length: n - 1 }, (_, i) => i + 2), id + ': no phase is skipped, however hard the hit'); assert.equal(end.length, n - 1, id); end.forEach(e => assert.notEqual(e.how, 'time', id + ': the opening move always comes'));
+        ph.forEach(e => assert.ok(out.some(t => t.t === 'tele' && t.open && t.kind === e.move && t.ticks >= D.GUARD.tele), id + ' shows ' + e.move));
+    });
+    const cut = duel('cable', 'cut'); assert.ok(cut.out.some(e => e.t === 'guardEnd' && e.how === 'break') && cut.g.stats.breaks > 0 && !cut.out.some(e => e.t === 'overload'), 'one horn during the warning cancels the attack');
+}
+step('boss phases');
+
 // ---------- ของปลอม ----------
 const day = new Date('2026-12-20T05:00:00Z'), ctx = { now: day };
 const fresh = P.normalize(null), campaign = (data, stageId, seed, bot) => A.play(P.buildRun(data, { mode: 'campaign', stageId, seed, deck: data.deck, dish: 'chilli', ability: 'airhorn' }).run, bot || 'expert', seed);

@@ -197,7 +197,7 @@
             const close = g.B.filter(function (u) { return !u.fort && u.x < g.cartX + 260 && u.x > g.cartX - 260; });
             let threat = 0; close.forEach(function (u) { threat += bodyPower(u); });
             let us = 0, low = 0, n = 0; g.A.forEach(function (u) { if (u.still || u.escort) return; n++; us += bodyPower(u); if (u.hp < u.maxHp * 0.55) low++; });
-            if (boss && (a === 'airhorn' || a === 'neon')) { if (g.teles.some(function (t) { return t.kind === 'overload'; })) return say(g, 'ability', 0); if (boss.poise > boss.T.poise * 0.55) return say(g, 'ability', 0); }
+            if (boss && (a === 'airhorn' || a === 'neon')) { if (g.teles.some(function (t) { return t.kind === 'overload' || t.open && boss.guard > 0 && boss.poise + g.ability.poise * D.GUARD.gain >= boss.T.poise; })) return say(g, 'ability', 0); if (boss.poise > boss.T.poise * 0.55) return say(g, 'ability', 0); }
             if (a === 'airhorn' || a === 'neon') return (threat > us * 0.7 && threat > 60 * g.pow || g.B.length >= 8) && say(g, 'ability', 0);
             if (a === 'feast') return low >= 3 && say(g, 'ability', 0);
             if (a === 'rush') return g.deck.filter(function (c) { return c.cd > 30; }).length >= 3 && g.money < g.cap * 0.6 && say(g, 'ability', 0);
