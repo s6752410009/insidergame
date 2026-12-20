@@ -73,16 +73,17 @@
     function won(d, id) { return Boolean(d.stages[id] && d.stages[id].wins); }
 
     // ---------- ปลดล็อก ----------
+    // data.openAll = มุมมองทดสอบของแอดมิน (/m) สร้างใน soi-store เท่านั้น · normalize() ตัดทิ้ง จึงไม่มีผลฝั่ง server และไม่ถูกเซฟ
     function isUnlocked(data, id, hard) {
-        const st = S.getStage(id); if (!st) return false;
+        const st = S.getStage(id); if (!st) return false; if (data.openAll) return true;
         const dist = S.DISTRICTS[st.district - 1], prev = S.STAGES[st.index - 1], first = st.index % D.STAGES_PER_DISTRICT === 0;
         if (hard) return won(data, st.district + '-10') && (first || Boolean(data.hard[prev.id] && data.hard[prev.id].wins));
         return data.totalStars >= dist.need && (!prev || won(data, prev.id));
     }
-    function dishUnlocked(data, id) { return own(D.DISHES, id) && data.stagesWon >= D.DISHES[id].unlock; }
+    function dishUnlocked(data, id) { return own(D.DISHES, id) && (data.openAll || data.stagesWon >= D.DISHES[id].unlock); }
     /** เซฟเก่ามีจานเดียว: จานที่สอง = จานที่ปลดล็อกแล้วซึ่งต่างจากจานแรก (เลือกอันที่คอมโบกันได้ก่อน) */
     function secondDish(data) { const open = D.DISH_IDS.filter(function (id) { return id !== data.dish && dishUnlocked(data, id); }), mate = D.DISH_MATES[data.dish]; return mate.filter(function (id) { return open.indexOf(id) >= 0; })[0] || open[0] || null; }
-    function abilityUnlocked(data, id) { return own(D.ABILITIES, id) && data.stagesWon >= D.ABILITIES[id].unlock; }
+    function abilityUnlocked(data, id) { return own(D.ABILITIES, id) && (data.openAll || data.stagesWon >= D.ABILITIES[id].unlock); }
     /** 'owned' | 'buy' (ซื้อได้) | 'locked' */
     function unitState(data, id) { return data.units[id] ? 'owned' : UNLOCK[id] && UNLOCK[id].price && won(data, UNLOCK[id].stage) ? 'buy' : 'locked'; }
 
