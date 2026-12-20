@@ -44,7 +44,7 @@ function dressing(place, cols, rows) {
     for (let i = 0; i < lines.length - 1; i++) for (let y = lines[i]; y > lines[i + 1] + 1; y -= CELL.h) { const h = Math.min(CELL.h, y - lines[i + 1]); if (h > CELL.h * .6) { add('swagside', L, y - CELL.h / 2, 9000); add('swagside', R, y - CELL.h / 2, 9000); } }
     if (place === 'rail') { more('barrier', L + 14, 122); more('barrier', R - 50, 122); add('planter', R - 10, 150); add('bench', mid + 58, 168); add('bin', L + 8, 172); return { view, items: out, extra }; }
     if (place === 'float') { more('rowboat-0', 8, 134); more('rowboat-1', R - 34, 150); more('lotus', mid, 128); more('lotus', L + 6, 188); more('lotus', R - 6, 196); more('lotus', mid + 40, 190); return { view, items: out, extra }; }
-    if (place === 'roof') { for (let q = 0; q < rows; q++) more('awning', 0, -q * CELL.h, -q * CELL.h - 40); add('table', mid, 150); add('planter', R - 16, 130); add('crates', 6, 136); add('bench', mid + 40, 196); return { view, items: out, extra }; }
+    if (place === 'roof') { for (let q = 0; q < rows; q++) more('awning', 0, -q * CELL.h, 8900); add('table', mid, 150); add('planter', R - 16, 130); add('crates', 6, 136); add('bench', mid + 40, 196); return { view, items: out, extra }; }
     if (place === 'beach') { more('lounger-0', 4, 140); more('lounger-1', mid, 156); more('surfboard', R - 12, 128); more('palm', L + 4, 206); more('palm', R - 30, 214); more('campfire', mid + 52, 196); return { view, items: out, extra }; }
     add('crates', 0, 128); add('planter', R - 60, 124); add('planter', R - 18, 130); add('bench', (cols - 1) * CELL.w / 2, 168); add('bin', L + 8, 172); add('table', R - 20, 188);
     return { view, items: out };
@@ -88,6 +88,16 @@ async function pack() {
     if (want.includes('fx')) await flat('fx', /^fx\./, 'ui/fx.webp', 84, true, x => [x.split('.')[1], +x.split('.')[2]]);
     if (want.includes('props')) await flat('props', /^(pad|prop)\./, 'ui/props.webp', 80, true, x => [x.startsWith('pad') ? 'pad-' + x.split('.')[1] : x.split('.')[1]], 42);
     if (want.includes('faces')) for (const k of ['staff', 'customer']) await flat('faces' + k[0].toUpperCase() + k.slice(1), new RegExp(`^face\\.${k}\\.`), `ui/faces-${k}.webp`, 82, false, x => [x.split('.')[2]]);
+    if (want.includes('events')) await flat('events', /^event\./, 'ui/events.webp', 80, false, x => [x.split('.')[1]]);
+    if (want.includes('duos')) await flat('duos', /^duo\./, 'ui/duos.webp', 82, false, x => [x.split('.')[1]]);
+    if (want.includes('cards')) await flat('cards', /^card\./, 'ui/cards.webp', 82, false, x => [x.split('.')[1]]);
+    if (want.includes('stickers')) await flat('stickers', /^sticker\./, 'ui/stickers.webp', 82, false, x => [x.split('.')[1]]);
+    if (want.includes('spec')) await flat('spec', /^spec\./, 'ui/spec.webp', 82, false, x => [x.split('.')[1]]);
+    if (want.includes('projects')) await flat('projects', /^proj\./, 'places/projects.webp', 80, true, x => [x.split('.')[1]], 42);
+    if (want.includes('festivals')) for (const id of FESTIVAL_IDS) {
+        const n = all.filter(x => x.startsWith(`fest.${id}.`)).sort(); if (!n.length) continue; const a = await atlas(`places/festival-${id}.webp`, n, 80, 42);
+        (M.festivals = M.festivals || { note: FEST_NOTE, sets: {} }).sets[id] = { file: a.file, size: a.size, frames: Object.fromEntries(n.map(x => [x.split('.')[2], a.frames[x]])) };
+    }
     if (want.includes('places')) {
         M.places = M.places || {};
         const tile = (n, f) => { const l = path.join(raw, `place.${n}.floor.png`); if (!fs.existsSync(l)) return null; const kb = webp(uri(l), path.join(ROOT, f), 84); sum.places = (sum.places || 0) + kb; return { file: f, size: [232, 260] }; };
@@ -100,11 +110,15 @@ async function pack() {
             if (RULES[id]) { P.rules = RULES[id]; P.stateTint = STATE_TINT[id]; }
         }
     }
+    if (M.projects) M.projects.note = PROJECT_NOTE;
+    for (const k of ['events', 'duos', 'cards', 'stickers', 'spec', 'projects']) PLAN[k].ids = PLAN[k].ids.filter(i => !((M[k] || {}).frames || {})[i]); PLAN.festivals.ids = PLAN.festivals.ids.filter(i => !((M.festivals || {}).sets || {})[i]);
     for (const k of ['stalls', 'places']) PLAN[k].ids = (k === 'stalls' ? D.STALL_IDS : D.LOC_IDS).filter(i => !(M[k] || {})[i]);
     const first = { always: ['ui/icons.webp', 'ui/stalls.webp', 'ui/fx.webp', 'ui/props.webp'], place: ['floor', 'back', 'fx', 'track (rail)', 'floorLow (float, when the tide is low)'], stalls: 'only the current tier of every stall that is placed', people: 'keepers and hired staff on stalls, then 6 customers; the rest one by one when the page is idle', later: ['ui/faces-staff.webp', 'ui/faces-customer.webp'] };
-    Object.assign(M, LAYOUT, { plan: PLAN, load: first, ready: { stalls: Object.keys(M.stalls || {}), customers: Object.keys((M.people || {}).customer || {}), staff: Object.keys((M.people || {}).staff || {}), places: Object.keys(M.places || {}) } });
+    Object.assign(M, LAYOUT, { plan: PLAN, load: first, ready: { stalls: Object.keys(M.stalls || {}), customers: Object.keys((M.people || {}).customer || {}), staff: Object.keys((M.people || {}).staff || {}), places: Object.keys(M.places || {}), ...Object.fromEntries(['events', 'duos', 'cards', 'stickers', 'spec', 'projects'].map(k => [k, Object.keys((M[k] || {}).frames || {})])), festivals: Object.keys((M.festivals || {}).sets || {}) } });
     fs.writeFileSync(MAN, JSON.stringify(M)); console.log(Object.entries(sum).map(([k, v]) => k + ' ' + (v / 1024).toFixed(0) + ' KB').join(', ')); await b.close();
 }
+const FEST_NOTE = 'While a festival runs: arch at x = centre of the market, y = 176 (entrance); side at both outer edges, x = -30 and last column + 30, y = 150; swag replaces props.swag at the same places and z.';
+const PROJECT_NOTE = 'The finished project stands in front of the entrance: x = centre of the market, y = 196. One at a time.';
 const SPOT = { claw: { side: true }, carousel: { side: true }, photobooth: { side: true }, karaoke: { side: true }, massage: { side: true } };
 const EVENT_IDS = 'rain powercut wind heat celeb viral critic busker lostchild wallet oldcouple student rival inspector landlord copycat tour wedding bulk supplier film contest birthday quarrel cat grandma gamble influencerask charity repair traindelay boatjam rooftopparty turtle delay walletback tourdeal kittens criticreturn weddingback graduate firstshop letter library truce'.split(' ');
 const FESTIVAL_IDS = 'newyear kidsday chinesenewyear valentine songkran holiday vegfest halloween loykrathong mothersday fathersday'.split(' ');
@@ -114,7 +128,7 @@ const TINT = { dusk: { c: '#ff7ab8', a: .1, b: 'soft-light' }, peak: null, late:
 const RULES = {
     rail: { track: 'draw places.rail.track instead of the floor tile on every cell of column index 1, and above and below the market', trackCol: 1, folded: 'state train: on column 1 draw fx folded-<category> (z as back) in place of back + front, without its person and queue', train: { frames: ['train-nose', 'train-mid', 'train-mid'], step: 182, z: 'y of its anchor + 60', note: 'x = centre of column 1. The nose leads, every car follows step px behind (smaller y). It comes from the top and leaves at the bottom; speed about 420 px/s, then repeat with a pause while the state lasts' }, signal: 'fx signal-clear / signal-train beside the first row: x = -8 + 116 * 1.5, y = 72' },
     float: { low: 'state low: use places.float.floorLow as floor tile', boat: 'instead of a pad draw fx boat-<column % 4> at every cell (z -4990); pad-select, pad-good and pad-bad are drawn over it. Let boat and stall bob together: 1.5 px, 3.2 s', rowboat: 'rowboats may drift 12 px sideways' },
-    roof: { awning: 'in grids[].extra, behind the stalls of column index 0', rain: 'state rain: tile the 4 rain frames (116 x 130) over the whole view above everything, 12 per second; fx splash on random floor spots for .25 s', wind: 'state wind: fx gust flies from left to right, 260 px/s, 3 at a time; swags may swing 3 degrees' },
+    roof: { awning: 'in grids[].extra: a striped eave along the outer side of column index 0, above the stalls', rain: 'state rain: tile the 4 rain frames (116 x 130) over the whole view above everything, 12 per second; fx splash on random floor spots for .25 s', wind: 'state wind: fx gust flies from left to right, 260 px/s, 3 at a time; swags may swing 3 degrees' },
     beach: { wave: 'edge of the sea: the wave frames repeated every 116 px at y = top row centre - 148, z -9998, 2 per second in the order 0 1 2 3', campfire: 'frame list at 8 per second; light it in state night' },
     air: { plane: 'state landing: fx plane crosses behind the last row from left to right, about 200 px/s, y = top row centre - 300, z -9997' }
 };
@@ -171,11 +185,12 @@ async function check() {
     const M = JSON.parse(fs.readFileSync(MAN)), { b, p } = await page(), bad = []; let n = 0; const list = {}, add = (f, size, fr, name) => (list[f] = list[f] || { size, fr: [] }).fr.push([name, ...fr]);
     for (const [id, e] of Object.entries(M.stalls)) { if (e.tiers.length !== D.TIERS.length) bad.push(id + ' tiers'); e.tiers.forEach((t, i) => ['back', 'front'].forEach(k => t[k] && add(t.file, t.size, t[k], id + i + k))); }
     for (const k in M.people) for (const [id, e] of Object.entries(M.people[k])) e.members.forEach((m, j) => { for (const a of k === 'customer' ? ['side', 'up', 'down', 'wait', 'happy'] : ['idle', 'work', 'happy']) { if (!m[a]) bad.push(`${k} ${id} ${a}`); else m[a].forEach((f, i) => add(e.file, e.size, f, `${id}${j}${a}${i}`)); } });
-    for (const k of ['icons', 'stallIcons', 'fx', 'props', 'facesStaff', 'facesCustomer']) for (const [i, f] of Object.entries(M[k].frames)) (Array.isArray(f[0]) ? f : [f]).forEach(v => add(M[k].file, M[k].size, v, k + i));
+    for (const [id, e] of Object.entries((M.festivals || {}).sets || {})) for (const [i, f] of Object.entries(e.frames)) add(e.file, e.size, f, id + i);
+    for (const k of ['icons', 'stallIcons', 'fx', 'props', 'facesStaff', 'facesCustomer', 'events', 'duos', 'cards', 'stickers', 'spec', 'projects']) if (M[k]) for (const [i, f] of Object.entries(M[k].frames)) (Array.isArray(f[0]) ? f : [f]).forEach(v => add(M[k].file, M[k].size, v, k + i));
     for (const [id, pl] of Object.entries(M.places)) { add(pl.back.file, pl.back.size, pl.back.frame, id + ' back'); if (pl.fx) for (const [i, f] of Object.entries(pl.fx.frames)) (Array.isArray(f[0]) ? f : [f]).forEach(v => add(pl.fx.file, pl.fx.size, v, id + i)); for (const g of pl.grids) { for (const i of g.items) if (i.img !== 'back' && !M.props.frames[i.img]) bad.push(id + ' item ' + i.img); for (const i of g.extra || []) if (!pl.fx.frames[i.img]) bad.push(id + ' extra ' + i.img); } }
     for (const [f, { size, fr }] of Object.entries(list)) { n += fr.length; bad.push(...await p.evaluate(async ([u, size, fr]) => { const i = await load(u), c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); if (i.width !== size[0] || i.height !== size[1]) return ['size ' + fr[0][0]];
         return fr.filter(([, a, b, w, h]) => a < 0 || b < 0 || a + w > i.width || b + h > i.height || !x.getImageData(a, b, w, h).data.some((v, q) => q % 4 === 3 && v > 60)).map(v => v[0]); }, [uri(path.join(ROOT, f)), size, fr])); }
-    for (const i of D.STALL_IDS) if (!M.stalls[i] && !M.plan.stalls.ids.includes(i)) bad.push('stall ' + i); for (const i in D.CUSTOMERS) if (!M.people.customer[i]) bad.push('customer ' + i); for (const i in D.STAFF) if (!M.people.staff[i]) bad.push('staff ' + i);
+    for (const i of D.STALL_IDS) if (!M.stalls[i] && !M.plan.stalls.ids.includes(i)) bad.push('stall ' + i); for (const k of ['events', 'duos', 'cards', 'stickers', 'spec', 'projects']) { const l = { events: EVENT_IDS, duos: D.DUO_IDS, cards: D.CARD_IDS, stickers: Object.keys(D.CUSTOMERS), spec: D.STALL_IDS.flatMap(i => [i + '-1', i + '-2']), projects: ['stage', 'bench', 'arch', 'playground', 'mural', 'tower'] }[k]; for (const i of l) if (!((M[k] || {}).frames || {})[i] && !M.plan[k].ids.includes(i)) bad.push(k + ' ' + i); } for (const i in D.CUSTOMERS) if (!M.people.customer[i]) bad.push('customer ' + i); for (const i in D.STAFF) if (!M.people.staff[i]) bad.push('staff ' + i);
     const kb = l => (l.reduce((s, f) => s + fs.statSync(path.join(ROOT, f)).size, 0) / 1024).toFixed(0) + ' KB', cu = Object.values(M.people.customer).map(v => v.file), ke = Object.values(M.people.keeper).map(v => v.file), base = ['manifest.json', ...M.load.always, M.places.fair.floor.file, M.places.fair.back.file];
     const big = Object.values(M.stalls).map(s => s.tiers.map(t => t.file).sort((a, c) => fs.statSync(path.join(ROOT, c)).size - fs.statSync(path.join(ROOT, a)).size)[0]);
     console.log(n, 'frames,', bad.length ? 'PROBLEMS ' + bad.join(', ') : 'no problems'); console.log('new player', kb([...base, M.stalls.meatball.tiers[0].file, ke[0], ...cu.slice(0, 6)]), '| full 3x4 with the heaviest looks, 5 keepers, 6 customers', kb([...base, ...big, ...ke, ...cu.slice(0, 6)]), '| same with all customers', kb([...base, ...big, ...ke, ...cu])); await b.close(); if (bad.length) process.exitCode = 1;
@@ -197,7 +212,7 @@ const atlasPlan = (file, cell, ids) => ({ file, cell, ids });
 const PLAN = {
     note: 'Not drawn yet. Files appear with exactly these names; their frames are added to this manifest in the same form as the finished ones. Until an id is in "ready" use "fallback".',
     stalls: { files: 'stalls/<stall>-<tier 0..5>.webp', ids: [], form: 'like the finished ones: back + front, or back alone for machines' },
-    folded: { files: 'stalls/folded.webp', ids: ['food', 'drink', 'fashion', 'games', 'service'], form: 'a folded stall per category for the railway while the train passes, drawn in place of back + front' },
+    folded: { files: 'places/rail-fx.webp', ids: [], form: 'a folded stall per category for the railway while the train passes, drawn in place of back + front' },
     spec: atlasPlan('ui/spec.webp', 96, D.STALL_IDS.flatMap(i => [i + '-1', i + '-2'])),
     places: { files: 'places/<place>-floor.webp, places/<place>-back.webp', ids: [], extra: { rail: ['train (3 cars, moves along column 2)', 'track (tile laid over the cells of column 2)', 'signal clear / train'], float: ['water high / low (two floor tiles)', 'boat (under each stall)'], roof: ['awning (column 1)', 'rain sheet'], beach: ['wave 4 frames', 'campfire'], air: ['plane (flies over)', 'trolley'] }, files2: 'places/<place>-fx.webp' },
     events: atlasPlan('ui/events.webp', 240, EVENT_IDS), duos: atlasPlan('ui/duos.webp', 128, D.DUO_IDS), cards: atlasPlan('ui/cards.webp', 192, D.CARD_IDS),
