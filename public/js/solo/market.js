@@ -90,7 +90,7 @@
         },
         shout: cash => scene.shout(cash), gold: () => scene.rain(), rain: () => scene.rain(), burst: id => { const c = St.S.stalls[id].cell; if (c >= 0) scene.burst(c, 'star', 10); }, joy: id => { const c = St.S.stalls[id].cell; if (c >= 0) scene.burst(c, 'heart', 4); },
         moved() { UI.pick(null); scene.select(null); state(); scene.warm(); coverShow(`กำลังย้ายไป${D.LOCS[St.S.loc].name}`); setTimeout(coverHide, reducedMs(900)); St.flush(); },
-        escape() { if (plan) arrangeEnd(); }, onTier: () => { Snd.play('tier'); }
+        busy: () => Boolean(plan), escape() { if (plan) arrangeEnd(); }, onTier: () => { Snd.play('tier'); }
     });
     const reducedMs = n => (UI.reduced ? 200 : n);
     const stallAt = cell => C.placedIds(St.S).find(id => St.S.stalls[id].cell === cell) || null;
@@ -125,7 +125,7 @@
     const arr = $('mkArrange'), mapOf = S => C.placedIds(S).reduce((o, id) => { o[id] = S.stalls[id].cell; return o; }, {});
     function arrangeStart(focus) {
         if (!live || !C.placedIds(St.S).length) { snack('เปิดแผงแรกก่อน'); return; }
-        UI.close(); plan = { id: null, map: {}, delta: {}, over: -1, from: -1, focus: focus || null, px: 0, py: 0, first: mapOf(St.S), was: C.rates(St.S, St.S.t, 'base').total }; $('mkDock').hidden = true; arr.hidden = false; root.classList.add('mk--plan'); scene.arrange(plan); planPanel(); layout(); Snd.play('pick');
+        UI.close(); plan = { id: null, map: {}, delta: {}, over: -1, from: -1, focus: focus || null, px: 0, py: 0, first: mapOf(St.S), was: C.rates(St.S, St.S.t, 'base').total }; $('mkDock').hidden = true; arr.hidden = false; root.classList.add('mk--plan'); UI.holdToast(); scene.arrange(plan); planPanel(); layout(); Snd.play('pick');
     }
     function arrangeEnd() { if (!plan) return; if (plan.id) drop(true); plan = null; scene.arrange(null); arr.hidden = true; $('mkDock').hidden = false; root.classList.remove('mk--plan'); UI.dock(); layout(); St.flush(); }
     function grab() {

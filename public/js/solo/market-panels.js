@@ -194,10 +194,10 @@
                 ${offer.length ? `<h3>${ok ? 'เลือกการ์ด 1 ใบ' : 'การ์ดที่จะได้เลือก'}</h3><div class="mk-cards">${offer.map(id => `<button type="button" class="mk-fcard${trip.card === id ? ' on' : ''}" data-go="trip" data-card="${id}" ${ok ? '' : 'disabled'}>${cardPic(id, 56)}<b>${D.CARDS[id].name}</b><small>${D.CARDS[id].text}</small>${S.cards[id] ? `<i>เลเวล ${S.cards[id]} → ${S.cards[id] + 1}</i>` : '<i>ใบใหม่</i>'}</button>`).join('')}</div>` : ''}
                 <div class="mk-cols"><div><b>เอาไปด้วย</b><small>ลูกทีม ความสามารถ เลเวลตลาด การ์ด หัวใจ ดาว สมุดสะสม ตั๋ว</small></div><div><b>เริ่มใหม่</b><small>เงิน แผง และขนาดตลาด</small></div></div>`;
         },
-        foot() { const S = St.S, ok = N.log10(S.life) >= C.moveNeed(S), full = trip.loc && (trip.card || !C.cardOffer(S).length), box = S.away && S.away.ms >= C.AWAY_MIN; return ok ? `<button type="button" class="mk-btn" data-go="${box ? 'open' : trip.sure ? 'moveNow' : 'moveAsk'}" data-p="return" ${full ? '' : 'disabled'}>${!full ? 'เลือกที่ใหม่กับการ์ดก่อน' : box ? 'เก็บกล่องเงินก่อนย้าย' : trip.sure ? `ยืนยัน ย้ายไป${D.LOCS[trip.loc].name}` : `ย้ายไป${D.LOCS[trip.loc].name}`}</button>` : ''; }
+        foot() { const S = St.S, ok = N.log10(S.life) >= C.moveNeed(S), full = trip.loc && (trip.card || !C.cardOffer(S).length), box = S.away && S.away.ms >= C.AWAY_MIN; return ok ? `${trip.sure && full && !box ? '<p class="mk-tip"><b>เงิน แผง และขนาดตลาดจะเริ่มใหม่</b> อย่างอื่นอยู่ครบ</p>' : ''}<button type="button" class="mk-btn" data-go="${box ? 'open' : trip.sure ? 'moveNow' : 'moveAsk'}" data-p="return" ${full ? '' : 'disabled'}>${!full ? 'เลือกที่ใหม่กับการ์ดก่อน' : box ? 'เก็บกล่องเงินก่อนย้าย' : trip.sure ? `ยืนยัน ย้ายไป${D.LOCS[trip.loc].name}` : `ย้ายไป${D.LOCS[trip.loc].name}`}</button>` : ''; }
     });
     actions.trip = d => { if (d.loc) trip.loc = d.loc; if (d.card) trip.card = d.card; trip.sure = false; Snd.play('ui'); UI.refresh(); };
-    actions.moveAsk = () => { trip.sure = true; snack('เงิน แผง และขนาดตลาดจะเริ่มใหม่ แตะอีกครั้งเพื่อย้าย'); UI.refresh(); };
+    actions.moveAsk = () => { trip.sure = true; Snd.play('pick'); UI.refresh(); };
     actions.moveNow = () => { const r = doIt({ a: 'move', loc: trip.loc, card: trip.card }, 'gold'); if (r.ok) { UI.close(); if (UI.hooks.moved) UI.hooks.moved(); } };
 
     // ---------- เลเวลตลาด / ตั๋ว / โบนัส / รายได้ ----------

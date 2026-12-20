@@ -52,7 +52,7 @@
         if (p.enter) p.enter(now.args);
         sheetEl.className = 'mk-sheet mk-sheet--' + (p.kind || 'bottom') + (change && !reduced ? ' mk-in' : ''); scrim.className = 'mk-scrim mk-scrim--' + (p.kind || 'bottom');
         htmls.delete(sheetEl); refresh(); scrim.hidden = false; const b = sheetEl.querySelector('.mk-body'); if (b) b.scrollTop = 0;
-        sheetEl.focus({ preventScroll: true }); if (hooks.sheet) hooks.sheet(true); nav();
+        sheetEl.focus({ preventScroll: true }); holdToast(); nav();
     }
     function refresh() {
         if (!now || !St.S) return;
@@ -61,7 +61,7 @@
     }
     function close() {
         if (!now) return; const p = panels[now.name], a = now.args; now = null; trail = []; scrim.hidden = true; sheetEl.innerHTML = ''; htmls.delete(sheetEl);
-        if (p.leave) p.leave(a); if (backTo && backTo.isConnected && backTo.focus) backTo.focus({ preventScroll: true }); if (hooks.sheet) hooks.sheet(false); nav();
+        if (p.leave) p.leave(a); if (backTo && backTo.isConnected && backTo.focus) backTo.focus({ preventScroll: true }); nav();
     }
     actions.close = close; actions.back = () => { const t = trail.pop(); if (!t) { close(); return; } const rest = trail; now = null; open(t.name, t.args); trail = rest; refresh(); };
     actions.open = (d) => { const a = Object.assign({}, d); delete a.go; delete a.p; delete a.deep; open(d.p, a, d.deep === '1' && Boolean(now)); };
@@ -84,7 +84,7 @@
     ['pointerup', 'pointercancel', 'blur'].forEach(n => window.addEventListener(n, release));
     root.addEventListener('contextmenu', e => { if (e.target.closest('[data-hold],canvas')) e.preventDefault(); });
     root.addEventListener('click', e => {
-        const el = e.target.closest('[data-go]'); if (!el || el.disabled) return;
+        const el = e.target.closest('[data-go]'); if (!el || el.disabled) return; if (el.closest('.mk-toast')) showing = null; // แตะแล้ว = อ่านแล้ว
         if (heldCount) { heldCount = 0; return; } // กดค้างซื้อไปแล้ว ไม่นับซ้ำ
         run(el);
     });
@@ -94,13 +94,16 @@
     function snack(text, kind) { snackEl.textContent = text; snackEl.className = 'mk-snack on' + (kind ? ' mk-snack--' + kind : ''); clearTimeout(snackT); snackT = setTimeout(() => { snackEl.className = 'mk-snack'; }, 2200); }
     /** { pic, title, text, go, sound, big } เรียงคิวทีละใบ แตะแล้วพาไปที่เกี่ยวข้อง */
     function toast(t) { if (toasts.length > 7) toasts.splice(1, 1); toasts.push(t); if (!toastT) nextToast(); }
+    let showing = null;
+    /** มีแผ่นขึ้นมาทับ: เก็บใบที่ค้างไว้แสดงใหม่ตอนปิดแผ่น */
+    function holdToast() { if (toastEl.hidden || !showing) return; toasts.unshift(showing); showing = null; toastEl.hidden = true; clearTimeout(toastT); toastT = setTimeout(nextToast, 500); }
     function nextToast() {
-        if (now) { toastEl.hidden = true; toastT = setTimeout(nextToast, 500); return; } // แผ่นเปิดอยู่: รอให้ปิดก่อน ไม่บังหัวแผ่น
-        const t = toasts.shift(); if (!t) { toastT = 0; toastEl.hidden = true; return; }
+        if (now || (hooks.busy && hooks.busy())) { toastEl.hidden = true; toastT = setTimeout(nextToast, 500); return; } // แผ่นเปิดหรือกำลังจัดผัง: รอก่อน ไม่บัง
+        const t = showing = toasts.shift(); if (!t) { toastT = 0; toastEl.hidden = true; return; }
         toastEl.innerHTML = `<button type="button" class="mk-toastbox${reduced ? '' : ' mk-drop'}" ${t.go || 'data-go="dismiss"'}>${t.pic || ''}<span><b>${esc(t.title)}</b>${t.text ? `<small>${esc(t.text)}</small>` : ''}</span></button>`; toastEl.hidden = false;
         if (t.sound) Snd.play(t.sound); if (t.big) Snd.haptic([18, 50, 24]); toastT = setTimeout(nextToast, toasts.length > 3 ? 1500 : t.big ? 3200 : 2300);
     }
-    actions.dismiss = () => { clearTimeout(toastT); nextToast(); };
+    actions.dismiss = () => { showing = null; clearTimeout(toastT); nextToast(); };
 
     const path = d => `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
     const svg = {
@@ -179,7 +182,7 @@
         const id = current(), S = St.S, st = D.STALLS[id], me = S.stalls[id], m = milestone(id), r = rates && rates.stalls[id];
         const spec = me && me.lv >= D.SPEC_LEVEL && !me.spec, full = !me && C.freeCell(S) < 0;
         return `<button type="button" class="mk-pick" data-go="open" data-p="stall" data-s="${id}" data-key="p${id}" aria-label="ดู${st.name}">${A.stallPic(id, 52)}${me ? `<em>ระดับ ${me.lv}</em>` : ''}</button>
-            <button type="button" class="mk-info" data-go="open" data-p="stall" data-s="${id}"><b>${st.name}</b>${me ? `<span class="mk-inc">${r ? '+' + fmt(r.inc) + '/วิ' : 'อยู่ในคลัง'}</span><u class="mk-bar"><i style="width:${Math.round(m.part * 100)}%"></i></u><small>${spec ? 'เลือกทางพิเศษได้แล้ว' : `อีก ${m.left} ${m.look ? 'โฉมใหม่' : 'รายได้'} ×2`}</small>` : `<span>${D.CATS[st.cat]}</span><small>${full ? 'ช่องเต็ม ขยายตลาดก่อน' : pickedCell >= 0 ? 'เปิดที่ช่องที่เลือก' : 'แผงใหม่ คนมาเพิ่ม'}</small>`}</button>
+            <button type="button" class="mk-info" data-go="open" data-p="stall" data-s="${id}"><b>${st.name}</b>${me ? `<span class="mk-inc">${r ? '+' + fmt(r.inc) + '/วิ' : 'อยู่ในคลัง'}</span><u class="mk-bar"><i style="width:${Math.round(m.part * 100)}%"></i></u><small>${spec ? 'เลือกทางพิเศษ' : `อีก ${m.left} ${m.look ? 'โฉมใหม่' : 'รายได้'} ×2`}</small>` : `<span>${D.CATS[st.cat]}</span><small>${full ? 'ช่องเต็ม ขยายตลาดก่อน' : pickedCell >= 0 ? 'เปิดที่ช่องที่เลือก' : 'แผงใหม่ คนมาเพิ่ม'}</small>`}</button>
             ${me ? `<button type="button" class="mk-qty" data-go="qtyNext" aria-label="เปลี่ยนจำนวนที่อัปเกรด">${{ 1: '×1', 10: '×10', next: 'โฉม<br>ใหม่', max: 'สูง<br>สุด' }[qtyNow()]}</button>` : ''}${full ? '<button type="button" class="mk-buy" data-go="arrange"><b>ขยาย</b><span>ดูผัง</span></button>' : buyBtn(id, { cell: pickedCell })}`;
     }
     /** ก้าวต่อไปที่คุ้มที่สุด → { pic, title, sub, part, go } */
@@ -237,5 +240,5 @@
     /** เพิ่งกดอะไรไป: อัปเดตทุกส่วนทันที */
     function pulse() { if (hooks.state) hooks.state(); hud(); chips(); place(); dock(); refresh(); }
     const hooks = {};
-    window.MarketUI = { $, esc, fmt, icon, clock, dur, until, put, panel(name, def) { panels[name] = def; }, actions, open, close, refresh, snack, toast, svg, hooks, hud, chips, place, dock, nav, pulse, quote, buy, buyBtn, qtyBar, qtyNow, milestone, goal, pick, shoutOut, nextStall, FEATURE, reduced, sheetEl, setRates(r) { rates = r; }, get rates() { return rates; }, get current() { return St.S ? current() : null; }, get pickedCell() { return pickedCell; }, get now() { return now; } };
+    window.MarketUI = { $, esc, fmt, icon, clock, dur, until, put, panel(name, def) { panels[name] = def; }, actions, open, close, refresh, snack, toast, svg, hooks, hud, chips, place, dock, nav, pulse, quote, holdToast, buy, buyBtn, qtyBar, qtyNow, milestone, goal, pick, shoutOut, nextStall, FEATURE, reduced, sheetEl, setRates(r) { rates = r; }, get rates() { return rates; }, get current() { return St.S ? current() : null; }, get pickedCell() { return pickedCell; }, get now() { return now; } };
 })();
