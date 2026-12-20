@@ -10,7 +10,7 @@
 })(typeof self !== 'undefined' ? self : this, function (D, S) {
     'use strict';
 
-    const RECENT_KEEP = 80;
+    const RECENT_KEEP = 80, SWAP_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
     const COINS = { star: 75, hardStar: 90, replay: 8, hardReplay: 14, towerFloor: 7, towerCap: 130, dailyRanked: 70, dailyCap: 70, mission: 40, missionAll: 60, achievement: 25, dayCap: 320 };
     const TOTAL_KEYS = ['deployed', 'lost', 'killed', 'combos', 'shots', 'shellHits', 'recovered', 'trainKills', 'staggers', 'healed', 'dodged', 'interrupts'];
     const START_UNITS = ['dog', 'cat', 'macaque', 'turtle'];
@@ -42,8 +42,9 @@
             tower: Object.assign({ best: 0, bestFloor: 0, plays: 0 }, obj(d.tower)),
             daily: Object.assign({ lastDate: null, streak: 0, bestStreak: 0, open: null, last: null, best: 0 }, obj(d.daily)),
             missions: obj(d.missions), missionsDone: int(d.missionsDone), totals: {}, kinds: obj(d.kinds), foes: obj(d.foes), bosses: obj(d.bosses), relics: obj(d.relics), used: obj(d.used), abilityUsed: obj(d.abilityUsed), dishUsed: obj(d.dishUsed),
-            achievements: obj(d.achievements), recent: Array.isArray(d.recent) ? d.recent.slice(-RECENT_KEEP) : [], lastResult: d.lastResult || null, debugUnlock: Boolean(d.debugUnlock)
+            achievements: obj(d.achievements), recent: Array.isArray(d.recent) ? d.recent.slice(-RECENT_KEEP) : [], lastResult: d.lastResult || null, debugUnlock: Boolean(d.debugUnlock), pace: int(d.pace) // pace = เวลาจริงที่ผลด่านใช้ไปแล้ว (server)
         };
+        out.tower.opens = Array.isArray(out.tower.opens) ? out.tower.opens : []; delete out.tower.open;
         [['stages', 'totalStars', 'stagesWon'], ['hard', 'hardStars', 'hardWon']].forEach(function (k) {
             const src = obj(d[k[0]]);
             S.STAGES.forEach(function (s) {
@@ -58,6 +59,7 @@
             if (!free && !c.own) return;
             const u = { own: true, lv: Math.min(D.LEVEL_MAX, Math.max(1, int(c.lv))), evo: Math.min(2, int(c.evo)), branch: c.branch === 'A' || c.branch === 'B' ? c.branch : null };
             if (u.evo === 2 && !u.branch) u.branch = 'A';
+            if (c.swapAt) u.swapAt = int(c.swapAt); // เปลี่ยนสายล่าสุดเมื่อไร: รอบที่เล่นก่อนเปลี่ยนยังส่งได้
             out.units[id] = u;
         });
         D.PART_IDS.forEach(function (id) { out.parts[id] = Math.min(D.PART_PRICES.length, int(obj(d.parts)[id])); });
@@ -89,7 +91,7 @@
 
     // ---------- ร้าน ----------
     /** คืน { ok, error?, data, price? } · level = ค่าที่ผู้เล่นเห็นว่าจะได้ (กันกดซ้ำซื้อสองครั้ง) */
-    function buy(prev, kind, id, level, branch) {
+    function buy(prev, kind, id, level, branch, now) {
         const data = normalize(prev);
         const no = function (error) { return { ok: false, error: error, data: data }; };
         const stale = 'ข้อมูลร้านเก่าแล้ว ลองอีกครั้ง', poor = 'เหรียญไม่พอ';
@@ -121,7 +123,7 @@
             const u = own(data.units, id) && data.units[id]; if (!u || u.evo < 2) return no('ยังเปลี่ยนสายไม่ได้');
             if (branch !== 'A' && branch !== 'B' || branch === u.branch) return no(stale);
             price = D.BRANCH_SWAP_PRICE; if (!pay(price)) return no(poor);
-            u.branch = branch;
+            u.branch = branch; u.swapAt = now || 0;
         } else if (kind === 'part') {
             if (!own(D.PARTS, id)) return no('ไม่รู้จักอะไหล่นี้');
             const lv = data.parts[id]; if (lv >= D.PART_PRICES.length) return no('อัปเกรดเต็มแล้ว');
@@ -152,9 +154,10 @@
     /**
      * ประกอบ cfg ของรอบเล่นจากข้อมูลผู้เล่น (ใช้ทั้งหน้าเว็บและ server)
      * req = { mode, stageId, seed, deck, dish, dish2?, ability, branches?, units?, parts?, dishLv?, dishLv2? } · ค่าเลเวลที่ส่งมาต้องไม่เกินที่มีจริง (อัปเกรดระหว่างส่งผลได้)
+     * now = เวลา server (ms): รับสายเดิมของตัวที่เพิ่งเปลี่ยนสายได้อีกพักหนึ่ง
      * คืน { run } หรือ { error }
      */
-    function buildRun(data, req, dailySetup) {
+    function buildRun(data, req, dailySetup, now) {
         const run = { mode: req.mode, stageId: req.stageId, seed: req.seed, deck: req.deck, dish: req.dish, ability: req.ability, units: {}, parts: {}, dishLv: 1 }, two = req.dish2 !== undefined && req.dish2 !== null;
         const bad = function (e) { return { error: e }; };
         if (req.mode === 'daily') { Object.assign(run, { deck: dailySetup.deck, dish: dailySetup.dish, ability: dailySetup.ability, units: dailySetup.units, dishLv: dailySetup.dishLv, dish2: dailySetup.dish2, dishLv2: dailySetup.dishLv2, stageId: undefined }); return { run: run }; }
@@ -182,7 +185,9 @@
             const id = run.deck[i], mine = data.units[id], c = own(cu, id) ? obj(cu[id]) : mine;
             const lv = c.lv, evo = int(c.evo);
             if (!Number.isInteger(lv) || lv < 1 || lv > mine.lv || evo > mine.evo || c.evo !== undefined && c.evo !== evo) return bad('เลเวลไม่ถูกต้อง');
-            run.units[id] = { lv: lv, evo: evo, branch: evo >= 2 ? (c.branch === 'B' ? 'B' : 'A') : null };
+            run.units[id] = { lv: lv, evo: evo, branch: evo >= 2 ? (c.branch === undefined ? mine.branch : c.branch) : null };
+            const b = run.units[id].branch;
+            if (evo >= 2 && b !== mine.branch && !((b === 'A' || b === 'B') && mine.swapAt && now - mine.swapAt < SWAP_GRACE_MS)) return bad('ยังไม่มีสายนี้');
         }
         for (let i = 0; i < D.PART_IDS.length; i++) { const id = D.PART_IDS[i], v = own(cp, id) ? cp[id] : req.parts ? 0 : data.parts[id]; if (!Number.isInteger(v) || v < 0 || v > data.parts[id]) return bad('อะไหล่ไม่ถูกต้อง'); run.parts[id] = v; }
         const dl = req.dishLv === undefined ? data.dishes[run.dish] : req.dishLv;
@@ -259,11 +264,11 @@
     ];
 
     // ---------- รวมผลรอบเล่น ----------
-    /** run = { runId, result (จาก SoiCore.result ที่ server เล่นซ้ำเอง), ranked, date } */
+    /** run = { runId, result (จาก SoiCore.result ที่ server เล่นซ้ำเอง), ranked, date, cut (นับถึงจุดที่เก็บไว้เท่านั้น), print (ลายนิ้วมือของ log) } */
     function mergeRun(prev, run, nowIso) {
         const data = normalize(prev), r = run.result, s = r.stats, day = bangkokDate(new Date(nowIso));
         const before = count(data.units);
-        const out = { runId: run.runId, mode: r.mode, stageId: r.stageId, win: r.win, reason: r.reason, score: r.score, stars: r.stars, goals: r.goals, ticks: r.ticks, floors: r.floors, cartPct: r.cartPct, relics: r.relics, stats: s, ranked: false, isBest: false, newStars: 0, coins: 0, achievements: [], missions: [], unlocked: [], at: nowIso };
+        const out = { runId: run.runId, mode: r.mode, stageId: r.stageId, win: r.win, reason: r.reason, score: r.score, stars: r.stars, goals: r.goals, ticks: r.ticks, floors: r.floors, cartPct: r.cartPct, relics: r.relics, stats: s, ranked: false, cut: Boolean(run.cut), isBest: false, newStars: 0, coins: 0, achievements: [], missions: [], unlocked: [], at: nowIso };
         data.plays++;
         TOTAL_KEYS.forEach(function (k) { data.totals[k] += int(s[k]); });
         Object.keys(s.kinds).forEach(function (k) { data.kinds[k] = 1; });
@@ -291,7 +296,7 @@
         } else if (run.ranked) {
             const d = data.daily;
             d.streak = d.lastDate === shiftDate(run.date, -1) ? d.streak + 1 : 1; d.bestStreak = Math.max(d.bestStreak, d.streak); d.lastDate = run.date;
-            d.last = { date: run.date, score: r.score, ticks: r.ticks, floors: r.floors }; d.best = Math.max(d.best, r.score);
+            d.last = { date: run.date, score: r.score, ticks: r.ticks, floors: r.floors }; if (run.cut) d.last.cut = true; d.best = Math.max(d.best, r.score);
             out.ranked = true; first = COINS.dailyRanked; repeat = Math.min(COINS.dailyCap, Math.floor(r.score / 120));
         }
         // ภารกิจ
@@ -311,7 +316,7 @@
         if (count(next.units) > before && next.deck.length < D.DECK_SIZE) out.unlocked.forEach(function (id) { if (next.deck.length < D.DECK_SIZE && next.deck.indexOf(id) < 0) next.deck.push(id); });
         ACHIEVEMENTS.forEach(function (a) { if (next.achievements[a.id] || !a.check(next, r)) return; next.achievements[a.id] = nowIso; out.achievements.push(a.id); first += COINS.achievement; });
         out.coins = first + repeat; next.coins += out.coins; next.coinsEarned += out.coins;
-        next.recent.push({ runId: run.runId, seed: r.seed, mode: r.mode, score: r.score }); next.recent = next.recent.slice(-RECENT_KEEP);
+        next.recent.push({ runId: run.runId, seed: r.seed, mode: r.mode, score: r.score, ticks: r.ticks, ranked: out.ranked, cut: out.cut || undefined, print: run.print }); next.recent = next.recent.slice(-RECENT_KEEP);
         next.lastResult = out;
         return next;
     }

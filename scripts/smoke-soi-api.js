@@ -100,10 +100,14 @@ const win = (data, stageId, tag) => { for (let i = 1; i < 40; i++) { const r = r
         assert.equal((await a.call('GET', api + '/state')).json.daily.seed, null);
         r = await a.call('POST', api + '/result', dailyRun(seed, 'api-daily-1')); assert.equal(r.status, 400); assert.match(r.json.error, /เร็วเกิน/);
         r = await a.call('POST', api + '/result', dailyRun(seed, 'api-daily-2')); assert.equal(r.status, 400, 'no practice while the ranked run is open'); assert.ok(!r.json.retry);
-        r = await a.call('POST', api + '/daily/start', { runId: 'api-daily-2' }); assert.equal(r.json.ranked, false); assert.equal(r.json.abandoned, true); assert.equal(r.json.daily.result.score, 0);
-        assert.equal((await a.call('POST', api + '/daily/start', { runId: 'api-daily-1' })).json.ranked, false);
-        r = await a.call('POST', api + '/result', dailyRun(seed, 'api-daily-2')); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.data.lastResult.ranked, false);
-        r = await a.call('GET', api + '/daily/leaderboard'); assert.deepEqual(r.json.entries, []);
+        // อีกเครื่องกดเริ่ม: ถามก่อน · ยืนยันแล้วปิดด้วยคะแนนที่เก็บไว้ · ซ้อมต่อได้
+        const dr = dailyRun(seed, 'api-daily-1'), { log, ...kit } = dr; clock(60000); r = await a.call('POST', api + '/checkpoint', { ...kit, tick: 600, from: 0, log: log.filter(e => e[0] < 600) }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.open, true);
+        r = await a.call('POST', api + '/daily/start', { runId: 'api-daily-2' }); assert.equal(r.status, 409); assert.equal(r.json.confirm, true); assert.equal(r.json.daily.savedTicks, 600);
+        for (const url of ['/solo/soi', api + '/state', api + '/stats']) { const x = JSON.stringify((await a.call('GET', url)).json || ''); assert.ok(!x.includes('"cp"') && !x.includes(seed), url + ' keeps the saved run private'); }
+        r = await a.call('POST', api + '/daily/start', { runId: 'api-daily-2', practice: true, drop: true }); assert.equal(r.json.ranked, false); assert.equal(r.json.daily.result.cut, true); const kept = r.json.daily.result.score;
+        assert.equal((await a.call('POST', api + '/daily/start', { runId: 'api-daily-1' })).json.ranked, false); clock(10 * 60000);
+        r = await a.call('POST', api + '/result', dailyRun(seed, 'api-daily-2')); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.data.lastResult.ranked, false); assert.equal(r.json.data.daily.last.score, kept);
+        r = await a.call('GET', api + '/daily/leaderboard'); assert.deepEqual(r.json.entries.map(e => e.score), [kept]);
         // ข้ามวัน: ได้ seed ใหม่และเริ่มรอบจัดอันดับใหม่ได้
         clock(24 * 3600000); r = await a.call('POST', api + '/daily/start', { runId: 'api-daily-3' }); assert.equal(r.json.ranked, true); assert.notEqual(r.json.seed, seed); clock(0);
 
@@ -118,13 +122,12 @@ const win = (data, stageId, tag) => { for (let i = 1; i < 40; i++) { const r = r
         down(false);
         r = await hit.call('POST', api + '/result', hw); assert.equal(r.status, 200); assert.equal(r.json.data.plays, 1, 'the same run is accepted after recovery');
 
-        // เริ่มรายวันซ้ำได้ราว 60 วินาที · ส่งผลช้าได้ 60 นาที
-        for (const [wait, ok] of [[45, true], [75, false]]) {
-            const p = client(); await p.login(randomUUID()); clock(0);
-            assert.equal((await p.call('POST', api + '/daily/start', { runId: 'api-slow-1' })).json.ranked, true);
-            clock(wait * 1000); assert.equal((await p.call('POST', api + '/daily/start', { runId: 'api-slow-1' })).json.ranked, ok, `same runId after ${wait} s`);
+        // เริ่มแล้วไม่มีอะไรถึง server = เริ่มใหม่ได้ไม่เกิน 4 ครั้ง · ส่งผลได้ถึงเส้นตายเดียว (76 นาที)
+        for (const [times, ok] of [[4, true], [5, false]]) {
+            const p = client(); await p.login(randomUUID());
+            for (let i = 1; i <= times; i++) { clock(i * 75000); r = await p.call('POST', api + '/daily/start', { runId: 'api-slow-1' }); } assert.equal(r.json.ranked, ok, `start number ${times}`); clock(0);
         }
-        for (const [minutes, ranked] of [[45, true], [75, false]]) {
+        for (const [minutes, ranked] of [[74, true], [78, false]]) {
             const p = client(); await p.login(randomUUID()); clock(0);
             r = await p.call('POST', api + '/daily/start', { runId: 'api-late-1' }); const late = dailyRun(r.json.seed, 'api-late-1');
             clock(minutes * 60000); r = await p.call('POST', api + '/result', late);

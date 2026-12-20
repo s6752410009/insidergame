@@ -302,19 +302,20 @@
         const cost = performance.now() - t0; slow = cost > 15 ? slow + 1 : Math.max(0, slow - 0.25); if (slow > 40) { slow = -400; scene.setQuality(0.72); }
         if (t - savedAt > 5000) { savedAt = t; keep(); }
     }
-    function keep() { if (g && !g.over && !g.debug && meta) St.saveRun(g, meta); }
+    /** เก็บในเครื่อง + ส่งจุดเก็บให้ server (รอบจัดอันดับ/หอคอย) · force = ส่งเดี๋ยวนี้ ไม่รอรอบ 15 วิ */
+    function keep(force) { if (g && !g.over && !g.debug && meta) { St.saveRun(g, meta); St.checkpoint(g, meta, Boolean(force)); } }
     function finish() {
         state = 'over'; Snd.stop(); cancelDrag(); point(null); lesson = null; hud(true);
         const result = C.result(g), win = result.win, m = meta; let preview = null;
         St.saveRun(null);
-        if (!g.debug) preview = St.submit(C.exportRun(g, m.runId), result, { ranked: m.ranked, date: m.date, sendBase: m.sendBase });
+        if (!g.debug) preview = St.submit(C.exportRun(g, m.runId), result, { ranked: m.ranked, date: m.date, sendBy: m.sendBy });
         banner(win ? 'ปกป้องได้แล้ว!' : g.mode === 'tower' || g.mode === 'daily' ? 'จบรอบ' : 'รถเข็นไม่รอด', '', win ? 'is-good' : 'is-bad', 1500);
         if (win) { Snd.cue('tada'); Snd.haptic([30, 50, 30, 50, 80]); } else Snd.play('lose');
         const my = g; overTimer = setTimeout(() => { if (g === my && hooks.over) hooks.over({ g, result, preview, meta: m, debug: Boolean(g.debug) }); }, win ? 1500 : 1300);
     }
-    function offer() { state = 'relic'; cancelDrag(); point(null); Snd.play('combo'); keep(); hud(true); if (hooks.offer) hooks.offer(g); }
+    function offer() { state = 'relic'; cancelDrag(); point(null); Snd.play('combo'); keep(true); hud(true); if (hooks.offer) hooks.offer(g); }
     function takeRelic(i) { if (state !== 'relic' || !C.act(g, 'relic', i)) return false; state = 'run'; lastT = performance.now(); acc = 0; buildTray(); layout(); keep(); return true; }
-    function pause(silent) { if (state !== 'run') return; state = 'pause'; cancelDrag(); keep(); Snd.stop(); if (!silent && hooks.pause) hooks.pause(g, meta); }
+    function pause(silent) { if (state !== 'run') return; state = 'pause'; cancelDrag(); keep(true); Snd.stop(); if (!silent && hooks.pause) hooks.pause(g, meta); }
     function resume() { if (state !== 'pause') return; state = 'run'; lastT = performance.now(); Snd.unlock(); layout(); }
     /** จบหอคอย/รายวันตรงนี้ เก็บคะแนนที่ได้ */
     function endRun() { if (!g || g.over || !C.act(g, 'end', 0)) return false; state = 'over'; finish(); return true; }
@@ -338,11 +339,11 @@
     }
     function stop() { cancelAnimationFrame(raf); clearTimeout(overTimer); cancelDrag(); point(null); Snd.stop(); g = null; meta = null; state = 'idle'; lesson = null; $('soBanner').classList.remove('show'); }
     /** ออกไปหน้าหลัก · forget = ทิ้งรอบที่ค้างด้วย */
-    function exit(forget) { if (forget) St.saveRun(null); else keep(); loadToken++; stop(); play.hidden = true; document.documentElement.classList.remove('so-playing'); root.classList.remove('so-rot', 'so-port', 'so-land', 'so-desk', 'so-short'); leaveWide(); }
+    function exit(forget) { if (forget) St.saveRun(null); else keep(true); loadToken++; stop(); play.hidden = true; document.documentElement.classList.remove('so-playing'); root.classList.remove('so-rot', 'so-port', 'so-land', 'so-desk', 'so-short'); leaveWide(); }
 
     let resizeT = 0; const again = () => { layout(); clearTimeout(resizeT); resizeT = setTimeout(layout, 260); };
     window.addEventListener('resize', again); window.addEventListener('orientationchange', again); if (window.visualViewport) window.visualViewport.addEventListener('resize', again);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state === 'run') pause(); else keep(); Snd.stop(); } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state === 'run') pause(); else keep(true); Snd.stop(); } });
     window.addEventListener('pagehide', keep); window.addEventListener('blur', () => { if (drag) cancelDrag(); });
     // กันหน้าเลื่อน/ซูมระหว่างสู้
     play.addEventListener('touchmove', e => { if (e.cancelable && !e.target.closest('.so-scroll')) e.preventDefault(); }, { passive: false });

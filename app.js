@@ -6295,6 +6295,7 @@ app.get('/solo/:gameId', function(req, res, next) {
         player,
         soloGame: game.meta,
         soloData: req.playerId ? soloClientData(game, soloStats.getData(req.playerId, game.meta.id)) : null,
+        soloPage: game.pageData ? game.pageData() : null, // ข้อมูลของหน้าเกมนั้นเอง (ศึกปากซอย: รุ่นของเครื่องเกม)
         isSiteAdmin: isSiteAdminPlayer(req.playerId)
     });
 });

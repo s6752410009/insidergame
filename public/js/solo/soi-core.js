@@ -1529,9 +1529,10 @@
     function act(g, name, arg) {
         const code = typeof name === 'number' ? name : ACTIONS[name];
         arg = arg === undefined || arg === null ? 0 : arg;
-        if (code === undefined || !Number.isInteger(arg) || arg < 0 || arg > 2e6 || g.over || g.inStep || g.log.length >= MAX_ACTIONS) return false;
+        if (code === undefined || !Number.isInteger(arg) || arg < 0 || arg > 2e6 || g.over || g.inStep) return false;
         const L = g.log;
-        if (code !== ACTIONS.relic && L.length >= BURST && L[L.length - BURST][0] > g.tick - HZ) return false;
+        // จบรอบกับเลือกของขลังไม่ติดเพดาน (ติดแล้วจอค้าง คะแนนหาย)
+        if (code !== ACTIONS.relic && code !== ACTIONS.end && (L.length >= MAX_ACTIONS || L.length >= BURST && L[L.length - BURST][0] > g.tick - HZ)) return false;
         if (g.offer && code !== ACTIONS.relic && code !== ACTIONS.end && code !== ACTIONS.dbgRelic) return false;
         let ok = false;
         if (code === 0) ok = deploy(g, arg % 10, floor(arg / 10));
@@ -1616,7 +1617,7 @@
         if (!Array.isArray(run.deck) || run.deck.length < 1 || run.deck.length > D.DECK_SIZE || run.deck.some(function (id, i) { return !own(D.UNITS, id) || run.deck.indexOf(id) !== i; })) return 'deck';
         if (!own(D.DISHES, run.dish) || !own(D.ABILITIES, run.ability)) return 'kit';
         if (run.dish2 !== undefined && run.dish2 !== null && (!own(D.DISHES, run.dish2) || run.dish2 === run.dish)) return 'kit';
-        if (!Array.isArray(run.log) || run.log.length > MAX_ACTIONS) return 'log';
+        if (!Array.isArray(run.log) || run.log.length > MAX_ACTIONS + S.TOWER_MAX + 1) return 'log'; // เผื่อเลือกของขลังทุกชั้น + จบรอบ
         let last = 0, debug = false;
         for (let i = 0; i < run.log.length; i++) {
             const a = run.log[i];
@@ -1626,18 +1627,34 @@
         }
         return debug ? 'debug' : null;
     }
-    /** เล่นซ้ำทีละช่วง: run(n) เดินไม่เกิน n tick, คืน true เมื่อเสร็จ · error = เหตุผลที่ log ไม่ตรง */
-    function createReplay(run) {
+    /** ผลถ้าจบรอบตรงนี้ (ไม่แตะเกม) = ผลของคำสั่ง end ที่ tick นี้ */
+    function quitResult(g) {
+        if (g.over) return result(g);
+        const r = result(g); r.win = false; r.reason = 'quit';
+        if (g.mode === 'daily') r.score += roundPoints(g, false);
+        return r;
+    }
+    function digest(g) { return hashString(snapshot(g)); }
+    /**
+     * เล่นซ้ำทีละช่วง: run(n) เดินไม่เกิน n tick, คืน true เมื่อเสร็จ · error = เหตุผลที่ log ไม่ตรง
+     * mark = { tick, n, digest } จุดที่เคยตรวจแล้ว: ถึงจุดนั้นแล้วไม่เหมือนเดิม → 'diverged'
+     * r.until = พักที่ tick นี้ (คืน true แต่ r.done ยัง false) ต่อท้าย run.log แล้วเดินต่อได้
+     */
+    function createReplay(run, mark) {
         const g = createGame({ mode: run.mode, stageId: run.stageId, seed: run.seed, deck: run.deck, dish: run.dish, ability: run.ability, units: run.units, parts: run.parts, dishLv: run.dishLv, dish2: run.dish2, dishLv2: run.dishLv2 });
-        const r = { game: g, i: 0, error: null, done: false };
+        const r = { game: g, i: 0, error: null, done: false, until: undefined }, stop = function (e) { r.error = e; r.done = true; return true; };
         r.run = function (n) {
             while (n-- > 0 && !r.done) {
-                while (r.i < run.log.length && run.log[r.i][0] === g.tick) {
+                for (;;) {
+                    if (mark && r.i === mark.n && g.tick === mark.tick) { if (digest(g) !== mark.digest) return stop('diverged'); mark = null; }
+                    if (r.i >= run.log.length || run.log[r.i][0] !== g.tick) break;
                     const a = run.log[r.i++];
-                    if (!act(g, a[1], a[2])) { r.error = 'rejected'; r.done = true; return true; }
+                    if (!act(g, a[1], a[2])) return stop('rejected');
                 }
-                if (g.over) { r.done = true; if (r.i < run.log.length) r.error = 'trailing'; return true; }
-                if (g.offer || r.i < run.log.length && run.log[r.i][0] < g.tick) { r.error = 'unfinished'; r.done = true; return true; }
+                if (mark && (g.over || g.tick >= mark.tick)) return stop('diverged');
+                if (g.over) return stop(r.i < run.log.length ? 'trailing' : null);
+                if (r.until !== undefined && g.tick >= r.until) return true;
+                if (g.offer || r.i < run.log.length && run.log[r.i][0] < g.tick) return stop('unfinished');
                 step(g);
             }
             return r.done;
@@ -1676,6 +1693,6 @@
     }
 
     return {
-        HZ, FIELD, ROOF_Y, REAR, ACTIONS, MAX_TICKS, MAX_ACTIONS, BURST, MAX_OURS, hashString, createGame, startStage, step, act, cost, shotReload, cooldowns, castInfo, cartInfo, canDeploy, trace, solveAim, encodeFire, decodeFire, statMult, elemMult, progress, relicFit, result, goalValue, checkRun, createReplay, exportRun, pose, posePro, forecast, snapshot, recalcMods
+        HZ, FIELD, ROOF_Y, REAR, ACTIONS, MAX_TICKS, MAX_ACTIONS, BURST, MAX_OURS, hashString, createGame, startStage, step, act, cost, shotReload, cooldowns, castInfo, cartInfo, canDeploy, trace, solveAim, encodeFire, decodeFire, statMult, elemMult, progress, relicFit, result, goalValue, checkRun, createReplay, exportRun, pose, posePro, forecast, snapshot, digest, quitResult, recalcMods
     };
 });

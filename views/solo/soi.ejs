@@ -65,10 +65,20 @@
         data: soloData || null,
         playerId: (player && player.playerId) || null,
         admin: isSiteAdmin ? true : undefined,
+        engine: soloPage.engine, engines: soloPage.engines,
         build: typeof buildId !== 'undefined' ? String(buildId) : ''
     }).replace(/</g, '\\u003c') %>;
 </script>
-<% ['defs', 'stages', 'core', 'progress', 'art', 'scene', 'sound', 'store', 'play'].forEach(function(name) { %><script src="/js/solo/soi-<%= name %>.js?v=<%= soV %>"></script>
+<script>
+    /* ศึกที่ค้างเล่นด้วยเครื่องเกมรุ่นก่อน: โหลดรุ่นนั้นมาเล่นต่อให้จบ (มีเฉพาะรุ่นที่ server ยังเก็บไว้) */
+    (function (B) {
+        var dir = '/js/solo/', ver = null;
+        try { ver = JSON.parse(localStorage.getItem('soi:run:v1')).ver; } catch (e) { /* ไม่มีศึกค้าง */ }
+        if (ver && ver !== B.engine && B.engines.indexOf(ver) >= 0) { B.engine = ver; B.old = true; dir += 'soi-engines/' + ver + '/'; }
+        ['defs', 'stages', 'core', 'progress'].forEach(function (n) { document.write('<script src="' + dir + 'soi-' + n + '.js?v=<%= soV %>"><\/script>'); });
+    })(window.SOI_BOOT);
+</script>
+<% ['art', 'scene', 'sound', 'store', 'play'].forEach(function(name) { %><script src="/js/solo/soi-<%= name %>.js?v=<%= soV %>"></script>
 <% }); %><script src="/js/solo/soi.js?v=<%= soV %>"></script>
 <script src="/js/solo/soi-crew.js?v=<%= soV %>"></script>
 <script src="/js/solo/soi-modes.js?v=<%= soV %>"></script>

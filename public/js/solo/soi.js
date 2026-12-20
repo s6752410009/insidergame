@@ -48,7 +48,7 @@
         if (document.documentElement.classList.contains('so-playing')) return;
         const d = St.data();
         $('soStars').innerHTML = icon('star', 18, 'so-gold') + `<b>${d.totalStars}</b>`; $('soCoins').innerHTML = icon('coin', 18, 'so-gold') + `<b>${num(d.coins)}</b>`;
-        const n = St.pending(), p = $('soPending'); p.hidden = !n; if (n) p.textContent = `ผล ${n} รอบรอส่ง จะส่งให้เองเมื่อต่อเน็ตได้`;
+        const n = St.pending(), p = $('soPending'); p.hidden = !n; if (n) p.textContent = St.rankedPending() && St.sendBy() ? `คะแนนจัดอันดับยังไม่ถูกส่ง ต่อเน็ตก่อน ${until(St.sendBy())}` : `ผล ${n} รอบรอส่ง จะส่งให้เองเมื่อต่อเน็ตได้`;
         nav();
         const t = tabs.find(x => x.id === cur) || tabs[0];
         let el = $('soPanels').firstElementChild; if (!el || el.id !== 'soTab-' + t.id) { $('soPanels').innerHTML = `<section class="so-panel" id="soTab-${t.id}" role="tabpanel" aria-labelledby="soNav-${t.id}"></section>`; el = $('soPanels').firstElementChild; }
@@ -102,30 +102,32 @@
         closeSheet(true); launch(game, { runId: St.id('run'), mode: h ? 'hard' : 'campaign', stageId: id }, { title: `${id} ${S.getStage(id).title}` });
     }
     function launch(game, meta, opts) { $('soHub').hidden = true; Play.start(game, meta, opts); }
-    function home(forget) { closeSheet(true); Play.exit(forget); $('soHub').hidden = false; render(); Snd.scene('hub'); }
+    function home(forget) { closeSheet(true); Play.exit(forget); $('soHub').hidden = false; render(); Snd.scene('hub'); if (UI.tell) UI.tell(); }
+    /** เวลาเส้นตาย: วันนี้ = นาฬิกา · วันอื่น = วันที่ */
+    const until = ms => { const t = new Date(ms); return t.toDateString() === new Date().toDateString() ? t.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false }) + ' น.' : t.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }); };
     root.addEventListener('pointerup', () => { if (!Play.game) { Snd.unlock(); Snd.scene('hub'); } }); // เพลงเริ่มหลังแตะครั้งแรก
     function musicBtn() { const b = $('soMusic'); b.innerHTML = icon(Snd.music ? 'music' : 'musicOff', 24); b.setAttribute('aria-pressed', String(Snd.music)); b.setAttribute('aria-label', Snd.music ? 'ปิดเพลง' : 'เปิดเพลง'); }
     $('soMusic').addEventListener('click', () => { Snd.setMusic(!Snd.music); musicBtn(); });
     function resumeSaved(paused) {
-        const s = St.loadRun(); if (!s) { St.saveRun(null); return false; }
-        const done = s.meta.runId && St.data().recent.some(r => r.runId === s.meta.runId); if (done) { St.saveRun(null); return false; } // อีกแท็บเล่นจบไปแล้ว
+        const m = St.savedMeta(); if (!m) return false;
+        const done = St.data().recent.find(r => r.runId === m.runId); if (done) { St.saveRun(null); snack(`รอบที่ค้างนับไปแล้ว ${num(done.score)} คะแนน`); render(); return true; } // อีกแท็บ/เครื่องเล่นจบ หรือ server ปิดให้แล้ว
+        const late = Boolean(m.sendBy && Date.now() > m.sendBy), s = late ? null : St.loadRun(); if (!s) { UI.lostRun(m, late); return true; } // เล่นต่อไม่ได้: บอกเสมอ
         closeSheet(true); launch(s.g, s.meta, { paused, title: s.g.stage.title }); return true;
     }
 
     // ---------- พัก / จบ ----------
     function pauseSheet(g, meta) {
         const r = g.mode === 'tower' || g.mode === 'daily', up = St.prefs.upright;
-        sheet(`<div class="so-sheethead"><h2>พักเกม</h2></div>
+        sheet(`<div class="so-sheethead"><h2>พักเกม</h2></div>${meta && meta.sendBy ? `<p class="so-tip">${icon('clock', 18)}เล่นให้จบก่อน ${until(meta.sendBy)}</p>` : ''}
             ${!r ? `<ul class="so-goallist">${g.stage.goals.map(x => { const v = C.goalValue(g, x); return `<li>${icon('star', 20, v.met ? 'so-gold' : 'so-off')}${icon(Play.goalIcon(x), 18)}<span>${Play.goalText(x)}</span>${x.t === 'win' ? '' : `<b>${v.value}</b>`}</li>`; }).join('')}</ul>` : ''}
             ${g.relics.length ? `<div class="so-owned">${g.relics.map(id => `<span title="${relicText(g, id)}">${icon(UI.relicIcon ? UI.relicIcon(D.RELICS[id]) : 'bag', 20)}${D.RELICS[id].title}</span>`).join('')}</div>` : ''}
             <button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="resume">${icon('play', 22)}เล่นต่อ</button>
             <div class="so-btnrow">${r ? `<button type="button" class="so-btn so-btn--tonal" data-go="endrun">${icon('flag', 20)}จบและเก็บคะแนน</button>` : `<button type="button" class="so-btn so-btn--tonal" data-go="restart">${icon('rotate', 20)}เริ่มใหม่</button>`}<button type="button" class="so-btn so-btn--tonal" data-go="leave">${icon('back', 20)}หน้าหลัก</button></div>
             <div class="so-btnrow">${Play.touch && Math.min(window.innerWidth, window.innerHeight) < 600 ? `<button type="button" class="so-btn so-btn--text" data-go="upright">${icon('rotate', 20)}${up ? 'เล่นแนวนอน' : 'เล่นแนวตั้ง'}</button>` : ''}<button type="button" class="so-btn so-btn--text" data-go="music">${icon(Snd.music ? 'music' : 'musicOff', 20)}${Snd.music ? 'ปิดเพลง' : 'เปิดเพลง'}</button><button type="button" class="so-btn so-btn--text" data-go="sound">${Snd.enabled() ? 'ปิดเสียง' : 'เปิดเสียง'}</button></div>`, { locked: true, cls: 'so-sheet--pause' });
-        void meta;
     }
     let overRun = null;
-    const SEND = { sending: 'กำลังบันทึก…', ok: 'บันทึกแล้ว', offline: 'เก็บไว้ในเครื่อง จะส่งให้เองเมื่อต่อเน็ตได้', late: 'ส่งช้าเกินเวลา รอบนี้ไม่เข้าอันดับ', closed: 'รอบจัดอันดับวันนี้ปิดไปแล้ว รอบนี้ไม่เข้าอันดับ', repeat: 'รอบนี้ถูกส่งจากอีกแท็บไปแล้ว' };
-    function sendLine() { if (!overRun) return ''; const s = St.status[overRun]; return SEND[s] || s || ''; }
+    const SEND = { sending: 'กำลังบันทึก…', ok: 'บันทึกแล้ว', offline: 'เก็บไว้ในเครื่อง จะส่งให้เองเมื่อต่อเน็ตได้', late: 'ส่งช้าเกินเวลา รอบนี้ไม่เข้าอันดับ', closed: 'รอบจัดอันดับวันนี้ปิดไปแล้ว รอบนี้ไม่เข้าอันดับ', cut: 'รอบหลุดกลางทาง นับถึงจุดที่เก็บไว้', repeat: 'รอบนี้ถูกส่งจากอีกแท็บไปแล้ว' };
+    function sendLine() { if (!overRun) return ''; const s = St.status[overRun], rec = s === 'cut' && St.record(overRun); if (rec) return `${SEND.cut} ${num(rec.score)} คะแนน`; if (s === 'offline' && St.rankedPending() && St.sendBy()) return `ยังส่งไม่ได้ ต่อเน็ตก่อน ${until(St.sendBy())} คะแนนถึงเข้าอันดับ`; return SEND[s] || s || ''; }
     function overSheet(o) {
         const { g, result: r, preview: pv, meta: m } = o, camp = r.mode === 'campaign' || r.mode === 'hard', d = St.data(); overRun = o.debug ? null : m.runId;
         const next = camp && r.win ? S.STAGES[S.getStage(r.stageId).index + 1] : null, canNext = next && open(d, next.id, r.mode === 'hard');
@@ -168,7 +170,7 @@
         case 'restart': playStage(m.stageId, m.mode === 'hard'); break;
         case 'again': if (ag) playStage(ag.id, ag.mode === 'hard'); break;
         case 'tomodes': home(false); go('modes'); break; case 'leave': home(false); break; case 'home': home(false); break;
-        case 'endrun': closeSheet(true); Play.endRun(); break;
+        case 'endrun': closeSheet(true); if (!Play.endRun()) { pauseSheet(Play.game, m); snack('ยังจบไม่ได้ ลองอีกครั้ง'); } break;
         case 'upright': Play.setUpright(!St.prefs.upright); pauseSheet(Play.game, m); break;
         case 'music': Snd.setMusic(!Snd.music); musicBtn(); pauseSheet(Play.game, m); break;
         case 'sound': if (window.partyPlay && window.partyPlay.setSoundEnabled) window.partyPlay.setSoundEnabled(!Snd.enabled()); else $('soSound').click(); pauseSheet(Play.game, m); break;
@@ -177,7 +179,7 @@
     });
     St.onChange(what => { if (what === 'result' || what === 'data') { const s = $('soSend'); if (s) s.textContent = sendLine(); } if (what !== 'result' || !$('soPending').hidden) render(); });
 
-    const UI = window.SoiUI = { tab, go, render, sheet, closeSheet, snack, launch, home, playStage, stageSheet, resumeSaved, stars, unitCard, num, esc, foesOf, play: Play, store: St, actions: {}, editDeck: false, relicIcon: null, get hard() { return hard; } };
+    const UI = window.SoiUI = { tab, go, render, sheet, closeSheet, snack, launch, home, playStage, stageSheet, resumeSaved, stars, unitCard, num, esc, foesOf, play: Play, store: St, actions: {}, editDeck: false, relicIcon: null, until, get hard() { return hard; }, get overRun() { return $('soSend') ? overRun : null; } };
     Object.defineProperty(UI, 'tabNow', { get: () => cur });
     tab({ id: 'map', title: 'ด่าน', icon: 'flag', render: mapTab });
 
@@ -187,8 +189,9 @@
     musicBtn();
     document.querySelector('#soCart .so-baricon').innerHTML = icon('heart', 20);
     A.ready.then(() => {
-        render(); St.flush(); St.refresh();
+        render(); St.flush(); St.refresh().then(() => UI.tell());
         const resumed = St.hasSavedRun() && resumeSaved(true); // รีเฟรชกลางศึก: กลับเข้าสนามเดิมแบบพักไว้
+        if (window.SOI_BOOT && window.SOI_BOOT.old && !St.hasSavedRun() && scrim.hidden) { location.reload(); return; } // เครื่องเกมรุ่นก่อนมีไว้เล่นศึกที่ค้างเท่านั้น
         document.documentElement.classList.add('so-ready'); void resumed;
     });
 })();
