@@ -35,10 +35,10 @@
     // K = ความแกร่งของศัตรูต่อด่าน · มาจาก scripts/soi-autoplayer.js tune
     const K = [
         0.9, 1, 1.15, 1.25, 1.1, 1.1, 1.1, 2.1, 2.05, 1.25,
-        1.15, 1.15, 1.39, 1.27, 1.71, 1.45, 1.84, 2.19, 1.12, 1.81,
-        2.41, 1.64, 2.1, 1.45, 2.12, 2.23, 2.56, 2.2, 1.5, 2.35,
-        2.33, 1.71, 1.69, 1.84, 1.86, 2.25, 2.21, 2.25, 1.41, 2.35,
-        2.48, 3.21, 3.63, 2.41, 3.95, 3.27, 3.28, 3.49, 2.48, 2.62
+        1.15, 1.15, 1.39, 1.27, 1.72, 1.45, 1.84, 2.19, 1.12, 1.81,
+        2.41, 1.64, 1.99, 1.45, 2.12, 2.1, 2.56, 2.2, 1.5, 2.35,
+        2.33, 1.71, 1.69, 1.98, 1.86, 2.25, 2.21, 2.25, 1.41, 2.35,
+        2.48, 3.21, 3.63, 2.41, 3.95, 3.29, 3.3, 3.49, 2.48, 2.62
     ];
 
     const G = function (t, n) { return { t: t, n: n }; };
@@ -178,7 +178,14 @@
         while (deck.length < D.DECK_SIZE) { const id = pick(r, pool); if (deck.indexOf(id) < 0) deck.push(id); }
         const mods = D.MODIFIER_IDS.slice(), a = mods.splice(Math.floor(r() * mods.length), 1)[0], b = pick(r, mods), units = {};
         deck.forEach(function (id) { units[id] = { lv: RANKED.lv, evo: RANKED.evo, branch: r() < 0.5 ? 'A' : 'B' }; });
-        return { deck: deck, units: units, dish: pick(r, D.DISH_IDS), ability: pick(r, D.ABILITY_IDS), modifiers: [a, b], dishLv: RANKED.dishLv, parts: {} };
+        const dish = pick(r, D.DISH_IDS), ability = pick(r, D.ABILITY_IDS);
+        return { deck: deck, units: units, dish: dish, dish2: pick(r, D.DISH_IDS.filter(function (id) { return id !== dish; })), ability: ability, modifiers: [a, b], dishLv: RANKED.dishLv, dishLv2: RANKED.dishLv, parts: {} };
+    }
+    /** เครื่องมือในศึกเปิดทีละอย่าง (ด่านที่เริ่มใช้ได้) · โหมดอื่นเปิดหมด · อัปเกรดรถเข็นมีตั้งแต่ 1-1 */
+    const TOOL_STAGE = { swap: '1-5' };
+    function toolsOf(stage) {
+        const out = {}; Object.keys(TOOL_STAGE).forEach(function (k) { out[k] = !stage || stage.hard || stage.index >= STAGES.findIndex(function (s) { return s.id === TOOL_STAGE[k]; }); });
+        return out;
     }
     function dailyRound(seed, n, hash) {
         const r = rng(hash(seed + '|round|' + n));
@@ -188,5 +195,5 @@
     /** โหมดจัดอันดับ: ทุกคนใช้ได้ทุกตัว เลเวลเท่ากันหมด */
     const RANKED = { lv: 5, evo: 2, dishLv: 3 };
 
-    return { DISTRICTS, STAGES, K, getStage, parse, towerFloor, dailySetup, dailyRound, TOWER, DAILY, TOWER_MAX, DAILY_ROUNDS, RANKED, PRICE };
+    return { DISTRICTS, STAGES, K, TOOL_STAGE, toolsOf, getStage, parse, towerFloor, dailySetup, dailyRound, TOWER, DAILY, TOWER_MAX, DAILY_ROUNDS, RANKED, PRICE };
 });

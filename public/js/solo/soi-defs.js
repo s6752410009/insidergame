@@ -300,6 +300,8 @@
         durian: { id: 'durian', title: 'ทุเรียน', el: 'spicy', status: 'fear', dur: 44, dmg: 47, radius: 58, unlock: 26, desc: 'กลัวจนวิ่งหนี' }
     };
     const DISH_IDS = Object.keys(DISHES);
+    /** จานที่ยิงต่อกันแล้วเกิดคอมโบ เรียงจากแนะนำที่สุด */
+    const DISH_MATES = { chilli: ['ice', 'fishsauce', 'sticky'], ice: ['lime', 'chilli'], sticky: ['chilli', 'durian'], fishsauce: ['chilli'], lime: ['ice'], durian: ['sticky'] };
     const DISH_LEVEL_MAX = 5, DISH_PRICES = [60, 110, 180, 280];
     const SHOT = { max: 3, start: 1, reload: 120 }; // กระสุน 1 นัดทุก 6 วินาที
 
@@ -433,7 +435,7 @@
 
     return {
         HZ, FIELD, ROOF_Y, AIR_Y, ELEMENTS, ELEMENT_IDS, ROLES, STATUSES, COMBOS, CLANS, UNITS: U, UNIT_IDS, SLOTS, MINIONS, LEVEL_MAX, EVO1_LEVEL, EVO2_LEVEL,
-        LEVEL_STEP, EVO_STAT, LEVEL_PRICES, EVO1_PRICE, EVO2_PRICE, BRANCH_SWAP_PRICE, FAMILIES, ENEMIES: E, ENEMY_IDS, BOSSES: B, BOSS_IDS, AIM, DISHES, DISH_IDS,
+        LEVEL_STEP, EVO_STAT, LEVEL_PRICES, EVO1_PRICE, EVO2_PRICE, BRANCH_SWAP_PRICE, FAMILIES, ENEMIES: E, ENEMY_IDS, BOSSES: B, BOSS_IDS, AIM, DISHES, DISH_IDS, DISH_MATES,
         DISH_LEVEL_MAX, DISH_PRICES, SHOT, ABILITIES, ABILITY_IDS, ORDERS, ORDER, ORDER_CD, WALLET, RAGE_MAX, PARTS, PART_IDS, PART_PRICES, RELICS: R, RELIC_IDS,
         CART, CART_FIX, CART_GUN, MODIFIERS, MODIFIER_IDS, TWISTS, DECK_SIZE: 6, STAGES_PER_DISTRICT: 10
     };

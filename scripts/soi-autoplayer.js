@@ -45,7 +45,8 @@ function loadout(st, over) {
     const units = {};
     deck.forEach((id, i) => { units[id] = { lv: hard ? 10 : e.lv, evo: hard ? 2 : e.evo, branch: (hard ? 2 : e.evo) >= 2 ? (o.branches && o.branches[id]) || (rec.branches && rec.branches[id]) || 'A' : null }; });
     const parts = {}; D.PART_IDS.forEach(id => { parts[id] = hard ? 3 : e.part; });
-    return { mode: cfg.mode, stageId: st.id, deck, units, parts, dish: o.dish || rec.dish || bestDish(st, e.dishes), ability: o.ability || rec.ability || 'airhorn', dishLv: hard ? 5 : e.dishLv, off: o.off };
+    const dish = o.dish || rec.dish || bestDish(st, e.dishes), mate = D.DISH_MATES[dish].concat(e.dishes).filter(d => d !== dish && e.dishes.includes(d))[0];
+    return { mode: cfg.mode, stageId: st.id, deck, units, parts, dish, dish2: o.dish2 || rec.dish2 || mate, dishLv2: hard ? 5 : e.dishLv, ability: o.ability || rec.ability || 'airhorn', dishLv: hard ? 5 : e.dishLv, off: o.off };
 }
 
 /** สำรับหอคอย (ของผู้เล่นปลายเกม) / รายวัน (แจกให้ทุกคนเหมือนกัน) */
@@ -53,7 +54,7 @@ const TOWER_DECKS = [['goat', 'otter', 'macaque', 'cat', 'turtle', 'cobra'], ['d
 function ranked(mode, seed, i) {
     if (mode === 'daily') { const d = S.dailySetup(seed, C.hashString(seed)); return Object.assign({ mode, seed }, d); }
     const deck = TOWER_DECKS[(i || 0) % TOWER_DECKS.length], units = {}; deck.forEach((id, k) => { units[id] = { lv: 5, evo: 2, branch: (k + (i || 0)) % 2 ? 'A' : 'B' }; });
-    return { mode, seed, deck, units, dish: D.DISH_IDS[(i || 0) % 6], ability: D.ABILITY_IDS[(i || 0) % 6], dishLv: 3, parts: {} };
+    return { mode, seed, deck, units, dish: D.DISH_IDS[(i || 0) % 6], dish2: D.DISH_MATES[D.DISH_IDS[(i || 0) % 6]][0], dishLv2: 3, ability: D.ABILITY_IDS[(i || 0) % 6], dishLv: 3, parts: {} };
 }
 
 // ---------- โปรไฟล์ ----------
@@ -65,7 +66,7 @@ const PROFILES = {
     /** ไม่ใช้เลน คำสั่ง ปืนใหญ่ แต่ส่งตัวเก่งเท่าผู้เล่นเก่ง */
     plain: seed => A.createBot({ seed, lanes: false, orders: false, cannon: false }),
     nolanes: seed => A.createBot({ seed, lanes: false }), noorders: seed => A.createBot({ seed, orders: false }), nocannon: seed => A.createBot({ seed, cannon: false }),
-    noup: seed => A.createBot({ seed, upgrade: false }), greedup: seed => A.createBot({ seed, greedUp: true }),
+    noswap: seed => A.createBot({ seed, swap: false }), noup: seed => A.createBot({ seed, upgrade: false }), greedup: seed => A.createBot({ seed, greedUp: true }),
     x1: seed => A.createBot({ seed, fore: false }), x2: seed => A.createBot({ seed, smart: false }), x3: seed => A.createBot({ seed, counter: false }), x4: seed => A.createBot({ seed, every: 18, jitter: 16 }),
     /** รัวใบถูกสุด / รัวทุกใบที่ซื้อไหว / ตัวเดียวล้วน — สลับเลนไปเรื่อย ยิงปืนมั่ว */
     cheapest: () => spam(g => [g.deck.map((c, i) => i).sort((a, b) => C.cost(g, a) - C.cost(g, b) || a - b)[0]]),
@@ -103,7 +104,7 @@ function clumsyKit(cfg, i) {
     const st = S.getStage(cfg.stageId, cfg.mode === 'hard'); if (!st || st.kit) return cfg;
     const pool = (st.hard ? D.UNIT_IDS : P.unitsBefore(st.index)).filter(u => !cfg.deck.includes(u)), h = C.hashString('ck' + st.id + i), deck = cfg.deck.slice(), any = deck[0], units = Object.assign({}, cfg.units), dishes = P.expected(st.hard ? 50 : st.index).dishes;
     for (let n = 0; n < 2 && pool.length; n++) { const u = pool.splice((h >>> (n * 5)) % pool.length, 1)[0]; if (deck.length < 6) deck.push(u); else deck[(h >>> (n * 3 + 2)) % 6] = u; units[u] = Object.assign({}, cfg.units[any]); }
-    return Object.assign({}, cfg, { deck: deck.filter((u, k) => deck.indexOf(u) === k), units, dish: dishes[(h >>> 9) % dishes.length] });
+    return Object.assign({}, cfg, { deck: deck.filter((u, k) => deck.indexOf(u) === k), units, dish: dishes[(h >>> 9) % dishes.length], dish2: undefined });
 }
 function trial(cfg, profile, seeds, tag) {
     const o = { wins: 0, n: seeds, stars: 0, three: 0, goals: [0, 0, 0], margin: 0, sec: 0, cart: 0 };
