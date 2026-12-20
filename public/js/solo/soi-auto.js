@@ -11,7 +11,7 @@
 })(typeof self !== 'undefined' ? self : this, function (D, C, S) {
     'use strict';
     const HZ = C.HZ, abs = Math.abs, max = Math.max, min = Math.min;
-    const EXPERT = { every: 6, jitter: 3, delay: 5, slip: 0, aim: 0, notice: 1, lanes: true, orders: true, cannon: true, ability: true, upgrade: true, counter: true };
+    const EXPERT = { every: 6, jitter: 3, delay: 5, slip: 0, aim: 0, notice: 1, lanes: true, orders: true, cannon: true, ability: true, upgrade: true, counter: true, swap: true };
 
     // น้ำหนักการตัดสินใจ · หาจาก scripts/soi-autoplayer.js learn
     const W = { fore: 0.11, el: 0.576, aa: 0.48, lack: 0.9, bare: 0.6, splash: 0.08, costExp: 0.25, dangerExp: 0.15, waitMax: 16, waitCost: 0.03, rnd: 0.2, upNeed: 180, saveNeed: 7, dangerR: 1.1, dangerX: 151, charge: 1.5, retreat: 0.55, hold: 0.51, hurt: 0.5, shot0: 0.9, shot1: 1.4, shot2: 5, needK: 1.15, ordGap: 30, smart: 0, div: 1 };
@@ -85,12 +85,13 @@
 
         // ---------- ปืนใหญ่ ----------
         function shot(g) {
-            const boss = g.B.filter(function (b) { return b.boss; })[0], dish = g.dish, R = dish.radius * g.m.shellRadius;
+            const boss = g.B.filter(function (b) { return b.boss; })[0]; let pick = g.dishI;
             if (boss && boss.T.id === 'cable' && boss.phase >= 1 && g.shots < 2 && !g.teles.some(function (t) { return t.kind === 'overload'; })) return false;
-            let best = null, score = g.shots >= g.shotMax ? w.shot0 : g.shots === 2 ? w.shot1 : w.shot2;
+            let best = null, score = g.shots >= g.shotMax ? w.shot0 : g.shots >= 2 ? w.shot1 : w.shot2;
             const spots = g.B.filter(function (u) { return !u.under && !u.fort; });
-            for (let i = 0; i < spots.length; i++) {
-                const c = spots[i]; let s = 0;
+            const pair = o.swap && g.dishes.length > 1 && D.DISH_MATES[g.dishes[0].dish.id].indexOf(g.dishes[1].dish.id) >= 0;
+            for (let d = 0; d < (o.swap ? g.dishes.length : 1); d++) for (let i = 0; i < spots.length; i++) {
+                const k = o.swap ? d : g.dishI, dish = g.dishes[k].dish, R = dish.radius * g.m.shellRadius, c = spots[i]; let s = 0;
                 for (let j = 0; j < spots.length; j++) {
                     const u = spots[j]; if (u.lane !== c.lane || abs(u.x - c.x) > R) continue;
                     let v = min(1.6, 0.55 + u.maxHp / (260 * g.kHp)) * C.elemMult(dish.el, u.el);
@@ -99,12 +100,15 @@
                     if (dish.status === 'wet' && u.chill > 0) v *= 1.8;
                     if (dish.status === 'fear' && u.root > 0 || dish.status === 'root' && u.fear > 0) v *= 1.6;
                     if (dish.status === 'sauce' && u.armour > 5) v *= 1.6;
+                    if ((dish.status === 'sauce' || dish.status === 'root') && u.burn > 0) v *= 1.7;
+                    if (pair && g.shots > 1 && u.maxHp > 90 * g.kHp) v *= 1.25; // มีนัดต่อให้คอมโบ
                     if (u.type === 'bomber' && g.A.every(function (a) { return a.lane !== u.lane || abs(a.x - u.x) > 90; })) v += 0.7;
                     if (u.x < g.cartX + 260) v *= 1.35;
                     if (u.boss) v += g.teles.some(function (t) { return t.src === u.id; }) ? 1 : 0.5;
                     s += v;
                 }
-                if (s > score) { score = s; best = c; }
+                if (k !== g.dishI) s *= 0.97;
+                if (s > score) { score = s; best = c; pick = k; }
             }
             const ro = g.teles.filter(function (t) { return t.kind === 'roar' && !t.cut && t.t > 24 && t.n - t.t >= o.delay; })[0];
             if (ro && g.A.filter(function (u) { return u.x > ro.x0; }).length >= 2) { const b = C.solveAim(g, 0, C.FIELD - 20) || C.solveAim(g, 0, C.FIELD - 70); if (b && b.n + o.delay < ro.t) return say(g, 'fire', C.encodeFire(b.angle, b.power)); }
@@ -114,6 +118,7 @@
             if (!a) return false;
             if (lead) a = C.solveAim(g, back ? 0 : best.lane, best.x + lead * (o.delay + a.n), back) || a;
             let p = a.power; if (o.aim) p = max(20, min(100, p + Math.round((rand() * 2 - 1) * o.aim)));
+            if (pick !== g.dishI) say(g, 'swap', 0);
             return say(g, 'fire', C.encodeFire(a.angle, p, back));
         }
 

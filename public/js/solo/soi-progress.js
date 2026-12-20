@@ -38,7 +38,7 @@
         const out = {
             v: 1, plays: int(d.plays), coins: int(d.coins), coinsEarned: int(d.coinsEarned), coinDay: obj(d.coinDay),
             stages: {}, hard: {}, totalStars: 0, hardStars: 0, stagesWon: 0, hardWon: 0, units: {}, parts: {}, dishes: {},
-            deck: [], dish: own(D.DISHES, d.dish) ? d.dish : 'chilli', ability: own(D.ABILITIES, d.ability) ? d.ability : 'airhorn',
+            deck: [], dish: own(D.DISHES, d.dish) ? d.dish : 'chilli', dish2: own(D.DISHES, d.dish2) ? d.dish2 : null, ability: own(D.ABILITIES, d.ability) ? d.ability : 'airhorn',
             tower: Object.assign({ best: 0, bestFloor: 0, plays: 0 }, obj(d.tower)),
             daily: Object.assign({ lastDate: null, streak: 0, bestStreak: 0, open: null, last: null, best: 0 }, obj(d.daily)),
             missions: obj(d.missions), missionsDone: int(d.missionsDone), totals: {}, kinds: obj(d.kinds), foes: obj(d.foes), bosses: obj(d.bosses), relics: obj(d.relics), used: obj(d.used), abilityUsed: obj(d.abilityUsed), dishUsed: obj(d.dishUsed),
@@ -66,6 +66,7 @@
         out.deck = Array.isArray(d.deck) ? d.deck.filter(function (id, i) { return own(out.units, id) && d.deck.indexOf(id) === i; }).slice(0, D.DECK_SIZE) : [];
         if (!out.deck.length) out.deck = START_UNITS.slice();
         if (!dishUnlocked(out, out.dish)) out.dish = 'chilli';
+        if (!dishUnlocked(out, out.dish2) || out.dish2 === out.dish) out.dish2 = secondDish(out);
         if (!abilityUnlocked(out, out.ability)) out.ability = 'airhorn';
         return out;
     }
@@ -79,6 +80,8 @@
         return data.totalStars >= dist.need && (!prev || won(data, prev.id));
     }
     function dishUnlocked(data, id) { return own(D.DISHES, id) && data.stagesWon >= D.DISHES[id].unlock; }
+    /** เซฟเก่ามีจานเดียว: จานที่สอง = จานที่ปลดล็อกแล้วซึ่งต่างจากจานแรก (เลือกอันที่คอมโบกันได้ก่อน) */
+    function secondDish(data) { const open = D.DISH_IDS.filter(function (id) { return id !== data.dish && dishUnlocked(data, id); }), mate = D.DISH_MATES[data.dish]; return mate.filter(function (id) { return open.indexOf(id) >= 0; })[0] || open[0] || null; }
     function abilityUnlocked(data, id) { return own(D.ABILITIES, id) && data.stagesWon >= D.ABILITIES[id].unlock; }
     /** 'owned' | 'buy' (ซื้อได้) | 'locked' */
     function unitState(data, id) { return data.units[id] ? 'owned' : UNLOCK[id] && UNLOCK[id].price && won(data, UNLOCK[id].stage) ? 'buy' : 'locked'; }
@@ -139,24 +142,27 @@
     function equip(prev, body) {
         const data = normalize(prev), no = function (e) { return { ok: false, error: e, data: data }; };
         if (body.deck !== undefined) { if (deckError(data, body.deck)) return no('จัดสำรับไม่ถูกต้อง'); data.deck = body.deck.slice(); }
-        if (body.dish !== undefined) { if (!dishUnlocked(data, body.dish)) return no('ยังไม่ปลดล็อกจานนี้'); data.dish = body.dish; }
+        if (body.dish !== undefined) { if (!dishUnlocked(data, body.dish)) return no('ยังไม่ปลดล็อกจานนี้'); if (body.dish === data.dish2) data.dish2 = data.dish; data.dish = body.dish; }
+        if (body.dish2 !== undefined) { if (!dishUnlocked(data, body.dish2)) return no('ยังไม่ปลดล็อกจานนี้'); if (body.dish2 === data.dish) { if (!data.dish2) return no('ต้องเป็นคนละจานกัน'); data.dish = data.dish2; } data.dish2 = body.dish2; }
+        if (!data.dish2 || data.dish2 === data.dish) data.dish2 = secondDish(data);
         if (body.ability !== undefined) { if (!abilityUnlocked(data, body.ability)) return no('ยังไม่ปลดล็อกท่านี้'); data.ability = body.ability; }
         return { ok: true, data: data };
     }
     /**
      * ประกอบ cfg ของรอบเล่นจากข้อมูลผู้เล่น (ใช้ทั้งหน้าเว็บและ server)
-     * req = { mode, stageId, seed, deck, dish, ability, branches?, units?, parts?, dishLv? } · ค่าเลเวลที่ส่งมาต้องไม่เกินที่มีจริง (อัปเกรดระหว่างส่งผลได้)
+     * req = { mode, stageId, seed, deck, dish, dish2?, ability, branches?, units?, parts?, dishLv?, dishLv2? } · ค่าเลเวลที่ส่งมาต้องไม่เกินที่มีจริง (อัปเกรดระหว่างส่งผลได้)
      * คืน { run } หรือ { error }
      */
     function buildRun(data, req, dailySetup) {
-        const run = { mode: req.mode, stageId: req.stageId, seed: req.seed, deck: req.deck, dish: req.dish, ability: req.ability, units: {}, parts: {}, dishLv: 1 };
+        const run = { mode: req.mode, stageId: req.stageId, seed: req.seed, deck: req.deck, dish: req.dish, ability: req.ability, units: {}, parts: {}, dishLv: 1 }, two = req.dish2 !== undefined && req.dish2 !== null;
         const bad = function (e) { return { error: e }; };
-        if (req.mode === 'daily') { Object.assign(run, { deck: dailySetup.deck, dish: dailySetup.dish, ability: dailySetup.ability, units: dailySetup.units, dishLv: dailySetup.dishLv, stageId: undefined }); return { run: run }; }
+        if (req.mode === 'daily') { Object.assign(run, { deck: dailySetup.deck, dish: dailySetup.dish, ability: dailySetup.ability, units: dailySetup.units, dishLv: dailySetup.dishLv, dish2: dailySetup.dish2, dishLv2: dailySetup.dishLv2, stageId: undefined }); return { run: run }; }
         if (!Array.isArray(run.deck)) return bad('จัดสำรับไม่ถูกต้อง');
         if (req.mode === 'tower') {
             const br = obj(req.branches), cl = obj(req.units);
             if (run.deck.length !== D.DECK_SIZE || run.deck.some(function (id, i) { return !own(D.UNITS, id) || run.deck.indexOf(id) !== i; }) || !own(D.DISHES, run.dish) || !own(D.ABILITIES, run.ability)) return bad('จัดสำรับไม่ถูกต้อง');
             run.deck.forEach(function (id) { const b = own(br, id) ? br[id] : own(cl, id) && cl[id] ? cl[id].branch : 'A'; run.units[id] = { lv: S.RANKED.lv, evo: S.RANKED.evo, branch: b === 'B' ? 'B' : 'A' }; });
+            if (two) { if (!own(D.DISHES, req.dish2) || req.dish2 === run.dish) return bad('จานที่สองไม่ถูกต้อง'); run.dish2 = req.dish2; run.dishLv2 = S.RANKED.dishLv; }
             run.dishLv = S.RANKED.dishLv; run.stageId = undefined;
             return { run: run };
         }
@@ -181,6 +187,12 @@
         const dl = req.dishLv === undefined ? data.dishes[run.dish] : req.dishLv;
         if (!Number.isInteger(dl) || dl < 1 || dl > data.dishes[run.dish]) return bad('สูตรจานไม่ถูกต้อง');
         run.dishLv = dl;
+        if (two && S.toolsOf(st).swap) { // ด่านที่ยังไม่เปิดให้สลับ = ไม่สนจานที่สอง
+            if (!dishUnlocked(data, req.dish2) || req.dish2 === run.dish) return bad('จานที่สองไม่ถูกต้อง');
+            const d2 = req.dishLv2 === undefined ? data.dishes[req.dish2] : req.dishLv2;
+            if (!Number.isInteger(d2) || d2 < 1 || d2 > data.dishes[req.dish2]) return bad('สูตรจานไม่ถูกต้อง');
+            run.dish2 = req.dish2; run.dishLv2 = d2;
+        }
         return { run: run };
     }
 
@@ -258,7 +270,7 @@
         Object.keys(s.bosses).forEach(function (k) { if (own(D.BOSSES, k)) data.bosses[k] = int(data.bosses[k]) + 1; });
         Object.keys(s.byUnit).forEach(function (k) { if (own(D.UNITS, k)) data.used[k] = int(data.used[k]) + s.byUnit[k].n; });
         r.relics.forEach(function (id) { data.relics[id] = 1; });
-        data.dishUsed[r.dish] = 1; if (s.abilities) data.abilityUsed[r.ability] = 1;
+        data.dishUsed[r.dish] = 1; if (s.swaps) r.dishes.forEach(function (id) { data.dishUsed[id] = 1; }); if (s.abilities) data.abilityUsed[r.ability] = 1;
         const unlockedBefore = data.units;
         let first = 0, repeat = 0;
         if (r.mode === 'campaign' || r.mode === 'hard') {
@@ -304,5 +316,5 @@
     }
     function liveStreak(data, today) { const d = data && data.daily; return d && (d.lastDate === today || d.lastDate === shiftDate(today, -1)) ? d.streak : 0; }
 
-    return { COINS, UNLOCKS, UNLOCK, START_UNITS, ACHIEVEMENTS, MISSIONS, missionsFor, missionList, bangkokDate, shiftDate, dateFromDailySeed, normalize, isUnlocked, dishUnlocked, abilityUnlocked, unitState, buy, equip, buildRun, expected, coinsBefore, unitsBefore, mergeRun, liveStreak, hash };
+    return { COINS, UNLOCKS, UNLOCK, START_UNITS, ACHIEVEMENTS, MISSIONS, missionsFor, missionList, bangkokDate, shiftDate, dateFromDailySeed, normalize, isUnlocked, dishUnlocked, secondDish, abilityUnlocked, unitState, buy, equip, buildRun, expected, coinsBefore, unitsBefore, mergeRun, liveStreak, hash };
 });

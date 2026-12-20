@@ -1,7 +1,7 @@
 /**
  * ศึกปากซอย (solo) — server ตัดสินผลเอง
  *
- * client ส่ง { runId, mode, stageId, seed, deck, dish, dishLv, ability, units, parts, log:[[tick, action, arg], ...] }
+ * client ส่ง { runId, mode, stageId, seed, deck, dish, dishLv, dish2, dishLv2, ability, units, parts, log:[[tick, action, arg], ...] }
  * verifyResult() เล่นซ้ำทั้งรอบแบบแบ่งช่วงสั้นๆ (ไม่บล็อก event loop) แล้ว recordResult() รวมผลลงสถิติ
  * ดาว/คะแนน/เหรียญที่ client ส่งมาไม่ถูกใช้เลย · เลเวลที่อ้างต้องไม่เกินที่มีจริง
  */
@@ -199,7 +199,7 @@ function registerRoutes(router, helpers) {
         const open = data && data.daily.open && data.daily.open.date === date ? data.daily.open : null;
         const last = data && data.daily.last && data.daily.last.date === date ? data.daily.last : null;
         // seed ออกให้ตอน /daily/start เท่านั้น (ไม่งั้นซ้อมก่อนเริ่มรอบจัดอันดับได้) · สำรับกับกติกาดูก่อนได้
-        return { date, seed: last ? seed : null, deck: setup.deck, units: setup.units, dish: setup.dish, dishLv: setup.dishLv, ability: setup.ability, modifiers: setup.modifiers, rounds: S.DAILY_ROUNDS, started: Boolean(open), closed: Boolean(last), rankedRunId: open ? open.runId : null, openAgeMs: open ? now.getTime() - open.at : 0, startRetryMs: START_RETRY_MS, result: last, streak: data ? P.liveStreak(data, date) : 0 };
+        return { date, seed: last ? seed : null, deck: setup.deck, units: setup.units, dish: setup.dish, dishLv: setup.dishLv, dish2: setup.dish2, dishLv2: setup.dishLv2, ability: setup.ability, modifiers: setup.modifiers, rounds: S.DAILY_ROUNDS, started: Boolean(open), closed: Boolean(last), rankedRunId: open ? open.runId : null, openAgeMs: open ? now.getTime() - open.at : 0, startRetryMs: START_RETRY_MS, result: last, streak: data ? P.liveStreak(data, date) : 0 };
     }
 
     router.get('/state', (req, res) => {

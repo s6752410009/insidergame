@@ -19,7 +19,8 @@
     const FOE_X = FIELD - 36, ROOF_X0 = 70, ROOF_X1 = 960;
     const MAX_OURS = 18, MAX_FOES = 34, MAX_ACTIONS = 5500, BURST = 12;
     const MAX_TICKS = { campaign: 6 * 60 * HZ, hard: 6 * 60 * HZ, daily: 16 * 60 * HZ, tower: 45 * 60 * HZ };
-    const ACTIONS = { deploy: 0, upgrade: 1, fire: 2, order: 3, ability: 4, relic: 5, end: 6, dbgMoney: 90, dbgKill: 91, dbgSpawn: 92, dbgSkip: 93, dbgFreeze: 94, dbgBoss: 95, dbgRelic: 96, dbgWin: 97 };
+    const ACTIONS = { deploy: 0, upgrade: 1, fire: 2, order: 3, ability: 4, relic: 5, end: 6, swap: 7, dbgMoney: 90, dbgKill: 91, dbgSpawn: 92, dbgSkip: 93, dbgFreeze: 94, dbgBoss: 95, dbgRelic: 96, dbgWin: 97 };
+    const LAST_ACTION = 7; // คำสั่งของผู้เล่น 0..นี้ · 90 ขึ้นไป = แอดมินทดสอบ
     const REAR = 2; // เลนพิเศษตอนโดนล้อม: ลงถนนแล้วหันหลัง
     const BACKFIRE = 1000000;
     const BAD = { burn: 1, chill: 1, root: 1, stun: 1, fear: 1, sauce: 1, wet: 1, poison: 1 };
@@ -79,7 +80,7 @@
             spawnI: 0, loopN: 0, baseStage: 0, bossesLeft: 0, waiting: [], altLane: 0,
             events: [], queued: [], inStep: false, log: [], rs: { a: h }, rb: { a: (h ^ 0x9E3779B9) >>> 0 },
             stats: {
-                deployed: 0, lost: 0, killed: 0, combos: 0, kinds: {}, shots: 0, shellHits: 0, stolen: 0, recovered: 0, orders: 0, trainKills: 0, avengers: 0, maxField: 0, spent: 0, upgrades: 0,
+                deployed: 0, lost: 0, killed: 0, combos: 0, kinds: {}, shots: 0, shellHits: 0, stolen: 0, recovered: 0, orders: 0, trainKills: 0, avengers: 0, maxField: 0, spent: 0, upgrades: 0, swaps: 0,
                 cartHits: 0, staggers: 0, dodged: 0, abilities: 0, byUnit: {}, byFoe: {}, bosses: {}, families: {}, healed: 0, climbs: 0, interrupts: 0
             }
         };
@@ -99,8 +100,10 @@
         const clans = {};
         g.deck.forEach(function (c) { if (!g.off['clan']) clans[c.T.clan] = (clans[c.T.clan] || 0) + 1; });
         Object.keys(D.CLANS).forEach(function (k) { const n = clans[k] || 0; g.syn[k] = n >= 4 && !g.off[k + '4'] ? 4 : n >= 2 && !g.off[k + '2'] ? 2 : 0; });
-        g.dish = D.DISHES[cfg.dish] || D.DISHES.chilli;
-        g.dishLv = max(1, cfg.dishLv | 0);
+        g.tools = S.toolsOf(mode === 'campaign' ? S.getStage(cfg.stageId) : null);
+        g.dishes = [{ dish: D.DISHES[cfg.dish] || D.DISHES.chilli, lv: max(1, cfg.dishLv | 0) }];
+        if (g.tools.swap && !g.off.swap && own(D.DISHES, cfg.dish2) && cfg.dish2 !== g.dishes[0].dish.id) g.dishes.push({ dish: D.DISHES[cfg.dish2], lv: max(1, cfg.dishLv2 | 0) });
+        useDish(g, 0);
         g.ability = D.ABILITIES[cfg.ability] || D.ABILITIES.airhorn;
         recalcMods(g);
         g.cartMax = Math.round(1000 * g.pow * (1 + g.parts.wheel * D.PARTS.wheel.step));
@@ -109,6 +112,13 @@
         if (!first) throw new Error('unknown stage');
         startStage(g, first);
         return g;
+    }
+    /** จานที่ถืออยู่: g.dish / g.dishLv / g.dishI · สลับแล้วกระสุนและเวลาเติมไม่เปลี่ยน */
+    function useDish(g, i) { g.dishI = i; g.dish = g.dishes[i].dish; g.dishLv = g.dishes[i].lv; }
+    function swapDish(g) {
+        if (g.dishes.length < 2) return false;
+        useDish(g, 1 - g.dishI); g.stats.swaps++; emit(g, { t: 'swap', dish: g.dish.id, index: g.dishI });
+        return true;
     }
     // ---------- เลเวลรถเข็นในศึก ----------
     /** g.wallet = เลเวล - 1 · เลือด/เติมกระสุน/ปืนข้าง มาจาก D.CART */
@@ -1100,12 +1110,12 @@
             let lane = flyShell(g, s);
             for (let j = 0; j < g.stalls.length; j++) if (s.y < 70 && s.vy < 0 && abs(s.x - g.stalls[j].x) < 34) { emit(g, { t: 'blocked', x: s.x, lane: 0 }); lane = -2; }
             if (lane === -1) { L[k++] = s; continue; }
-            if (lane >= 0) splat(g, lane, s.x, 1, true);
+            if (lane >= 0) splat(g, lane, s.x, 1, true, g.dishes[s.slot]);
         }
         L.length = k;
     }
-    function splat(g, lane, x, pow, cannon) {
-        const d = g.dish, lv = 1 + (g.dishLv - 1) * 0.12, r = d.radius * (cannon ? g.m.shellRadius : 0.8) * (1 + (g.dishLv - 1) * 0.04);
+    function splat(g, lane, x, pow, cannon, from) { // from = จานที่ยิงออกไป (สลับจานกลางอากาศไม่เปลี่ยนลูกที่ลอยอยู่)
+        const d = from ? from.dish : g.dish, rank = (from ? from.lv : g.dishLv) - 1, lv = 1 + rank * 0.12, r = d.radius * (cannon ? g.m.shellRadius : 0.8) * (1 + rank * 0.04);
         const dmg = d.dmg * g.pow * lv * pow * (cannon ? g.m.shell * (1 + g.parts.pan * D.PARTS.pan.step) : 1);
         const src = { id: 0, atk: d.dmg * g.pow * lv * pow, side: 0, dead: false, tr: {}, x: x, card: null };
         let n = 0;
@@ -1358,7 +1368,7 @@
         const f = decodeFire(arg);
         if (g.shots < 1 || f.angle < AIM.min || f.angle > AIM.max || (f.angle - AIM.min) % AIM.step || f.power < AIM.powMin || f.power > AIM.powMax || f.back && !g.tw.twoside) return false;
         g.shots--; g.stats.shots++;
-        const s = { id: g.nextId++, x: g.cartX + AIM.muzzleX * (f.back ? -1 : 1), y: AIM.muzzleY, px: g.cartX, py: AIM.muzzleY, vx: 0, vy: 0, dish: g.dish.id };
+        const s = { id: g.nextId++, x: g.cartX + AIM.muzzleX * (f.back ? -1 : 1), y: AIM.muzzleY, px: g.cartX, py: AIM.muzzleY, vx: 0, vy: 0, dish: g.dish.id, slot: g.dishI };
         launch(s, f.angle, f.power, f.back); g.shells.push(s);
         emit(g, { t: 'fire', dish: g.dish.id, angle: f.angle, power: f.power });
         return true;
@@ -1401,6 +1411,7 @@
         else if (code === 4) ok = ability(g);
         else if (code === 5) ok = chooseRelic(g, arg);
         else if (code === 6) { if (g.mode === 'tower' || g.mode === 'daily') { g.offer = null; finish(g, 'lose', 'quit', true); ok = true; } }
+        else if (code === 7) ok = swapDish(g);
         else if (code >= 90) ok = debugAct(g, code, arg);
         if (ok) L.push([g.tick, code, arg]);
         return ok;
@@ -1456,7 +1467,7 @@
         if (g.mode === 'tower') score = g.floorsWon * 1000 + Math.round(win ? 1000 : 900 * progress(g));
         else if (g.mode === 'daily') score = g.roundScore;
         else if (win) score = Math.round(1000 + 1000 * max(0, g.cart) / g.cartMax + max(0, 1200 - g.tick / HZ * 5) + g.stats.combos * 10);
-        return { mode: g.mode, stageId: g.stageId, seed: g.seed, win: win, reason: g.overReason, stars: goals.filter(function (x) { return x.met; }).length, goals: goals, score: score, ticks: g.tick, floors: g.floorsWon, relics: g.relics.slice(), deck: g.deck.map(function (c) { return c.id; }), dish: g.dish.id, ability: g.ability.id, cartPct: floor(100 * max(0, g.cart) / g.cartMax), stats: g.stats, debug: g.debug };
+        return { mode: g.mode, stageId: g.stageId, seed: g.seed, win: win, reason: g.overReason, stars: goals.filter(function (x) { return x.met; }).length, goals: goals, score: score, ticks: g.tick, floors: g.floorsWon, relics: g.relics.slice(), deck: g.deck.map(function (c) { return c.id; }), dish: g.dishes[0].dish.id, dishes: g.dishes.map(function (d) { return d.dish.id; }), ability: g.ability.id, cartPct: floor(100 * max(0, g.cart) / g.cartMax), stats: g.stats, debug: g.debug };
     }
 
     // ---------- เล่นซ้ำ / ตรวจ ----------
@@ -1470,19 +1481,20 @@
         if (run.mode === 'campaign' || run.mode === 'hard') { if (typeof run.stageId !== 'string' || !S.getStage(run.stageId)) return 'stage'; } else if (run.stageId !== undefined && run.stageId !== null) return 'stage';
         if (!Array.isArray(run.deck) || run.deck.length < 1 || run.deck.length > D.DECK_SIZE || run.deck.some(function (id, i) { return !own(D.UNITS, id) || run.deck.indexOf(id) !== i; })) return 'deck';
         if (!own(D.DISHES, run.dish) || !own(D.ABILITIES, run.ability)) return 'kit';
+        if (run.dish2 !== undefined && run.dish2 !== null && (!own(D.DISHES, run.dish2) || run.dish2 === run.dish)) return 'kit';
         if (!Array.isArray(run.log) || run.log.length > MAX_ACTIONS) return 'log';
         let last = 0, debug = false;
         for (let i = 0; i < run.log.length; i++) {
             const a = run.log[i];
             if (!Array.isArray(a) || a.length !== 3 || !Number.isInteger(a[0]) || !Number.isInteger(a[1]) || !Number.isInteger(a[2]) || a[0] < last || a[0] > MAX_TICKS[run.mode] || a[2] < 0 || a[2] > 2e6) return 'log';
             last = a[0];
-            if (a[1] >= 90) debug = true; else if (a[1] < 0 || a[1] > 6) return 'log';
+            if (a[1] >= 90) debug = true; else if (a[1] < 0 || a[1] > LAST_ACTION) return 'log';
         }
         return debug ? 'debug' : null;
     }
     /** เล่นซ้ำทีละช่วง: run(n) เดินไม่เกิน n tick, คืน true เมื่อเสร็จ · error = เหตุผลที่ log ไม่ตรง */
     function createReplay(run) {
-        const g = createGame({ mode: run.mode, stageId: run.stageId, seed: run.seed, deck: run.deck, dish: run.dish, ability: run.ability, units: run.units, parts: run.parts, dishLv: run.dishLv });
+        const g = createGame({ mode: run.mode, stageId: run.stageId, seed: run.seed, deck: run.deck, dish: run.dish, ability: run.ability, units: run.units, parts: run.parts, dishLv: run.dishLv, dish2: run.dish2, dishLv2: run.dishLv2 });
         const r = { game: g, i: 0, error: null, done: false };
         r.run = function (n) {
             while (n-- > 0 && !r.done) {
@@ -1500,7 +1512,7 @@
     }
     function exportRun(g, runId) {
         const units = {}; g.deck.forEach(function (c) { units[c.id] = { lv: c.lv, evo: c.evo, branch: c.branch }; });
-        return { runId: runId, mode: g.mode, stageId: g.stageId || undefined, seed: g.seed, deck: g.deck.map(function (c) { return c.id; }), dish: g.dish.id, dishLv: g.dishLv, ability: g.ability.id, units: units, parts: g.parts, log: g.log };
+        return { runId: runId, mode: g.mode, stageId: g.stageId || undefined, seed: g.seed, deck: g.deck.map(function (c) { return c.id; }), dish: g.dishes[0].dish.id, dishLv: g.dishes[0].lv, dish2: g.dishes[1] ? g.dishes[1].dish.id : undefined, dishLv2: g.dishes[1] ? g.dishes[1].lv : undefined, ability: g.ability.id, units: units, parts: g.parts, log: g.log };
     }
 
     // ---------- ตัวช่วยวาด ----------
@@ -1526,7 +1538,7 @@
         return out;
     }
     function snapshot(g) { // ลายนิ้วมือสถานะ (เทสต์ replay)
-        return JSON.stringify([g.tick, g.money, g.cart, g.cartMax, g.base, g.rage, g.rs.a, g.rb.a, g.units.map(function (u) { return [u.id, u.type, u.lane, u.x, u.hp, u.shield, u.stun, u.burn, u.wind]; }), g.projectiles.length, g.zones.length, g.stats]);
+        return JSON.stringify([g.tick, g.money, g.cart, g.cartMax, g.base, g.rage, g.dishI, g.rs.a, g.rb.a, g.units.map(function (u) { return [u.id, u.type, u.lane, u.x, u.hp, u.shield, u.stun, u.burn, u.wind]; }), g.projectiles.length, g.zones.length, g.stats]);
     }
 
     return {

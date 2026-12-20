@@ -27,7 +27,7 @@
 "3-9": {"deck":["goat","cobra","pigeon","squirrel","crow","rooster"],"dish":"ice","ability":"airhorn","branches":{}},
 "3-10": {"deck":["goat","cobra","cat","otter","macaque","bat"],"dish":"fishsauce","ability":"neon","branches":{},"three":{"deck":["mynah","squirrel","pangolin","betta","buffalo","cobra"],"dish":"lime","ability":"airhorn","branches":{}}},
 "4-1": {"deck":["goat","macaque","turtle","otter","cat","oxcart"],"dish":"sticky","ability":"airhorn","branches":{}},
-"4-2": {"deck":["mynah","cobra","monitor","buffalo","dog","betta"],"dish":"chilli","ability":"neon","branches":{}},
+"4-2": {"deck":["mynah","cobra","monitor","buffalo","dog","betta"],"dish":"chilli","ability":"neon","branches":{},"dish2":"durian"},
 "4-3": {"deck":["hornbill","frog","crow","macaque","gecko","civet"],"dish":"ice","ability":"feast","branches":{},"three":{"deck":["hornbill","frog","crow","macaque","elephant","civet"],"dish":"ice","ability":"feast","branches":{}}},
 "4-4": {"deck":["mynah","cobra","hornbill","pangolin","cat","betta"],"dish":"lime","ability":"neon","branches":{},"three":{"deck":["mynah","frog","hornbill","pangolin","cat","elephant"],"dish":"ice","ability":"neon","branches":{}}},
 "4-5": {"deck":["betta","macaque","dog","otter","mongoose","pigeon"],"dish":"sticky","ability":"feast","branches":{}},
