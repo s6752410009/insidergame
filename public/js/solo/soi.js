@@ -58,17 +58,17 @@
 
     // ---------- แผนที่ ----------
     let dist = 0, hard = false;
-    const open = (d, id, h) => P.isUnlocked(d, id, h);
+    const open = (d, id, h) => P.isUnlocked(d, id, h), shut = (d, z) => !d.openAll && d.totalStars < z.need;
     function nextStage(d) { return S.STAGES.find(s => open(d, s.id, false) && !(d.stages[s.id] && d.stages[s.id].wins)) || null; }
     function mapTab(el, d) {
         if (!dist) { const n = nextStage(d); dist = n ? n.district : S.DISTRICTS.length; }
         const z = S.DISTRICTS[dist - 1], list = S.STAGES.filter(s => s.district === dist), table = hard ? d.hard : d.stages, got = list.reduce((a, s) => a + ((table[s.id] || {}).stars || 0), 0), hardOpen = open(d, dist + '-1', true); if (hard && !hardOpen) hard = false;
-        const nx = nextStage(d), locked = d.totalStars < z.need, cont = St.hasSavedRun();
+        const nx = nextStage(d), locked = shut(d, z), cont = St.hasSavedRun();
         const focus = hard ? list.find(s => open(d, s.id, true) && !(d.hard[s.id] && d.hard[s.id].wins)) : nx && nx.district === dist ? nx : null;
         el.innerHTML = `<div class="so-hero${hard ? ' is-hard' : ''}">${sceneHtml(z.bg)}<span class="so-herocrew">${d.deck.slice(0, 4).map(id => `<img src="${unitCard(id, d.units[id])}" alt="">`).join('')}</span>
             <div class="so-herotext"><h2>${z.title}</h2><span>${icon('star', 16, 'so-gold')}<b>${got}/30</b></span></div>
             ${hardOpen ? `<div class="so-seg" role="group" aria-label="ความยาก"><button type="button" data-hard="0" aria-pressed="${!hard}">ปกติ</button><button type="button" data-hard="1" aria-pressed="${hard}">${icon('skull', 16)}ยาก</button></div>` : ''}</div>
-        <div class="so-dists" role="group" aria-label="ย่าน">${S.DISTRICTS.map(x => `<button type="button" data-dist="${x.id}" aria-pressed="${x.id === dist}" class="${d.totalStars < x.need ? 'is-locked' : ''}"><b>${x.id}</b><span>${x.title}</span>${d.totalStars < x.need ? `<em>${icon('lock', 12)}${x.need}${icon('star', 12)}</em>` : ''}</button>`).join('')}</div>
+        <div class="so-dists" role="group" aria-label="ย่าน">${S.DISTRICTS.map(x => `<button type="button" data-dist="${x.id}" aria-pressed="${x.id === dist}" class="${shut(d, x) ? 'is-locked' : ''}"><b>${x.id}</b><span>${x.title}</span>${shut(d, x) ? `<em>${icon('lock', 12)}${x.need}${icon('star', 12)}</em>` : ''}</button>`).join('')}</div>
         ${cont ? `<button type="button" class="so-btn so-btn--primary so-btn--xl" data-go="continue">${icon('play', 22)}เล่นต่อจากที่ค้าง</button>` : locked ? `<p class="so-note">${icon('lock', 18)}สะสมอีก ${z.need - d.totalStars} ดาวเพื่อเปิดย่านนี้</p>` : focus ? `<button type="button" class="so-btn so-btn--primary so-btn--xl" data-stage="${focus.id}">${icon('play', 22)}ด่าน ${focus.id} ${focus.title}</button>` : ''}
         <ol class="so-stages">${list.map(s => {
             const r = table[s.id] || {}, ok = open(d, s.id, hard), boss = s.boss ? s.spawns.find(x => D.BOSSES[x.type]) : null, tw = Object.keys(s.tw).find(k => TW[k]);
@@ -96,9 +96,10 @@
         startStage(id, h);
     }
     function startStage(id, h) {
-        const d = St.data(), built = P.buildRun(d, { mode: h ? 'hard' : 'campaign', stageId: id, seed: St.id('run'), deck: d.deck, dish: d.dish, dish2: d.dish2, ability: d.ability });
+        const d = St.data(), req = { mode: h ? 'hard' : 'campaign', stageId: id, seed: St.id('run'), deck: d.deck, dish: d.dish, dish2: d.dish2, ability: d.ability }, built = P.buildRun(d, req);
         if (built.error) { snack(built.error); return; }
-        closeSheet(true); launch(freshGame(built), { runId: St.id('run'), mode: h ? 'hard' : 'campaign', stageId: id }, { title: `${id} ${S.getStage(id).title}` });
+        const game = freshGame(built); if (d.openAll && !St.isReal(id, h, req)) game.debug = true; // ด่าน/ตัวที่ยังไม่ปลดล็อกจริง = รอบทดสอบ ไม่ส่งผล
+        closeSheet(true); launch(game, { runId: St.id('run'), mode: h ? 'hard' : 'campaign', stageId: id }, { title: `${id} ${S.getStage(id).title}` });
     }
     function launch(game, meta, opts) { $('soHub').hidden = true; Play.start(game, meta, opts); }
     function home(forget) { closeSheet(true); Play.exit(forget); $('soHub').hidden = false; render(); }

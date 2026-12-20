@@ -13,6 +13,7 @@
     function nextUnit(d, id) {
         const u = d.units[id];
         if (!u) { const s = P.unitState(d, id); return s === 'buy' ? { kind: 'unit', price: P.UNLOCK[id].price, ok: d.coins >= P.UNLOCK[id].price } : null; }
+        if (u.test) return null; // ตัวทดสอบของแอดมิน
         if (u.evo < 1 && u.lv >= D.EVO1_LEVEL) return { kind: 'evolve', level: 1, price: D.EVO1_PRICE, ok: d.coins >= D.EVO1_PRICE };
         if (u.evo === 1 && u.lv >= D.EVO2_LEVEL) return { kind: 'evolve', level: 2, price: D.EVO2_PRICE, ok: d.coins >= D.EVO2_PRICE };
         if (u.lv >= D.LEVEL_MAX) return null;
@@ -87,7 +88,7 @@
         const skill = (k, on, label) => `<li class="${on ? 'on' : ''}">${icon(on ? 'star' : 'lock', 18, on ? 'so-gold' : '')}<span><b>${T[k].title}</b>${T[k].desc}</span>${label ? `<em>${label}</em>` : ''}</li>`;
         open = { type: 'unit', id };
         const top = keepScroll ? document.getElementById('soSheet').scrollTop : 0;
-        const buy = !n ? (u ? `<p class="so-full">${icon('star', 18, 'so-gold')}เต็มแล้ว</p>` : `<p class="so-full">${icon('lock', 18)}ได้เมื่อผ่านด่าน ${P.UNLOCK[id].stage}</p>`)
+        const buy = !n ? (u ? `<p class="so-full">${icon('star', 18, 'so-gold')}${u.test ? 'ตัวทดสอบ /m' : 'เต็มแล้ว'}</p>` : `<p class="so-full">${icon('lock', 18)}ได้เมื่อผ่านด่าน ${P.UNLOCK[id].stage}</p>`)
             : choose ? `<div class="so-branches">${['A', 'B'].map((k, i) => `<button type="button" data-go="buy" data-kind="evolve" data-id="${id}" data-level="2" data-branch="${k}" ${n.ok ? '' : 'aria-disabled="true"'}><img src="${A.cardUrl(id, k)}" alt=""><b>${T.names[2 + i]}</b><em>${T[k].desc}</em><span class="so-pay">${coin(n.price)}</span></button>`).join('')}</div>`
                 : `<button type="button" class="so-btn so-btn--xl ${n.ok ? 'so-btn--primary' : 'is-short'}" data-go="buy" data-kind="${n.kind}" data-id="${id}" ${n.level ? `data-level="${n.level}"` : ''}>${n.kind === 'unit' ? 'รับเข้าทีม' : n.kind === 'evolve' ? 'วิวัฒนาการ' : 'อัปเกรด'}<span class="so-pay">${coin(n.price)}</span></button>`;
         UI.sheet(`<div class="so-sheethead"><h2><i class="so-el" data-el="${T.el}">${icon(T.el, 15)}</i>${name}</h2><span class="so-wallet">${icon('coin', 18, 'so-gold')}<b>${num(d.coins)}</b></span><button type="button" class="so-iconbtn" data-go="close" aria-label="ปิด">${icon('close', 22)}</button></div>
@@ -148,7 +149,7 @@
     Object.assign(UI.actions, {
         unit: (b, x) => unitSheet(x.id), deck: () => { UI.closeSheet(true); UI.go('crew'); }, crew: () => { const to = UI.canUpgrade(St.data()) || 'crew'; UI.home(false); UI.go(to); },
         async buy(b, x) {
-            const d = St.data(), price = x.kind === 'branch' ? D.BRANCH_SWAP_PRICE : (x.kind === 'part' ? nextPart(d, x.id) : x.kind === 'dish' ? nextDish(d, x.id) : nextUnit(d, x.id) || {}).price;
+            const d = St.data(), price = x.kind === 'branch' ? (d.units[x.id].test ? 0 : D.BRANCH_SWAP_PRICE) : (x.kind === 'part' ? nextPart(d, x.id) : x.kind === 'dish' ? nextDish(d, x.id) : nextUnit(d, x.id) || {}).price;
             if (price > d.coins) { Snd.play('no'); UI.snack(`ขาดอีก ${num(price - d.coins)} เหรียญ`); return; }
             const ok = await send('/buy', { kind: x.kind, id: x.id, level: x.level ? Number(x.level) : undefined, branch: x.branch }, x.kind === 'evolve' ? 'ability' : 'up');
             if (!ok) { redraw(); return; }

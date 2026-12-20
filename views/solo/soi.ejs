@@ -63,6 +63,7 @@
     window.SOI_BOOT = <%- JSON.stringify({
         data: soloData || null,
         playerId: (player && player.playerId) || null,
+        admin: isSiteAdmin ? true : undefined,
         build: typeof buildId !== 'undefined' ? String(buildId) : ''
     }).replace(/</g, '\\u003c') %>;
 </script>

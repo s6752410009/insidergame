@@ -7,7 +7,7 @@
  */
 (function () {
     'use strict';
-    const P = window.SoiProgress, C = window.SoiCore;
+    const P = window.SoiProgress, C = window.SoiCore, D = window.SoiDefs;
     const API = '/api/solo/soi';
     const BOOT = window.SOI_BOOT || {};
     const KEY = { queue: 'soi:queue:v1', base: 'soi:data:v1', run: 'soi:run:v1', prefs: 'soi:prefs:v1', seen: 'soi:seen:v1', start: 'soi:start:v1', tower: 'soi:tower:v1' }, QUEUE_MAX = 100;
@@ -30,11 +30,28 @@
         if (!copied) { save(KEY.base, null); copied = save(KEY.queue, q.length ? q : null); } // ที่เต็ม: ข้อมูลที่ server มีอยู่แล้วลบได้
     }
     /** ข้อมูลที่ใช้แสดง (รวมผลที่ยังไม่ถึง server) */
-    function data() {
+    function real() {
         if (view) return view;
         view = base;
         queue().forEach(it => { if (!view.recent.some(r => r.runId === it.payload.runId)) { try { view = P.mergeRun(view, { runId: it.payload.runId, result: it.result, ranked: it.ranked, date: it.date }, it.at); } catch (e) { /* ข้อมูลเก่าเพี้ยน */ } } });
         return view;
+    }
+    // แอดมินเปิด "ปลดล็อกทุกด่าน" (/m): เห็นทุกอย่างเปิดหมด · ตัวที่ยังไม่มีจริงเป็นตัวทดสอบเลเวลเต็ม จัดทีมเก็บในเครื่อง ไม่ส่ง server
+    let test = load('soi:test:v1', null) || {}, shown = null, shownOf = null;
+    function setTest(next) { test = next; save('soi:test:v1', test); shownOf = null; changed('data'); }
+    function data() {
+        const d = real(); if (!d.debugUnlock || !BOOT.admin) return d;
+        if (shownOf === d) return shown;
+        const units = Object.assign({}, d.units), branches = test.branches || {};
+        D.UNIT_IDS.forEach(id => { if (!units[id]) units[id] = { own: true, lv: D.LEVEL_MAX, evo: 2, branch: branches[id] || 'A', test: true }; });
+        shownOf = d; shown = Object.assign({}, d, { openAll: true, units, dish2: d.dish2 || D.DISH_MATES[d.dish][0] }, test.loadout); return shown;
+    }
+    /** รอบนี้ server จะรับไหม (ด่านกับทีมปลดล็อกจริง) */
+    const isReal = (id, hard, req) => P.isUnlocked(real(), id, hard) && !P.buildRun(real(), req).error;
+    function testEquip(body) {
+        const d = data(), next = Object.assign({ deck: d.deck, dish: d.dish, dish2: d.dish2, ability: d.ability }, body);
+        if (next.dish === next.dish2) { if (body.dish) next.dish2 = d.dish; else next.dish = d.dish2; }
+        setTest(Object.assign({}, test, { loadout: next })); return { ok: true };
     }
     function setBase(next) { base = P.normalize(next); save(KEY.base, base); view = null; changed('data'); }
 
@@ -63,7 +80,7 @@
     function submit(payload, result, opts) {
         const at = new Date().toISOString(), o = opts || {};
         const entry = { payload, result, ranked: Boolean(o.ranked), date: o.date || null, at, sendBy: o.ranked && o.sendBase ? o.sendBase + result.ticks / C.HZ * 1000 : 0 };
-        const preview = P.mergeRun(data(), { runId: payload.runId, result, ranked: entry.ranked, date: entry.date }, at).lastResult;
+        const preview = P.mergeRun(real(), { runId: payload.runId, result, ranked: entry.ranked, date: entry.date }, at).lastResult;
         mem.push(entry);
         // คิวยาวเกิน: ทิ้งรอบที่แพ้ → รอบชนะซ้ำของด่านที่มีชัยชนะก่อนหน้าแล้ว · ชัยชนะแรกของด่านกับรอบจัดอันดับไม่ทิ้ง (ด่านถัดไปต้องพึ่ง)
         for (let list = queue(); list.length > QUEUE_MAX; list = queue()) {
@@ -110,6 +127,10 @@
 
     // ---------- ร้าน / เครื่องมือ ----------
     async function shop(path, body) {
+        if (data().openAll) {
+            if (path === '/buy' && body.kind === 'branch' && data().units[body.id].test) { setTest(Object.assign({}, test, { branches: Object.assign({}, test.branches, { [body.id]: body.branch }) })); return { ok: true }; }
+            if (path === '/equip') { if (test.loadout || !P.equip(real(), body).ok) return testEquip(body); }
+        }
         try { const r = await call('POST', path, body); if (r.json.data) setBase(r.json.data); return r.ok ? { ok: true } : { ok: false, error: r.json.error || 'ลองใหม่อีกครั้ง' }; }
         catch (e) { return { ok: false, error: 'ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง' }; }
     }
@@ -157,7 +178,7 @@
         return { ok: true, runId, seed: r.json.seed };
     }
     async function board(kind) { const r = await call('GET', kind === 'daily' ? '/daily/leaderboard' : '/leaderboard'); if (!r.ok) throw new Error('board'); return r.json.entries || []; }
-    async function debug(action, detail) { try { const r = await call('POST', '/debug', { action, detail: detail || '' }); if (r.ok && r.json.data && (action === 'unlock' || action === 'lock')) setBase(r.json.data); return r.ok ? null : (r.json.error || 'ใช้คำสั่งนี้ไม่ได้'); } catch (e) { return 'ต่อเน็ตไม่ได้'; } }
+    async function debug(action, detail) { try { const r = await call('POST', '/debug', { action, detail: detail || '' }); if (r.ok && r.json.data && (action === 'unlock' || action === 'lock')) { test = {}; save('soi:test:v1', null); shownOf = null; setBase(r.json.data); } return r.ok ? null : (r.json.error || 'ใช้คำสั่งนี้ไม่ได้'); } catch (e) { return 'ต่อเน็ตไม่ได้'; } }
 
     // ---------- ตั้งค่า + สิ่งที่เคยเห็นแล้ว ----------
     const prefs = Object.assign({ speed: 1, lane: 0, eco: false, upright: false, tower: null }, load(KEY.prefs, {}));
@@ -184,7 +205,7 @@
     }
 
     window.SoiStore = {
-        data, refresh, submit, flush, status, counted, id, shop, startDaily, startTower, towerPending, startState, board, debug, prefs, seen, learn, saveRun, loadRun,
+        data, isReal, refresh, submit, flush, status, counted, id, shop, startDaily, startTower, towerPending, startState, board, debug, prefs, seen, learn, saveRun, loadRun,
         savePrefs: () => save(KEY.prefs, prefs), hasSavedRun: () => Boolean(load(KEY.run, null)), savedMeta: () => { const s = load(KEY.run, null); return s && s.meta || null; },
         get daily() { return daily; }, get copied() { return copied; }, pending: () => queue().length, startPending, rankedPending: () => queue().some(x => x.ranked),
         /** เวลาสุดท้ายที่คะแนนจัดอันดับที่ค้างอยู่ต้องถึง server (ms) · 0 = ไม่มี */
