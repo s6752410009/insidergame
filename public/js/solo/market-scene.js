@@ -32,9 +32,9 @@
             fitZ = Math.min(aw / (vw - 14), ah / (up + down), 1.35); baseZ = Math.max(fitZ, TAP / CW); // ช่องไม่เล็กกว่าเป้านิ้ว: ล้นจอก็เลื่อนดูเอา
             zoom = clamp(zoom, 1, Math.max(1, 1.35 / baseZ)); z = baseZ * zoom;
             const fw = (vw - 14) * z, fh = (up + down) * z, mx = Math.max(0, (fw - aw) / 2), spare = ah - fh; // เลื่อนได้แค่ขอบตลาด
-            panX = clamp(panX, -mx, mx); panY = clamp(panY, -152 * z, Math.max(0, -spare)); // ลากขึ้นดูทางเข้าตลาดได้เสมอ
+            panX = clamp(panX, -mx, mx); panY = clamp(panY, -(proj ? 262 : fest ? 130 : 60) * z, Math.max(0, -spare)); // ลากขึ้นดูทางเข้าตลาดได้เสมอ
             ox = inset.l + aw / 2 - (grid.cols - 1) * CW / 2 * z + panX;
-            oy = H - inset.b - down * z - Math.max(spare * .25, Math.min(Math.max(0, spare), (proj ? 152 : fest ? 116 : 34) * z)) + panY;
+            oy = H - inset.b - down * z - Math.max(spare * .25, Math.min(Math.max(0, spare), (proj ? 262 : fest ? 124 : 34) * z)) + panY;
             dirty = true;
         }
         /** เลื่อนด้วยนิ้ว · คืน true ถ้าขยับจริง */
@@ -247,8 +247,8 @@
         function folded(list, pl, id, cell) { const f = pl.fx && pl.fx.frames['folded-' + D.STALLS[id].cat], im = f && A.image(pl.fx.file); if (!im || !im.ok) return false; list.push({ z: cy(cell) + 20, f: () => A.draw(g1, im.img, f, cx(cell), cy(cell)) }); return true; }
         function placeParts(list, pl, gr, now) {
             const mid = (grid.cols - 1) * CW / 2, topY = -(grid.rows - 1) * CH, put = (im, f, x, y, zed, flip) => list.push({ z: zed, f: () => A.draw(g1, im.img, f, x, y, flip) });
-            if (fest) { const im = A.image(fest.file), f = fest.frames; if (im.ok) { if (f.arch) put(im, f.arch, mid, 176, 176); if (f.side) { put(im, f.side, -30, 150, 150); put(im, f.side, (grid.cols - 1) * CW + 30, 150, 150); } } }
-            if (proj && A.m.projects) { const im = A.image(A.m.projects.file), f = A.m.projects.frames[proj.id]; if (im.ok && f) list.push({ z: 196, f: () => { g1.globalAlpha = proj.done ? 1 : .5; A.draw(g1, im.img, f, mid + (fest ? 112 : 0), 196); g1.globalAlpha = 1; } }); }
+            if (fest) { const im = A.image(fest.file), f = fest.frames; if (im.ok) { if (f.arch) put(im, f.arch, mid, 184, 184); if (f.side) { put(im, f.side, -30, 158, 158); put(im, f.side, (grid.cols - 1) * CW + 30, 158, 158); } } }
+            if (proj && A.m.projects) { const im = A.image(A.m.projects.file), f = A.m.projects.frames[proj.id]; if (im.ok && f) list.push({ z: 322, f: () => { g1.globalAlpha = proj.done ? 1 : .5; A.draw(g1, im.img, f, mid, 322); g1.globalAlpha = 1; } }); }
             if (!pl.fx) return; const im = A.image(pl.fx.file), F = pl.fx.frames; if (!im.ok) return;
             const step = (n, fps) => (Array.isArray(F[n][0]) ? F[n][Math.floor(now * fps) % F[n].length] : F[n]);
             (gr.extra || []).forEach(i => { if (i.img === 'campfire' && state === 'day') { put(im, F.campfire[0], i.x, i.y, i.z); return; } put(im, step(i.img, 8), i.x + (i.img.indexOf('rowboat') === 0 ? Math.sin(now * .35 + i.x) * 12 : 0), i.y, i.z); });
@@ -388,7 +388,7 @@
         }
         return {
             resize, start, stop, warm, set, where, cellAt, bump, shout, rain, burst: (cell, k, n) => burst(cx(cell), cy(cell) - 40, k, n), hitsOf,
-            inset(v) { inset = v; camera(); }, marks(v) { marksOn = v; }, pan, zoomAt, get view() { return { z, zoom, over: z > fitZ + .001, maxZoom: Math.max(1, 1.35 / baseZ) }; }, resetView() { zoom = 1; panX = panY = 0; camera(); },
+            inset(v) { inset = v; camera(); }, marks(v) { marksOn = v; }, pan, entrance() { panY = -1e4; camera(); }, zoomAt, get view() { return { z, zoom, over: z > fitZ + .001, maxZoom: Math.max(1, 1.35 / baseZ) }; }, resetView() { zoom = 1; panX = panY = 0; camera(); },
             select(id, cell) { if (id !== selected) selAt = clock(); if (selected === id && pickCell === (cell === undefined ? -1 : cell)) return; selected = id; pickCell = cell === undefined ? -1 : cell; dirty = true; },
             offer(v) { offer = v; }, arrange(v) { arrange = v; hitKey = ''; dirty = true; }, redraw() { dirty = true; }, pace(n) { fps = n; },
             get stats() { return { fps, quality, ms: slow, agents: agents.length, drawn, dpr, z, running }; }, get grid() { return grid; }, get agents() { return agents; }

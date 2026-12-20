@@ -128,12 +128,13 @@
                     ${o.got ? `<span class="mk-okmark">${UI.svg.check}</span>` : o.done ? `<button type="button" class="mk-buy mk-buy--sm" data-go="claim" data-i="${i}"><b>รับ</b></button>` : `<span class="mk-stack"><button type="button" class="mk-btn mk-btn--soft mk-btn--sm" ${ORDER_GO[o.id] || go('stalls')}>ไปทำ</button>${S.reroll ? `<button type="button" class="mk-btn mk-btn--text mk-btn--sm" data-go="reroll" data-i="${i}">เปลี่ยนใบ</button>` : ''}</span>`}</li>`;
             }).join('')}</ul>` : `<h3>งานประจำวัน</h3>${lvGate('orders')}`;
             const proj = C.has(S, 'project') ? `<h3>โปรเจกต์ย่าน <small>จบใน ${until(monday())}</small></h3><div class="mk-proj">${A.later('projects', P.id, 72) || icon('gift', 64)}<div class="mk-info"><b>${P.name}</b><small>${P.text}</small><u class="mk-bar mk-steps"><i style="width:${Math.min(100, S.proj.pts / last * 100)}%"></i>${E.PROJECT_STAGES.map(x => `<s style="left:${x.at / last * 100}%"></s>`).join('')}</u><span><i>${Math.min(S.proj.pts, last)}/${last}</i>${stage ? `<i class="mk-prize">ขั้นต่อไป ${icon('ticket', 18)}${stage.tix}${stage.plaque ? ' + ป้ายถาวร' : ''}</i>` : '<i>สำเร็จแล้ว!</i>'}</span></div></div>
-                <button type="button" class="mk-btn${gave || !N.gte(S.cash, price) ? ' mk-btn--soft' : ''}" data-go="donate" ${gave ? 'disabled' : ''}>${gave ? 'วันนี้ช่วยแล้ว พรุ่งนี้มาใหม่' : `${icon('coin', 22)}สมทบ ${fmt(price)} ได้ 12 แต้ม`}</button>` : `<h3>โปรเจกต์ย่าน</h3><p class="mk-tip">${icon('lock', 20)} เปิดที่เลเวลตลาด ${D.FEATURES.project}</p>`;
+                ${stage ? `<button type="button" class="mk-btn${gave || !N.gte(S.cash, price) ? ' mk-btn--soft' : ''}" data-go="donate" ${gave ? 'disabled' : ''}>${gave ? 'วันนี้ช่วยแล้ว พรุ่งนี้มาใหม่' : `${icon('coin', 22)}สมทบ ${fmt(price)} ได้ 12 แต้ม`}</button>` : `<button type="button" class="mk-btn" data-go="seeProject">${icon('gift', 22)}ดูในตลาด</button>`}` : `<h3>โปรเจกต์ย่าน</h3><p class="mk-tip">${icon('lock', 20)} เปิดที่เลเวลตลาด ${D.FEATURES.project}</p>`;
             return `${orders}<button type="button" class="mk-note mk-note--go" ${go('race', ' data-deep="1"')}>${icon('race', 44)}<span><b>ตลาดจิ๋วประจำสัปดาห์</b><small>${C.has(S, 'race') ? `แข่งจัดตลาด เล่นแล้ว ${S.race.night}/14 คืน` : `เปิดที่เลเวลตลาด ${D.FEATURES.race}`}</small></span><i>${C.has(S, 'race') ? 'เข้าแข่ง' : 'ดู'}</i></button>${proj}`;
         }
     });
     actions.claim = d => { const r = doIt({ a: 'order', i: Number(d.i) }, 'bank'); if (r.ok) { snack(`ได้ ${fmt(r.cash)} บาท กับ ${r.tix} ตั๋ว`); if (UI.hooks.rain) UI.hooks.rain(); } };
     actions.reroll = d => doIt({ a: 'reroll', i: Number(d.i) }, 'drop');
+    actions.seeProject = () => { UI.close(); window.MarketGame.scene.entrance(); };
     actions.donate = () => { const r = doIt({ a: 'donate' }, 'star'); if (r.ok) snack('ขอบคุณ! ได้ 12 แต้มโปรเจกต์'); };
 
     // ---------- ความสามารถ + การ์ด ----------
