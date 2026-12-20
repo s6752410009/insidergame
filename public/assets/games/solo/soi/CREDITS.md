@@ -3,6 +3,7 @@
 Every character, prop and place is an original design, modelled, posed and rendered by this repository's own code. No third-party models, textures or drawings are used.
 
 - `scripts/build-solo-soi-art.units.py`: the 24 characters and their poses
+- `scripts/build-solo-soi-art.evos.py`: the 72 evolution looks, 3 for each character
 - `scripts/build-solo-soi-art.enemies.py`: the 18 enemies
 - `scripts/build-solo-soi-art.bosses.py`: the 6 bosses, phase by phase
 - `scripts/build-solo-soi-art.props.py`: cart, cannon, gate, minions, dishes, shots
