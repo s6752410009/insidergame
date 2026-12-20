@@ -289,7 +289,7 @@
         if (win) { Snd.cue('tada'); Snd.haptic([30, 50, 30, 50, 80]); } else Snd.play('lose');
         const my = g; overTimer = setTimeout(() => { if (g === my && hooks.over) hooks.over({ g, result, preview, meta: m, debug: Boolean(g.debug) }); }, win ? 1500 : 1300);
     }
-    function offer() { state = 'relic'; cancelDrag(); keep(); hud(true); if (hooks.offer) hooks.offer(g); }
+    function offer() { state = 'relic'; cancelDrag(); point(null); Snd.play('combo'); keep(); hud(true); if (hooks.offer) hooks.offer(g); }
     function takeRelic(i) { if (state !== 'relic' || !C.act(g, 'relic', i)) return false; state = 'run'; lastT = performance.now(); acc = 0; buildTray(); layout(); keep(); return true; }
     function pause(silent) { if (state !== 'run') return; state = 'pause'; cancelDrag(); keep(); Snd.stop(); if (!silent && hooks.pause) hooks.pause(g, meta); }
     function resume() { if (state !== 'pause') return; state = 'run'; lastT = performance.now(); Snd.unlock(); layout(); }

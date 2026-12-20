@@ -55,6 +55,7 @@ async function fight(page, until) {
     const t0 = Date.now();
     while (Date.now() - t0 < 90000) {
         const s = await page.evaluate(() => { const P = window.SoiPlay, g = P.game; if (!g || P.state !== 'run') return { state: P.state }; const i = g.deck.findIndex((c, n) => window.SoiCore.canDeploy(g, n, 0)), f = g.B.find(u => u.x < 900); return { state: 'run', tick: g.tick, i, shots: g.shots, foe: f ? f.x : 0 }; });
+        if (s.state === 'relic') { await delay(800); await page.evaluate(() => document.querySelector('[data-relic="0"]').click()); await delay(150); continue; }
         if (s.state !== 'run' || until && s.tick >= until) return s;
         if (s.i >= 0) await tap(page, `[data-card="${s.i}"]`); else if (s.shots > 1 && s.foe) await dragShot(page, '#soGun', s.foe);
         await delay(90);
@@ -129,6 +130,11 @@ async function fits(page, label) {
         // สองจาน: สลับแล้วยิงเป็นจานใหม่ และผลยังตรงกับ server (ด่าน 1-5 ขึ้นไป ใช้รอบทดสอบในเครื่อง)
         assert.equal(await page.evaluate(() => { const d = window.SoiStore.data(), run = { mode: 'campaign', stageId: '1-5', seed: 'swap-test', deck: d.deck, dish: 'chilli', dish2: 'ice', dishLv: 1, dishLv2: 1, ability: 'airhorn', units: {}, parts: {} }; d.deck.forEach(u => { run.units[u] = { lv: 1, evo: 0, branch: null }; }); const g = window.SoiCore.createGame(run); g.debug = true; window.SoiUI.launch(g, { runId: 'swap-test-1', mode: 'campaign', stageId: '1-5' }, {}); return g.dishes.length; }), 2);
         await waitState(page, 'run'); await fits(page, 'ปุ่มสลับจาน'); await tap(page, '#soSwap'); assert.equal(await page.evaluate(() => window.SoiPlay.game.dish.id), 'ice'); await page.evaluate(() => window.SoiUI.home(true));
+
+        // ของขลังกลางศึก: หยุดรอให้เลือก รีเฟรชแล้วยังรออยู่ เลือกแล้วศึกเดิมเดินต่อ
+        await page.evaluate(() => { window.SoiUI.playStage('1-2'); }); await waitState(page, 'run'); await tap(page, '[data-speed="8"]'); await page.waitForSelector('.so-relics', { timeout: 20000 }); const held = await page.evaluate(() => window.SoiPlay.game.tick); await fits(page, 'เลือกของขลัง');
+        await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('.so-relics', { timeout: 20000 }); assert.equal(await page.evaluate(() => window.SoiPlay.game.tick), held); await delay(900); await shot(page, 'relic-390'); await tap(page, '[data-relic="0"]'); await waitState(page, 'run'); await delay(300);
+        assert.ok(await page.evaluate(t => window.SoiPlay.game.relics.length === 1 && window.SoiPlay.game.tick > t, held), 'เลือกแล้วต้องเล่นต่อ'); await page.evaluate(() => window.SoiUI.home(true));
 
         // โหมดอื่น: หอคอยเริ่มได้ ออกแล้วมีทางกลับ ไม่โดนด่านอื่นทับเงียบๆ · รายวันเริ่มเป็นรอบจัดอันดับ
         await page.tap('[data-tab="modes"]'); await page.waitForSelector('[data-go="daily"]'); await fits(page, 'ท้าทาย'); await page.tap('.is-tower [data-go="tower"]'); await fits(page, 'ทีมหอคอย'); await page.tap('[data-go="towergo"]'); await waitState(page, 'run'); await fits(page, 'หอคอย');
