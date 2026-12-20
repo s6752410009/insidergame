@@ -19,7 +19,7 @@
     const FOE_X = FIELD - 36, ROOF_X0 = 70, ROOF_X1 = 960;
     const MAX_OURS = 18, MAX_FOES = 34, MAX_ACTIONS = 5500, BURST = 12;
     const MAX_TICKS = { campaign: 6 * 60 * HZ, hard: 6 * 60 * HZ, daily: 16 * 60 * HZ, tower: 45 * 60 * HZ };
-    const ACTIONS = { deploy: 0, upgrade: 1, fire: 2, order: 3, ability: 4, relic: 5, end: 6, swap: 7, cast: 8, dbgMoney: 90, dbgKill: 91, dbgSpawn: 92, dbgSkip: 93, dbgFreeze: 94, dbgBoss: 95, dbgRelic: 96, dbgWin: 97 };
+    const ACTIONS = { deploy: 0, upgrade: 1, fire: 2, order: 3, ability: 4, relic: 5, end: 6, swap: 7, cast: 8, dbgMoney: 90, dbgKill: 91, dbgSpawn: 92, dbgSkip: 93, dbgFreeze: 94, dbgBoss: 95, dbgRelic: 96, dbgWin: 97, dbgCharge: 98 };
     const LAST_ACTION = 8; // คำสั่งของผู้เล่น 0..นี้ · 90 ขึ้นไป = แอดมินทดสอบ
     const REAR = 2; // เลนพิเศษตอนโดนล้อม: ลงถนนแล้วหันหลัง
     const BACKFIRE = 1000000;
@@ -1565,6 +1565,7 @@
         else if (code === A.dbgKill) g.B.forEach(function (u) { if (!u.boss) { u.dead = true; emit(g, { t: 'die', id: u.id, type: u.type, side: 1, x: u.x, lane: u.lane, kind: 'debug' }); } });
         else if (code === A.dbgSpawn) { const ids = D.ENEMY_IDS.concat(D.BOSS_IDS), id = ids[arg % 100]; if (!id) return false; if (D.BOSSES[id]) g.bossesLeft++; foe(g, id, floor(arg / 100) % 2, {}); }
         else if (code === A.dbgSkip) { for (let i = 0; i < min(arg, 120) * HZ && !g.over && !g.offer; i++) step(g); }
+        else if (code === A.dbgCharge) g.deck.forEach(function (c) { c.charge = 100; c.cd = 0; });
         else if (code === A.dbgFreeze) g.frozen = !g.frozen;
         else if (code === A.dbgBoss) g.B.forEach(function (u) { if (u.boss) u.hp = max(1, u.maxHp * min(100, arg) / 100); });
         else if (code === A.dbgRelic) { const id = D.RELIC_IDS[arg]; if (!id || g.relics.indexOf(id) >= 0) return false; g.relics.push(id); recalcMods(g); if (g.mode === 'campaign' || g.mode === 'hard') applyNow(g, id); }

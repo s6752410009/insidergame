@@ -120,11 +120,11 @@
     // ---------- โหมดยาก: ด่านเดิมแต่กติกาย่านเปลี่ยน ธาตุศัตรูหมุนใหม่ ----------
     // ตัวคูณความยากโหมดยากต่อด่าน (scripts/soi-autoplayer.js tunehard)
     const HARD_K = [
-        5.47, 4.89, 2.48, 3.11, 4.36, 3.9, 2.77, 1.57, 3.9, 3.11,
-        2.77, 2.48, 2.6, 3.11, 1.76, 1.97, 2.21, 2.21, 2.35, 1.76,
-        2.21, 1.97, 1.57, 1.97, 3.9, 1.5, 1.97, 1.97, 2.2, 1.7,
-        1.8, 2.21, 1.97, 1.57, 2.21, 1.76, 1.57, 1.25, 1.76, 1.97,
-        1.76, 1.25, 1.57, 1.4, 1.25, 1.25, 1.57, 1.12, 1.12, 1.4
+        5.47, 5.47, 5.47, 5.47, 5.47, 4.89, 5.47, 4.89, 5.47, 5.47,
+        3.9, 4.89, 4.36, 4.36, 1.76, 1.97, 2.21, 2.48, 2.48, 1.76,
+        1.97, 3.48, 1.57, 1.97, 3.48, 1.97, 1.57, 2.48, 2.21, 1.97,
+        1.97, 0.9, 2.48, 1.25, 1.76, 1.57, 1.57, 1.4, 1.97, 2.21,
+        1.4, 1.57, 1.4, 1.76, 1.25, 1.4, 1.4, 1.12, 1.12, 1.25
     ];
     const HARD = {};
     STAGES.forEach(function (s) {
@@ -164,13 +164,13 @@
         };
     }
     const TOWER_MAX = 50, DAILY_ROUNDS = 5;
-    const TOWER = { k0: 1.0, grow: 1.11, bossK: 0.5 };
+    const TOWER = { k0: 1.1, grow: 1.19, bossK: 0.5 };
     function towerFloor(seed, n, hash) {
         const r = rng(hash(seed + '|floor|' + n)), boss = n % 5 === 0 ? D.BOSS_IDS[(hash(seed + '|boss') + n / 5) % D.BOSS_IDS.length] : null;
         let k = TOWER.k0; for (let i = 1; i < n; i++) k *= TOWER.grow;
         return randomStage(r, { id: 'floor-' + n, title: 'ชั้น ' + n, boss: boss, k: k, base: 560, budget: 2.6 + Math.min(5, n * 0.22), waves: 4, bossK: TOWER.bossK });
     }
-    const DAILY = { k0: 1, grow: 1.2, bossK: 0.42 };
+    const DAILY = { k0: 1.3, grow: 1.6, bossK: 0.42 };
     function dailySetup(seed, h) {
         const r = rng(h ^ 0x2545F491), deck = [], pool = D.UNIT_IDS.slice();
         const need = [['turtle', 'monitor', 'pangolin', 'goat', 'betta'], ['dog', 'squirrel', 'cat', 'goat', 'bat'], ['macaque', 'gecko', 'hornbill', 'cobra'], ['otter', 'rooster', 'civet', 'frog'], ['crow', 'bat', 'mongoose', 'cat', 'pigeon']];
