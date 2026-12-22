@@ -778,7 +778,7 @@ function eliminate(room, playerId, tally) {
     if (player.role === 'mrwhite') {
         state.mrWhiteGuess = { round: state.round, playerId, name: player.name, guess: null, correct: null, pending: true };
         setPhase(room, 'mrwhite', MRWHITE_MS);
-        pushHistory(room, '❔', `${player.name} คือคนไม่มีคำ— ได้ทายคำของคนส่วนใหญ่ 1 ครั้ง`, 'mrwhite');
+        pushHistory(room, '❔', `${player.name} คือคนไม่มีคำ — ได้ทายคำของคนส่วนใหญ่ 1 ครั้ง`, 'mrwhite');
         return state;
     }
 

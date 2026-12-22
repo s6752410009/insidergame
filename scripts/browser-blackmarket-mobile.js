@@ -202,6 +202,8 @@ async function main() {
                 await guestPage.page.click('[data-simple-cancel]');
                 // ทุกท่าต้องเห็นตั้งแต่แรก ไม่มีเมนูซ่อน
                 assert((await guestPage.page.$$('.bm-card-stage .bm-simple-btn')).length === 9, 'ต้องเห็นครบ 9 ท่า');
+                const cut = await guestPage.page.$$eval('.bm-card-stage .bm-simple-btn', els => els.filter(el => { const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.top < 0 || r.bottom > innerHeight || r.right > innerWidth || !(top && el.contains(top)); }).map(el => el.dataset.simple));
+                assert(cut.length === 0, 'ท่าที่ตกจอหรือโดนบัง: ' + cut.join(', '));
             }
             // หัวห้องส่งของถ้ามี ไม่งั้นผ่าน · แขกสืบข่าวคนแรก
             const deliver = hostPage.page.locator('.bm-card-stage .bm-simple-btn[data-simple="deliver"]:not([disabled])');

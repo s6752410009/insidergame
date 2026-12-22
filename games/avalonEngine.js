@@ -55,12 +55,12 @@ const ROLE_DEFINITIONS = {
     merlin: {
         id: 'merlin', team: 'good', thaiName: 'เมอร์ลิน', title: 'ผู้รู้ตัวคนร้าย', icon: '🔮',
         image: IMG('merlin'),
-        blurb: 'คุณรู้ตัวคนร้าย ช่วยเพื่อนเลือกทีมให้ถูก แต่อย่าให้คนร้ายรู้ว่าคุณคือเมอร์ลิน'
+        blurb: 'คุณรู้ตัวคนร้าย (ยกเว้นมอร์เดรด) ช่วยเพื่อนเลือกทีมให้ถูก แต่อย่าให้คนร้ายรู้ว่าคุณคือเมอร์ลิน'
     },
     percival: {
         id: 'percival', team: 'good', thaiName: 'เพอร์ซิวัล', title: 'อัศวินผู้พิทักษ์', icon: '🛡️',
         image: IMG('percival'),
-        blurb: 'คุณมองเห็นเมอร์ลิน ช่วยกันไม่ให้คนร้ายหาเมอร์ลินเจอ'
+        blurb: 'คุณเห็นเมอร์ลิน แต่ถ้ามีมอร์กานาจะเห็น 2 คน ช่วยกันไม่ให้คนร้ายหาเมอร์ลินเจอ'
     },
     loyal: {
         id: 'loyal', team: 'good', thaiName: 'อัศวิน', title: 'ฝ่ายดี', icon: '⚔️',
@@ -586,7 +586,7 @@ function resolveVote(room) {
     state.rejectCount += 1;
     pushHistory(room, '❌', `ทีมไม่ผ่าน ${approveCount}:${rejectCount} (ไม่ให้ไปติดกัน ${state.rejectCount}/${MAX_REJECTS})`, 'vote-fail');
     if (state.rejectCount >= MAX_REJECTS) {
-        return finishGame(room, 'evil', 'rejects', `ทีมถูกไม่ให้ไป ${MAX_REJECTS} ครั้งติด อาณาจักรแตกแยก`);
+        return finishGame(room, 'evil', 'rejects', `ทีมไม่ได้ไป ${MAX_REJECTS} ครั้งติด อาณาจักรแตกแยก`);
     }
     return beginTeamPhase(room);
 }

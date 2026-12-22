@@ -2415,7 +2415,7 @@
               <div style="background: rgba(255,255,255,0.03); padding: 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.06);">
                 <strong>บอย (บทนายหน้า 🕴️)</strong><br>
                 💵 เงินเริ่ม: 5 | 👑 แต้ม: 0<br>
-                เป้าหมาย: ซื้อของถูก เจรจาทำจับมือ
+                เป้าหมาย: ซื้อของถูก จับมือแบ่งแต้ม
               </div>
               <div style="background: rgba(255,255,255,0.03); padding: 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.06);">
                 <strong>แอน (บทสายข่าว 🕶️)</strong><br>
@@ -2761,7 +2761,7 @@
         target: '[data-tour-id="stage"]',
         kicker: 'Step 3',
         title: 'นี่คือพื้นที่กดเล่นจริงของแต่ละรอบ',
-        copy: 'ช่วงเปิดตลาดให้เลือกของ ช่วงลงมือให้เลือกอย่าง เมื่อกดแล้วระบบจะเลือกแผนจนทุกคนส่งคำสั่งครบ'
+        copy: 'ช่วงเปิดตลาดให้เลือกของ ช่วงลงมือให้เลือกทำ 1 อย่าง แล้วรอทุกคนเลือกครบ'
       },
       {
         target: '[data-tour-id="players"]',
@@ -2999,7 +2999,7 @@
         earlyGame: ['ต้นโต๊ะให้ดูว่าใครสะสมทุน ใครสะสมของ และใครเริ่มเปิดหน้าเร็วเกินไป แล้ววางตัวเองให้ได้เปรียบ'],
         tempo: ['ถ้ายังอ่านโต๊ะไม่ออก ให้เริ่มจากแอบดูหรือเก็บทุนก่อน อย่ารีบเปิดหน้า'],
         midGame: ['กลางโต๊ะให้เลือกจังหวะที่อีกฝ่ายเริ่มเปิดไพ่ แล้วเปลี่ยนจุดเด่นของบทคุณเป็นแต้มหรือความได้เปรียบทันที'],
-        endGame: ['ปิดโต๊ะให้คิดทั้งแต้ม เงิน ความเสี่ยง และคนที่ยังยืนอยู่ ไม่ใช่มองแค่ยกตรงหน้า'],
+        endGame: ['ปิดโต๊ะให้คิดทั้งแต้ม เงิน ความเสี่ยง และคนที่ยังยืนอยู่ ไม่ใช่มองแค่รอบนี้'],
         partnerRoles: ['จับมือกับคนที่ทำให้จุดเด่นของบทคุณทำงานง่ายขึ้น แล้วแตกออกทันทีเมื่อโต๊ะเริ่มจับทางได้'],
         specialThreats: ['ระวังบทที่ตัดจุดเด่นของคุณโดยตรง และคนที่กำลังนำ เพราะทั้งสองแบบจะบังคับจังหวะคุณได้ก่อน'],
         danger: ['อย่ากดแผนเพราะใจร้อน จังหวะผิดรอบเดียวอาจทำให้ทั้งเงิน แต้ม และชีวิตบนโต๊ะหายพร้อมกัน']
@@ -3112,7 +3112,7 @@
         title = `ผู้ดำเนินเกมประกาศ: รอบ ${Math.max(status.roundNumber, 1)} เข้าช่วงลงมือ`;
         summary = status.pendingAction
           ? `คุณเลือก ${status.pendingAction.summaryText || status.pendingAction.label || 'แผนรอบนี้'} แล้ว ตอนนี้รอระบบเฉลยผลพร้อมกันทั้งโต๊ะ`
-          : 'ตลาดปิดแล้ว ตอนนี้เป็นช่วงเลือกอย่างเดียวของรอบนี้ ระบบจะเฉลยพร้อมกันหลังทุกคนปิดมือ';
+          : 'ตลาดปิดแล้ว ตอนนี้เป็นช่วงเลือกทำ 1 อย่าง ระบบจะเฉลยพร้อมกันเมื่อทุกคนเลือกครบ';
       } else if (status.phase === 'finished') {
         title = 'ผู้ดำเนินเกมประกาศ: โต๊ะนี้ปิดแล้ว';
         summary = currentState.winner?.reason || 'ระบบสรุปคนคุมเมืองคืนนี้ไว้ให้แล้ว ดูผลแล้วเลือกว่าจะเปิดเมืองใหม่หรือกลับห้อง';
@@ -3150,7 +3150,7 @@
         notes.push({
           title: 'จับมือของคุณตอนนี้',
           copy: status.pendingAction.actionType === 'betray'
-            ? 'คุณวางมีดรอรับจับมืออยู่ ถ้าอีกฝ่ายเปิดเข้ามาจริง ระบบจะตัดสินตอนปิดยกทันที'
+            ? 'คุณวางมีดรอรับจับมืออยู่ ถ้าอีกฝ่ายเปิดเข้ามาจริง ระบบจะตัดสินตอนจบรอบทันที'
             : 'คุณชวนจับมือของรอบนี้ไปแล้ว ถ้าอีกฝ่ายรับกลับ ระบบจะจับมือให้พร้อมคิดกำไรทันที'
         });
       }
@@ -3270,7 +3270,7 @@
           copy: status.pendingAction
             ? `คุณเลือก ${status.pendingAction.summaryText || status.pendingAction.label || 'แผนรอบนี้'} ไปแล้ว ใช้เวลานี้ดูว่าใครน่าจะโดนผลแผนมากที่สุดในตอนปิดรอบ`
             : `ถ้าจะเล่นตามบท ${self.roleTitle || ''} ให้เทียบแผนตรงหน้าเข้ากับ ${rolePlaybook.tempo?.[0] || 'จังหวะทองของบทคุณ'} ก่อนกด`,
-          emphasis: 'คิดก่อนเลือกมือ'
+          emphasis: 'คิดก่อนเลือก'
         });
       }
 
@@ -3630,7 +3630,7 @@
         <div class="bm-manual-section">
           <h3>ตอนนี้ควรเล่นแบบไหน</h3>
           <div class="bm-manual-section-body">
-            <p>${escapeHtml(tutorial.phaseTip || 'อ่านโต๊ะก่อน แล้วค่อยเลือกมือให้เข้าจังหวะ')}</p>
+            <p>${escapeHtml(tutorial.phaseTip || 'อ่านโต๊ะก่อน แล้วค่อยเลือกให้เข้าจังหวะ')}</p>
           </div>
         </div>
       `);
@@ -3890,7 +3890,7 @@
       if (locked) {
         return '<div class="bm-locked-box">' +
           '<div class="bm-card-note">🔒 ' + escapeHtml(pendingAction.summaryText || pendingAction.label || 'เลือกแล้ว') + ' · ⏳ รอคนอื่น</div>' +
-          (pendingAction.effectText ? '<div class="bm-card-note">' + (pendingAction.type === 'pass' ? '' : 'ถ้าสำเร็จ: ') + escapeHtml(pendingAction.effectText) + '</div>' : '') +
+          (pendingAction.effectText ? '<div class="bm-card-note">' + (['pass', 'guard', 'laylow'].indexOf(pendingAction.actionType) >= 0 ? '' : 'ถ้าสำเร็จ: ') + escapeHtml(pendingAction.effectText) + '</div>' : '') +
           '<div class="bm-btn-row" style="margin-top:0;"><button type="button" class="bm-btn alt bm-undo-choice">↩️ เปลี่ยนใจ เลือกใหม่</button></div>' +
           '</div>';
       }
@@ -3974,7 +3974,7 @@
           copy: playbook.endGame[0]
         });
       } else {
-        steps.push({ title: '👑 การปิดเกมช่วงท้ายรอบ', copy: 'ปิดโต๊ะให้คิดทั้งแต้ม เงิน ความเสี่ยง และคนที่ยังยืนอยู่ ไม่ใช่มองแค่ยกตรงหน้า' });
+        steps.push({ title: '👑 การปิดเกมช่วงท้ายรอบ', copy: 'ปิดโต๊ะให้คิดทั้งแต้ม เงิน ความเสี่ยง และคนที่ยังยืนอยู่ ไม่ใช่มองแค่รอบนี้' });
       }
       
       // Step 6: Partners
@@ -4114,7 +4114,7 @@
       const pendingHtml = pendingAction && ['deal', 'betray'].includes(pendingAction.actionType)
         ? `<div class="bm-intel-item ${pendingAction.actionType === 'betray' ? 'bm-deal-item betray' : 'bm-deal-item win'}">
             <div class="bm-intel-head">
-              <div class="bm-player-name">${pendingAction.actionType === 'betray' ? '🗡️ มีดคุณถูกเลือกแล้ว' : '🤝 คุณชวนจับมือไว้แล้ว'}</div>
+              <div class="bm-player-name">${pendingAction.actionType === 'betray' ? '🗡️ คุณจะหักหลัง' : '🤝 คุณชวนจับมือไว้แล้ว'}</div>
             </div>
             <div class="bm-player-copy">${pendingAction.actionType === 'betray'
               ? 'ถ้าอีกฝ่ายกดจับมือกลับมา การหักหลังจะทำงานทันทีตอนปิดรอบ'
@@ -4675,7 +4675,7 @@
       const target = (currentState.players || []).find(function(player) { return player.playerId === targetId; });
       const cost = currentState.playerRole && currentState.playerRole.id === 'hitman' ? 2 : 3;
       Swal.fire({
-        title: '🔫 ยิง ' + (target ? target.name : 'คนนี้') + '?',
+        titleText: '🔫 ยิง ' + (target ? target.name : 'คนนี้') + '?',
         text: 'เสียปืน 1 กระบอก + 💵 ' + cost + ' แม้เขารอด · 🔥 คุณถูกจับตามากขึ้น',
         icon: 'warning',
         showCancelButton: true,

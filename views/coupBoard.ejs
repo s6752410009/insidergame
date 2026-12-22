@@ -739,7 +739,7 @@ $(function() {
     return String(text || '')
       .replace(/ ท้า (.+?) แล้วแพ้ — /, ' หาว่า $1 โกหก แต่ผิด — ')
       .replace(/ ท้า (.+?) แล้วชนะ — /, ' จับได้ว่า $1 โกหก — ')
-      .replace(/ ทำรัฐประหารใส่ /, ' โค่น ').replace(/ ขวางด้วย /, ' กันด้วย ').replace(/ หงาย /, ' เสีย ')
+      .replace(/ ?(จึง)?ทำรัฐประหารใส่ /, ' $1โค่น ').replace(/ ขวางด้วย /, ' กันด้วย ').replace(/ หงาย /, ' เสีย ')
       .replace(/ ประกาศ /, ' จะ ').replace(/ รับรายได้ /, ' เก็บเงิน ').replace(/รับรายได้อัตโนมัติ/, 'เก็บเงินให้')
       .replace(/แลกเปลี่ยนการ์ดกับกองกลาง/, 'สลับการ์ดกับกองกลาง').replace(/แลกเปลี่ยนการ์ดเสร็จแล้ว/, 'สลับการ์ดเสร็จแล้ว')
       .replace(/ไม่มีใครท้า — การขวางของ (.+?) สำเร็จ/, 'ทุกคนเชื่อ — $1 กันได้').replace(/ยอมรับการขวาง/, 'ยอมให้กัน').replace(/ถือว่าทุกคนปล่อยผ่าน/, 'ทุกคนเชื่อ').replace(/ถือว่าปล่อยผ่าน/, 'ถือว่าเชื่อ');
@@ -802,7 +802,7 @@ $(function() {
         ? '<img class="cp-claim-art" src="' + escapeHtml(p.claimCard.image) + '" alt="' + escapeHtml(p.claimCard.thaiName) + '">'
         : '<span class="cp-claim-ico">' + escapeHtml(p.action.icon) + '</span>') +
       '<div class="cp-claim-text"><b>' + escapeHtml(who(p.actorId, p.actorName)) + '</b> ' +
-        (p.claimCard ? 'บอกว่ามี <b>' + escapeHtml(p.claimCard.thaiName) + '</b>' : 'ขอ<b>' + escapeHtml(p.action.thaiLabel) + '</b>') +
+        (p.claimCard ? 'บอกว่ามี <b>' + escapeHtml(p.claimCard.thaiName) + '</b>' : 'จะ<b>' + escapeHtml(p.action.thaiLabel) + '</b>') +
         '<br>' + (p.claimCard ? '<span class="cp-fx">' + escapeHtml(p.action.icon + ' ' + p.action.thaiLabel + target) + '</span> ' : '') + fxChip(p.actionId) +
         (p.blockOnly ? '<br><small>มีคนจับผิด — ' + escapeHtml(who(p.targetId, p.targetName || 'เป้าหมาย')) + ' ยังกันได้</small>' : '') +
       '</div></div>';

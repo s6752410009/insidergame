@@ -20,7 +20,8 @@ function ago(value) {
     const mode = modeById[game.mode || 'insider'] || { label: 'เกมอื่น', icon: '🎮' };
     const placed = game.mode === 'slave' && Number(game.place) >= 1 && Number(game.place) <= 4;
     const when = ago(game.date);
-    const role = game.role && game.role !== 'ไม่ทราบ' ? game.role : null;
+    const roleNow = { 'พลเมือง': 'คนคำเดียวกัน', 'สายแฝง': 'คนคำแปลก', 'Mr. White': 'คนไม่มีคำ' }; // ชื่อที่โชว์ · ค่าที่เก็บคงเดิม
+    const role = game.role && game.role !== 'ไม่ทราบ' ? ((game.mode === 'undercover' && roleNow[game.role]) || game.role) : null;
     const room = game.roomName && game.roomName !== mode.label ? game.roomName : null;
     const subline = [role, room].filter(Boolean).join(' · ');
     // ไม่นับอันดับ: ใครน่าจะ… = อันดับในวง · โหมดร่วมมือ = ผลทั้งทีม 🤝
@@ -54,7 +55,7 @@ function ago(value) {
             <% } else if (game.mode === 'spyfall') { %>
                 <span>📍 <%= game.location || 'ไม่ทราบสถานที่' %></span>
                 <span>สายลับ <%= game.spyName || '—' %></span>
-                <span><%= game.citizensWon ? 'พลเมืองชนะ' : 'สายลับรอด' %></span>
+                <span><%= game.citizensWon ? 'จับสายลับได้' : 'สายลับรอด' %></span>
             <% } else if (game.mode === 'mystery') { %>
                 <% if (game.caseTitle) { %><span>🔎 คดี <%= game.caseTitle %></span><% } %>
                 <span><%= game.killerCaught ? 'จับฆาตกรได้' : 'ฆาตกรลอยนวล' %></span>

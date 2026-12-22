@@ -607,7 +607,7 @@ function gameWithMrWhiteVotedOut(guessCorrect) {
     const mwStat = statsManager.getStats(mw.playerId);
     assert(civStat.modeStats.undercover.games === 1 && civStat.modeStats.undercover.wins === 1, 'คนคำเดียวกันได้ชนะ 1');
     assert(ucStat.modeStats.undercover.losses === 1 && mwStat.modeStats.undercover.losses === 1, 'ฝั่งคำแปลกแพ้ 1');
-    assert(civStat.gameHistory[0].mode === 'undercover' && civStat.gameHistory[0].role === 'คนคำเดียวกัน', 'ประวัติเกมบันทึกบท');
+    assert(civStat.gameHistory[0].mode === 'undercover' && civStat.gameHistory[0].role === 'พลเมือง', 'ประวัติเกมบันทึกบท');
     console.log(`✓ สถิติบันทึกครั้งเดียว แยกชนะ/แพ้ตามฝั่ง (data: ${DATA_DIR})`);
 }
 

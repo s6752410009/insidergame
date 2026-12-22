@@ -1369,7 +1369,7 @@
 
     // ทีม + ชนะยังไง ในบรรทัดเดียว
     function teamGoal(team) {
-      if (team === 'werewolf') return 'ทีมหมาป่า · กัดให้เหลือน้อยกว่าเรา';
+      if (team === 'werewolf') return 'ทีมหมาป่า · กัดจนชาวบ้านเหลือไม่เกินหมาป่า';
       if (team === 'solo') return 'เล่นคนเดียว · ไม่มีทีม';
       return 'ทีมชาวบ้าน · โหวตหมาป่าออกให้หมด';
     }
@@ -1607,9 +1607,9 @@
         vigilante: 'มีสิทธิ์ยิง 1 ครั้งตลอดเกมตอนกลางคืน เลือกเป้าแล้วเปลี่ยน/ยกเลิกได้จนคืนจบ',
         serialKiller: 'บทเดี่ยว ตั้งแต่คืนที่ 2 ฆ่าได้คืนละ 1 คน หมาป่าฆ่าคุณไม่ได้ ต้องเป็นคนรอดท้ายสุด',
         prince: 'ถ้าถูกโหวตออกครั้งแรก ระบบเปิดตัวคุณเป็นเจ้าชายและคุณไม่ตาย',
-        lycan: 'ชาวบ้านไม่มีสกิล แต่ผู้หยั่งรู้จะเห็นคุณเป็น «ไม่ดี»',
+        lycan: 'ชาวบ้านไม่มีสกิล แต่ผู้หยั่งรู้จะเห็นคุณ «ดูเป็นคนร้าย»',
         diseased: 'ถ้าหมาป่ากัดคุณตาย คืนถัดไปหมาป่าจะป่วยล่าใครไม่ได้',
-        apprenticeSeer: 'ตอนผู้หยั่งรู้ยังรอดคุณไม่มีสกิล — พอไม่มีผู้หยั่งรู้แล้ว คุณตรวจได้ว่าใครดีหรือร้าย แทนได้คืนละ 1 คน'
+        apprenticeSeer: 'ตอนผู้หยั่งรู้ยังรอดคุณไม่มีสกิล — พอไม่มีผู้หยั่งรู้แล้ว คุณตรวจแทนได้คืนละ 1 คน ว่าดีหรือร้าย'
       };
 
       return hints[role.id] || 'ดูคำอธิบายบทของคุณ แล้วลงมือเมื่อถึงช่วงที่ระบบเปิดให้ใช้ความสามารถ';
@@ -1736,8 +1736,8 @@
       if (!canAct) return;
       window.partyPlay.pingTurn({
         key: 'ww-night-' + (state.dayNumber || 0),
-        title: askNight(nightActions[0]).title,
-        subtitle: ''
+        title: 'ถึงตาคุณแล้ว',
+        subtitle: 'คืนนี้เลือกใช้สกิลหรือข้ามได้'
       });
     }
 
@@ -3578,6 +3578,15 @@
       var ask = ASK[type] || ['แตะเลือก 1 คน', 'เลือก '];
       return { icon: actionEmoji(type), title: ask[0], done: ask[1] };
     }
+    // กลางคืนทุกบทต้องเห็นจอหน้าตาเดียวกัน — คนข้าง ๆ มองมาต้องเดาบทไม่ได้ · แตะแล้วเห็นคำสั่งของตัวเอง 4 วิ
+    var askOpenUntil = 0, askTimer = null;
+    $(document).on('click', '#wwAsk', function() {
+      if (!currentState || currentState.phase !== 'night') return;
+      askOpenUntil = askOpenUntil > Date.now() ? 0 : Date.now() + 4000;
+      clearTimeout(askTimer);
+      if (askOpenUntil) askTimer = setTimeout(renderAsk, 4050);
+      renderAsk();
+    });
     function renderAsk() {
       var phase = currentState.phase || '';
       var st = currentState.actionState || {};
@@ -3586,6 +3595,7 @@
       var icon = '', title = '', sub = '', pickedId = null;
       if (currentState.winner) { $('#wwAsk').empty(); return; }
       if (dead) { icon = '👻'; title = 'คุณออกแล้ว ดูต่อได้'; sub = 'ห้ามใบ้คนที่ยังเล่นอยู่'; }
+      else if (phase === 'night' && askOpenUntil <= Date.now()) { icon = '🌙'; title = 'คืนนี้คุณต้องทำอะไร?'; sub = 'แตะตรงนี้เพื่อดู · ระวังคนข้าง ๆ'; }
       else if (phase === 'night') {
         var actions = getActiveNightActions(currentState);
         var action = isWitchChoiceNight(actions) ? getPreferredNightAction(actions) : actions[0];

@@ -3041,7 +3041,7 @@ function getNightActionOptions(room, viewer) {
             return [{
                 type: 'seer-check',
                 label: 'ดูว่าดีหรือร้าย',
-                description: 'เลือก 1 คนเพื่อดูว่า ดี, ไม่ดี หรือ ไม่ทราบ',
+                description: 'เลือก 1 คนเพื่อดูว่าดูเป็นคนดี คนร้าย หรือดูไม่ออก',
                 selectedTargetId: nightActions.seerChecks?.[viewer.playerId] || null,
                 allowSkip: true,
                 targets: alivePlayers.filter(player => player.playerId !== viewer.playerId).map(player => ({
@@ -3511,7 +3511,7 @@ function buildMorningAnnouncement(room) {
         title: `☀️ เช้าวันที่ ${dayNumber}`,
         outcomeType: 'peaceful',
         lead: 'เมื่อคืนไม่มีใครตาย',
-        detail: 'หมาป่ายังอยู่ในวง'
+        detail: 'แต่คนร้ายยังอยู่ในวง'
     };
 }
 
@@ -3707,7 +3707,7 @@ function buildRoleNotes(room, viewer) {
             break;
         case 'apprenticeSeer':
             if (isApprenticeSeerActive(room)) {
-                notes.push('🧿 ไม่มีผู้หยั่งรู้เหลือรอดแล้ว — คุณตรวจได้แล้วว่าใครดีหรือร้าย คืนละ 1 คนแทน (ดี / ไม่ดี / ไม่ทราบ)');
+                notes.push('🧿 ไม่มีผู้หยั่งรู้เหลือรอดแล้ว — คุณตรวจได้แล้วว่าใครดีหรือร้าย คืนละ 1 คนแทน');
             } else {
                 notes.push('🧿 ตอนนี้ผู้หยั่งรู้ยังมีชีวิต คุณยังไม่มีสกิล เมื่อผู้หยั่งรู้ตาย คุณจะได้พลังตรวจแทน');
             }

@@ -4134,7 +4134,7 @@ $(function() {
         eg.hide();
         $('#reveal button').text('เปิดเผยคำ');
         $('#wordForm button[type=submit]').prop('disabled', false).text('ส่ง');
-        $('#wordInput').val('');
+        $('#wordInput').val('').trigger('input');
         hasSubmittedVote2 = false;
         selectedVotes = [];
         countdownUiReady = false;

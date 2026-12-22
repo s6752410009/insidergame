@@ -658,9 +658,9 @@ $(function() {
     const group = function(cls, icon, n, label) {
       return n ? '<span class="uc-cast-group ' + cls + '"><span class="i" aria-hidden="true">' + icon.repeat(n) + '</span><b>' + n + ' คน</b><small>' + label + '</small></span>' : '';
     };
-    const self = s.self || {};
+    // ข้อความต้องเหมือนกันทุกบท: จอนี้เห็นได้ทั้งที่การ์ดยังคว่ำ
     return '<div class="uc-cast">' + group('is-same', '🙂', same, 'คำเดียวกัน') + group('is-odd', '🤨', odd, 'คำแปลก') + group('is-blank', '❔', blank, 'ไม่มีคำ') + '</div>' +
-      '<p class="uc-cast-note">' + (self.isMrWhite ? 'แกล้งทำเป็นรู้คำ อย่าให้โดนจับ' : 'คุณอาจเป็น<b>คนคำแปลก</b>โดยไม่รู้ตัว!') + '</p>';
+      '<p class="uc-cast-note">' + 'ใครก็อาจเป็น<b>คนคำแปลก</b>โดยไม่รู้ตัว!' + '</p>';
   }
   function roleCardHtml(role, label) {
     return '<div class="uc-role" role="img" aria-label="' + esc(label || (role && role.name) || '') + '"><div class="uc-card-inner">' +
@@ -696,7 +696,7 @@ $(function() {
       return { title: 'เสมอ! ' + tiedNames + ' ใบ้เพิ่ม', sub: 'ฟังให้ดี เดี๋ยวโหวตใหม่เฉพาะคนที่เสมอ', mine: false };
     }
     if (s.phase === 'clue') {
-      if (self.isSpeaker) return { title: 'ตาคุณ: ใบ้ 1 คำ', sub: self.isMrWhite ? 'คุณไม่มีคำ — เดาจากคำใบ้คนอื่น แล้วใบ้ให้เนียน' : 'ใบ้ถึงคำของคุณ แต่ห้ามพูดคำนั้นออกมา', mine: true };
+      if (self.isSpeaker) return { title: 'ตาคุณ: ใบ้ 1 คำ', sub: 'ใบ้ให้เพื่อนเชื่อว่าคำคุณเหมือนเขา · ห้ามพูดคำนั้นตรง ๆ', mine: true };
       const nextId = nextSpeakerId();
       if (nextId === playerId) return { title: 'ฟัง ' + (sp ? sp.name : '...') + ' ใบ้', sub: 'ต่อไปตาคุณ — คิดคำใบ้ไว้เลย', mine: false };
       return { title: 'ฟัง ' + (sp ? sp.name : '...') + ' ใบ้', sub: 'ใบ้ไม่เข้าพวก = น่าสงสัย' + (nextId ? ' · ถัดไป: ' + nameOf(nextId) : ' · คนสุดท้ายแล้ว ต่อไปโหวต'), mine: false };

@@ -287,7 +287,7 @@ function assertNoLeak(room, viewerId, label) {
         throws(() => engine.submitQuestCard(room, goodMember.playerId, 'success', ctx(room)), /ลงการ์ดไปแล้ว/, 'ลงการ์ดซ้ำไม่ได้');
     }
     const member = state.seats.find(seat => team.includes(seat.playerId) && !state.questCards[seat.playerId]);
-    throws(() => engine.submitQuestCard(room, member.playerId, 'boom', ctx(room)), /ช่วยทำ|สำเร็จ/, 'การ์ดแปลกไม่ได้');
+    throws(() => engine.submitQuestCard(room, member.playerId, 'boom', ctx(room)), /ช่วยทำ/, 'การ์ดแปลกไม่ได้');
     throws(() => engine.submitAssassination(room, member.playerId, good.playerId, ctx(room)), /ลอบสังหาร/, 'ยังไม่ถึงลอบสังหาร');
     console.log('3. ท่าผิดกติกา/step เก่า/ฝ่ายดีลงล้ม ถูกปฏิเสธครบ ✓');
 })();

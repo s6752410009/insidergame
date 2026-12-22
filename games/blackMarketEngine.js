@@ -58,7 +58,7 @@ const ROLE_DEFINITIONS = {
         icon: '🕶️',
         title: 'สายข่าว',
         summary: 'เห็นลึกกว่าคนอื่นเวลาแอบดู',
-        ability: 'เวลา 👁️ สืบ จะเห็นทั้งบทและของในมือเป้าหมาย'
+        ability: 'เวลา 👁️ แอบดู จะเห็นทั้งบทและของในมือเป้าหมาย'
     },
     doubleAgent: {
         id: 'doubleAgent',
@@ -96,7 +96,7 @@ const ITEM_DEFINITIONS = {
         name: 'ดักฟัง',
         type: 'intel',
         price: 2,
-        summary: 'สืบเห็นของในมือละเอียดขึ้น'
+        summary: 'แอบดูแล้วเห็นของในมือละเอียดขึ้น'
     },
     passport: {
         id: 'passport',
@@ -505,7 +505,7 @@ function describeActionChoice(room, actor, choice) {
         itemId: item?.id || null,
         itemName: item?.name || null,
         summaryText: target
-            ? `${meta.label} ใส่ ${target.name}`
+            ? `${choice.actionType === 'deal' ? 'จับมือกับ' : meta.label} ${target.name}`
             : (item ? `${meta.label} ${item.name}` : meta.label)
     };
 }
@@ -525,7 +525,7 @@ function buildActionCatalog(actor) {
 
 function buildTutorialState(room, actor) {
     const phaseTips = {
-        market: 'เริ่มแต่ละรอบด้วยการกวาดของ 1 ชิ้นหรือกดผ่านตลาด จากนั้นรอทุกคนเลือกมือก่อนเกมจะเข้าสู่ช่วงลงมือ',
+        market: 'เริ่มแต่ละรอบด้วยการกวาดของ 1 ชิ้นหรือกดผ่านตลาด จากนั้นรอทุกคนเลือกครบแล้วค่อยลงมือ',
         action: 'หลังตลาดปิด คุณเลือกได้ 1 อย่างต่อรอบ ดูชื่อปุ่มและเอฟเฟกต์ใต้ปุ่มก่อนกด ถ้ายังไม่ชัวร์ให้เริ่มจาก แอบดู หรือ หลบ',
         finished: 'โต๊ะปิดแล้ว ดูว่าใครชนะเพราะอะไร แล้วค่อยเปิดโต๊ะใหม่หรือกลับห้อง'
     };
@@ -859,7 +859,7 @@ function resolveActionPhase(room) {
                 { roundNumber: room.gameState.roundNumber, text: intel },
                 ...actor.intelNotes.filter(note => Number(note.roundNumber) !== Number(room.gameState.roundNumber))
             ].slice(0, 5);
-            actor.lastMove = `สืบ ${target.name}`;
+            actor.lastMove = `แอบดู ${target.name}`;
             report.push({ kind: 'intel', a: actor.playerId, t: target.playerId, icon: '👁️', text: `${actor.name} แอบดูข้อมูลของ ${target.name}`, tone: 'blue' });
             notePrivate(actor, '👁️', `ข่าวลับ: ${intel}`, 'blue');
         }

@@ -236,6 +236,9 @@ async function layoutProblems(page) {
 
         // ---------- reveal
         await snap('01-reveal-closed');
+        // การ์ดยังคว่ำ: จอของทุกบทต้องเหมือนกันทุกตัวอักษร คนข้าง ๆ เดาบทจากจอไม่ได้
+        const closedNotes = await Promise.all(viewers.map(v => v.page.evaluate(() => ['.uc-cast', '.uc-cast-note', '#ucNowTitle', '#ucNowSub'].map(sel => (document.querySelector(sel) || {}).textContent || '').join('|'))));
+        assert(closedNotes[0].length > 10 && new Set(closedNotes).size === 1, 'การ์ดคว่ำอยู่ จอของทุกบทต้องเหมือนกัน: ' + JSON.stringify(closedNotes));
         const soundPage = viewers[0].page;
         await soundPage.click('#ucSoundBtn');
         assert(await soundPage.getAttribute('#ucSoundBtn', 'aria-pressed') === 'false', 'ปิดเสียงแล้วสถานะปุ่มต้องเปลี่ยน');

@@ -396,7 +396,7 @@ function buildStructuredData(pathname, canonicalUrl) {
                         name: 'Insider เล่นยังไง?',
                         acceptedAnswer: {
                             '@type': 'Answer',
-                            text: 'ผู้เล่นช่วยกันถามคำถามเพื่อทายคำ โดยคนตอบบอกได้แค่ใช่ ไม่ใช่ หรืออาจจะ หลังทายคำถูกต้องต้องโหวตจับคนแอบรู้คำให้เจอ'
+                            text: 'ผู้เล่นช่วยกันถามคำถามเพื่อทายคำ โดยคนตอบบอกได้แค่ใช่ ไม่ใช่ หรือไม่รู้ หลังทายคำถูกต้องต้องโหวตจับคนแอบรู้คำให้เจอ'
                         }
                     },
                     {
@@ -1928,7 +1928,7 @@ function buildGameEndNotification(room) {
 
     if (mode === 'spyfall') {
         const winner = gameState.winner || {};
-        const resultMsg = winner.team === 'citizens' ? 'พลเมืองจับสายลับได้!' : 'สายลับหลบรอด!';
+        const resultMsg = winner.team === 'citizens' ? 'จับสายลับได้!' : 'สายลับหลบรอด!';
         return {
             // เล่นหลายรอบ: บอกว่ารอบไหนจบ (ยังไม่จบเกม)
             chatMessage: `${winner.matchOver === false ? `จบรอบ ${winner.round}/${winner.totalRounds}!` : 'เกมจบ!'} ${winner.teamLabel || resultMsg} สถานที่: ${winner.locationName || gameState.locationName || '-'}`,
@@ -3372,7 +3372,7 @@ function runSpyfallAutoResolve(room, phase) {
     const resolution = spyfallEngine.autoResolvePhase(room);
     if (beforePhase === 'discussion' && room.gameState.phase !== 'discussion' && room.gameState.phase !== 'finished') {
         sendChatMessageToRoom(io, room.roomId, 'System', room.gameState.phase === 'final'
-            ? 'หมดเวลา — ไล่กล่าวหาทีละคน เริ่มจากเจ้ามือ'
+            ? 'หมดเวลา — ผลัดกันชี้ตัวทีละคน เริ่มจากคนถามคนแรก'
             : 'หมดเวลาคุยแล้ว — เริ่มโหวตจับสายลับ', '#95a5a6');
     } else if (phase === 'vote' && room.gameState.phase === 'finished') {
         sendChatMessageToRoom(io, room.roomId, 'System', 'หมดเวลาโหวต — ระบบสรุปผล', '#95a5a6');

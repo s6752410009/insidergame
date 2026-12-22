@@ -19,6 +19,8 @@
         ['dummy', '🃏', 'ดัมมี่'], ['liardice', '🎲', 'เต๋าโกหก'],
         ['party', '🫵', 'ใครน่าจะ…']
     ].map(([id, icon, label]) => ({ id, icon, label }));
+    // ชื่อบทที่โชว์ · ค่าที่เก็บในประวัติคงเดิม
+    const UNDERCOVER_ROLE_NOW = { 'พลเมือง': 'คนคำเดียวกัน', 'สายแฝง': 'คนคำแปลก', 'Mr. White': 'คนไม่มีคำ' };
     const ROLE_GROUPS = [
         { id: 'insider', rows: [['gameMasterCount', '👑 คนตอบ', null], ['traitorCount', '😈 คนแอบรู้คำ', 'winAsTraitor'], ['citizenCount', '👤 คนทาย', 'winAsCitizen']] },
         { id: 'werewolf', rows: [['werewolf', '🐺 หมาป่า'], ['seer', '🔮 ผู้หยั่งรู้'], ['doctor', '💊 หมอ'], ['villager', '👤 ชาวบ้าน']] },
@@ -40,7 +42,7 @@
         if (game.resultText) return game.resultText;
         if (mode === 'werewolf') return 'ทีมชนะ: ' + (game.winnerLabel || (game.winner === 'werewolf' ? 'หมาป่า' : 'ชาวบ้าน'));
         if (mode === 'blackmarket') return 'เจ้าโต๊ะ: ' + (game.winnerLabel || '—');
-        if (mode === 'spyfall') return [game.location ? 'สถานที่: ' + game.location : '', game.citizensWon ? 'พลเมืองชนะ' : 'สายลับรอด'].filter(Boolean).join(' · ');
+        if (mode === 'spyfall') return [game.location ? 'สถานที่: ' + game.location : '', game.citizensWon ? 'จับสายลับได้' : 'สายลับรอด'].filter(Boolean).join(' · ');
         if (mode === 'mystery') return [game.caseTitle ? 'คดี ' + game.caseTitle : '', game.caughtAsKiller === true ? 'ฆาตกรโดนจับ' : game.caughtAsKiller === false ? 'ฆาตกรรอด' : game.votedKiller === true ? 'โหวตถูกตัว' : game.votedKiller === false ? 'โหวตพลาด' : ''].filter(Boolean).join(' · ');
         if (mode === 'undercover') return [game.civilianWord, game.undercoverWord].filter(Boolean).join(' / ');
         if (mode === 'insider') return [game.word ? 'คำ: ' + game.word : '', game.traitor ? 'คนแอบรู้คำ: ' + game.traitor : ''].filter(Boolean).join(' · ');
@@ -75,7 +77,7 @@
             const outcome = placed ? 'อันดับ ' + count(game.place) + '/4'
                 : game.mode === 'party' ? (count(game.rank) ? '#' + count(game.rank) + ' ในวง' : 'จบวง')
                 : (game.coop ? '🤝 ' : '') + (game.won ? 'ชนะ' : 'แพ้');
-            return `<li class="pp-game"><div class="pp-game-top"><strong>${meta.icon} ${meta.label}</strong><span class="pp-outcome${game.won ? ' is-win' : placed ? ' is-place' : ''}">${outcome}</span></div><p>${escape(historyDetail(game))}${game.mode !== 'slave' && game.role && game.role !== 'ไม่ทราบ' ? ' · ' + escape(game.role) : ''}</p><div class="pp-game-meta"><span>${escape(game.roomName || 'ห้องเกม')} · ${count(game.playerCount)} คน</span><time>${date(game.date, true)}</time></div></li>`;
+            return `<li class="pp-game"><div class="pp-game-top"><strong>${meta.icon} ${meta.label}</strong><span class="pp-outcome${game.won ? ' is-win' : placed ? ' is-place' : ''}">${outcome}</span></div><p>${escape(historyDetail(game))}${game.mode !== 'slave' && game.role && game.role !== 'ไม่ทราบ' ? ' · ' + escape((game.mode === 'undercover' && UNDERCOVER_ROLE_NOW[game.role]) || game.role) : ''}</p><div class="pp-game-meta"><span>${escape(game.roomName || 'ห้องเกม')} · ${count(game.playerCount)} คน</span><time>${date(game.date, true)}</time></div></li>`;
         };
         const historyHtml = history.length
             ? `<ol class="pp-history">${history.slice(0, 5).map(historyRow).join('')}</ol>` + (history.length > 5 ? `<details class="pp-more"><summary>ดูย้อนหลังอีก ${history.length - 5} เกม</summary><ol class="pp-history">${history.slice(5).map(historyRow).join('')}</ol></details>` : '')

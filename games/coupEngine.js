@@ -620,11 +620,11 @@ function submitResponse(room, playerId, response, claimCard = null, context = nu
     }
 
     if (pending.blockOnly && !getEligibleBlockers(room).includes(playerId)) {
-        throw new Error('ตอนนี้เป็นช่วงให้เป้าหมายตัดสินใจขวางเท่านั้น');
+        throw new Error('ตอนนี้เป็นช่วงให้เป้าหมายเลือกว่าจะกันไหมเท่านั้น');
     }
 
     if (response === 'challenge') {
-        if (pending.blockOnly) throw new Error('ท่านี้ถูกจับโกหกไปแล้ว — เหลือแค่ขวางหรือปล่อยผ่าน');
+        if (pending.blockOnly) throw new Error('ท่านี้ถูกจับโกหกไปแล้ว — เหลือแค่กันหรือปล่อยผ่าน');
         if (!action.claim) throw new Error('ท่านี้ไม่ได้อ้างการ์ด จับโกหกไม่ได้');
         return resolveChallenge(room, playerId, pending.actorId, action.claim, 'action');
     }
