@@ -121,7 +121,7 @@
         var amOp = mine && me.role === 'operative';
         return '<div class="cnl-team is-' + team + (mine ? ' is-mine' : '') + '">' +
             '<div class="cnl-team-name">' + (team === 'red' ? '🟥' : '🟦') + ' ' + TEAM[team] + '<span class="cnl-count">' + inTeam.length + ' คน</span></div>' +
-            '<div class="cnl-label">หัวหน้า (เห็นกุญแจ)</div>' +
+            '<div class="cnl-label">หัวหน้า (คนใบ้)</div>' +
             (master ? nameRow(master, '🕵️') : '<div class="cnl-empty">ยังว่าง</div>') +
             '<div class="cnl-label">ลูกทีม</div>' +
             '<div class="cnl-ops">' + (ops.length ? ops.map(function(m) { return nameRow(m); }).join('') : '<div class="cnl-empty">ยังไม่มี</div>') + '</div>' +
@@ -157,7 +157,7 @@
             : 'ทีมพร้อมแล้ว — หัวหน้าห้องกดเริ่มได้เลย';
         return [
             '<div class="lobby-spotlight-pill" style="background:rgba(245,200,107,0.16); color:#fde68a;">🕵️ สายลับคำใบ้ · 4–12 คน 2 ทีม · 2–3 คนเล่นทีมเดียว</div>',
-            '<p style="margin:8px 0 0; color:#cbd5e1; font-size:0.88em; line-height:1.45;">หัวหน้าเห็นว่าคำไหนเป็นสายลับทีมตัวเอง ใบ้คำเดียว + ตัวเลข ลูกทีมช่วยกันเปิด — ระวังมือสังหาร</p>',
+            '<p style="margin:8px 0 0; color:#cbd5e1; font-size:0.88em; line-height:1.45;">หัวหน้าเห็นว่าคำไหนเป็นสายลับทีมตัวเอง ใบ้คำเดียว + ตัวเลข ลูกทีมช่วยกันเปิด — โดน 💀 = แพ้ทันที</p>',
             '<div class="cnl">',
             '<div class="cnl-teams">', teamHtml('red', list, me), teamHtml('blue', list, me), '</div>',
             '<div class="cnl-row">',

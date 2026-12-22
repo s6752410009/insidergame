@@ -763,7 +763,9 @@
     border-color: rgba(94, 234, 212, 0.55);
   }
 
-  #btnUndercoverHowTo {
+  #btnPageHowTo { display: inline-flex; align-items: center; text-decoration: none; }
+  #btnPageHowTo.is-hidden { display: none; }
+  #btnPageHowTo, #btnUndercoverHowTo {
     padding: 10px 14px; min-height: 44px; border-radius: 14px;
     border: 1px solid rgba(245, 200, 107, 0.4); background: rgba(245, 200, 107, 0.12); color: #fde68a;
     font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 0.95em;
@@ -1541,6 +1543,8 @@
         <span id="lobbyStatusText" role="status">
           รอผู้เล่น
         </span>
+        <% const pageHowToModes = ['insider', 'werewolf', 'slave', 'liardice', 'dummy', 'hilo', 'fishprawncrab']; // ไม่มีป๊อปอัปกติกาของตัวเอง → เปิดหน้าวิธีเล่น %>
+        <a id="btnPageHowTo" href="/how-to-play#<%= room.gameMode %>" target="_blank" rel="noopener" class="<%= pageHowToModes.includes(room.gameMode) ? '' : 'is-hidden' %>">📖 วิธีเล่น</a>
         <button type="button" id="btnBlackMarketHowTo" class="<%= room.gameMode === 'blackmarket' ? '' : 'is-hidden' %>">📖 วิธีเล่น</button>
         <button type="button" id="btnSpyfallHowTo" class="<%= room.gameMode === 'spyfall' ? '' : 'is-hidden' %>">📖 วิธีเล่น</button>
         <button type="button" id="btnUndercoverHowTo" class="<%= room.gameMode === 'undercover' ? '' : 'is-hidden' %>">📖 วิธีเล่น</button>
@@ -1633,7 +1637,7 @@
 <script src="/static/js/playerProfile.js?v=2"></script>
 <script src="/js/pokerRankChart.js?v=20261007rules"></script>
 <script src="/js/coupGuide.js"></script>
-<script src="/js/codenamesLobby.js?v=3"></script>
+<script src="/js/codenamesLobby.js?v=4"></script>
 <script>
   // 🎒 สกิลติดตัวเศรษฐี (โหลดครั้งเดียว · วาดใหม่ทุกครั้งที่ห้องอัปเดต)
   var setthiLoadout = (function() {
@@ -2452,6 +2456,8 @@
         }
       }
 
+      setElementHidden('#btnPageHowTo', <%- JSON.stringify(pageHowToModes) %>.indexOf(resolvedMode) < 0);
+      $('#btnPageHowTo').attr('href', '/how-to-play#' + resolvedMode);
       setElementHidden('#btnBlackMarketHowTo', resolvedMode !== 'blackmarket');
       setElementHidden('#btnSpyfallHowTo', resolvedMode !== 'spyfall');
       setElementHidden('#btnUndercoverHowTo', resolvedMode !== 'undercover');
