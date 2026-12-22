@@ -210,7 +210,7 @@ function fitProbe(selectors) {
         // ---------- 7b. ประวัติ 🕘 ระหว่างเล่น: ต้องว่าง (ห้ามรั่วคำลับ/จอมบงการก่อนรอบจบ)
         // (assert จริง ไม่ผ่าน fitAssert — โหมด INSIDER_FIT_SOFT ห้ามทำให้เช็กการรั่วกลายเป็นแค่คำเตือน)
         const checkHistory = require('./history-sheet-check');
-        const insiderSecret = { forbid: [new RegExp(SECRET), /จอมบงการ|พลเมืองชนะ|ทุกคนแพ้/], forbidSel: ['[data-kind="word"]', '[data-kind="insider"]', '[data-kind="picked"]', '[data-kind="questions"]'] };
+        const insiderSecret = { forbid: [new RegExp(SECRET), /คนแอบรู้คำ|คนทายชนะ|ทุกคนแพ้/], forbidSel: ['[data-kind="word"]', '[data-kind="insider"]', '[data-kind="picked"]', '[data-kind="questions"]'] };
         for (const p of players) {
             await checkHistory(p.page, { button: '#insHistBtn', label: 'insider/play/' + p.tag, minRows: 0, ...insiderSecret, assert, shot: path.join(process.env.HISTORY_SHOT_DIR || SHOT_DIR, 'insider-history-play-' + p.tag + '.png') });
             assert_noRows(await p.page.$$eval('.hs:not([hidden]) .hs-row', e => e.length));
@@ -251,7 +251,7 @@ function fitProbe(selectors) {
         }
         await snap('09-result');
         // ---------- 10. ประวัติ 🕘 หลังรอบจบ: มีคำลับ + จอมบงการ เป็นแถวภาพ
-        const endRequire = [/รอบ 1/, new RegExp(SECRET), /ถาม 1 ข้อ/, /พลเมืองชนะ|จอมบงการชนะ/, /จอมบงการ/, /โดนชี้/, /\d+ เสียง/];
+        const endRequire = [/รอบ 1/, new RegExp(SECRET), /ถาม 1 ข้อ/, /คนทายชนะ|คนแอบรู้คำชนะ/, /คนแอบรู้คำ/, /โดนชี้/, /\d+ เสียง/];
         for (const p of players) {
             await checkHistory(p.page, { button: '#insHistBtn', label: 'insider/end/' + p.tag, minRows: 4, require: endRequire, forbidSel: ['[data-kind="live-vote"]'], assert, shot: path.join(process.env.HISTORY_SHOT_DIR || SHOT_DIR, 'insider-history-end-' + p.tag + '.png') });
         }
@@ -266,6 +266,7 @@ function fitProbe(selectors) {
         await freshPage.goto(`${base}/game/${roomId}?playerId=${players[1].playerId}`, { waitUntil: 'domcontentloaded' });
         await freshPage.waitForSelector('#insHistBtn', { state: 'visible', timeout: 15000 });
         await delay(1500);
+        await dismissPodium(freshPage);
         await checkHistory(freshPage, { button: '#insHistBtn', label: 'insider/end/new-tab', minRows: 4, require: [/รอบ 1/, new RegExp(SECRET), /ถาม 1 ข้อ/], assert });
         await fresh.close();
 

@@ -154,11 +154,11 @@ $(function() {
 
   function secretHtml(me) {
     if (me.kind === 'witness') {
-      return '<span class="my-kind">พยาน · บริสุทธิ์</span><span class="my-fact">คุณไม่ใช่ผู้ต้องสงสัย เบาะแสลับจะมาในแต่ละบท</span>';
+      return '<span class="my-kind">😇 พยาน ไม่ใช่ฆาตกร</span><span class="my-fact">คุณไม่ใช่ผู้ต้องสงสัย เบาะแสลับจะมาในแต่ละบท</span>';
     }
     let html = me.isKiller
-      ? '<span class="my-kind is-killer">🔪 คุณคือฆาตกร</span>'
-      : '<span class="my-kind">ผู้ต้องสงสัย · บริสุทธิ์</span>';
+      ? '<span class="my-kind is-killer">🔪 คุณคือฆาตกร</span><span class="my-fact"><b>ชนะเมื่อ</b> ไม่มีใครโหวตจับคุณได้</span>'
+      : '<span class="my-kind">😇 คุณไม่ใช่ฆาตกร</span><span class="my-fact"><b>ชนะเมื่อ</b> ทุกคนช่วยกันโหวตจับฆาตกรถูก</span>';
     if (me.isKiller && me.motive) html += '<span class="my-fact"><b>แรงจูงใจ</b> ' + esc(me.motive) + '</span>';
     if (me.alibi) html += '<span class="my-fact"><b>คำให้การ</b> ' + esc(me.alibi) + '</span>';
     if (me.secret) html += '<span class="my-fact"><b>ความลับ</b> ' + esc(me.secret) + '</span>';
@@ -172,7 +172,7 @@ $(function() {
       '<span class="my-role-chip">' + esc(me.role) + '</span>' +
       (me.publicBio ? '<p class="my-char-bio">' + esc(me.publicBio) + '</p>' : '') + '</div></div>' +
       '<button type="button" class="my-peek' + (peekHeld ? ' is-peek' : '') + '" id="' + peekId + '" aria-label="กดค้างเพื่อดูความลับ">' +
-      '<span class="my-peek-cover">🔒 กดค้างดูความลับ</span><span class="my-secret">' + secretHtml(me) + '</span></button></section>';
+      '<span class="my-peek-cover">🔒 กดค้างดู: คุณเป็นฆาตกรไหม?</span><span class="my-secret">' + secretHtml(me) + '</span></button></section>';
   }
 
   // หัวคดีแบบกระชับ (การ์ดตัวละครต้องอยู่ในจอโดยไม่ต้องเลื่อน) · รายละเอียดอยู่ในการ์ด "เรื่องย่อ"
@@ -251,7 +251,7 @@ $(function() {
     }
     return {
       chip: '🔎 ดูการ์ด',
-      now: !me ? 'ดูอย่างเดียว' : (mine ? 'รอคนอื่นพร้อม' : 'จำตัวละครของคุณ แล้วกดพร้อม'),
+      now: !me ? 'ดูอย่างเดียว' : (mine ? 'รอคนอื่นพร้อม' : 'กดค้างดูความลับ แล้วกดพร้อม'),
       mine: !!me && !mine,
       main: main,
       dock: dock
@@ -323,7 +323,7 @@ $(function() {
     }
     return {
       chip: '📖 บท ' + S.chapter + '/' + TOTAL_CHAPTERS,
-      now: !me ? 'ดูอย่างเดียว' : (skipped ? 'รอคนอื่นพร้อมไปต่อ' : 'คุยกัน หาตัวฆาตกร'),
+      now: !me ? 'ดูอย่างเดียว' : (skipped ? 'รอคนอื่นพร้อมไปต่อ' : 'คุยกัน ใครคือฆาตกร?'),
       main: main,
       dock: dock
     };
@@ -355,7 +355,7 @@ $(function() {
     }
     return {
       chip: '🗳️ โหวต',
-      now: !options.length ? 'ดูอย่างเดียว' : (S.myVote ? 'โหวตแล้ว · เปลี่ยนใจได้จนหมดเวลา' : 'โหวตลับ: เลือกฆาตกร 1 คน'),
+      now: !options.length ? 'ดูอย่างเดียว' : (S.myVote ? 'โหวตแล้ว · เปลี่ยนใจได้จนหมดเวลา' : 'ใครคือฆาตกร? แตะเลือก 1 คน'),
       mine: !!options.length && !S.myVote,
       main: main,
       dock: dock

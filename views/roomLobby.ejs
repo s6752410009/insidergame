@@ -1531,7 +1531,7 @@
           <span>👥 ผู้เล่น: <strong id="lobbyPlayerCount"><%= room.playerCount %></strong>/<span id="lobbyMaxPlayers"><%= room.maxPlayers %></span></span>
           <span id="roomGameModeBadge" data-game-mode="<%= room.gameMode %>"><%= room.gameModeLabel %></span>
           <span>🚪 สถานะ: <strong id="lobbyRoomLock"><%= room.locked ? '🔒 ล็อค' : '🔓 เปิด' %></strong></span>
-          <span id="dualTraitorBadge" class="<%= room.gameMode === 'insider' && room.dualTraitorMode ? '' : 'is-hidden' %>" style="background: linear-gradient(135deg, #e74c3c, #c0392b);">🔴🔴 2 จอมบงการ</span>
+          <span id="dualTraitorBadge" class="<%= room.gameMode === 'insider' && room.dualTraitorMode ? '' : 'is-hidden' %>" style="background: linear-gradient(135deg, #e74c3c, #c0392b);">🔴🔴 2 คนแอบรู้คำ</span>
         </div>
 
       </div>
@@ -1582,7 +1582,7 @@
         <!-- Quick Toggle: Dual Traitor Mode -->
         <div id="dualTraitorQuickToggle" class="is-hidden" style="margin-bottom: 15px; padding: 12px 15px; background: linear-gradient(135deg, rgba(231,76,60,0.15), rgba(192,57,43,0.1)); border: 2px solid rgba(231,76,60,0.4); border-radius: 12px;">
           <div style="display: flex; flex-direction: column; gap: 10px; align-items: center;">
-            <div style="font-weight: 700; color: #e74c3c; font-size: 1em;">🔴🔴 โหมด 2 จอมบงการ <span style="font-size: 0.8em; color: #aaa; font-weight: 400;">(5+ คน)</span></div>
+            <div style="font-weight: 700; color: #e74c3c; font-size: 1em;">🔴🔴 โหมด 2 คนแอบรู้คำ <span style="font-size: 0.8em; color: #aaa; font-weight: 400;">(5+ คน)</span></div>
             <label class="toggle-switch" style="position: relative; display: inline-block; width: 50px; height: 26px;">
               <input type="checkbox" id="quickDualTraitorToggle" <%= room.dualTraitorMode ? 'checked' : '' %> style="opacity: 0; width: 0; height: 0;">
               <span class="toggle-slider" style="position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #333; transition: .3s; border-radius: 30px;"></span>
@@ -2495,7 +2495,7 @@
           lobbySpotlight.innerHTML = [
             '<div class="lobby-spotlight-pill" style="background:rgba(15,118,110,0.25); color:#99f6e4;">🕶️ Spyfall · 3–8 คน</div>',
             '<p style="margin:8px 0 0; color:#cbd5e1; font-size:0.88em; line-height:1.45;">',
-            'ทุกคนรู้<strong>สถานที่</strong>ยกเว้นสายลับ 1 คน — ถาม–ตอบให้เนียน แล้ว' + (sfMajority ? 'โหวตจับ' : 'กล่าวหาจับ (ต้องเห็นด้วยทุกคน)'),
+            'ทุกคนรู้<strong>สถานที่</strong>ยกเว้นสายลับ 1 คน — ถาม–ตอบให้เนียน แล้ว' + (sfMajority ? 'โหวตจับ' : 'ชี้ตัวจับ (ต้องเห็นด้วยทุกคน)'),
             ' · กด <strong>📖 วิธีเล่น</strong> ด้านล่างเพื่อดูกติกาเต็ม',
             '</p>',
             '<div class="cc-lobby-opts">',
@@ -2506,7 +2506,7 @@
             '</div>',
             '<p style="margin:6px 0 0; color:#94a3b8; font-size:0.8em; line-height:1.4;">' + (sfMajority
               ? 'เสียงข้างมาก: หมดเวลาแล้วโหวตลับพร้อมกัน คะแนนสูงสุดถูกจับ (เสมอ = สายลับรอด)'
-              : 'กติกาจริง: ใครก็หยุดเวลากล่าวหาได้คนละครั้ง · ต้องเห็นด้วยทุกคน · หมดเวลาไล่กล่าวหาเริ่มจากเจ้ามือ') + '</p>'
+              : 'กติกาจริง: ใครก็หยุดเวลาชี้ตัวได้คนละครั้ง · ต้องเห็นด้วยทุกคน · หมดเวลาผลัดกันชี้ตัวเริ่มจากคนถามคนแรก') + '</p>'
           ].join('');
         } else if (resolvedMode === 'undercover') {
           lobbySpotlight.style.display = 'block';
@@ -2525,7 +2525,7 @@
             [30, 60, 90].map(function(v) { return '<option value="' + v + '"' + (v === cpActionSeconds ? ' selected' : '') + '>เลือกแอ็กชันตาละ ' + v + ' วิ</option>'; }).join(''),
             '</select>',
             '</div>',
-            '<p style="margin:6px 0 0; color:#94a3b8; font-size:0.8em;">หมดเวลา = รับรายได้ให้อัตโนมัติ · หลุดออฟไลน์ช่วงท้า/ขวาง = ถือว่าปล่อยผ่าน</p>'
+            '<p style="margin:6px 0 0; color:#94a3b8; font-size:0.8em;">หมดเวลา = เก็บเงินให้อัตโนมัติ · หลุดออฟไลน์ช่วงจับโกหก/กัน = ถือว่าเชื่อ</p>'
           ].join('');
         } else if (resolvedMode === 'avalon') {
           lobbySpotlight.style.display = 'block';
@@ -2543,17 +2543,17 @@
           lobbySpotlight.innerHTML = [
             '<div class="lobby-spotlight-pill" style="background:rgba(185,28,28,0.3); color:#fecaca;">🃏 ไพ่โกหก · 3–8 คน</div>',
             '<p style="margin:8px 0 0; color:#cbd5e1; font-size:0.88em; line-height:1.45;">',
-            'รอดคนสุดท้ายชนะ · ลงไพ่คว่ำ อ้างว่าเป็นไพ่บนโต๊ะ คนถัดไปท้าหรือลงต่อ',
+            'รอดคนสุดท้ายชนะ · ลงไพ่คว่ำ บอกว่าเป็นไพ่รอบนี้ คนถัดไปท้าหรือลงต่อ',
             ' · กด <strong>📖 วิธีเล่น</strong> ด้านล่างเพื่อดูกติกา',
             '</p>',
             '<div class="cc-lobby-opts">',
             '<select id="lrLobbyPunish" aria-label="คนแพ้ต้องทำอะไร"' + (isAdmin ? '' : ' disabled') + '>',
-            '<option value="revolver"' + (lrLives ? '' : ' selected') + '>🔫 แพ้ = ลั่นไกปืน (เกมจริง)</option>',
+            '<option value="revolver"' + (lrLives ? '' : ' selected') + '>🔫 แพ้ = ยิงตัวเอง (เกมจริง)</option>',
             '<option value="lives"' + (lrLives ? ' selected' : '') + '>♥ แพ้ = เสียหัวใจ (3 ดวง)</option>',
             '</select>',
             '<button type="button" class="uc-mw-toggle" id="lrLobbyDevil" aria-pressed="' + (lrDevil ? 'true' : 'false') + '"' + (isAdmin ? '' : ' disabled') + '>' + (lrDevil ? '✓ ' : '') + '😈 ไพ่ปีศาจ: ' + (lrDevil ? 'มี' : 'ไม่มี') + '</button>',
             '</div>',
-            '<p style="margin:6px 0 0; color:#94a3b8; font-size:0.8em;">' + (lrLives ? 'แพ้ = −1♥ หมด 3 ดวงตกรอบ' : 'ปืน 6 ช่อง กระสุน 1 นัด ยิงแล้วช่องเลื่อน โอกาสโดนเพิ่มทุกนัด') + (lrDevil ? ' · ปีศาจลงใบเดียว โดนท้า = ทุกคนยกเว้นคนลงรับโทษ' : '') + ' · ตาละ 30 วิ</p>'
+            '<p style="margin:6px 0 0; color:#94a3b8; font-size:0.8em;">' + (lrLives ? 'แพ้ = −1♥ หมด 3 ดวงตกรอบ' : 'ปืน 6 ช่อง กระสุน 1 นัด ยิงแล้วช่องเลื่อน โอกาสโดนเพิ่มทุกนัด') + (lrDevil ? ' · ปีศาจลงใบเดียว โดนท้า = ทุกคนยกเว้นคนลงโดนลงโทษ' : '') + ' · ตาละ 30 วิ</p>'
           ].join('');
         } else if (resolvedMode === 'poker5' || resolvedMode === 'poker4') {
           const isFour = resolvedMode === 'poker4';
@@ -2735,14 +2735,14 @@
           lobbySpotlight.innerHTML = [
             '<div class="lobby-spotlight-pill" style="background:rgba(155,89,182,0.22); color:#e9d5ff;">🎯 Insider · 4–10 คน</div>',
             '<p style="margin:8px 0 0; color:#cbd5e1; font-size:0.88em; line-height:1.45;">',
-            'ถามผู้ดำเนินเกมแบบ ใช่/ไม่ใช่ ทายคำลับ · ทายถูกแล้วคุยเท่าเวลาที่ใช้ถาม · โหวตจับจอมบงการ',
+            'ถามคนตอบแบบ ใช่/ไม่ใช่ ทายคำลับ · ทายถูกแล้วคุยเท่าเวลาที่ใช้ถาม · โหวตจับคนแอบรู้คำ',
             '</p>',
             '<div class="cc-lobby-opts" id="insLobbyOpts">',
             '<select id="insLobbyMinutes" aria-label="เวลาถามตอบ"' + insDis + '>',
             insOptions.sort(function(a, b) { return a - b; }).map(function(v) { return '<option value="' + v + '"' + (v === insMinutes ? ' selected' : '') + '>⏱️ ถาม–ตอบ ' + v + ' นาที' + (v === 5 ? ' (กติกาจริง)' : '') + '</option>'; }).join(''),
             '</select>',
             '<button type="button" class="uc-mw-toggle" id="insLobbyGuesserVote" aria-pressed="' + (insGuesserVote ? 'true' : 'false') + '"' + insDis + '>' + (insGuesserVote ? '✓ ' : '') + '🗳️ โหวตคนทายถูกก่อน: ' + (insGuesserVote ? 'เปิด' : 'ปิด') + '</button>',
-            '<button type="button" class="uc-mw-toggle" id="insLobbyGhost" aria-pressed="' + (insGhost ? 'true' : 'false') + '"' + insDis + '>' + (insGhost ? '✓ ' : '') + '👻 บางรอบไม่มีจอมบงการ: ' + (insGhost ? 'เปิด' : 'ปิด') + '</button>',
+            '<button type="button" class="uc-mw-toggle" id="insLobbyGhost" aria-pressed="' + (insGhost ? 'true' : 'false') + '"' + insDis + '>' + (insGhost ? '✓ ' : '') + '👻 บางรอบไม่มีคนแอบรู้คำ: ' + (insGhost ? 'เปิด' : 'ปิด') + '</button>',
             '</div>',
             '<p style="margin:8px 0 0; color:#cbd5e1; font-size:0.82em; line-height:1.45;">ค่าเริ่มต้น = กติกาจริง' + (isAdmin ? '' : ' · หัวห้องเป็นคนตั้งค่า') + '</p>'
           ].join('');
@@ -2763,19 +2763,19 @@
         '<div class="bm-guide-inner">',
         '<p class="bm-guide-lead">🕶️ ทุกคนรู้สถานที่ยกเว้น <strong>สายลับ 1 คน</strong> · เล่น 3–8 คน</p>',
         '<div class="bm-guide-section"><h4>บทบาท</h4><ul>',
-        '<li><b>🕵️ พลเมือง</b> — เห็นสถานที่ + <strong>บทในที่นั้น</strong> (คนละบท)</li>',
+        '<li><b>🕵️ คนรู้สถานที่</b> — เห็นสถานที่ + <strong>บทในที่นั้น</strong> (คนละบท)</li>',
         '<li><b>🕶️ สายลับ</b> — ไม่เห็นสถานที่ ต้องเดาจากคำถาม</li>',
         '</ul></div>',
         '<div class="bm-guide-section"><h4>เล่นยังไง (รอบละ 8 นาที)</h4><ol>',
-        '<li><b>🎤 ถาม–ตอบ</b> — เจ้ามือถามก่อน · คนที่ถูกถามตอบ แล้วถามคนอื่นต่อ (ห้ามถามกลับคนที่เพิ่งถามเรา)</li>',
-        '<li><b>🛑 กล่าวหา</b> — ใครก็หยุดเวลาได้คนละ 1 ครั้งต่อรอบ · ทุกคนยกเว้นคนถูกกล่าวหาต้องเห็นด้วย ✅ ถึงเปิดการ์ด · มีคนไม่เห็นด้วย = เวลาเดินต่อ</li>',
+        '<li><b>🎤 ถาม–ตอบ</b> — ระบบเลือกคนถามคนแรก · คนที่ถูกถามตอบ แล้วถามคนอื่นต่อ (ห้ามถามกลับคนที่เพิ่งถามเรา)</li>',
+        '<li><b>🛑 ชี้ตัว</b> — ใครก็หยุดเวลาได้คนละ 1 ครั้งต่อรอบ · ทุกคนยกเว้นคนถูกชี้ตัวต้องเห็นด้วย ✅ ถึงเปิดการ์ด · มีคนไม่เห็นด้วย = เวลาเดินต่อ</li>',
         '<li><b>🎯 สายลับทายสถานที่</b> — หยุดเวลาทายได้ 1 ครั้ง ตอนเวลายังเดิน · ถูกชนะ ผิดแพ้</li>',
-        '<li><b>⏰ หมดเวลา</b> — ไล่กล่าวหาทีละคน เริ่มจากเจ้ามือ · ไม่มีใครถูกจับ = สายลับรอด</li>',
+        '<li><b>⏰ หมดเวลา</b> — ผลัดกันชี้ตัวทีละคน เริ่มจากคนถามคนแรก · ไม่มีใครถูกจับ = สายลับรอด</li>',
         '</ol></div>',
         '<div class="bm-guide-section"><h4>คะแนนต่อรอบ</h4><ul>',
         '<li><b>สายลับ</b> — รอด 2 · จับผิดคน หรือทายถูก 4</li>',
-        '<li><b>พลเมือง</b> — จับสายลับได้ หรือสายลับทายผิด คนละ 1 · คนเริ่มกล่าวหาที่จับได้ +1</li>',
-        '<li>เล่นหลายรอบ · สายลับรอบก่อนเป็นเจ้ามือ · ครบรอบ แต้มรวมสูงสุดชนะ</li>',
+        '<li><b>คนรู้สถานที่</b> — จับสายลับได้ หรือสายลับทายผิด คนละ 1 · คนเริ่มชี้ตัวที่จับได้ +1</li>',
+        '<li>เล่นหลายรอบ · สายลับรอบก่อนเป็นคนถามคนแรก · ครบรอบ แต้มรวมสูงสุดชนะ</li>',
         '</ul></div>',
         '<div class="bm-guide-section"><h4>ตั้งได้ในห้อง</h4><p>จำนวนรอบ 1/3/5 (ค่าเริ่ม 5) · โหวตเสียงข้างมาก: หมดเวลาแล้วโหวตลับครั้งเดียว</p></div>',
         '</div>'
@@ -2871,7 +2871,7 @@
         const evil = ['มือสังหาร'].concat(AVALON_OPTIONAL.filter(r => r.team === 'evil' && picked.indexOf(r.id) >= 0).map(r => r.name));
         const loyal = teams[0] - good.length;
         const minion = teams[1] - evil.length;
-        plan = count + ' คน · ฝ่ายดี ' + teams[0] + ': ' + good.join(', ') + (loyal ? ' + อัศวินผู้ภักดี ' + loyal : '') +
+        plan = count + ' คน · ฝ่ายดี ' + teams[0] + ': ' + good.join(', ') + (loyal ? ' + อัศวิน ' + loyal : '') +
           ' · ฝ่ายร้าย ' + teams[1] + ': ' + evil.join(', ') + (minion ? ' + สมุน ' + minion : '');
       }
       const chips = AVALON_OPTIONAL.map(function(r) {
@@ -2885,10 +2885,10 @@
         '<div style="margin-top:10px; font-size:0.85em; color:#f5c86b; font-weight:700;">บทเสริม' + (isAdmin ? ' (แตะเพื่อเปิด/ปิด)' : '') + '</div>',
         '<div class="avl-roles">' + chips + '</div>',
         '<p class="avl-plan' + (bad ? ' is-bad' : '') + '">' + plan + '</p>',
-        // นางแห่งทะเลสาบ — ตัวเสริมในกล่องหลัก ค่าเริ่มต้นปิด (กติกาแนะนำ 7 คนขึ้นไป)
+        // แว่นส่องฝ่าย — ตัวเสริมในกล่องหลัก ค่าเริ่มต้นปิด (กติกาแนะนำ 7 คนขึ้นไป)
         '<div style="margin-top:10px; font-size:0.85em; color:#f5c86b; font-weight:700;">ตัวเสริม</div>',
         '<div class="avl-roles"><button type="button" class="avl-role' + (lady ? ' is-on' : '') + '" style="grid-column:1 / -1;" data-avalon-lady aria-pressed="' + lady + '"' + (isAdmin ? '' : ' disabled') + '>' +
-          '<span style="font-size:1.6em; line-height:1;" aria-hidden="true">🌊</span><span>นางแห่งทะเลสาบ ' + (lady ? 'เปิด' : 'ปิด') + '<br><small style="color:#94a3b8;font-weight:500;">หลังภารกิจ 2–4 ส่องฝ่าย 1 คน · แนะนำ 7+ คน</small></span></button></div>'
+          '<span style="font-size:1.6em; line-height:1;" aria-hidden="true">🌊</span><span>แว่นส่องฝ่าย ' + (lady ? 'เปิด' : 'ปิด') + '<br><small style="color:#94a3b8;font-weight:500;">หลังภารกิจ 2–4 ส่องฝ่าย 1 คน · แนะนำ 7+ คน</small></span></button></div>'
       ].join('');
     }
     $(document).on('click', '[data-avalon-role]', function() {
@@ -2922,7 +2922,7 @@
           '<p>หัวหน้า (เวียนตามที่นั่ง) เลือกทีม → ทุกคนโหวตพร้อมกัน เห็นด้วยเกินครึ่งถึงผ่าน · ไม่ผ่านติดกัน 5 ครั้ง ฝ่ายร้ายชนะ</p>' +
           '<p>ทีมลงการ์ดลับ ฝ่ายดีลงได้แค่สำเร็จ · ล้ม 1 ใบก็ล้ม (ภารกิจ 4 ตอน 7+ คน ต้องล้ม 2 ใบ)</p>' +
           '<p>ฝ่ายดีสำเร็จครบ 3 — ฝ่ายร้ายเปิดตัวคุยกัน แล้วมือสังหารแทงฝ่ายดี 1 คน ถ้าเป็นเมอร์ลิน = ฝ่ายร้ายชนะ</p>' +
-          '<p>🌊 นางแห่งทะเลสาบ (ถ้าเปิด): หลังภารกิจ 2, 3, 4 คนถือส่องฝ่ายของ 1 คน แล้วส่งต่อให้คนที่ถูกส่อง · ส่องคนที่เคยถือไม่ได้</p></div>',
+          '<p>🔍 แว่นส่องฝ่าย (ถ้าเปิด): หลังภารกิจ 2, 3, 4 คนถือส่องฝ่ายของ 1 คน แล้วส่งต่อให้คนที่ถูกส่อง · ส่องคนที่เคยถือไม่ได้</p></div>',
         background: '#111827',
         color: '#fff',
         confirmButtonColor: '#1d4ed8',
@@ -2951,23 +2951,23 @@
       return [
         '<div class="lobby-spotlight-pill" style="background:rgba(245,200,107,0.16); color:#fde68a;">🫥 คำใครไม่เหมือน · 3–10 คน</div>',
         '<p style="margin:8px 0 0; color:#cbd5e1; font-size:0.88em; line-height:1.45;">',
-        'ทุกคนได้คำเดียวกัน ยกเว้น<strong>สายแฝง</strong>ที่ได้คำคล้าย ๆ — ใบ้คนละคำแล้วโหวตหา · <strong>Mr. White</strong> ไม่มีคำ',
+        'ทุกคนได้คำเดียวกัน ยกเว้น<strong>คนคำแปลก</strong>ที่ได้คำคล้าย ๆ — ใบ้คนละคำแล้วโหวตหา · <strong>คนไม่มีคำ</strong> ไม่มีคำ',
         '</p>',
         '<div class="cc-lobby-opts">',
-        '<select id="ucLobbyCount" aria-label="จำนวนสายแฝง"' + dis + '>',
-        opt('auto', '🕶️ สายแฝง: ตามจำนวนคน', wanted), opt('1', '🕶️ สายแฝง 1 คน', wanted), opt('2', '🕶️ สายแฝง 2 คน', wanted), opt('3', '🕶️ สายแฝง 3 คน', wanted),
+        '<select id="ucLobbyCount" aria-label="จำนวนคนคำแปลก"' + dis + '>',
+        opt('auto', '🕶️ คนคำแปลก: ตามจำนวนคน', wanted), opt('1', '🕶️ คนคำแปลก 1 คน', wanted), opt('2', '🕶️ คนคำแปลก 2 คน', wanted), opt('3', '🕶️ คนคำแปลก 3 คน', wanted),
         '</select>',
         '<button type="button" class="uc-mw-toggle" id="ucMrWhiteToggle" aria-pressed="' + (mrWhiteOn ? 'true' : 'false') + '"' + dis + '>',
-        (mrWhiteOn ? '✓ ' : '') + '❔ Mr. White: ' + (mrWhiteOn ? 'เปิด' : 'ปิด'),
+        (mrWhiteOn ? '✓ ' : '') + '❔ คนไม่มีคำ: ' + (mrWhiteOn ? 'เปิด' : 'ปิด'),
         '</button>',
         '<select id="ucLobbyTie" aria-label="โหวตเสมอ"' + dis + '>',
         opt('speak', '⚖️ เสมอ: ใบ้เพิ่มแล้วโหวตใหม่', tieRule), opt('revote', '⚖️ เสมอ: โหวตใหม่เลย', tieRule), opt('none', '⚖️ เสมอ: ไม่มีใครออก', tieRule),
         '</select>',
         '</div>',
         preview
-          ? '<p class="uc-mw-note" style="margin:8px 0 0; color:#fde68a; font-size:0.85em;">ตอนนี้ ' + count + ' คน → พลเมือง ' + preview.civilian + ' · สายแฝง ' + preview.undercover + (preview.mrWhite ? ' · Mr. White 1' : '') +
-            (mrWhiteOn && !preview.mrWhite ? ' (Mr. White มีเมื่อครบ 5 คน)' : '') + '</p>'
-          : '<p class="uc-mw-note" style="margin:8px 0 0; color:#9fb3c8; font-size:0.85em;">แนะนำ: 3–6 คน สายแฝง 1 · 7–9 คน สายแฝง 2 · 10 คน สายแฝง 3 · Mr. White ตั้งแต่ 5 คน</p>'
+          ? '<p class="uc-mw-note" style="margin:8px 0 0; color:#fde68a; font-size:0.85em;">ตอนนี้ ' + count + ' คน → คนคำเดียวกัน ' + preview.civilian + ' · คนคำแปลก ' + preview.undercover + (preview.mrWhite ? ' · คนไม่มีคำ 1' : '') +
+            (mrWhiteOn && !preview.mrWhite ? ' (คนไม่มีคำ มีเมื่อครบ 5 คน)' : '') + '</p>'
+          : '<p class="uc-mw-note" style="margin:8px 0 0; color:#9fb3c8; font-size:0.85em;">แนะนำ: คนคำแปลก: 3–6 คนมี 1 · 7–9 คนมี 2 · 10 คนมี 3 · คนไม่มีคำ ตั้งแต่ 5 คน</p>'
       ].join('');
     }
 
@@ -2975,13 +2975,13 @@
       Swal.fire({
         title: '🫥 คำใครไม่เหมือน เล่นยังไง',
         html: '<div style="text-align:left; line-height:1.6;">' +
-          '<p><strong>ทุกคนได้คำเดียวกัน</strong> ยกเว้นสายแฝงที่ได้คำคล้าย ๆ (เช่น กาแฟ / ชา) — ไม่มีใครรู้ว่าตัวเองอยู่ฝั่งไหน</p>' +
+          '<p><strong>ทุกคนได้คำเดียวกัน</strong> ยกเว้นคนคำแปลกที่ได้คำคล้าย ๆ (เช่น กาแฟ / ชา) — ไม่มีใครรู้ว่าตัวเองอยู่ฝั่งไหน</p>' +
           '<p>1. แตะการ์ดดูคำ แล้วกดพร้อม</p>' +
           '<p>2. ใบ้คนละ 1 คำตามคิว พูดปากเปล่า ห้ามพูดคำตรง ๆ</p>' +
           '<p>3. โหวตคนที่คำไม่เหมือน · เสมอ = คนที่เสมอใบ้เพิ่ม แล้วโหวตใหม่ (เปลี่ยนได้ในห้อง)</p>' +
-          '<p>4. เปิดบทคนที่ออก · Mr. White ถ้าถูกโหวตออกได้ทายคำพลเมือง 1 ครั้ง ถูก = ชนะทันที</p>' +
-          '<p><strong>พลเมืองชนะ</strong> เมื่อฝ่ายแฝงออกหมด · <strong>ฝ่ายแฝงชนะ</strong> เมื่อเหลือพลเมืองแค่ 1 คน</p>' +
-          '<p>แต้มฝั่งชนะ: พลเมือง +2 · Mr. White +6 · สายแฝง +10</p></div>',
+          '<p>4. เปิดบทคนที่ออก · คนไม่มีคำ ถ้าถูกโหวตออกได้ทายคำของคนส่วนใหญ่ 1 ครั้ง ถูก = ชนะทันที</p>' +
+          '<p><strong>คนคำเดียวกันชนะ</strong> เมื่อฝั่งคำแปลกออกหมด · <strong>ฝั่งคำแปลกชนะ</strong> เมื่อเหลือคนคำเดียวกันแค่ 1 คน</p>' +
+          '<p>แต้มฝั่งชนะ: คนคำเดียวกัน +2 · คนไม่มีคำ +6 · คนคำแปลก +10</p></div>',
         background: '#151d2a',
         color: '#fff',
         confirmButtonColor: '#e2493b',
@@ -3073,9 +3073,9 @@
           '<p>ถึงตาลง 1–3 ใบคว่ำ อ้างว่าเป็นคิง — โกหกได้ · โจ๊กเกอร์ = ของจริง</p>' +
           '<p>คนถัดไปกด <strong>โกหก!</strong> (หงายไพ่) หรือลงต่อ</p>' +
           '<p>หงาย: มีใบไม่ตรง = คนลงแพ้ · ตรงหมด = คนท้าแพ้ → รอบใหม่</p>' +
-          '<p>🔫 <strong>คนแพ้ลั่นไกปืนตัวเอง</strong> 6 ช่อง กระสุน 1 นัด โอกาสโดนเพิ่มทุกนัด · ปัง = ตกรอบ (หัวห้องเปลี่ยนเป็นหัวใจ 3 ดวงได้)</p>' +
+          '<p>🔫 <strong>คนแพ้ยิงตัวเอง</strong> 6 ช่อง กระสุน 1 นัด โอกาสโดนเพิ่มทุกนัด · ปัง = ตกรอบ (หัวห้องเปลี่ยนเป็นหัวใจ 3 ดวงได้)</p>' +
           '<p>ไพ่หมดมือ = ข้ามตา · เหลือคนเดียวที่มีไพ่ = ต้องท้า</p>' +
-          '<p>😈 ไพ่ปีศาจ (ถ้าเปิด): ลงใบเดียว โดนท้า = ทุกคนยกเว้นคนลงรับโทษ · เล่น 3–8 คน ตาละ 30 วิ</p></div>',
+          '<p>😈 ไพ่ปีศาจ (ถ้าเปิด): ลงใบเดียว โดนท้า = ทุกคนยกเว้นคนลงโดนลงโทษ · เล่น 3–8 คน ตาละ 30 วิ</p></div>',
         background: '#1c1010',
         color: '#fff',
         confirmButtonColor: '#ef4444',
@@ -3085,24 +3085,24 @@
 
     const BLACK_MARKET_LOBBY_ROLES = [
       { icon: '🎩', title: 'เจ้าพ่อ', duty: 'ทุกครั้งที่ส่งของสำเร็จ ได้ 👑 เพิ่มอีก 1' },
-      { icon: '🕴️', title: 'นายหน้า', duty: 'ซื้อของในตลาดทุกยกถูกกว่าคนอื่น 💵 1 · ดีลแล้วได้เงินเพิ่ม' },
+      { icon: '🕴️', title: 'นายหน้า', duty: 'ซื้อของในตลาดทุกรอบถูกกว่าคนอื่น 💵 1 · จับมือแล้วได้เงินเพิ่ม' },
       { icon: '🚚', title: 'คนส่งของ', duty: 'ส่งของครั้งเดียวลากของเถื่อนในมือไปด้วยได้อีก 1 ชิ้น (ถ้ามี)' },
-      { icon: '🧹', title: 'คนเคลียร์ทาง', duty: 'รอดการสั่งเก็บได้ 1 ครั้ง · หมอบต่ำลด 🔥 ได้แรงขึ้น' },
-      { icon: '🔫', title: 'มือเก็บงาน', duty: 'สั่งเก็บใช้แค่ 💵 2 · เก็บสำเร็จชิงของเป้าได้' },
-      { icon: '🕶️', title: 'สายข่าว', duty: 'สืบข่าวเห็นบท + ของในมือเป้า (คนอื่นเห็นไม่ครบ)' },
+      { icon: '🧹', title: 'คนเคลียร์ทาง', duty: 'รอดการถูกยิงได้ 1 ครั้ง · หลบลด 🔥 ได้แรงขึ้น' },
+      { icon: '🔫', title: 'มือเก็บงาน', duty: 'ยิงใช้แค่ 💵 2 · เก็บสำเร็จชิงของเป้าได้' },
+      { icon: '🕶️', title: 'สายข่าว', duty: 'แอบดูเห็นบท + ของในมือเป้า (คนอื่นเห็นไม่ครบ)' },
       { icon: '🃏', title: 'สองหน้า', duty: 'หักหลัง/ปล้นคุ้ม แต่ทุกครั้งที่ทำ 🔥 +1' }
     ];
 
     const BLACK_MARKET_LOBBY_ACTIONS = [
       { icon: '📦', label: 'ส่งของ', effect: 'ใช้ของเถื่อนในมือ → +👑 ตามมูลค่าของ' },
-      { icon: '👁️', label: 'สืบข่าว', effect: 'ดู 💵 🔥 และของของเป้า (สายข่าวเห็นลึกกว่า)' },
-      { icon: '🤝', label: 'เข้าดีล', effect: 'เลือกคน 1 — ถ้าเขาก็เลือกดีลกับคุณ ทั้งคู่ได้ 👑+💵' },
-      { icon: '🗡️', label: 'หักหลัง', effect: 'ใช้เมื่อเป้าเปิดดีลกับคุณ — แย่งโบนัสจากเขา' },
+      { icon: '👁️', label: 'แอบดู', effect: 'ดู 💵 🔥 และของของเป้า (สายข่าวเห็นลึกกว่า)' },
+      { icon: '🤝', label: 'จับมือ', effect: 'เลือกคน 1 — ถ้าเขาก็เลือกจับมือกับคุณ ทั้งคู่ได้ 👑+💵' },
+      { icon: '🗡️', label: 'หักหลัง', effect: 'ใช้เมื่อเป้าชวนจับมือกับคุณ — แย่งโบนัสจากเขา' },
       { icon: '💣', label: 'ปล้น', effect: 'ชิง 💵 หรือของจากเป้า' },
-      { icon: '🔫', label: 'สั่งเก็บ', effect: 'ใช้ปืนในมือ (หรือสกิลมือเก็บ) โจมตีเป้า — รอดได้ถ้ามีเกราะ/ฟิกเซอร์' },
-      { icon: '🦺', label: 'ตั้งการ์ด', effect: 'กันแอ็กชันรุนแรงที่โดนในยกนี้' },
-      { icon: '🫥', label: 'หมอบต่ำ', effect: 'ลด 🔥 ค่าหัว · มีพาสปอร์ตลดได้แรงขึ้น' },
-      { icon: '🤐', label: 'ผ่าน', effect: 'ไม่ทำอะไรยกนี้' }
+      { icon: '🔫', label: 'ยิง', effect: 'ใช้ปืนในมือ (หรือสกิลมือเก็บ) โจมตีเป้า — รอดได้ถ้ามีเกราะ/ฟิกเซอร์' },
+      { icon: '🦺', label: 'กันตัว', effect: 'กันปล้นและกันยิงในรอบนี้' },
+      { icon: '🫥', label: 'หลบ', effect: 'ลด 🔥 ความเสี่ยง · มีพาสปอร์ตลดได้แรงขึ้น' },
+      { icon: '🤐', label: 'ผ่าน', effect: 'ไม่ทำอะไรรอบนี้' }
     ];
 
     function buildBlackMarketLobbyGuideHtml() {
@@ -3116,12 +3116,12 @@
 
       const rulesContent = [
         '<div id="bm-lobby-tab-rules-content">',
-        '<p class="bm-guide-lead">🎯 เป้าหมาย: สะสม 👑 มากสุดใน 5 ยก · เล่น 4–7 คน · บทสุ่มไม่ซ้ำกัน</p>',
+        '<p class="bm-guide-lead">🎯 เป้าหมาย: สะสม 👑 มากสุดใน 5 รอบ · เล่น 4–7 คน · บทสุ่มไม่ซ้ำกัน</p>',
         '<div class="bm-guide-section"><h4>หนึ่งยกมี 2 ช่วง</h4><ol>',
         '<li><b>ตลาด</b> — เลือกซื้อของ 1 ชิ้น หรือกดผ่าน (มีเวลาจำกัด)</li>',
-        '<li><b>ลงมือ</b> — เลือกทำอย่างเดียวต่อยก แล้วล็อกจนกว่าทุกคนเลือกครบ</li>',
-        '</ol><p class="bm-guide-muted">💵 เงินซื้อของ · 🔥 ค่าหัวสูงโดนเก็บง่าย · 👑 อิทธิพล = คะแนนชนะ</p></div>',
-        '<div class="bm-guide-section"><h4>ปุ่มลงมือ (เลือกอย่างเดียวต่อยก)</h4>',
+        '<li><b>ลงมือ</b> — เลือกทำอย่างเดียวต่อรอบ แล้วเลือกจนกว่าทุกคนเลือกครบ</li>',
+        '</ol><p class="bm-guide-muted">💵 เงินซื้อของ · 🔥 ความเสี่ยงสูงโดนยิงง่าย · 👑 แต้ม = คะแนนชนะ</p></div>',
+        '<div class="bm-guide-section"><h4>ปุ่มลงมือ (เลือกอย่างเดียวต่อรอบ)</h4>',
         '<p class="bm-guide-muted">มือใหม่ใช้ 3 ปุ่มใหญ่: ส่งของ / สืบ / ผ่าน — แฝงความลึกในปุ่มอื่นๆ</p>',
         '<div class="bm-guide-actions">', actionsHtml, '</div></div>',
         '<div class="bm-guide-section"><h4>บทบาท 7 แบบ (อ่านของตัวเองตอนเริ่มเกม)</h4>',
@@ -3129,13 +3129,13 @@
         '<div class="bm-guide-role-grid">', rolesHtml, '</div></div>',
         '<div class="bm-guide-section"><h4>ของในตลาด (ตัวอย่าง)</h4><ul>',
         '<li>📦 ลัง/สมุด/กระเป๋า — ส่งแล้วได้ 👑</li>',
-        '<li>🔫 ปืน — ใช้สั่งเก็บ · 🦺 เกราะ — กันเก็บ 1 ครั้ง</li>',
-        '<li>🎧 ดักฟัง — สืบเห็นรายการของชัดขึ้น · 🛂 พาสปอร์ต — หมอบลด 🔥 แรงขึ้น</li>',
+        '<li>🔫 ปืน — ใช้ยิง · 🦺 เกราะ — กันเก็บ 1 ครั้ง</li>',
+        '<li>🎧 ดักฟัง — สืบเห็นรายการของชัดขึ้น · 🛂 พาสปอร์ต — หลบลด 🔥 แรงขึ้น</li>',
         '</ul></div>',
         '<div class="bm-guide-section"><h4>จำไว้</h4><ul>',
-        '<li>เลือกแล้ว <b>แก้ไม่ได้</b> จนกว่าจะปิดยก</li>',
-        '<li>ดีลต้อง <b>สองฝ่ายเลือกกัน</b> ถึงจะสำเร็จ</li>',
-        '<li>หักหลังใช้ได้เมื่อเป้า <b>เปิดดีลกับคุณ</b></li>',
+        '<li>เลือกแล้ว <b>แก้ไม่ได้</b> จนกว่าจะปิดรอบ</li>',
+        '<li>จับมือต้อง <b>สองฝ่ายเลือกกัน</b> ถึงจะสำเร็จ</li>',
+        '<li>หักหลังใช้ได้เมื่อเป้า <b>ชวนจับมือกับคุณ</b></li>',
         '</ul></div>',
         '</div>'
       ].join('');
@@ -3150,8 +3150,8 @@
         '<div style="display: grid; gap: 8px; font-size: 0.85em; color: #bbb;">',
         '<div><strong>กิตติ (บทเจ้าพ่อ 🎩)</strong>: มีเงิน 💵 5 · เน้นเร่งแต้ม 👑</div>',
         '<div><strong>นิด (บทมือเก็บงาน 🔫)</strong>: มีปืนเงียบ 🔫 1 กระบอก · รอเปิดงาน</div>',
-        '<div><strong>บอย (บทนายหน้า 🕴️)</strong>: ซื้อของถูก · ชอบเจรจาดีล</div>',
-        '<div><strong>แอน (บทสายข่าว 🕶️)</strong>: รู้ข้อมูลลึก · หาคู่ดีล</div>',
+        '<div><strong>บอย (บทนายหน้า 🕴️)</strong>: ซื้อของถูก · ชอบเจรจาจับมือ</div>',
+        '<div><strong>แอน (บทสายข่าว 🕶️)</strong>: รู้ข้อมูลลึก · หาคู่จับมือ</div>',
         '</div></div>',
         '<div class="bm-guide-section" style="margin-bottom: 16px;">',
         '<h4 style="color: #efd07a; border-bottom: 1px solid #efd07a; padding-bottom: 6px; margin: 0 0 8px;">🛒 ช่วงที่ 1: ตลาดมืด (ซื้อของ)</h4>',
@@ -3164,18 +3164,18 @@
         '</ul></div>',
         '<div class="bm-guide-section" style="margin-bottom: 16px;">',
         '<h4 style="color: #38bdf8; border-bottom: 1px solid #38bdf8; padding-bottom: 6px; margin: 0 0 8px;">🎯 ช่วงที่ 2: ลงมือ (เลือกแผนลับ)</h4>',
-        '<p style="font-size: 0.85em; color: #aaa; margin: 0 0 8px;">ทุกคนล็อกเลือกแผนลับของตัวเอง:</p>',
+        '<p style="font-size: 0.85em; color: #aaa; margin: 0 0 8px;">ทุกคนเลือกแผนลับของตัวเอง:</p>',
         '<ul style="font-size: 0.85em; color: #ddd; padding-left: 20px; margin: 0; line-height: 1.6;">',
         '<li><b>กิตติ (เจ้าพ่อ)</b>: เลือก 📦 ส่งของ (ส่งลังสินค้าเถื่อน 📦)</li>',
-        '<li><b>นิด (มือเก็บงาน)</b>: เลือก 🔫 สั่งเก็บ (เป้าหมาย: กิตติ) โดยจ่าย 💵 2 และใช้ปืน 🔫</li>',
-        '<li><b>บอย (นายหน้า)</b>: เลือก 🤝 เข้าดีล (เป้าหมาย: แอน)</li>',
-        '<li><b>แอน (สายข่าว)</b>: เลือก 🤝 เข้าดีล (เป้าหมาย: บอย) เพราะอ่านหน้าบอยออก</li>',
+        '<li><b>นิด (มือเก็บงาน)</b>: เลือก 🔫 ยิง (เป้าหมาย: กิตติ) โดยจ่าย 💵 2 และใช้ปืน 🔫</li>',
+        '<li><b>บอย (นายหน้า)</b>: เลือก 🤝 จับมือ (เป้าหมาย: แอน)</li>',
+        '<li><b>แอน (สายข่าว)</b>: เลือก 🤝 จับมือ (เป้าหมาย: บอย) เพราะอ่านหน้าบอยออก</li>',
         '</ul></div>',
         '<div class="bm-guide-section">',
         '<h4 style="color: #f87171; border-bottom: 1px solid #f87171; padding-bottom: 6px; margin: 0 0 8px;">📢 ลำดับการแสดงผลเมื่อเฉลยแผน:</h4>',
         '<div style="font-size: 0.85em; line-height: 1.6; color: #ddd; display: grid; gap: 8px;">',
-        '<div><b style="color: #2ecc71;">1. ดีลสำเร็จ:</b> บอย 🤝 แอน ดีลชนกันพอดี -> ทั้งคู่รับ 👑 +1 และ 💵 +1 (พิเศษ! บอยเป็นนายหน้า ได้รับ 💵 +2 รวมเป็น 2 ก้อน)</div>',
-        '<div><b style="color: #e74c3c;">2. สั่งเก็บทำงาน:</b> นิด 🔫 ลั่นไกใส่ กิตติ -> กิตติไม่มีเกราะและฟิกเซอร์หนีไม่พ้น -> กิตติ <b>💀 ล้ม (กระเป๋าฉีกเสียเงินกึ่งหนึ่ง และเผยบทบาทเจ้าพ่อ)</b> นิดได้ 🔥 ค่าหัวเพิ่ม 2</div>',
+        '<div><b style="color: #2ecc71;">1. จับมือสำเร็จ:</b> บอย 🤝 แอน จับมือชนกันพอดี -> ทั้งคู่รับ 👑 +1 และ 💵 +1 (พิเศษ! บอยเป็นนายหน้า ได้รับ 💵 +2 รวมเป็น 2 ก้อน)</div>',
+        '<div><b style="color: #e74c3c;">2. ยิง:</b> นิด 🔫 ลั่นไกใส่ กิตติ -> กิตติไม่มีเกราะและฟิกเซอร์หนีไม่พ้น -> กิตติ <b>💀 ล้ม (กระเป๋าฉีกเสียเงินกึ่งหนึ่ง และเผยบทบาทเจ้าพ่อ)</b> นิดได้ 🔥 ความเสี่ยงเพิ่ม 2</div>',
         '<div><b style="color: #94a3b8;">3. แผนส่งของของคนล้ม:</b> กิตติที่ล้มไปแล้วไม่สามารถทำงานได้ -> แผนส่งลังสินค้า 📦 ของกิตติ <b>🚫 ล้มเหลวและเสียของฟรี!</b></div>',
         '</div></div></div>'
       ].join('');
@@ -3184,7 +3184,7 @@
         '<div class="bm-guide-inner">',
         '<div class="bm-lobby-tabs" style="display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 8px;">',
         '  <button type="button" class="bm-lobby-tab-btn active" data-tab="rules" style="background: rgba(255,255,255,0.1); border: none; padding: 8px 12px; border-radius: 8px; color: #fff; cursor: pointer; font-family: Rajdhani, sans-serif; font-weight: 700; font-size: 0.9em;">📖 กติกา & บทบาท</button>',
-        '  <button type="button" class="bm-lobby-tab-btn" data-tab="example" style="background: transparent; border: none; padding: 8px 12px; border-radius: 8px; color: #aaa; cursor: pointer; font-family: Rajdhani, sans-serif; font-weight: 700; font-size: 0.9em;">✨ ตัวอย่างการเล่น (1 ยก)</button>',
+        '  <button type="button" class="bm-lobby-tab-btn" data-tab="example" style="background: transparent; border: none; padding: 8px 12px; border-radius: 8px; color: #aaa; cursor: pointer; font-family: Rajdhani, sans-serif; font-weight: 700; font-size: 0.9em;">✨ ตัวอย่างการเล่น (1 รอบ)</button>',
         '</div>',
         rulesContent,
         exampleContent,
@@ -3456,7 +3456,7 @@
         Swal.fire({
           icon: 'warning',
           title: 'ไม่สามารถเปิดได้',
-          text: 'ต้องมีผู้เล่นอย่างน้อย 5 คนจึงจะเปิดโหมด 2 จอมบงการได้',
+          text: 'ต้องมีผู้เล่นอย่างน้อย 5 คนจึงจะเปิดโหมด 2 คนแอบรู้คำได้',
           background: '#1e1e1e',
           color: '#fff'
         });
@@ -3475,8 +3475,8 @@
       if (enabled) {
         Swal.fire({
           icon: 'success',
-          title: '🔴🔴 เปิดโหมด 2 จอมบงการ!',
-          text: 'เกมนี้จะมีจอมบงการ 2 คน',
+          title: '🔴🔴 เปิดโหมด 2 คนแอบรู้คำ!',
+          text: 'เกมนี้จะมีคนแอบรู้คำ 2 คน',
           background: '#1e1e1e',
           color: '#fff',
           timer: 2000,

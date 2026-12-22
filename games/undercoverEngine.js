@@ -49,7 +49,7 @@ const IMAGE = id => gameAssetImage(MODE, id);
 const ROLE_DEFINITIONS = {
     civilian: {
         id: 'civilian',
-        name: 'พลเมือง',
+        name: 'คนคำเดียวกัน',
         team: 'civilians',
         icon: '🙂',
         blurb: 'ได้คำเดียวกับคนส่วนใหญ่',
@@ -57,7 +57,7 @@ const ROLE_DEFINITIONS = {
     },
     undercover: {
         id: 'undercover',
-        name: 'สายแฝง',
+        name: 'คนคำแปลก',
         team: 'undercover',
         icon: '🕶️',
         blurb: 'ได้คำที่คล้ายแต่ไม่เหมือน',
@@ -65,7 +65,7 @@ const ROLE_DEFINITIONS = {
     },
     mrwhite: {
         id: 'mrwhite',
-        name: 'Mr. White',
+        name: 'คนไม่มีคำ',
         team: 'undercover',
         icon: '❔',
         blurb: 'ไม่มีคำ ต้องเนียนตามวง',
@@ -74,9 +74,9 @@ const ROLE_DEFINITIONS = {
 };
 
 const TEAM_LABELS = {
-    civilians: 'พลเมือง',
-    undercover: 'ฝ่ายแฝง',
-    mrwhite: 'Mr. White'
+    civilians: 'ฝั่งคำเดียวกัน',
+    undercover: 'ฝั่งคำแปลก',
+    mrwhite: 'คนไม่มีคำ'
 };
 
 // ---------------------------------------------------------------- word pairs
@@ -452,8 +452,8 @@ function startGame(room) {
     room.gameState = state;
 
     setPhase(room, 'reveal', REVEAL_MS);
-    const extra = counts.mrWhite ? ' + Mr. White 1 คน' : '';
-    pushHistory(room, '🃏', `แจกคำแล้ว — สายแฝง ${counts.undercover} คน${extra} · แตะการ์ดดูคำ แล้วกดพร้อม`, 'deal');
+    const extra = counts.mrWhite ? ' + คนไม่มีคำ 1 คน' : '';
+    pushHistory(room, '🃏', `แจกคำแล้ว — คนคำแปลก ${counts.undercover} คน${extra} · แตะการ์ดดูคำ แล้วกดพร้อม`, 'deal');
     pushFx(room, { kind: 'deal' });
     return room.gameState;
 }
@@ -749,7 +749,7 @@ function endRoundWithoutElimination(room, reason, message, tally = {}) {
     pushHistory(room, '🤝', message, 'noelim');
     pushFx(room, { kind: 'elimination', playerId: null });
     if (state.staleRounds >= MAX_STALE_ROUNDS) {
-        return finishGame(room, 'undercover', `วงโหวตไม่ลงติดกัน ${MAX_STALE_ROUNDS} รอบ — ฝ่ายแฝงรอด`);
+        return finishGame(room, 'undercover', `วงโหวตไม่ลงติดกัน ${MAX_STALE_ROUNDS} รอบ — ฝั่งคำแปลกรอด`);
     }
     setPhase(room, 'elimination', RESULT_MS);
     return state;
@@ -778,7 +778,7 @@ function eliminate(room, playerId, tally) {
     if (player.role === 'mrwhite') {
         state.mrWhiteGuess = { round: state.round, playerId, name: player.name, guess: null, correct: null, pending: true };
         setPhase(room, 'mrwhite', MRWHITE_MS);
-        pushHistory(room, '❔', `${player.name} คือ Mr. White — ได้ทายคำของพลเมือง 1 ครั้ง`, 'mrwhite');
+        pushHistory(room, '❔', `${player.name} คือคนไม่มีคำ— ได้ทายคำของคนส่วนใหญ่ 1 ครั้ง`, 'mrwhite');
         return state;
     }
 
@@ -795,10 +795,10 @@ function submitMrWhiteGuess(room, playerId, guess, context = {}) {
     assertStep(state, context);
     const pending = state.mrWhiteGuess;
     if (!pending || !pending.pending || pending.playerId !== playerId) {
-        throw new Error('มีแค่ Mr. White ที่เพิ่งออกที่ทายได้');
+        throw new Error('มีแค่คนไม่มีคำที่เพิ่งออกที่ทายได้');
     }
     const text = cleanText(guess, GUESS_MAX_LENGTH);
-    if (!text) throw new Error('พิมพ์คำที่คิดว่าเป็นคำของพลเมือง');
+    if (!text) throw new Error('พิมพ์คำที่คิดว่าเป็นคำของคนส่วนใหญ่');
     return resolveMrWhiteGuess(room, text);
 }
 
@@ -811,8 +811,8 @@ function resolveMrWhiteGuess(room, text) {
     if (outEntry) { outEntry.guess = text || null; outEntry.correct = correct; }
     pushFx(room, { kind: 'mrwhite', correct });
     if (correct) {
-        pushHistory(room, '🎯', `${pending.name} ทายถูก “${text}” — Mr. White ชนะ!`, 'mrwhite-win');
-        return finishGame(room, 'mrwhite', `Mr. White ทายคำพลเมืองถูก: ${text}`);
+        pushHistory(room, '🎯', `${pending.name} ทายถูก “${text}” — คนไม่มีคำ ชนะ!`, 'mrwhite-win');
+        return finishGame(room, 'mrwhite', `คนไม่มีคำ ทายคำของคนส่วนใหญ่ถูก: ${text}`);
     }
     pushHistory(room, '❌', text ? `${pending.name} ทาย “${text}” — ผิด` : `${pending.name} ไม่ได้ทาย — หมดเวลา`, 'mrwhite-miss');
     if (checkWinner(room)) return state;
@@ -838,12 +838,12 @@ function checkWinner(room) {
     const sideAlive = alive.filter(isUndercoverSide).length;
     const civAlive = alive.length - sideAlive;
     if (sideAlive === 0) {
-        finishGame(room, 'civilians', 'จับฝ่ายแฝงได้ครบ');
+        finishGame(room, 'civilians', 'จับฝั่งคำแปลกได้ครบ');
         return true;
     }
     // แอป Undercover: ฝ่ายแฝงชนะเมื่อรอดจน "เหลือพลเมืองแค่ 1 คน"
     if (civAlive <= 1) {
-        finishGame(room, 'undercover', civAlive === 1 ? 'เหลือพลเมืองแค่ 1 คน — ฝ่ายแฝงรอด' : 'พลเมืองหมดวง — ฝ่ายแฝงรอด');
+        finishGame(room, 'undercover', civAlive === 1 ? 'เหลือคนคำเดียวกันแค่ 1 คน — ฝั่งคำแปลกรอด' : 'คนคำเดียวกันหมดวง — ฝั่งคำแปลกรอด');
         return true;
     }
     return false;
@@ -1169,7 +1169,7 @@ function buildAdminReveal(room) {
 module.exports = {
     id: MODE,
     label: 'คำใครไม่เหมือน',
-    description: 'ทุกคนได้คำเหมือนกัน ยกเว้นสายแฝงที่ได้คำคล้าย ๆ — ใบ้คนละคำแล้วโหวตหาคนคำไม่เหมือน · 3–10 คน',
+    description: 'ทุกคนได้คำเหมือนกัน ยกเว้นคนคำแปลกที่ได้คำคล้าย ๆ — ใบ้คนละคำแล้วโหวตหาคนที่คำไม่เหมือน · 3–10 คน',
     minPlayers: MIN_PLAYERS,
     maxPlayers: MAX_PLAYERS,
     MR_WHITE_MIN_PLAYERS,

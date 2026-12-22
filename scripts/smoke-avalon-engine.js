@@ -133,7 +133,7 @@ function assertNoLeak(room, viewerId, label) {
         assert(view.assassinTargets.length === 0, `${label}: รายชื่อเป้าส่งให้มือสังหารเท่านั้น`);
     }
     assert(!json.includes('"seats"'), `${label}: ห้ามส่ง seats ดิบ`);
-    // นางแห่งทะเลสาบ: ผลส่อง (ฝ่าย) ไปถึงคนส่องคนเดียว · รายชื่อที่ส่องได้ไปถึงคนถือคนเดียว
+    // แว่นส่องฝ่าย: ผลส่อง (ฝ่าย) ไปถึงคนส่องคนเดียว · รายชื่อที่ส่องได้ไปถึงคนถือคนเดียว
     const ownChecks = (state.lady?.checks || []).filter(entry => entry.holderId === viewerId);
     const ownSeen = new Set(ownChecks.map(entry => entry.targetId));
     view.players.forEach(player => {
@@ -222,10 +222,10 @@ function assertNoLeak(room, viewerId, label) {
         const expected = ['assassin', 'morgana', 'mordred'].filter(r => r !== role).map(id).sort();
         assert(JSON.stringify(knownIds(role)) === JSON.stringify(expected), `${role} ต้องเห็นพวกเดียวกันยกเว้นโอเบรอน`);
     });
-    // โอเบรอน / อัศวินผู้ภักดี: ไม่รู้อะไร
+    // โอเบรอน / อัศวิน: ไม่รู้อะไร
     assert(knownIds('oberon').length === 0, 'โอเบรอนไม่รู้จักใคร');
     ids('loyal').forEach(pid => {
-        assert(engine.buildClientState(room, pid).self.knowledge.length === 0, 'อัศวินผู้ภักดีไม่รู้อะไร');
+        assert(engine.buildClientState(room, pid).self.knowledge.length === 0, 'อัศวินไม่รู้อะไร');
     });
 
     // โต๊ะ 5 คนแบบ default: สมุนเห็นมือสังหาร
@@ -273,7 +273,7 @@ function assertNoLeak(room, viewerId, label) {
     throws(() => engine.submitTeam(room, leader, ids.slice(0, size), { step: 0 }), /ผ่านไปแล้ว/, 'step เก่าเลือกทีมไม่ได้');
     const team = proposeTeam(room);
     throws(() => engine.submitTeam(room, leader, ids.slice(0, size), ctx(room)), /เลือกทีม/, 'เสนอทีมซ้ำไม่ได้');
-    throws(() => engine.submitVote(room, good.playerId, 'maybe', ctx(room)), /เห็นด้วย/, 'โหวตค่าแปลกไม่ได้');
+    throws(() => engine.submitVote(room, good.playerId, 'maybe', ctx(room)), /ให้ไป/, 'โหวตค่าแปลกไม่ได้');
     engine.submitVote(room, good.playerId, 'approve', ctx(room));
     throws(() => engine.submitVote(room, good.playerId, 'reject', ctx(room)), /โหวตไปแล้ว/, 'โหวตซ้ำไม่ได้');
     voteAll(room, () => 'approve');
@@ -287,7 +287,7 @@ function assertNoLeak(room, viewerId, label) {
         throws(() => engine.submitQuestCard(room, goodMember.playerId, 'success', ctx(room)), /ลงการ์ดไปแล้ว/, 'ลงการ์ดซ้ำไม่ได้');
     }
     const member = state.seats.find(seat => team.includes(seat.playerId) && !state.questCards[seat.playerId]);
-    throws(() => engine.submitQuestCard(room, member.playerId, 'boom', ctx(room)), /สำเร็จ/, 'การ์ดแปลกไม่ได้');
+    throws(() => engine.submitQuestCard(room, member.playerId, 'boom', ctx(room)), /ช่วยทำ|สำเร็จ/, 'การ์ดแปลกไม่ได้');
     throws(() => engine.submitAssassination(room, member.playerId, good.playerId, ctx(room)), /ลอบสังหาร/, 'ยังไม่ถึงลอบสังหาร');
     console.log('3. ท่าผิดกติกา/step เก่า/ฝ่ายดีลงล้ม ถูกปฏิเสธครบ ✓');
 })();
@@ -596,7 +596,7 @@ function leave(room, playerId) {
         const room = start(count, roles, { avalonLady: ladyOn });
         const state = () => room.gameState;
         const fails = new Map();
-        assert(!!room.gameState.lady === ladyOn, 'นางแห่งทะเลสาบเปิดตามตั้งค่า');
+        assert(!!room.gameState.lady === ladyOn, 'แว่นส่องฝ่ายเปิดตามตั้งค่า');
         let steps = 0;
         let lastQuestIndex = 0;
         while (state().phase !== 'finished') {
@@ -727,7 +727,7 @@ function leave(room, playerId) {
         }
         assert(successes <= 3 && failed <= 3, 'ภารกิจไม่เกิน 3');
         if (st.lady) {
-            assert(new Set(st.lady.pastHolderIds).size === st.lady.pastHolderIds.length, 'ไม่มีใครถือนางแห่งทะเลสาบซ้ำ');
+            assert(new Set(st.lady.pastHolderIds).size === st.lady.pastHolderIds.length, 'ไม่มีใครถือแว่นส่องฝ่ายซ้ำ');
             assert(st.lady.checks.length <= 3, 'ส่องได้ไม่เกิน 3 ครั้ง (หลังภารกิจ 2, 3, 4)');
             st.lady.checks.forEach(entry => assert(entry.team === st.seats.find(seat => seat.playerId === entry.targetId).team, 'ผลส่องตรงฝ่ายจริง'));
         }
@@ -805,7 +805,7 @@ function leave(room, playerId) {
     // ปิด (ค่าเริ่มต้น): ไม่มีเฟสส่อง
     {
         const room = start(7);
-        assert(S(room).lady === null && engine.buildClientState(room, 'p1').lady === null, 'ค่าเริ่มต้นไม่มีนางแห่งทะเลสาบ');
+        assert(S(room).lady === null && engine.buildClientState(room, 'p1').lady === null, 'ค่าเริ่มต้นไม่มีแว่นส่องฝ่าย');
         skipNight(room);
         for (let q = 0; q < 2; q += 1) runQuest(room, () => 'success');
         assert(S(room).phase === 'team', 'ปิดไว้ = หลังภารกิจ 2 ไปเลือกทีมเลย');
@@ -822,7 +822,7 @@ function leave(room, playerId) {
     const goodIds = seatsBy(room, seat => seat.team === 'good').map(seat => seat.playerId);
     const evilIds = seatsBy(room, seat => seat.team === 'evil').map(seat => seat.playerId);
     runQuest(room, seat => (seat.team === 'evil' ? 'fail' : 'success'), [evilIds[0], ...goodIds].slice(0, S(room).quests[1].size));
-    assert(S(room).phase === 'lady' && S(room).quests[1].result === 'fail', 'หลังภารกิจ 2 → เฟสนางแห่งทะเลสาบ');
+    assert(S(room).phase === 'lady' && S(room).quests[1].result === 'fail', 'หลังภารกิจ 2 → เฟสแว่นส่องฝ่าย');
     const holder = S(room).lady.holderId;
     const holderView = assertNoLeak(room, holder, 'lady-holder');
     assert(holderView.self.canUseLady && holderView.ladyTargets.length === 6, 'คนถือเห็นรายชื่อ 6 คน (ไม่รวมตัวเอง)');
@@ -904,7 +904,7 @@ function leave(room, playerId) {
         assert(!engine.buildClientState(r, S(r).lady.holderId).ladyTargets.includes(h), 'คนที่ออกแล้วส่องไม่ได้');
     }
     assert(engine.finishedReturnMs === 30000, 'หน้าจบเกมค้าง 30 วิ (engine.finishedReturnMs)');
-    console.log('12. นางแห่งทะเลสาบ: เริ่มขวาหัวหน้า · หลังภารกิจ 2/3/4 · เห็นแค่ฝ่าย คนเดียว · ส่งต่อ · ห้ามส่องคนเคยถือ · หมดเวลา/คนออก ✓');
+    console.log('12. แว่นส่องฝ่าย: เริ่มขวาหัวหน้า · หลังภารกิจ 2/3/4 · เห็นแค่ฝ่าย คนเดียว · ส่งต่อ · ห้ามส่องคนเคยถือ · หมดเวลา/คนออก ✓');
 })();
 
 console.log(`\n✅ avalon engine: ผ่าน ${checks} เช็ก`);

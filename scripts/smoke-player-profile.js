@@ -26,7 +26,7 @@ async function run() {
     check(slave.includes('รอบ 3 · อันดับ 2/4 · ควีน'), 'Slave history shows round and title');
     check(!slave.includes('>แพ้<'), 'Slave result uses place instead of only a loss badge');
     check(slave.includes('3 รอบ · คิง 1'), 'Slave games are counted as rounds and wins as king');
-    check(!slave.includes('ผู้ดำเนินเกม'), 'Slave-only profile does not show empty Insider roles');
+    check(!slave.includes('คนตอบ'), 'Slave-only profile does not show empty Insider roles');
     const mysteryGame = { mode: 'mystery', role: 'ผู้ต้องสงสัย', won: true, caseTitle: 'คดีบ้านริมคลอง', killerCaught: true, votedKiller: true, playerCount: 5, roomName: 'วงสืบ', date };
     const mystery = render({ ...base, stats: { totalGames: 1, wins: 1, modeStats: { mystery: { games: 1, wins: 1, losses: 0 } }, gameHistory: [mysteryGame] } });
     check(mystery.includes('data-profile-mode="mystery"') && mystery.includes('🔎 ปริศนาฆาตกรรม'), 'Mystery stats show on the profile');
@@ -35,7 +35,7 @@ async function run() {
     check(!render({ ...base, stats: { modeStats: { slave: { games: Infinity, wins: NaN } } } }).includes('Infinity'), 'Malformed counters do not render Infinity');
     check(!render({ ...base, stats: { modeStats: { slave: { games: 1, icon: '<svg>', label: '<svg>' } } } }).includes('<svg>'), 'Stored stats cannot override trusted mode labels');
     const mixed = render({ ...base, stats: { roleStats: { traitorCount: 2 }, winByRole: { winAsTraitor: 1 }, modeStats: { insider: { games: 2, wins: 1 }, slave: { games: 3, wins: 1 } }, gameHistory: Array.from({ length: 24 }, () => game) } });
-    check(mixed.includes('จอมบงการ') && mixed.includes('2 ครั้ง · ชนะ 1'), 'Existing Insider role stats are retained');
+    check(mixed.includes('คนแอบรู้คำ') && mixed.includes('2 ครั้ง · ชนะ 1'), 'Existing Insider role stats are retained');
     check((mixed.match(/class="pp-game"/g) || []).length === 20 && mixed.includes('ดูย้อนหลังอีก 15 เกม'), 'Modal shows all 20 stored games');
     const solo = render({ ...base, soloGames: [{ id: 'wordle', emoji: '🧩', title: 'ทายคำรายวัน', summary: 'ติดกัน 5 วัน · วันนี้ยังไม่ได้ทาย' }, { id: 'memory', emoji: '🧠', title: '<svg>', summary: null }] });
     check(solo.includes('ติดกัน 5 วัน') && !solo.includes('วันนี้ยังไม่ได้ทาย') && !solo.includes('<svg>'), 'Solo games are shown without owner reminders and escaped');

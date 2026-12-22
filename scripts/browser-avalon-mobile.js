@@ -254,7 +254,7 @@ async function layoutProblems(page) {
                 for (const p of pagePlayers) {
                     await checkHistory(p.page, {
                         button: '#avHistBtn', label: 'avalon/after-q2/' + p.role, assert, minRows: 6,
-                        require: [/ล้มเหลว/, /ล้ม 1 ใบ/, /สำเร็จ/, /✅ ผ่าน 5:0/, /เห็นด้วย 5/],
+                        require: [/พัง/, /พัง 1 ใบ/, /สำเร็จ/, /✅ ผ่าน 5:0/, /ให้ไป 5/],
                         forbid: [/เมอร์ลิน|มอร์กานา|มือสังหาร|มอร์เดรด|โอเบรอน|เพอร์ซิวัล/],
                         shot: path.join(OUT, 'hist-after-q2-' + p.role + '-390.png')
                     });
@@ -307,11 +307,12 @@ async function layoutProblems(page) {
         await checkHistory.checkFit(goodP.page, { bar: '.av-top-actions', label: 'avalon/finished/360', assert });
         const finHist = await checkHistory(goodP.page, {
             button: '#avHistBtn', label: 'avalon/finished/360', assert, minRows: 9,
-            require: [/แทงพลาด/, /ล้มเหลว/], shot: path.join(OUT, 'hist-finished-360.png')
+            require: [/แทงพลาด/, /พัง/], shot: path.join(OUT, 'hist-finished-360.png')
         });
         await goodP.page.reload({ waitUntil: 'domcontentloaded' });
         await goodP.page.waitForSelector('#avSeats .av-seat');
         await delay(600);
+        await dismissPodium(goodP.page);
         await goodP.page.click('#avHistBtn');
         await goodP.page.waitForSelector('.hs:not([hidden]) .hs-row', { timeout: 5000 });
         assert((await goodP.page.$$('.hs:not([hidden]) .hs-row')).length === finHist.rows, 'รีเฟรชแล้วประวัติครบเท่าเดิม');

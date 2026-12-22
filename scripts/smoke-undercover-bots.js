@@ -1,6 +1,6 @@
 /**
  * คำใครไม่เหมือน + บอท: คนจริง 1 + บอท 4 (โหมดออนไลน์ ต้องพิมพ์คำใบ้) เล่นจนจบ ไม่พึ่งเวลาหมด
- *  - บอทพร้อม/พิมพ์คำใบ้ (ไม่มีคำตัวเอง)/โหวต/Mr. White ทาย · ไม่นับสถิติ
+ *  - บอทพร้อม/พิมพ์คำใบ้ (ไม่มีคำตัวเอง)/โหวต/คนไม่มีคำ ทาย · ไม่นับสถิติ
  * รัน: node scripts/smoke-undercover-bots.js
  */
 const { delay, ack, waitFor, roomWithBots, runSmoke, assertUnranked } = require('./bot-smoke-kit');

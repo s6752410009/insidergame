@@ -144,6 +144,19 @@
   .uc-card.is-mrwhite .uc-word { color: #6b6250; }
   .uc-card-tag { font-size: calc(var(--w) * 0.05); color: #8a6d3b; font-weight: 600; }
 
+  /* วงนี้มีใครบ้าง */
+  .uc-cast { display: flex; gap: 8px; justify-content: center; width: 100%; max-width: 440px; }
+  .uc-cast-group { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: 2px; padding: 8px 6px; border-radius: 14px; background: var(--uc-surface); border-bottom: 3px solid var(--uc-line); }
+  .uc-cast-group .i { font-size: 1.15rem; line-height: 1.3; letter-spacing: -0.12em; }
+  .uc-cast-group b { font-family: var(--uc-display); font-size: 1rem; }
+  .uc-cast-group small { font-size: 0.85rem; color: var(--uc-soft); font-weight: 600; }
+  .uc-cast-group.is-same { border-bottom-color: var(--uc-civ); }
+  .uc-cast-group.is-odd { border-bottom-color: var(--uc-under); }
+  .uc-cast-group.is-blank { border-bottom-color: var(--uc-white); }
+  .uc-cast-note { margin: 0; font-size: 1rem; color: var(--uc-soft); }
+  .uc-cast-note b { color: var(--uc-ink); }
+  .uc-peek-hint { margin: 0; color: var(--uc-soft); font-size: 0.95rem; font-weight: 600; }
+
   /* role card */
   .uc-role { width: min(56vw, 220px); aspect-ratio: 240 / 336; perspective: 1000px; }
   .uc-role .uc-card-inner { animation: ucRoleFlip 0.9s 0.25s var(--uc-ease) both; }
@@ -194,8 +207,8 @@
   .uc-vote-tile:active { transform: scale(0.97); }
   .uc-vote-tile.is-picked { border-color: var(--uc-accent); background: color-mix(in oklch, var(--uc-accent) 18%, var(--uc-surface)); }
   .uc-vote-tile[disabled] { cursor: default; opacity: 0.6; }
-  .uc-vote-name { display: block; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .uc-vote-clue { display: block; font-size: 0.8rem; color: var(--uc-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .uc-vote-name { display: block; font-size: 0.9rem; font-weight: 600; color: var(--uc-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .uc-vote-clue { display: block; font-size: 1.05rem; font-weight: 700; color: var(--uc-gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .uc-vote-copy { min-width: 0; }
 
   /* seats */
@@ -345,8 +358,10 @@
     .uc-stage .uc-actions .ui-btn { min-height: 48px; }
     .uc-stage .uc-hint { display: none; }
     .uc-stage[data-phase="elimination"] .uc-hint { display: block; order: 10; margin-top: auto; }
-    /* ลืมคำ → ปุ่ม 🃏 บนแถบบน (ไม่กินที่บนเวที) */
-    #ucPeekCard { display: none; }
+    /* คำของฉันอยู่กลางจอเสมอระหว่างฟัง/โหวต · จอเตี้ยใช้ปุ่ม 🃏 บนแถบบนแทน */
+    #ucPeekCard { --w: min(34vw, 132px, calc((100dvh - 470px) / 1.4)); margin-top: auto; }
+    .uc-peek-hint { margin-bottom: auto; }
+    @media (max-height: 640px) { #ucPeekCard, .uc-peek-hint { display: none; } }
     /* ดูคำ: การ์ดย่อตามความสูงจอ */
     .uc-stage[data-phase="reveal"] .uc-card { --w: min(60vw, 250px, calc((100dvh - 330px) / 1.4)); }
     .uc-stage[data-phase="reveal"] .uc-count { order: 10; margin-top: auto; }
@@ -615,7 +630,7 @@ $(function() {
         '<div class="uc-backface"><img src="' + BACK + '" alt=""></div>' +
         '<div class="uc-face"><img src="' + FRONT + '" alt="">' +
           '<div class="uc-face-copy">' +
-            '<span class="uc-face-label">' + (isWhite ? 'MR. WHITE' : 'คำของคุณ') + '</span>' +
+            '<span class="uc-face-label">' + (isWhite ? 'คุณไม่มีคำ' : 'คำของคุณ') + '</span>' +
             '<span class="uc-word" style="--fs:' + wordScale(word) + '">' + esc(word) + '</span>' +
             (isWhite ? '<span class="uc-card-tag">ฟังคนอื่นแล้วเนียนตาม</span>' : '') +
           '</div></div>' +
@@ -634,6 +649,18 @@ $(function() {
         hideTimer = setTimeout(function() { node.classList.remove('is-open'); node.setAttribute('aria-pressed', 'false'); }, autoHideMs);
       }
     });
+  }
+  // วงนี้มีใครบ้าง: เห็นเป็นรูปว่ากี่คนได้คำเดียวกัน กี่คนคำแปลก และเราอาจเป็นคำแปลกเองโดยไม่รู้ตัว
+  function castHtml() {
+    const s = state; const counts = s.roleCounts || {};
+    const odd = counts.undercover || 1; const blank = counts.mrWhite || 0;
+    const same = Math.max(0, (s.players || []).filter(p => !p.left).length - odd - blank);
+    const group = function(cls, icon, n, label) {
+      return n ? '<span class="uc-cast-group ' + cls + '"><span class="i" aria-hidden="true">' + icon.repeat(n) + '</span><b>' + n + ' คน</b><small>' + label + '</small></span>' : '';
+    };
+    const self = s.self || {};
+    return '<div class="uc-cast">' + group('is-same', '🙂', same, 'คำเดียวกัน') + group('is-odd', '🤨', odd, 'คำแปลก') + group('is-blank', '❔', blank, 'ไม่มีคำ') + '</div>' +
+      '<p class="uc-cast-note">' + (self.isMrWhite ? 'แกล้งทำเป็นรู้คำ อย่าให้โดนจับ' : 'คุณอาจเป็น<b>คนคำแปลก</b>โดยไม่รู้ตัว!') + '</p>';
   }
   function roleCardHtml(role, label) {
     return '<div class="uc-role" role="img" aria-label="' + esc(label || (role && role.name) || '') + '"><div class="uc-card-inner">' +
@@ -661,29 +688,29 @@ $(function() {
     if (s.phase === 'reveal') {
       return self.ready
         ? { title: 'รอคนอื่นดูคำ', sub: 'พร้อมแล้ว ' + s.readyCount + '/' + s.readyTotal + ' คน', mine: false }
-        : { title: 'แตะการ์ดเพื่อดูคำของคุณ', sub: 'จำไว้ แล้วกด “พร้อม” · อย่าให้คนข้าง ๆ เห็น', mine: true };
+        : { title: 'แตะการ์ด ดูคำของคุณ', sub: 'จำไว้ อย่าให้ใครเห็น', mine: true };
     }
     if (s.phase === 'clue' && s.tieBreak) {
       const tiedNames = (s.tieBreak.candidates || []).map(id => id === playerId ? 'คุณ' : nameOf(id)).join(' / ');
-      if (self.isSpeaker) return { title: 'เสมอ! ใบ้เพิ่มอีก 1 คำ', sub: 'ใบ้ให้วงเชื่อว่าคำคุณเหมือนเขา · เสร็จแล้วกด “พูดเสร็จ”', mine: true };
+      if (self.isSpeaker) return { title: 'เสมอ! ใบ้เพิ่มอีก 1 คำ', sub: 'ใบ้ให้เพื่อนเชื่อว่าคำคุณเหมือนเขา', mine: true };
       return { title: 'เสมอ! ' + tiedNames + ' ใบ้เพิ่ม', sub: 'ฟังให้ดี เดี๋ยวโหวตใหม่เฉพาะคนที่เสมอ', mine: false };
     }
     if (s.phase === 'clue') {
-      if (self.isSpeaker) return { title: 'ตาคุณพูด!', sub: 'ใบ้ 1 คำเกี่ยวกับคำของคุณ ห้ามพูดคำตรง ๆ · เสร็จแล้วกด “พูดเสร็จ”', mine: true };
+      if (self.isSpeaker) return { title: 'ตาคุณ: ใบ้ 1 คำ', sub: self.isMrWhite ? 'คุณไม่มีคำ — เดาจากคำใบ้คนอื่น แล้วใบ้ให้เนียน' : 'ใบ้ถึงคำของคุณ แต่ห้ามพูดคำนั้นออกมา', mine: true };
       const nextId = nextSpeakerId();
-      if (nextId === playerId) return { title: 'ตาของ ' + (sp ? sp.name : '...'), sub: 'คุณพูดคนถัดไป — เตรียมคำใบ้ไว้เลย', mine: false };
-      return { title: 'ตาของ ' + (sp ? sp.name : '...'), sub: 'ฟังให้ดี ใครใบ้แปลก ๆ?' + (nextId ? ' · ถัดไป: ' + nameOf(nextId) : ' · คนสุดท้ายแล้ว ต่อไปโหวต'), mine: false };
+      if (nextId === playerId) return { title: 'ฟัง ' + (sp ? sp.name : '...') + ' ใบ้', sub: 'ต่อไปตาคุณ — คิดคำใบ้ไว้เลย', mine: false };
+      return { title: 'ฟัง ' + (sp ? sp.name : '...') + ' ใบ้', sub: 'ใบ้ไม่เข้าพวก = น่าสงสัย' + (nextId ? ' · ถัดไป: ' + nameOf(nextId) : ' · คนสุดท้ายแล้ว ต่อไปโหวต'), mine: false };
     }
     if (s.phase === 'vote') {
       const v = s.vote || {};
       if (self.hasVoted) return { title: 'โหวตแล้ว — รอคนอื่น', sub: 'โหวตแล้ว ' + v.votedCount + '/' + v.voterCount + ' คน', mine: false };
       const tied = (v.candidates || []).map(id => id === playerId ? 'คุณ' : nameOf(id)).join(' / ');
       if (!self.canVote) return { title: 'คุณเสมออยู่ — รอคนอื่นโหวต', sub: 'เสมอกัน: ' + tied + ' · โหวตแล้ว ' + v.votedCount + '/' + v.voterCount + ' คน', mine: false };
-      return { title: v.isRevote ? 'เสมอ! โหวตใหม่' : 'โหวตคนที่คำไม่เหมือน', sub: v.isRevote ? 'เสมอกัน: ' + tied + ' · เลือกได้เฉพาะคนที่เสมอ ถ้าเสมออีก รอบนี้ไม่มีใครออก' : 'แตะชื่อ แล้วกดยืนยัน · โหวตตัวเองไม่ได้', mine: true };
+      return { title: v.isRevote ? 'เสมอ! โหวตใหม่' : 'ใครคำแปลก? โหวตออก', sub: v.isRevote ? 'เสมอกัน: ' + tied + ' · เลือกได้เฉพาะคนที่เสมอ ถ้าเสมออีก รอบนี้ไม่มีใครออก' : 'ดูคำใบ้ใต้ชื่อ ใครใบ้ไม่เข้าพวก', mine: true };
     }
     if (s.phase === 'mrwhite') {
-      if (self.canGuess) return { title: 'ทายคำของพลเมือง!', sub: 'ทายถูก = คุณชนะทันที', mine: true };
-      return { title: (s.mrWhiteGuess && s.mrWhiteGuess.name) + ' คือ Mr. White', sub: 'กำลังทายคำของพลเมือง...', mine: false };
+      if (self.canGuess) return { title: 'คนอื่นได้คำว่าอะไร?', sub: 'ทายถูก = คุณชนะทันที', mine: true };
+      return { title: (s.mrWhiteGuess && s.mrWhiteGuess.name) + ' คือ คนไม่มีคำ', sub: 'กำลังทายคำของคนส่วนใหญ่...', mine: false };
     }
     if (s.phase === 'elimination') {
       const last = s.lastElimination || {};
@@ -703,7 +730,7 @@ $(function() {
       if (i === idx) this.setAttribute('aria-current', 'step'); else this.removeAttribute('aria-current');
     });
     $('#ucInfoTitle').text('📋 รอบที่ ' + (state.round || 1) + ' · เหลือ ' + (state.aliveCount || 0) + ' คน');
-    $('#ucKicker').text('คำใครไม่เหมือน' + (state.round ? ' · รอบที่ ' + state.round : '') + ' · สายแฝง ' + ((state.roleCounts || {}).undercover || 1) + ((state.roleCounts || {}).mrWhite ? ' + Mr. White' : ''));
+    $('#ucKicker').text('คำใครไม่เหมือน' + (state.round ? ' · รอบที่ ' + state.round : '') + ' · คนคำแปลก ' + ((state.roleCounts || {}).undercover || 1) + ((state.roleCounts || {}).mrWhite ? ' + คนไม่มีคำ' : ''));
   }
 
   // ---------- stage ----------
@@ -722,7 +749,7 @@ $(function() {
 
     if (s.phase === 'reveal') {
       html = wordCardHtml({ id: 'ucWordCard', open: false }) +
-        '<p class="uc-hint">แตะการ์ดเพื่อเปิด · แตะอีกทีเพื่อปิด</p>' +
+        castHtml() +
         (self.alive && !self.ready
           ? '<div class="uc-actions"><button type="button" id="ucReadyBtn" class="ui-btn ui-btn--primary ui-btn--lg">พร้อม</button></div>'
           : '<p class="uc-count" id="ucReadyCount"></p>') +
@@ -750,7 +777,7 @@ $(function() {
       // คำใบ้รอบนี้อยู่ใต้ลำดับพูดเลย — ไม่ต้องเลื่อนผ่านการ์ดลงไปดู
       const roundClues = (s.clues || []).filter(c => c.round === s.round);
       if (roundClues.length) html += '<p class="uc-clues-head">คำใบ้รอบนี้</p><ol class="uc-clues" id="ucRoundClues">' + clueRows(roundClues) + '</ol>';
-      if (self.alive) html += wordCardHtml({ id: 'ucPeekCard', small: true, open: false }) + '<p class="uc-hint uc-peek-hint">ลืมคำ? แตะการ์ดดูแป๊บเดียว</p>';
+      if (self.alive) html += wordCardHtml({ id: 'ucPeekCard', small: true, open: false }) + '<p class="uc-peek-hint">แตะดูคำของคุณ</p>';
     } else if (s.phase === 'vote') {
       const v = s.vote || {};
       if (v.isRevote) html = '<p class="uc-tie">⚖️ โหวตใหม่ เฉพาะ ' + esc((v.candidates || []).map(id => id === playerId ? 'คุณ' : nameOf(id)).join(' / ')) + '</p>';
@@ -805,11 +832,11 @@ $(function() {
         ? '<p class="uc-clues-head">คำใบ้ทั้งเกม (ล่าสุดก่อน)</p><ol class="uc-clues" id="ucGuessClues">' + clueRows(allClues) + '</ol>'
         : '<p class="uc-hint">ไม่มีใครพิมพ์คำใบ้ไว้ — นึกจากที่ได้ยินในวง</p>';
       if (self.canGuess) {
-        html = '<div class="uc-field"><label for="ucGuessInput">คำของพลเมืองคือ... (ทายได้ครั้งเดียว · ไม่สนช่องว่าง/ตัวพิมพ์)</label>' +
+        html = '<div class="uc-field"><label for="ucGuessInput">คำของคนส่วนใหญ่คือ... (ทายได้ครั้งเดียว · ไม่สนช่องว่าง/ตัวพิมพ์)</label>' +
           '<input id="ucGuessInput" class="uc-input" maxlength="40" autocomplete="off" enterkeyhint="send" placeholder="พิมพ์คำที่คิดว่าใช่"></div>' +
           '<div class="uc-actions"><button type="button" id="ucGuessBtn" class="ui-btn ui-btn--primary ui-btn--lg">ทายเลย</button></div>' + cluesHtml;
       } else {
-        html = roleCardHtml(mw, 'Mr. White') +
+        html = roleCardHtml(mw, 'คนไม่มีคำ') +
           '<p class="uc-result-sub">' + esc((s.mrWhiteGuess || {}).name || '') + ' ได้ทาย 1 ครั้ง ถ้าถูกชนะทันที</p>' + cluesHtml;
       }
     } else if (s.phase === 'finished') {
@@ -844,12 +871,12 @@ $(function() {
       return '<li class="' + (r.playerId === playerId ? 'is-me' : '') + '"><span>' + (i + 1) + '</span><b>' + esc(r.name) + '</b><span class="n">' + r.points + ' แต้ม</span></li>';
     }).join('');
     const guess = s.mrWhiteGuess && !s.mrWhiteGuess.pending && s.mrWhiteGuess.guess
-      ? '<p class="uc-result-sub">Mr. White ทาย “' + esc(s.mrWhiteGuess.guess) + '” — ' + (s.mrWhiteGuess.correct ? 'ถูก!' : 'ผิด') + '</p>' : '';
+      ? '<p class="uc-result-sub">คนไม่มีคำ ทาย “' + esc(s.mrWhiteGuess.guess) + '” — ' + (s.mrWhiteGuess.correct ? 'ถูก!' : 'ผิด') + '</p>' : '';
     return '<p class="uc-result-title">' + esc(w.name || 'จบเกม') + '</p><p class="uc-result-sub">' + esc(w.reason || '') + '</p>' + guess +
-      '<div class="uc-pair"><div class="uc-pair-item civ"><small>คำพลเมือง</small><strong>' + esc(pair.civilian || '-') + '</strong></div>' +
-      '<div class="uc-pair-item und"><small>คำสายแฝง</small><strong>' + esc(pair.undercover || '-') + '</strong></div></div>' +
+      '<div class="uc-pair"><div class="uc-pair-item civ"><small>คำของคนส่วนใหญ่</small><strong>' + esc(pair.civilian || '-') + '</strong></div>' +
+      '<div class="uc-pair-item und"><small>คำแปลก</small><strong>' + esc(pair.undercover || '-') + '</strong></div></div>' +
       '<ul class="uc-final">' + rows + '</ul>' +
-      '<p class="uc-hint">แต้มฝั่งชนะ: พลเมือง +2 · Mr. White +6 · สายแฝง +10</p>' +
+      '<p class="uc-hint">แต้มฝั่งชนะ: คนคำเดียวกัน +2 · คนไม่มีคำ +6 · คนคำแปลก +10</p>' +
       (board ? '<p class="uc-clues-head">คะแนนสะสมในห้องนี้</p><ol class="uc-board" aria-label="คะแนนสะสม">' + board + '</ol>' : '') +
       (self.isHost ? '' : '<p class="uc-hint">รอหัวห้องกด “เล่นอีกรอบ” หรือกลับห้องรอได้เลย</p>') +
       '<div class="uc-actions">' +
@@ -911,7 +938,7 @@ $(function() {
     const p = playerById(id) || { playerId: id, name: name };
     return HS.who('<span class="hs-av">' + avatar(p, 30) + '</span>', p.name || name || '?');
   }
-  function histRole(role) { return role ? HS.tag((role.icon ? role.icon + ' ' : '') + role.name, role.team === 'civilians' ? 'up' : 'down') : ''; }
+  function histRole(role) { return role ? HS.tag((role.icon ? role.icon + ' ' : '') + String(role.name || '').replace(/^คน/, ''), role.team === 'civilians' ? 'up' : 'down') : ''; }
   // แถวโหวต: เป้า ← อวาตาร์คนที่โหวต · จำนวนเสียง
   function voteRows(e) {
     const by = {};
@@ -1026,7 +1053,7 @@ $(function() {
     if (last.kind === 'round') { flashBanner('รอบที่ ' + last.round + ' · เริ่มใบ้'); playCue('/static/sound/go.mp3', 0.2); }
     else if (last.kind === 'vote') { flashBanner(last.isRevote ? 'เสมอ! โหวตใหม่' : 'ถึงเวลาโหวต'); playCue('/static/sound/popup.mp3', 0.18); }
     else if (last.kind === 'tiebreak') { flashBanner('เสมอ! ใบ้เพิ่มคนละคำ'); playCue('/static/sound/popup.mp3', 0.22); }
-    else if (last.kind === 'mrwhite') flashBanner(last.correct ? 'Mr. White ทายถูก!' : 'Mr. White ทายผิด');
+    else if (last.kind === 'mrwhite') flashBanner(last.correct ? 'คนไม่มีคำ ทายถูก!' : 'คนไม่มีคำ ทายผิด');
     else if (last.kind === 'finish') { flashBanner('จบเกม!'); playCue('/static/sound/tada.mp3', 0.3); }
     if (window.haptics && typeof window.haptics.tap === 'function' && last.kind !== 'deal') { try { window.haptics.tap(); } catch (e) {} }
   }
@@ -1164,8 +1191,8 @@ $(function() {
     window.partyPlay.shareResult({
       mode: 'คำใครไม่เหมือน',
       headline: state.winner.name + '!',
-      sub: 'คำพลเมือง “' + (pair.civilian || '-') + '” · คำสายแฝง “' + (pair.undercover || '-') + '”',
-      lines: ['ฝ่ายแฝง: ' + (under.join(', ') || '-'), state.winner.reason || ''],
+      sub: 'คำของคนส่วนใหญ่ “' + (pair.civilian || '-') + '” · คำแปลก “' + (pair.undercover || '-') + '”',
+      lines: ['ฝั่งคำแปลก: ' + (under.join(', ') || '-'), state.winner.reason || ''],
       accent: '#f5c86b',
       fileName: 'undercover-result'
     });
@@ -1181,15 +1208,15 @@ $(function() {
     Swal.fire({
       title: 'คำใครไม่เหมือน เล่นยังไง',
       html: '<div style="text-align:left; line-height:1.6; font-family:\'Bai Jamjuree\',sans-serif;">' +
-        '<p><strong>ทุกคนได้คำเดียวกัน</strong> ยกเว้น<strong>สายแฝง</strong>ที่ได้คำคล้าย ๆ (เช่น กาแฟ / ชา) — ไม่มีใครรู้ว่าตัวเองอยู่ฝั่งไหน</p>' +
+        '<p><strong>ทุกคนได้คำเดียวกัน</strong> ยกเว้น<strong>คนคำแปลก</strong>ที่ได้คำคล้าย ๆ (เช่น กาแฟ / ชา) — ไม่มีใครรู้ว่าตัวเองอยู่ฝั่งไหน</p>' +
         '<p>1. แตะการ์ดดูคำ แล้วกดพร้อม</p>' +
         '<p>2. ใบ้คนละ 1 คำตามลำดับ (พูดปากเปล่า) ห้ามพูดคำตรง ๆ · พูดจบกด <strong>“พูดเสร็จ”</strong> คนถัดไปได้พูดทันที ไม่ต้องรอเวลาหมด</p>' +
         '<p>3. โหวตคนที่คิดว่าคำไม่เหมือน · ทุกคนโหวตครบ = เปิดผลทันที</p>' +
         '<p>' + tieRuleText() + '</p>' +
-        '<p>4. เปิดบทคนที่ออก · <strong>Mr. White</strong> (ไม่มีคำ · ไม่พูดคนแรก) ถ้าถูกโหวตออกได้ทายคำพลเมือง 1 ครั้ง ถูก = ชนะทันที</p>' +
-        '<p><strong>พลเมืองชนะ</strong> เมื่อฝ่ายแฝงออกหมด · <strong>ฝ่ายแฝงชนะ</strong> เมื่อเหลือพลเมืองแค่ 1 คน</p>' +
-        '<p>แต้มฝั่งชนะ: พลเมือง +2 · Mr. White +6 · สายแฝง +10</p>' +
-        '<p style="color:#9fb3c8">เวลา: ดูคำ 30 วิ · พูดคนละ 45 วิ · โหวต 60 วิ · Mr. White ทาย 30 วิ</p></div>',
+        '<p>4. เปิดบทคนที่ออก · <strong>คนไม่มีคำ</strong> (ไม่มีคำ · ไม่พูดคนแรก) ถ้าถูกโหวตออกได้ทายคำของคนส่วนใหญ่ 1 ครั้ง ถูก = ชนะทันที</p>' +
+        '<p><strong>คนคำเดียวกันชนะ</strong> เมื่อฝั่งคำแปลกออกหมด · <strong>ฝั่งคำแปลกชนะ</strong> เมื่อเหลือคนคำเดียวกันแค่ 1 คน</p>' +
+        '<p>แต้มฝั่งชนะ: คนคำเดียวกัน +2 · คนไม่มีคำ +6 · คนคำแปลก +10</p>' +
+        '<p style="color:#9fb3c8">เวลา: ดูคำ 30 วิ · พูดคนละ 45 วิ · โหวต 60 วิ · คนไม่มีคำ ทาย 30 วิ</p></div>',
       background: '#151d2a', color: '#fff', confirmButtonColor: '#e2493b', confirmButtonText: 'เข้าใจแล้ว'
     });
   });
@@ -1342,7 +1369,7 @@ $(function() {
     const pair = data.pair || {};
     const rows = (data.players || []).map(p =>
       '<div style="margin:6px 0;"><strong>' + esc(p.name) + '</strong> · ' + esc(p.roleName) + ' · ' + esc(p.word || 'ไม่มีคำ') + (p.alive ? '' : ' (ออกแล้ว)') + '</div>').join('');
-    Swal.fire({ title: '/m คำทั้งวง', html: '<p>พลเมือง “' + esc(pair.civilian || '-') + '” · สายแฝง “' + esc(pair.undercover || '-') + '”</p>' + rows, background: '#151d2a', color: '#fff' });
+    Swal.fire({ title: '/m คำทั้งวง', html: '<p>คนคำเดียวกัน “' + esc(pair.civilian || '-') + '” · คนคำแปลก “' + esc(pair.undercover || '-') + '”</p>' + rows, background: '#151d2a', color: '#fff' });
   });
   socket.on('undercover_admin_reveal_denied', function() {
     Swal.fire({ icon: 'error', title: 'ดูคำไม่ได้', text: 'คำสั่ง /m ใช้ได้เฉพาะแอดมินเว็บเท่านั้น', background: '#151d2a', color: '#fff' });

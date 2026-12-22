@@ -7,7 +7,7 @@
  *  - ลงการ์ดแล้วจอไม่โชว์ว่าลงใบไหน · สรุปภารกิจบอกทีม/หัวหน้า · ปุ่มปิดผลบอกว่าต้องทำอะไรต่อ
  *  - ช่วงลอบสังหาร: ไม่มีมงกุฎหัวหน้าค้าง · พวกเดียวกันมีป้ายบอกว่าทำไมแทงไม่ได้ · มีปุ่มชื่อเป้าในแผง
  *  - จบเกม: ปุ่ม "พาทุกคนกลับห้องรอ" เฉพาะหัวห้อง · คนอื่นมี "กลับห้องเลย" · นับถอยหลัง ~30 วิ · สรุปภารกิจเปิดค้าง
- *  - นางแห่งทะเลสาบ: ปุ่มเปิดในห้องรอ · คนถือเลือกจากแผง · ผลลับเห็นคนเดียว · คนที่ไม่ใช่คนถือเห็นแค่ว่ากำลังส่อง
+ *  - แว่นส่องฝ่าย: ปุ่มเปิดในห้องรอ · คนถือเลือกจากแผง · ผลลับเห็นคนเดียว · คนที่ไม่ใช่คนถือเห็นแค่ว่ากำลังส่อง
  *  - ลอบสังหารมีโอเบรอน: โอเบรอนติดป้าย "พวกเดียวกัน" แทงไม่ได้
  *  - ออกจากห้องกลางเฟสส่อง: ไปหน้า /rooms แล้วค้างอยู่ 15 วิ ไม่ถูกดึงกลับ · เกมเดินต่อ
  *  - คนในห้องที่ไม่ได้นั่งโต๊ะ ไม่เห็นข้อความ "โหวตแล้ว"/ปุ่มพร้อม ที่ไม่ใช่ของเขา
@@ -133,7 +133,7 @@ async function waitFor(pred, message, ms = 8000) {
         const wNight = await w.page.evaluate(() => ({ now: document.getElementById('avNow').textContent, ready: !!document.getElementById('avReadyBtn') }));
         assert(!wNight.ready, 'คนดูต้องไม่มีปุ่มพร้อม');
         assert(!(await w.page.isVisible('#avRoleBtn')), 'คนดูต้องไม่มีปุ่ม "บทของฉัน" ที่กดแล้วไม่เกิดอะไร');
-        assert(/ผู้เล่นกำลังดูบท/.test(wNight.now) && !/แตะการ์ดดูบทของคุณ/.test(wNight.now), 'คนดูต้องไม่ถูกบอกให้ดูบทตัวเอง: ' + wNight.now);
+        assert(/ผู้เล่นกำลังดูบท/.test(wNight.now) && !/แตะการ์ด ดูว่าคุณเป็นใคร/.test(wNight.now), 'คนดูต้องไม่ถูกบอกให้ดูบทตัวเอง: ' + wNight.now);
         await shot(w.page, 'watcher-night');
         for (const p of side.players) await ack(p.socket, 'avalon_ready', { step: latest(p).step });
         await waitFor(() => latest(side.players[0]).phase === 'team', 'side team');
@@ -274,7 +274,7 @@ async function waitFor(pred, message, ms = 8000) {
         await shot(percival.page, 'quest-choose-good');
         await percival.page.click('[data-card="fail"]');
         await delay(500);
-        assert(/ฝ่ายดีลงได้แค่การ์ดสำเร็จ/.test(await percival.page.textContent('#avFailNote')), 'แตะล้มแล้วต้องบอกเหตุผล');
+        assert(/ฝ่ายดีลงได้แค่การ์ดช่วยทำ/.test(await percival.page.textContent('#avFailNote')), 'แตะล้มแล้วต้องบอกเหตุผล');
         assert(any().questPlayedCount === 0, 'ฝ่ายดีแตะล้มต้องไม่ส่งการ์ด');
         await percival.page.click('[data-card="success"]');
         await waitFor(() => any().questPlayedCount === 1, 'ส่งการ์ดสำเร็จ');
@@ -291,7 +291,7 @@ async function waitFor(pred, message, ms = 8000) {
         const qSub = await percival.page.textContent('#avSheet');
         const nameOnTable = id => latest(socketPlayers[0]).players.find(x => x.playerId === id).name;
         assert(team1.every(id => qSub.includes(nameOnTable(id))), 'ผลภารกิจต้องบอกชื่อทีม');
-        assert(/ทีม:/.test(qSub) && /รวมภารกิจ สำเร็จ 1 · ล้ม 0/.test(qSub), 'ผลภารกิจต้องบอกทีมและยอดรวมชัด ๆ');
+        assert(/ทีม:/.test(qSub) && /รวมภารกิจ สำเร็จ 1 · พัง 0/.test(qSub), 'ผลภารกิจต้องบอกทีมและยอดรวมชัด ๆ');
         await delay(2600);
         await shot(percival.page, 'quest-reveal');
         await clearOverlay(percival);
@@ -392,11 +392,11 @@ async function waitFor(pred, message, ms = 8000) {
         for (const p of pagePlayers) await p.ctx.close().catch(() => {});
         socketPlayers.forEach(p => p.socket.close());
 
-        /* ---- 7 คน + โอเบรอน + นางแห่งทะเลสาบ ---- */
+        /* ---- 7 คน + โอเบรอน + แว่นส่องฝ่าย ---- */
         const lt = await makeRoom(7, 'ทะเลสาบเจ็ดคน', ['oberon']);
         const lp = lt.players;
         const lHost = lp[0];
-        // ห้องรอ: หัวห้องแตะเปิดนางแห่งทะเลสาบเอง
+        // ห้องรอ: หัวห้องแตะเปิดแว่นส่องฝ่ายเอง
         const lobby = await (async () => {
             const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
             await ctx.addInitScript(() => { try { sessionStorage.setItem('insiderPromoSeen', '1'); } catch (e) { /* ignore */ } });
@@ -409,11 +409,11 @@ async function waitFor(pred, message, ms = 8000) {
         assert(await lobby.page.$eval('#lobbySettings', d => !d.open), 'ตั้งค่าเกมพับไว้ก่อน');
         await lobby.page.click('#lobbySettings > summary');
         await lobby.page.waitForSelector('[data-avalon-lady]');
-        assert(await lobby.page.$eval('[data-avalon-lady]', b => b.getAttribute('aria-pressed')) === 'false', 'ค่าเริ่มต้น: นางแห่งทะเลสาบปิด');
+        assert(await lobby.page.$eval('[data-avalon-lady]', b => b.getAttribute('aria-pressed')) === 'false', 'ค่าเริ่มต้น: แว่นส่องฝ่ายปิด');
         await lobby.page.click('[data-avalon-lady]');
         await waitFor(async () => (await lobby.page.$eval('[data-avalon-lady]', b => b.getAttribute('aria-pressed'))) === 'true', 'แตะแล้วต้องเปิด');
         const ladyBtn = await lobby.page.$eval('[data-avalon-lady]', b => ({ h: b.getBoundingClientRect().height, t: b.textContent }));
-        assert(ladyBtn.h >= 44 && /แนะนำ 7\+ คน/.test(ladyBtn.t), 'ปุ่มนางแห่งทะเลสาบ ≥ 44px และมีคำอธิบาย');
+        assert(ladyBtn.h >= 44 && /แนะนำ 7\+ คน/.test(ladyBtn.t), 'ปุ่มแว่นส่องฝ่าย ≥ 44px และมีคำอธิบาย');
         await lobby.page.$eval('[data-avalon-lady]', b => b.scrollIntoView({ block: 'center' }));
         await shot(lobby.page, 'lobby-lady-on');
         await lobby.ctx.close();
@@ -470,7 +470,7 @@ async function waitFor(pred, message, ms = 8000) {
         await lRound(lGoods.map(p => p.id).slice(0, sizeOf(0)), () => 'success');
         assert(lAny().phase === 'team', 'หลังภารกิจ 1 ยังไม่ส่อง');
         await lRound(lGoods.map(p => p.id).slice(0, sizeOf(1)), () => 'success');
-        await waitFor(() => lAny().phase === 'lady', 'หลังภารกิจ 2 ต้องเข้าเฟสนางแห่งทะเลสาบ');
+        await waitFor(() => lAny().phase === 'lady', 'หลังภารกิจ 2 ต้องเข้าเฟสแว่นส่องฝ่าย');
 
         const H = holderP.page;
         await clearOverlay(holderP);
@@ -479,7 +479,7 @@ async function waitFor(pred, message, ms = 8000) {
         await H.waitForSelector('#avAction .av-pickgrid button[data-pick]');
         const hGrid = await H.$$eval('#avAction .av-pickgrid button[data-pick]', els => els.map(e => ({ id: e.getAttribute('data-pick'), h: e.getBoundingClientRect().height })));
         assert(hGrid.length === 6 && hGrid.every(g => g.h >= 44) && !hGrid.some(g => g.id === holderP.id), 'คนถือเห็นชื่อ 6 คน (ไม่รวมตัวเอง) ปุ่ม ≥ 44px');
-        assert(/คุณถือนางแห่งทะเลสาบ/.test(await H.textContent('#avNow')), 'สถานะบอกคนถือว่าถึงตาส่อง');
+        assert(/คุณถือแว่นส่องฝ่าย/.test(await H.textContent('#avNow')), 'สถานะบอกคนถือว่าถึงตาส่อง');
         assert(await H.$eval('#avLadyBtn', b => b.disabled), 'ยังไม่เลือกต้องกดส่องไม่ได้');
         const X = xP.page;
         await clearOverlay(xP);
@@ -504,13 +504,13 @@ async function waitFor(pred, message, ms = 8000) {
         await delay(400);
         const xSeen = await X.evaluate(() => Array.from(document.querySelectorAll('#avSeats .av-seat-tag')).map(e => e.textContent).filter(t => /ส่องแล้ว/.test(t)).length);
         assert(xSeen === 0, 'คนอื่นต้องไม่เห็นผลส่อง');
-        assert(await X.$(`#avSeats .av-seat[data-seat="${xP.id}"] .av-seat-lady`), 'นางแห่งทะเลสาบย้ายมาที่คนถูกส่อง (ไอคอน 🌊)');
-        console.log('7. นางแห่งทะเลสาบ: หัวห้องเปิดในห้องรอ · คนถือเลือกจากแผง · ผลลับเห็นคนเดียว · ส่งต่อให้คนถูกส่อง ✓');
+        assert(await X.$(`#avSeats .av-seat[data-seat="${xP.id}"] .av-seat-lady`), 'แว่นส่องฝ่ายย้ายมาที่คนถูกส่อง (ไอคอน 🌊)');
+        console.log('7. แว่นส่องฝ่าย: หัวห้องเปิดในห้องรอ · คนถือเลือกจากแผง · ผลลับเห็นคนเดียว · ส่งต่อให้คนถูกส่อง ✓');
 
         // ภารกิจ 3 ล้ม (ฝ่ายร้ายลงล้ม) → ยังไม่จบ → ส่องรอบสอง คนถือคือ X → X ออกจากห้องกลางเฟสส่อง
         const evilOnTeam = lEvil.find(p => !p.page) || lEvil[0];
         await lRound([evilOnTeam.id, ...lGoods.map(p => p.id)].slice(0, sizeOf(2)), p => (p === evilOnTeam ? 'fail' : 'success'));
-        await waitFor(() => lAny().phase === 'lady' && lAny().lady.holderId === xP.id, 'หลังภารกิจ 3 X ถือนางแห่งทะเลสาบ');
+        await waitFor(() => lAny().phase === 'lady' && lAny().lady.holderId === xP.id, 'หลังภารกิจ 3 X ถือแว่นส่องฝ่าย');
         await clearOverlay(xP);
         await delay(2600);
         await clearOverlay(xP);
@@ -533,7 +533,7 @@ async function waitFor(pred, message, ms = 8000) {
         assert(!roomPlayers.some(p => p.playerId === xP.id), 'X ไม่อยู่ในรายชื่อห้องแล้ว');
         await shot(X, 'left-stays-on-rooms');
         xP.gone = true;
-        console.log('8. ออกจากห้องกลางเฟสส่อง: ไป /rooms ค้าง 15 วิ ไม่ถูกดึงกลับ · นางแห่งทะเลสาบส่งต่อ · เกมเดินต่อ ✓');
+        console.log('8. ออกจากห้องกลางเฟสส่อง: ไป /rooms ค้าง 15 วิ ไม่ถูกดึงกลับ · แว่นส่องฝ่ายส่งต่อ · เกมเดินต่อ ✓');
 
         // คนถือใหม่ส่อง (หมดเวลา/socket) → ภารกิจ 4 สำเร็จ → ลอบสังหาร
         if (newHolder.page) {

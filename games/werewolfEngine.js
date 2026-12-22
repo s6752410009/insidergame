@@ -223,7 +223,7 @@ const ROLE_DEFINITIONS = {
         name: 'Apprentice Seer',
         thaiName: 'ศิษย์ผู้หยั่งรู้',
         team: 'village',
-        description: 'เมื่อไม่มีผู้หยั่งรู้เหลือรอด คุณจะได้พลังตรวจออร่าคืนละ 1 คนแทน',
+        description: 'เมื่อไม่มีผู้หยั่งรู้เหลือรอด คุณจะตรวจได้ว่าใครดีหรือร้าย คืนละ 1 คนแทน',
         winCondition: VILLAGE_WIN_TEXT
     }
 };
@@ -1813,32 +1813,32 @@ function buildDayPublicEvent(type, payload = {}) {
     if (type === 'reveal-hit') {
         return {
             type,
-            lead: `${payload.actorName || 'จอมเปิดโปง'} ชี้หน้า ${payload.targetName || 'เป้าหมาย'} ได้ตรงตัว`,
-            detail: `พอเสียงนับถอยหลังจบ ${payload.targetName || 'เป้าหมาย'} ก็ล้มลงทันที เพราะถูกเปิดโปงว่าเป็นหมาป่า`
+            lead: `${payload.actorName || 'จอมเปิดโปง'} เปิดโปง ${payload.targetName || 'เป้าหมาย'} ถูกตัว`,
+            detail: `${payload.targetName || 'เป้าหมาย'} เป็นหมาป่า ตายทันที`
         };
     }
 
     if (type === 'reveal-miss') {
         return {
             type,
-            lead: `${payload.actorName || 'จอมเปิดโปง'} ฝากชีวิตไว้กับการเปิดโปง แต่พลาด`,
-            detail: `เมื่อหมดเวลา ${payload.actorName || 'จอมเปิดโปง'} กลับล้มลงแทน เพราะชี้ ${payload.targetName || 'เป้าหมาย'} ผิดคน`
+            lead: `${payload.actorName || 'จอมเปิดโปง'} เปิดโปงผิดคน`,
+            detail: `${payload.targetName || 'เป้าหมาย'} ไม่ใช่หมาป่า ${payload.actorName || 'จอมเปิดโปง'} เลยตายแทน`
         };
     }
 
     if (type === 'vote-elimination') {
         return {
             type,
-            lead: `${payload.targetName || 'เป้าหมาย'} ถูกยกให้เป็นแพะของทั้งหมู่บ้าน`,
-            detail: `เสียงโหวตเทไปทางเดียวกัน และ ${payload.targetName || 'เป้าหมาย'} ถูกลากออกจากวงประชุม${payload.roleName ? ` (เป็น${payload.roleName})` : ''}`
+            lead: `${payload.targetName || 'เป้าหมาย'} ถูกโหวตออก`,
+            detail: payload.roleName ? `${payload.targetName || 'เป้าหมาย'} เป็น${payload.roleName}` : 'เฉลยว่าเป็นใครตอนจบเกม'
         };
     }
 
     if (type === 'vote-no-elimination') {
         return {
             type,
-            lead: 'วงโหวตปิดลง แต่ยังไม่มีใครถูกชี้เป็นคนผิด',
-            detail: payload.reason || 'คะแนนยังไม่ขาดหรือเสมอกัน ทำให้วันนี้ไม่มีใครถูกลากออกจากเกม'
+            lead: 'ไม่มีใครถูกโหวตออก',
+            detail: payload.reason || 'คะแนนเสมอหรือเสียงไม่พอ'
         };
     }
 
@@ -1853,8 +1853,8 @@ function buildDayPublicEvent(type, payload = {}) {
     if (type === 'skip-majority') {
         return {
             type,
-            lead: 'เสียงส่วนใหญ่ขอปิดวันไว้แค่นี้',
-            detail: 'ไม่มีใครถูกกำจัด และทั้งหมู่บ้านต้องกลับไปรอฟังเสียงจากความมืดอีกครั้ง'
+            lead: 'วันนี้ไม่ไล่ใครออก',
+            detail: 'คนส่วนใหญ่เลือกไม่ไล่ใคร'
         };
     }
 
@@ -2988,7 +2988,7 @@ function getNightActionOptions(room, viewer) {
             if (isFirstNight(room)) {
                 return [{
                     type: 'night-kill',
-                    label: 'คืนแรกของหมาป่า',
+                    label: 'คืนแรกหมาป่ายังออกล่าไม่ได้',
                     description: 'คืนนี้หมาป่ายังไม่ออกล่า — กดการ์ด «ไม่ใช้สกิลคืนนี้» เพื่อผ่านคืนแรก แล้วไปอ่านเกมต่อในตอนเช้า',
                     selectedTargetId: nightActions.werewolfVotes?.[viewer.playerId] || null,
                     allowSkip: true,
@@ -3040,7 +3040,7 @@ function getNightActionOptions(room, viewer) {
             }
             return [{
                 type: 'seer-check',
-                label: 'ตรวจออร่า',
+                label: 'ดูว่าดีหรือร้าย',
                 description: 'เลือก 1 คนเพื่อดูว่า ดี, ไม่ดี หรือ ไม่ทราบ',
                 selectedTargetId: nightActions.seerChecks?.[viewer.playerId] || null,
                 allowSkip: true,
@@ -3467,8 +3467,8 @@ function buildMorningAnnouncement(room) {
         return {
             title: `☀️ เช้าวันที่ ${dayNumber}`,
             outcomeType: 'peaceful-first-night',
-            lead: 'รุ่งเช้าแรกของหมู่บ้านยังเงียบผิดปกติ',
-            detail: 'คืนแรกผ่านไปโดยไม่มีศพ และหมาป่ายังไม่ได้ออกล่าในเงามืด'
+            lead: 'เมื่อคืนไม่มีใครตาย',
+            detail: 'คืนแรกหมาป่ายังออกล่าไม่ได้'
         };
     }
 
@@ -3476,8 +3476,8 @@ function buildMorningAnnouncement(room) {
         const eliminatedPlayer = eliminatedPlayers[0];
         const publicEvent = publicEvents[0] || null;
         const lead = publicEvent?.cause === 'witch-poison'
-            ? `รุ่งเช้า ${eliminatedPlayer.name} ไม่รอดหลังผ่านคืนแห่งยาพิษ`
-            : `รุ่งเช้า ${eliminatedPlayer.name} ไม่กลับมาที่ลานหมู่บ้าน`;
+            ? `💀 ${eliminatedPlayer.name} ไม่รอด โดนยาพิษเมื่อคืน`
+            : `💀 ${eliminatedPlayer.name} ไม่รอดเมื่อคืน`;
         return {
             title: `☀️ เช้าวันที่ ${dayNumber}`,
             outcomeType: 'death',
@@ -3490,7 +3490,7 @@ function buildMorningAnnouncement(room) {
         return {
             title: `☀️ เช้าวันที่ ${dayNumber}`,
             outcomeType: 'multiple-deaths',
-            lead: `รุ่งเช้ามีคนหายไปถึง ${eliminatedPlayers.length} คน`,
+            lead: `💀 เมื่อคืนตาย ${eliminatedPlayers.length} คน`,
             detail: publicEvents.length > 0
                 ? publicEvents.map(event => event.detail + roleSuffix(getPlayer(room, event.playerId))).join(' • ')
                 : eliminatedPlayers.map(player => player.name).join(', ')
@@ -3502,16 +3502,16 @@ function buildMorningAnnouncement(room) {
         return {
             title: `☀️ เช้าวันที่ ${dayNumber}`,
             outcomeType: 'saved',
-            lead: 'กลางคืนเต็มไปด้วยเสียงเคลื่อนไหว แต่ไม่มีศพให้เห็น',
-            detail: 'มีบางอย่างทำให้การสังหารเมื่อคืนไม่สำเร็จ แต่หมู่บ้านยังไม่รู้ว่าเป้าหมายคือใครหรือเกิดจากอะไร'
+            lead: 'เมื่อคืนมีคนโดนทำร้าย แต่ไม่มีใครตาย',
+            detail: 'ไม่บอกว่าใครโดน และรอดเพราะอะไร'
         };
     }
 
     return {
         title: `☀️ เช้าวันที่ ${dayNumber}`,
         outcomeType: 'peaceful',
-        lead: 'คืนที่ผ่านมาเงียบกว่าที่คิด ไม่มีใครตาย',
-        detail: 'แต่ความเงียบนี้ยังไม่ใช่คำตอบว่าหมาป่าหยุดล่าจริงหรือไม่'
+        lead: 'เมื่อคืนไม่มีใครตาย',
+        detail: 'หมาป่ายังอยู่ในวง'
     };
 }
 
@@ -3544,8 +3544,8 @@ function buildDayResolutionAnnouncement(room) {
         return {
             title: nextTitle,
             outcomeType: 'skipped',
-            lead: 'เสียงข้ามโหวตเกินครึ่ง หมู่บ้านจบวันทันที',
-            detail: 'ไม่มีใครถูกกำจัด และเกมเข้าสู่กลางคืนต่อทันที'
+            lead: 'วันนี้ไม่ไล่ใครออก',
+            detail: 'คนส่วนใหญ่เลือกไม่ไล่ใคร'
         };
     }
 
@@ -3571,7 +3571,7 @@ function buildDayResolutionAnnouncement(room) {
         return {
             title: nextTitle,
             outcomeType: 'eliminated',
-            lead: `${eliminatedPlayer.name} ถูกขับออกจากหมู่บ้าน`,
+            lead: `${eliminatedPlayer.name} ถูกโหวตออก`,
             detail: room.settings?.werewolfRevealOnDeath === true && eliminatedPlayer.roleInfo?.thaiName
                 ? `${eliminatedPlayer.name} คือ ${eliminatedPlayer.roleInfo.thaiName}`
                 : `บทบาทของ ${eliminatedPlayer.name} จะเฉลยเมื่อเกมจบ`
@@ -3581,8 +3581,8 @@ function buildDayResolutionAnnouncement(room) {
     return {
         title: nextTitle,
         outcomeType: 'tie',
-        lead: 'การโหวตจบลงแบบไม่มีใครถูกกำจัด',
-        detail: 'คืนนี้หมู่บ้านต้องกลับไปฟังความเคลื่อนไหวในความมืดอีกครั้ง'
+        lead: 'ไม่มีใครถูกโหวตออก',
+        detail: 'คะแนนเสมอหรือเสียงไม่พอ'
     };
 }
 
@@ -3615,9 +3615,9 @@ function buildRoleNotes(room, viewer) {
         }
         case 'seer':
             notes.push('🔮 คุณตรวจผู้เล่นได้คืนละ 1 คน และดูตัวเองไม่ได้');
-            notes.push('🌓 ผลตรวจจะเห็นแค่ ดี, ไม่ดี หรือ ไม่ทราบ');
-            notes.push('🕶️ อัลฟ่าหมาป่าและคนบ้าจะขึ้นว่า ไม่ทราบ');
-            notes.push('🌕 ไลแคน (ชาวบ้าน) และฆาตกรต่อเนื่องจะขึ้นว่า ไม่ดี');
+            notes.push('🌓 ผลตรวจมี 3 แบบ: ดูเป็นคนดี, ดูเป็นคนร้าย, ดูไม่ออก');
+            notes.push('🕶️ อัลฟ่าหมาป่าและคนบ้าจะขึ้นว่า ดูไม่ออก');
+            notes.push('🌕 ไลแคน (ชาวบ้าน) และฆาตกรต่อเนื่องจะขึ้นว่า ดูเป็นคนร้าย');
             break;
         case 'doctor':
             notes.push(`💉 คุณช่วยตัวเองหรือคนอื่นได้ แต่ใช้ได้รวม ${Math.max(0, 2 - Number(viewer.doctorSaveUses || 0))} ครั้งที่เหลือตลอดเกม`);
@@ -3707,7 +3707,7 @@ function buildRoleNotes(room, viewer) {
             break;
         case 'apprenticeSeer':
             if (isApprenticeSeerActive(room)) {
-                notes.push('🧿 ไม่มีผู้หยั่งรู้เหลือรอดแล้ว — คุณตรวจออร่าได้คืนละ 1 คนแทน (ดี / ไม่ดี / ไม่ทราบ)');
+                notes.push('🧿 ไม่มีผู้หยั่งรู้เหลือรอดแล้ว — คุณตรวจได้แล้วว่าใครดีหรือร้าย คืนละ 1 คนแทน (ดี / ไม่ดี / ไม่ทราบ)');
             } else {
                 notes.push('🧿 ตอนนี้ผู้หยั่งรู้ยังมีชีวิต คุณยังไม่มีสกิล เมื่อผู้หยั่งรู้ตาย คุณจะได้พลังตรวจแทน');
             }

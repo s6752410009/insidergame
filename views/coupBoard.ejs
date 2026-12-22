@@ -239,7 +239,7 @@
   }
 
   /* ==================== อ่านน้อย เห็นภาพ ====================
-     ตาเรา = หัวข้อใหญ่ + ปุ่มมีไอคอน/ผล/ราคา · ช่วงท้า/ขวาง = การ์ดที่ถูกอ้าง + แถบเวลา + ผลของแต่ละปุ่มในบรรทัดเดียว
+     ตาเรา = หัวข้อใหญ่ + ปุ่มมีไอคอน/ผล/ราคา · ช่วงท้า/กัน = การ์ดที่ถูกอ้าง + แถบเวลา + ผลของแต่ละปุ่มในบรรทัดเดียว
      ผลตาที่แล้ว = กล่องสรุปว่าเกิดอะไร และเราได้/เสียอะไร */
   .cp-prompt {
     margin: 0 0 10px; text-align: center; color: var(--cp-gold);
@@ -717,11 +717,11 @@ $(function() {
     steal: { text: '+2 💰 จากเป้า', tone: 'gain' },
     exchange: { text: '🔄 สลับการ์ด', tone: '' }
   };
-  const BLOCK_NOTE = { foreign_aid: 'ดยุคขวางได้', coup: 'ขวางไม่ได้', assassinate: 'ท่านหญิงขวางได้', steal: 'กัปตัน/ทูตขวางได้' };
+  const BLOCK_NOTE = { foreign_aid: 'ดยุคกันได้', coup: 'กันไม่ได้', assassinate: 'ท่านหญิงกันได้', steal: 'กัปตัน/ทูตกันได้' };
   // หมดเวลาแล้ว server ทำอะไรให้ — สั้นพอใส่ในแถบเวลา
   const TIMEOUT_SHORT = {
-    respond: 'หมดเวลา = ปล่อยผ่าน', 'block-respond': 'หมดเวลา = ยอมให้ขวาง',
-    'lose-influence': 'หมดเวลา = หงายใบซ้าย', exchange: 'หมดเวลา = เก็บใบเดิม'
+    respond: 'หมดเวลา = เชื่อ', 'block-respond': 'หมดเวลา = ยอมให้กัน',
+    'lose-influence': 'หมดเวลา = ทิ้งใบซ้าย', exchange: 'หมดเวลา = เก็บใบเดิม'
   };
 
   function fxChip(actionId) {
@@ -735,6 +735,15 @@ $(function() {
     return '<img class="cp-mini' + (extraClass ? ' ' + extraClass : '') + '" src="' + escapeHtml(card.image) + '" alt="' + escapeHtml(card.thaiName) + '" loading="lazy">';
   }
   // ชื่อของเราเองขึ้นว่า "คุณ" — อ่านเร็วกว่าต้องจำชื่อ guest ของตัวเอง
+  function plainLine(text) {
+    return String(text || '')
+      .replace(/ ท้า (.+?) แล้วแพ้ — /, ' หาว่า $1 โกหก แต่ผิด — ')
+      .replace(/ ท้า (.+?) แล้วชนะ — /, ' จับได้ว่า $1 โกหก — ')
+      .replace(/ ทำรัฐประหารใส่ /, ' โค่น ').replace(/ ขวางด้วย /, ' กันด้วย ').replace(/ หงาย /, ' เสีย ')
+      .replace(/ ประกาศ /, ' จะ ').replace(/ รับรายได้ /, ' เก็บเงิน ').replace(/รับรายได้อัตโนมัติ/, 'เก็บเงินให้')
+      .replace(/แลกเปลี่ยนการ์ดกับกองกลาง/, 'สลับการ์ดกับกองกลาง').replace(/แลกเปลี่ยนการ์ดเสร็จแล้ว/, 'สลับการ์ดเสร็จแล้ว')
+      .replace(/ไม่มีใครท้า — การขวางของ (.+?) สำเร็จ/, 'ทุกคนเชื่อ — $1 กันได้').replace(/ยอมรับการขวาง/, 'ยอมให้กัน').replace(/ถือว่าทุกคนปล่อยผ่าน/, 'ทุกคนเชื่อ').replace(/ถือว่าปล่อยผ่าน/, 'ถือว่าเชื่อ');
+  }
   function who(id, name) { return id === playerId ? 'คุณ' : (name || ''); }
 
   function countdownHtml(state) {
@@ -749,7 +758,7 @@ $(function() {
     const left = endsAt ? Math.max(0, Math.ceil((endsAt - nowMs()) / 1000)) : 0;
     const ratio = endsAt ? Math.max(0, Math.min(1, (endsAt - nowMs()) / total)) : 0;
     const note = st.phase === 'action'
-      ? (st.self && st.self.coins >= 10 ? 'หมดเวลา = รัฐประหารให้อัตโนมัติ' : 'หมดเวลา = รับรายได้ +1 ให้')
+      ? (st.self && st.self.coins >= 10 ? 'หมดเวลา = โค่นให้อัตโนมัติ' : 'หมดเวลา = เก็บเงิน +1 ให้')
       : (TIMEOUT_SHORT[st.phase] || '');
     nodes.forEach(function(node) {
       node.querySelector('span').style.width = Math.round(ratio * 100) + '%';
@@ -773,7 +782,7 @@ $(function() {
       case 'steal': return (p.targetId === playerId ? 'คุณเสีย ' : who(p.targetId, p.targetName) + ' เสีย ') + stealAmount(state, p) + ' 💰';
       case 'assassinate': return who(p.targetId, p.targetName) + ' เสียการ์ด 1 ใบ';
       case 'exchange': return actor + ' ได้สลับการ์ด';
-      default: return 'แอ็กชันเกิดขึ้น';
+      default: return 'เกิดขึ้น';
     }
   }
   // การ์ดที่ถูกอ้าง + ใครอ้าง + ผล — หัวใจของช่วงท้า/ขวาง อ่านจบในบรรทัดเดียว
@@ -784,7 +793,7 @@ $(function() {
     if (state.phase === 'block-respond' && b) {
       return '<div class="cp-claim">' +
         (b.card && b.card.image ? '<img class="cp-claim-art" src="' + escapeHtml(b.card.image) + '" alt="' + escapeHtml(b.card.thaiName) + '">' : '<span class="cp-claim-ico">🛡️</span>') +
-        '<div class="cp-claim-text">🛡️ <b>' + escapeHtml(who(b.blockerId, b.blockerName)) + '</b> ขวางด้วย <b>' + escapeHtml(b.card.thaiName) + '</b>' +
+        '<div class="cp-claim-text">🛡️ <b>' + escapeHtml(who(b.blockerId, b.blockerName)) + '</b> กันด้วย <b>' + escapeHtml(b.card.thaiName) + '</b>' +
         '<br><span class="cp-fx is-cost">หยุด ' + escapeHtml(p.action.icon + ' ' + p.action.thaiLabel + 'ของ ' + who(p.actorId, p.actorName)) + '</span></div></div>';
     }
     const target = p.targetId ? ' ใส่ ' + who(p.targetId, p.targetName) : '';
@@ -793,9 +802,9 @@ $(function() {
         ? '<img class="cp-claim-art" src="' + escapeHtml(p.claimCard.image) + '" alt="' + escapeHtml(p.claimCard.thaiName) + '">'
         : '<span class="cp-claim-ico">' + escapeHtml(p.action.icon) + '</span>') +
       '<div class="cp-claim-text"><b>' + escapeHtml(who(p.actorId, p.actorName)) + '</b> ' +
-        (p.claimCard ? 'อ้างว่ามี <b>' + escapeHtml(p.claimCard.thaiName) + '</b>' : 'ขอ<b>' + escapeHtml(p.action.thaiLabel) + '</b>') +
+        (p.claimCard ? 'บอกว่ามี <b>' + escapeHtml(p.claimCard.thaiName) + '</b>' : 'ขอ<b>' + escapeHtml(p.action.thaiLabel) + '</b>') +
         '<br>' + (p.claimCard ? '<span class="cp-fx">' + escapeHtml(p.action.icon + ' ' + p.action.thaiLabel + target) + '</span> ' : '') + fxChip(p.actionId) +
-        (p.blockOnly ? '<br><small>มีคนท้าแล้วแพ้ — ' + escapeHtml(who(p.targetId, p.targetName || 'เป้าหมาย')) + ' ยังขวางได้</small>' : '') +
+        (p.blockOnly ? '<br><small>มีคนจับผิด — ' + escapeHtml(who(p.targetId, p.targetName || 'เป้าหมาย')) + ' ยังกันได้</small>' : '') +
       '</div></div>';
   }
 
@@ -808,7 +817,7 @@ $(function() {
     if (at < 0) return '';
     const cause = hist.slice(at + 1).find(h => h.turn === hist[at].turn && !/ ประกาศ /.test(' ' + h.text + ' ') && !/ หงาย /.test(' ' + h.text + ' '));
     const line = cause || hist[at];
-    return (line.icon + ' ' + line.text.split(' ').map(t => t === me.name ? 'คุณ' : t).join(' '));
+    return plainLine(line.icon + ' ' + line.text.split(' ').map(t => t === me.name ? 'คุณ' : t).join(' '));
   }
 
   // ---------- กล่อง "ตาที่แล้วเกิดอะไร" + เราได้/เสียอะไร ----------
@@ -841,7 +850,7 @@ $(function() {
     if (!items.length && !deltas.length) { $box.prop('hidden', true).empty(); return; }
     const lines = items.map(h => {
       const mine = !!myName && h.text.split(' ').indexOf(myName) >= 0;
-      const text = myName ? h.text.split(' ').map(t => t === myName ? 'คุณ' : t).join(' ') : h.text;
+      const text = plainLine(myName ? h.text.split(' ').map(t => t === myName ? 'คุณ' : t).join(' ') : h.text);
       return '<div class="cp-outcome-line' + (mine ? ' is-me' : '') + '"><span>' + escapeHtml(h.icon) + '</span><span>' + escapeHtml(text) + '</span></div>';
     }).join('');
     $box.html('<div class="cp-outcome-title">' + (state.phase === 'action' ? 'ตาที่แล้ว' : 'เพิ่งเกิด') + '</div>' + lines +
@@ -868,32 +877,32 @@ $(function() {
 
     if (state.phase === 'lose-influence' && state.pendingLoss) {
       return state.pendingLoss.isMe
-        ? { text: '💥 คุณต้องหงายการ์ด 1 ใบ', mine: true }
-        : { text: 'รอ ' + state.pendingLoss.playerName + ' เลือกหงายการ์ด', mine: false };
+        ? { text: '💥 คุณต้องทิ้งการ์ด 1 ใบ', mine: true }
+        : { text: 'รอ ' + state.pendingLoss.playerName + ' เลือกทิ้งการ์ด', mine: false };
     }
     if (state.phase === 'exchange') {
       return state.pendingExchange && state.pendingExchange.options
         ? { text: '🔄 เลือกการ์ดที่จะเก็บไว้', mine: true }
-        : { text: 'รอ ' + (state.pendingExchange?.waitingFor || 'ผู้เล่น') + ' แลกเปลี่ยนการ์ด', mine: false };
+        : { text: 'รอ ' + (state.pendingExchange?.waitingFor || 'ผู้เล่น') + ' สลับการ์ด', mine: false };
     }
     if (state.phase === 'block-respond' && state.pendingAction && state.pendingBlock) {
       // กติกา: ใครก็ท้าการขวางได้ ไม่ใช่แค่คนที่โดนขวาง
       return state.availableResponses
         ? { text: '🛡️ ' + state.pendingBlock.blockerName + ' อ้างว่ามี ' + state.pendingBlock.card.thaiName + ' — เชื่อไหม?', mine: true }
-        : { text: state.pendingBlock.blockerName + ' ขวางด้วย ' + state.pendingBlock.card.thaiName +
+        : { text: state.pendingBlock.blockerName + ' กันด้วย ' + state.pendingBlock.card.thaiName +
               ' · รออีก ' + (state.pendingBlock.waitingFor?.length || 0) + ' คนตอบ', mine: false };
     }
     if (state.phase === 'respond' && state.pendingAction) {
       const p = state.pendingAction;
       const desc = p.actorName + ' ประกาศ ' + p.action.thaiLabel + (p.targetName ? ' ใส่ ' + p.targetName : '');
       return state.availableResponses
-        ? { text: '⚡ ' + desc + ' — เชื่อหรือไม่?', mine: true }
+        ? { text: '⚡ ' + p.actorName + (p.claimCard ? ' บอกว่ามี ' + p.claimCard.thaiName + ' เชื่อไหม?' : ' จะ' + p.action.thaiLabel + ' ให้ไหม?'), mine: true }
         : { text: desc + ' · รออีก ' + (p.waitingFor?.length || 0) + ' คนตอบ', mine: false };
     }
     if (state.phase === 'action') {
       return state.isMyTurn
-        ? { text: '🎯 ตาคุณ: เลือกทำอะไร', mine: true }
-        : { text: 'รอ ' + (state.players.find(p => p.isCurrent)?.name || '...') + ' เลือกแอ็กชัน', mine: false };
+        ? { text: '🎯 ตาคุณ เลือก 1 อย่าง', mine: true }
+        : { text: 'รอ ' + (state.players.find(p => p.isCurrent)?.name || '...') + ' เลือก', mine: false };
     }
     return { text: 'รอเกมเริ่ม...', mine: false };
   }
@@ -937,9 +946,9 @@ $(function() {
     const p = state.pendingAction;
     const who = loss.isMe ? 'คุณ' : loss.playerName;
     switch (loss.reason) {
-      case 'coup': return (p ? p.actorName : 'มีคน') + ' ทำรัฐประหารใส่' + who;
+      case 'coup': return (p ? p.actorName : 'มีคน') + ' โค่น' + who;
       case 'assassinate': return (p ? p.actorName : 'มีคน') + ' ลอบสังหาร' + who + 'สำเร็จ';
-      case 'challenge-lost': return who + 'ท้าแล้วแพ้ — อีกฝ่ายมีการ์ดจริง';
+      case 'challenge-lost': return who + 'จับผิด — อีกฝ่ายมีการ์ดจริง';
       case 'bluff-caught': return who + 'โดนจับได้ว่าไม่มีการ์ดที่อ้าง';
       default: return '';
     }
@@ -969,13 +978,13 @@ $(function() {
 
     // ระหว่างแลกการ์ด การ์ดในมือย้ายไปอยู่ในตัวเลือกชั่วคราว — ห้ามขึ้นว่า "ตกรอบแล้ว"
     if (!me.influence.length && me.alive && state.phase === 'exchange') {
-      html = '<div class="cp-empty">🔄 การ์ดของคุณอยู่ในกองแลกเปลี่ยน — เลือกใบที่จะเก็บด้านล่าง</div>' + html;
+      html = '<div class="cp-empty">🔄 การ์ดของคุณอยู่ในกองสลับ — เลือกใบที่จะเก็บด้านล่าง</div>' + html;
     }
 
     html += me.revealed.map(card =>
       '<div class="cp-influence is-revealed">' + cardArt(card) +
         '<div class="cp-influence-name">' + escapeHtml(card.thaiName) + '</div>' +
-        '<div class="cp-influence-power">หงายแล้ว</div>' +
+        '<div class="cp-influence-power">เสียแล้ว</div>' +
       '</div>').join('');
 
     $('#myHand').html(html || '<div class="cp-empty">ตกรอบแล้ว</div>');
@@ -984,7 +993,7 @@ $(function() {
   // หัวข้อกล่องปุ่ม เปลี่ยนตามสิ่งที่กำลังขอให้ผู้เล่นทำ
   function actionAreaTitle(state) {
     if (state.phase === 'finished') return '🏆 ผลการแข่งขัน';
-    if (state.phase === 'lose-influence' && state.pendingLoss?.isMe) return '💥 เลือกการ์ดที่จะหงาย';
+    if (state.phase === 'lose-influence' && state.pendingLoss?.isMe) return '💥 เลือกการ์ดที่จะเสีย';
     if (state.phase === 'exchange' && state.pendingExchange?.options) return '🔄 เลือกการ์ดที่จะเก็บ';
     if (state.availableResponses) return '⚡ ตอบโต้';
     if (state.phase === 'action' && state.isMyTurn) return '🎯 ตาของคุณ';
@@ -1000,9 +1009,9 @@ $(function() {
       const iAmBlocker = state.pendingBlock && state.pendingBlock.blockerId === playerId;
       const waitingNames = namesOf(state, status.waiting);
       return pendingSummaryHtml(state) +
-        (iPassed ? '<div class="cp-done">✓ คุณปล่อยผ่านแล้ว</div>' : '') +
+        (iPassed ? '<div class="cp-done">✓ คุณเชื่อแล้ว</div>' : '') +
         (iAmActor && state.phase === 'respond' ? '<div class="cp-hint">คนอื่นกำลังตัดสินใจว่าจะเชื่อคุณไหม</div>' : '') +
-        (iAmBlocker ? '<div class="cp-hint">คนอื่นกำลังตัดสินใจว่าจะเชื่อการขวางของคุณไหม</div>' : '') +
+        (iAmBlocker ? '<div class="cp-hint">คนอื่นกำลังตัดสินใจว่าจะเชื่อการ์ดกันของคุณไหม</div>' : '') +
         (waitingNames.length
           ? '<div class="cp-waitlist">⏳ รอ <b>' + escapeHtml(waitingNames.join(', ')) + '</b> ตัดสินใจ' +
             ' <small>(ทุกคนกดครบ = ไปต่อทันที)</small></div>'
@@ -1010,7 +1019,7 @@ $(function() {
     }
     if (state.phase === 'lose-influence' && state.pendingLoss) {
       const why = lossReasonText(state);
-      return '<div class="cp-pending">💥 รอ <b>' + escapeHtml(state.pendingLoss.playerName) + '</b> เลือกหงายการ์ด 1 ใบ' +
+      return '<div class="cp-pending">💥 รอ <b>' + escapeHtml(state.pendingLoss.playerName) + '</b> เลือกทิ้งการ์ด 1 ใบ' +
         (why ? '<br><small>' + escapeHtml(why) + '</small>' : '') + '</div>';
     }
     if (state.phase === 'exchange' && state.pendingExchange?.waitingFor) {
@@ -1018,7 +1027,7 @@ $(function() {
     }
     if (state.phase === 'action') {
       const cur = (state.players || []).find(p => p.isCurrent);
-      return '<div class="cp-empty">รอ ' + escapeHtml(cur ? cur.name : '...') + ' เลือกแอ็กชัน...</div>';
+      return '<div class="cp-empty">รอ ' + escapeHtml(cur ? cur.name : '...') + ' เลือก...</div>';
     }
     return '<div class="cp-empty">รอตาของผู้เล่นคนอื่น...</div>';
   }
@@ -1065,14 +1074,14 @@ $(function() {
       const picked = cards.find(c => c.id === lossSelection);
       const why = lossReasonText(state);
       $area.html(
-        '<p class="cp-prompt">💥 เลือกการ์ดที่จะหงายทิ้ง 1 ใบ<small>ใบที่เหลือยังใช้ต่อได้ · หงายแล้วย้อนไม่ได้</small></p>' +
+        '<p class="cp-prompt">💥 เลือกการ์ดที่จะเสีย 1 ใบ<small>อีกใบยังใช้ต่อได้</small></p>' +
         (why ? '<div class="cp-pending">💥 ' + escapeHtml(why) + '</div>' : '') + countdownHtml(state) +
         '<div class="cp-respond" style="margin-top:10px;">' +
           cards.map(card => '<button type="button" class="cp-btn ' + (lossSelection === card.id ? 'cp-btn-challenge' : 'cp-btn-pass') +
             '" data-loss-pick="' + escapeHtml(card.id) + '" aria-pressed="' + (lossSelection === card.id) + '">' +
             escapeHtml(card.icon + ' ' + card.thaiName) + '</button>').join('') +
           '<button type="button" id="cpLossConfirm" class="cp-btn cp-btn-primary cp-btn-confirm"' + (picked ? '' : ' disabled') + '>' +
-            (picked ? 'ยืนยันหงาย ' + escapeHtml(picked.thaiName) : 'เลือกการ์ดก่อน') + '</button>' +
+            (picked ? 'ทิ้ง ' + escapeHtml(picked.thaiName) : 'เลือกการ์ดก่อน') + '</button>' +
         '</div>');
       return;
     }
@@ -1104,10 +1113,10 @@ $(function() {
     if (respond) {
       const p = state.pendingAction;
       const iAmTarget = p && p.targetId === playerId;
-      const passLabel = iAmTarget && (p.actionId === 'assassinate' || p.actionId === 'steal') ? '✋ ยอมรับ' : '✋ ปล่อยผ่าน';
+      const passLabel = iAmTarget && (p.actionId === 'assassinate' || p.actionId === 'steal') ? '👌 เชื่อ ยอมโดน' : (p.claimCard || blockStage ? '👌 เชื่อ' : '👌 ให้ทำ');
       const blockStage = !!(respond.challengingBlock && state.pendingBlock);
       const defender = blockStage ? who(state.pendingBlock.blockerId, state.pendingBlock.blockerName) : who(p.actorId, p.actorName);
-      let html = '<p class="cp-prompt">' + (blockStage ? 'เชื่อการขวางไหม?' : 'เชื่อไหม?') + '</p>' +
+      let html = '<p class="cp-prompt">' + (blockStage ? 'เชื่อไหมว่ามีการ์ดกันจริง?' : (p.claimCard ? 'เชื่อไหม?' : 'ให้ทำไหม?')) + '</p>' +
         claimHtml(state) + countdownHtml(state) +
         // ผูกปุ่มกับ "ขั้น" ที่ render — server ปัดตกคำตอบที่ช้ามาถึงหลังเฟสเปลี่ยนแล้ว
         '<div class="cp-respond" data-step="' + escapeHtml(String(state.step ?? '')) +
@@ -1117,14 +1126,14 @@ $(function() {
         '<span class="cp-btn-sub">' + escapeHtml(passOutcome(state, blockStage)) + '</span></button>';
       if (respond.canChallenge) {
         html += '<button type="button" class="cp-btn cp-btn-challenge" data-respond="challenge">🔥 ' +
-          (blockStage ? 'ท้าการขวาง' : 'ท้า (ไม่เชื่อ)') +
+          'โกหก! ไม่เชื่อ' +
           '<span class="cp-btn-sub">ถ้าโกหก: ' + escapeHtml(defender) + ' เสียการ์ด<br>ถ้ามีจริง: คุณเสียการ์ด 1 ใบ</span></button>';
       }
       (respond.blockOptions || []).forEach(option => {
         const card = (state.cardCatalog || []).find(c => c.id === option.id);
         html += '<button type="button" class="cp-btn cp-btn-block" data-respond="block" data-claim="' +
-          escapeHtml(option.id) + '"><span class="cp-btn-row">' + (miniCard(card) || '🛡️') + escapeHtml('ขวางด้วย ' + option.thaiName) + '</span>' +
-          '<span class="cp-btn-sub cp-target-meta">' + (holds(state, option.id) ? '✓ คุณมีจริง' : 'ไม่มีจริง = บลัฟ') + '</span></button>';
+          escapeHtml(option.id) + '"><span class="cp-btn-row">' + (miniCard(card) || '🛡️') + escapeHtml('กันด้วย ' + option.thaiName) + '</span>' +
+          '<span class="cp-btn-sub cp-target-meta">' + (holds(state, option.id) ? '✓ คุณมีจริง' : 'คุณไม่มี = โกหก') + '</span></button>';
       });
       html += '</div>';
       const status = responseStatus(state);
@@ -1157,9 +1166,9 @@ $(function() {
       // ต้องรัฐประหาร: ยกปุ่มที่กดได้ขึ้นบนสุด ไม่ให้จมอยู่ใต้ปุ่มที่ล็อก
       if (state.self?.mustCoup) menu.sort((x, y) => Number(y.enabled) - Number(x.enabled));
       $area.html(
-        '<p class="cp-prompt">ตาคุณ: เลือกทำอะไร<small>ทำ 1 อย่าง · ปุ่มมีรูปการ์ด = อ้างว่ามีการ์ดนั้น (โกหกได้)</small></p>' +
+        '<p class="cp-prompt">เลือก 1 อย่าง<small>ปุ่มที่มีรูป = คุณบอกว่ามีการ์ดนั้น (โกหกได้!) · 🏆 เหลือการ์ดคนสุดท้ายชนะ</small></p>' +
         countdownHtml(state) +
-        (state.self?.mustCoup ? '<div style="color:var(--cp-red); margin-bottom:8px;">⚠️ มี 10 เหรียญขึ้นไป ต้องทำรัฐประหารเท่านั้น</div>' : '') +
+        (state.self?.mustCoup ? '<div style="color:var(--cp-red); margin-bottom:8px;">⚠️ มี 10 เหรียญขึ้นไป ต้องโค่นเท่านั้น</div>' : '') +
         '<div class="cp-actions">' + menu.map(action =>
           '<button type="button" class="cp-action" data-action="' + escapeHtml(action.id) +
             '" data-needs-target="' + (action.needsTarget ? '1' : '') + '"' + (action.enabled ? '' : ' disabled aria-disabled="true"') + '>' +
@@ -1168,7 +1177,7 @@ $(function() {
             '<span class="cp-fxs">' + fxChip(action.id) + '</span>' +
             '<span class="cp-action-meta">' +
               (action.claimCard ? '<span class="cp-action-claim">อ้าง ' + escapeHtml(action.claimCard.thaiName) +
-                (holds(state, action.claimCard.id) ? ' · ✓ คุณมีจริง' : ' · ไม่มีจริง = บลัฟ') + '</span>' : '') +
+                (holds(state, action.claimCard.id) ? ' · ✓ คุณมีจริง' : ' · คุณไม่มี = โกหก') + '</span>' : '') +
               (BLOCK_NOTE[action.id] ? '<span class="cp-action-detail">' + escapeHtml(BLOCK_NOTE[action.id]) + '</span>' : '') +
               (action.reason ? '<span class="cp-action-why">🔒 ' + escapeHtml(action.reason) + '</span>' : '') +
             '</span>' +
@@ -1189,7 +1198,7 @@ $(function() {
         else if (status.passed.includes(p.playerId)) tags += '<span class="cp-tag cp-tag-pass" title="ผ่าน">✓<span class="cp-tag-text"> ผ่าน</span></span> ';
       }
       if (targetId && p.playerId === targetId) tags += '<span class="cp-tag cp-tag-target" title="เป้าหมาย">🎯<span class="cp-tag-text"> เป้าหมาย</span></span> ';
-      if (state.phase === 'lose-influence' && state.pendingLoss?.playerId === p.playerId) tags += '<span class="cp-tag cp-tag-target" title="กำลังเลือกหงาย">💥<span class="cp-tag-text"> กำลังเลือกหงาย</span></span> ';
+      if (state.phase === 'lose-influence' && state.pendingLoss?.playerId === p.playerId) tags += '<span class="cp-tag cp-tag-target" title="กำลังเลือกทิ้ง">💥<span class="cp-tag-text"> กำลังเลือกทิ้ง</span></span> ';
       return '<div class="cp-player' + (p.isCurrent ? ' is-current' : '') + (p.alive ? '' : ' is-out') + '"' +
         ' data-player-id="' + escapeHtml(p.playerId) + '">' +
         '<div class="cp-player-top">' + avatarHtml(p, 26) +
@@ -1202,7 +1211,7 @@ $(function() {
         '</div>' +
         (p.revealed.length
           ? '<div class="cp-dead-row">' + p.revealed.map(c => miniCard(c, 'is-dead')).join('') +
-            '<span class="cp-dead-card">หงาย: ' + p.revealed.map(c => escapeHtml(c.thaiName)).join(', ') + '</span></div>'
+            '<span class="cp-dead-card">เสีย: ' + p.revealed.map(c => escapeHtml(c.thaiName)).join(', ') + '</span></div>'
           : '') +
         (p.finalHand && p.finalHand.length
           ? '<div class="cp-final-hand">ในมือ: ' + p.finalHand.map(c => escapeHtml(c.icon + ' ' + c.thaiName)).join(', ') + '</div>'
@@ -1246,17 +1255,17 @@ $(function() {
       case 'hit': return row('hit', m.by, (m.action && m.action.icon) || h.icon, histTarget(m) + histChip(m.action ? m.action.name : '', 'down'));
       case 'exchange': return row('exchange', m.by, '🕊️', HS.tag('จั่ว 2 ใบมาแลก', 'muted'));
       case 'exchanged': return row('exchanged', m.by, '🔄', HS.tag('แลกเสร็จ', 'muted'));
-      case 'block': return row('block', m.by, '🛡️', histTarget(m) + histChip('ขวาง' + (m.card ? ' ' + m.card.name : ''), 'gold', 'ขวางโดยอ้าง ' + (m.card ? m.card.name : 'การ์ด')));
-      case 'blocked': return row('blocked', m.by, '✋', HS.tag('ขวางสำเร็จ', 'up'));
+      case 'block': return row('block', m.by, '🛡️', histTarget(m) + histChip('กัน' + (m.card ? ' ' + m.card.name : ''), 'gold', 'กันโดยอ้าง ' + (m.card ? m.card.name : 'การ์ด')));
+      case 'blocked': return row('blocked', m.by, '✋', HS.tag('กันสำเร็จ', 'up'));
       case 'offline': return (m.ids || []).map(id => row('offline', id, '📴', HS.tag('ออฟไลน์ · ผ่าน', 'muted'))).join('');
       case 'challenge': {
         const cn = m.card ? m.card.name : 'การ์ด';
-        return row('challenge', m.by, '⚔️', histTarget(m) + (m.win ? histChip('ไม่มี ' + cn, 'up', 'ท้าชนะ: อีกฝ่ายไม่มี ' + cn) : histChip('มี ' + cn, 'down', 'ท้าแพ้: อีกฝ่ายมี ' + cn + ' จริง')));
+        return row('challenge', m.by, '⚔️', histTarget(m) + (m.win ? histChip('ไม่มี ' + cn, 'up', 'จับโกหกได้: อีกฝ่ายไม่มี ' + cn) : histChip('มี ' + cn, 'down', 'จับผิด: อีกฝ่ายมี ' + cn + ' จริง')));
       }
       case 'reveal': return row('reveal', m.by, m.out ? '💀' : '🃏', histCard(m.card) + (m.out ? HS.tag('ตกรอบ', 'down') : HS.tag('เสียการ์ด', 'muted')));
       case 'timeout': return row('timeout', m.by, '⏰', HS.tag('หมดเวลา · ' + (m.action ? m.action.name : ''), 'muted'));
       case 'timeout-pass': return row('timeout', null, '⏰', HS.tag('หมดเวลา · ทุกคนผ่าน', 'muted'));
-      case 'timeout-block': return row('timeout', m.by, '⏰', HS.tag('หมดเวลา · ขวางผ่าน', 'muted'));
+      case 'timeout-block': return row('timeout', m.by, '⏰', HS.tag('หมดเวลา · กันผ่าน', 'muted'));
       case 'left': return row('left', m.by, '🚪', HS.tag('ออกจากเกม', 'muted'));
       default: return row('note', null, h.icon || '•', HS.tag(HS.shortName(h.text || '', 26), 'muted'));
     }
@@ -1285,12 +1294,12 @@ $(function() {
     const items = state.history || [];
     $('#historyFeed').html(items.length
       ? items.map(item => '<div class="cp-feed-item" data-at="' + escapeHtml(item.at || '') + '">' +
-          escapeHtml(item.icon + ' ' + item.text) + '</div>').join('')
+          escapeHtml(item.icon + ' ' + plainLine(item.text)) + '</div>').join('')
       : '<div class="cp-empty">ยังไม่มีเหตุการณ์</div>');
     // บรรทัดล่าสุดโชว์ในแถบติดขอบบนด้วย — มือถือไม่ต้องเลื่อนลงไปอ่านบันทึก
     const last = items[0];
     if (last && state.phase !== 'lobby') {
-      $('#cpNowLast').html('ล่าสุด: <b>' + escapeHtml(last.icon + ' ' + last.text) + '</b>').show();
+      $('#cpNowLast').html('ล่าสุด: <b>' + escapeHtml(last.icon + ' ' + plainLine(last.text)) + '</b>').show();
     } else {
       $('#cpNowLast').text('').hide();
     }
@@ -1302,11 +1311,11 @@ $(function() {
     switch (state.phase) {
       case 'action':
         return state.self && state.self.coins >= 10
-          ? 'หมดเวลา → ทำรัฐประหารให้อัตโนมัติ'
-          : 'หมดเวลา → รับรายได้ให้อัตโนมัติ';
-      case 'respond': return 'หมดเวลา → ถือว่าทุกคนปล่อยผ่าน';
-      case 'block-respond': return 'หมดเวลา → ยอมรับการขวาง';
-      case 'lose-influence': return 'หมดเวลา → หงายการ์ดใบซ้ายสุดให้';
+          ? 'หมดเวลา → โค่นให้อัตโนมัติ'
+          : 'หมดเวลา → เก็บเงินให้อัตโนมัติ';
+      case 'respond': return 'หมดเวลา → ถือว่าทุกคนเชื่อ';
+      case 'block-respond': return 'หมดเวลา → ยอมรับการ์ดกัน';
+      case 'lose-influence': return 'หมดเวลา → ทิ้งการ์ดใบซ้ายสุดให้';
       case 'exchange': return 'หมดเวลา → เก็บการ์ดเดิมไว้ให้';
       default: return '';
     }
@@ -1378,9 +1387,9 @@ $(function() {
   }
 
   const FLASH_STYLES = {
-    challenge:   { label: '⚔️ ท้า!',        color: '#ff6b81' },
-    block:       { label: '🛡️ ขวาง!',       color: '#c48dff' },
-    coup:        { label: '💥 รัฐประหาร!',  color: '#ff9f43' },
+    challenge:   { label: '🔥 จับโกหก!',        color: '#ff6b81' },
+    block:       { label: '🛡️ กันไว้!',       color: '#c48dff' },
+    coup:        { label: '💥 โค่น!',  color: '#ff9f43' },
     assassinate: { label: '🗡️ ลอบสังหาร!',  color: '#ff6b81' },
     eliminated:  { label: '💀 ตกรอบ',       color: '#ff6b81' },
     winner:      { label: '🏆 ชนะ!',        color: '#f5c86b' }
@@ -1470,7 +1479,7 @@ $(function() {
         window.partyPlay.pingTurn({
           key: 'coup-turn-' + next.currentId + '-' + (state.turnNumber || 0),
           title: 'ถึงตาคุณแล้ว',
-          subtitle: 'เลือก 1 แอ็กชัน'
+          subtitle: 'เลือก 1 อย่าง'
         });
       }
     }
@@ -1591,7 +1600,7 @@ $(function() {
     if (!window.partyPlay || !state || state.phase === 'finished') return;
     if (state.self && state.self.alive === false) return;
     if (state.phase === 'lose-influence' && state.pendingLoss?.isMe) {
-      window.partyPlay.pingTurn({ key: 'coup-loss-' + (state.pendingLoss.playerId || 'me'), title: 'เลือกการ์ดที่จะหงาย', subtitle: 'แตะการ์ดในมือ' });
+      window.partyPlay.pingTurn({ key: 'coup-loss-' + (state.pendingLoss.playerId || 'me'), title: 'เลือกการ์ดที่จะเสีย', subtitle: 'แตะการ์ดในมือ' });
       return;
     }
     if (state.phase === 'exchange' && state.pendingExchange?.options) {
@@ -1602,8 +1611,8 @@ $(function() {
       window.partyPlay.pingTurn({
         // ใส่ step ด้วย — ไม่งั้นช่วง "ท้าการขวาง" ของแอ็กชันเดียวกันไม่เด้งเตือน
         key: 'coup-respond-' + (state.pendingAction?.actorId || '') + '-' + (state.pendingAction?.actionId || state.phase) + '-' + (state.step || 0),
-        title: 'ถึงตาคุณตอบโต้',
-        subtitle: state.availableResponses.challengingBlock ? 'ท้าการขวาง หรือปล่อยผ่าน' : 'ท้า ขวาง หรือปล่อยผ่าน'
+        title: 'เชื่อไหม?',
+        subtitle: state.availableResponses.challengingBlock ? 'เชื่อไหมว่ามีการ์ดกันจริง?' : 'เชื่อ หรือ จับโกหก?'
       });
       return;
     }
@@ -1611,7 +1620,7 @@ $(function() {
       window.partyPlay.pingTurn({
         key: 'coup-turn-' + (state.currentPlayerId || '') + '-' + (state.turnNumber || 0),
         title: 'ถึงตาคุณแล้ว',
-        subtitle: 'เลือก 1 แอ็กชัน'
+        subtitle: 'เลือก 1 อย่าง'
       });
     }
   }
@@ -1884,7 +1893,7 @@ $(function() {
         '<span class="cpr-coins">🪙 ' + p.coins + '</span></div>' +
         '<div class="cpr-cards"><span class="cpr-label">ในมือ</span>' + cardChips(p.influence) + '</div>' +
         (p.revealed.length
-          ? '<div class="cpr-cards cpr-dim"><span class="cpr-label">หงายแล้ว</span>' + cardChips(p.revealed) + '</div>'
+          ? '<div class="cpr-cards cpr-dim"><span class="cpr-label">เสียแล้ว</span>' + cardChips(p.revealed) + '</div>'
           : '') +
         '</div>';
     }).join('');

@@ -20,7 +20,7 @@
         ['party', '🫵', 'ใครน่าจะ…']
     ].map(([id, icon, label]) => ({ id, icon, label }));
     const ROLE_GROUPS = [
-        { id: 'insider', rows: [['gameMasterCount', '👑 ผู้ดำเนินเกม', null], ['traitorCount', '😈 จอมบงการ', 'winAsTraitor'], ['citizenCount', '👤 พลเมือง', 'winAsCitizen']] },
+        { id: 'insider', rows: [['gameMasterCount', '👑 คนตอบ', null], ['traitorCount', '😈 คนแอบรู้คำ', 'winAsTraitor'], ['citizenCount', '👤 คนทาย', 'winAsCitizen']] },
         { id: 'werewolf', rows: [['werewolf', '🐺 หมาป่า'], ['seer', '🔮 ผู้หยั่งรู้'], ['doctor', '💊 หมอ'], ['villager', '👤 ชาวบ้าน']] },
         { id: 'blackmarket', rows: [['boss', '🎩 เจ้าพ่อ'], ['broker', '🕴️ นายหน้า'], ['smuggler', '🚚 คนส่งของ'], ['fixer', '🧹 คนเคลียร์ทาง'], ['hitman', '🔫 มือเก็บงาน'], ['mole', '🕶️ สายข่าว'], ['doubleAgent', '🃏 สองหน้า']] }
     ];
@@ -43,7 +43,7 @@
         if (mode === 'spyfall') return [game.location ? 'สถานที่: ' + game.location : '', game.citizensWon ? 'พลเมืองชนะ' : 'สายลับรอด'].filter(Boolean).join(' · ');
         if (mode === 'mystery') return [game.caseTitle ? 'คดี ' + game.caseTitle : '', game.caughtAsKiller === true ? 'ฆาตกรโดนจับ' : game.caughtAsKiller === false ? 'ฆาตกรรอด' : game.votedKiller === true ? 'โหวตถูกตัว' : game.votedKiller === false ? 'โหวตพลาด' : ''].filter(Boolean).join(' · ');
         if (mode === 'undercover') return [game.civilianWord, game.undercoverWord].filter(Boolean).join(' / ');
-        if (mode === 'insider') return [game.word ? 'คำ: ' + game.word : '', game.traitor ? 'จอมบงการ: ' + game.traitor : ''].filter(Boolean).join(' · ');
+        if (mode === 'insider') return [game.word ? 'คำ: ' + game.word : '', game.traitor ? 'คนแอบรู้คำ: ' + game.traitor : ''].filter(Boolean).join(' · ');
         return game.winnerName ? 'ผู้ชนะ: ' + game.winnerName : '';
     }
     function render(data, avatarHtml) {

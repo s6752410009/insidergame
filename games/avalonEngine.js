@@ -28,7 +28,7 @@ const ASSASSIN_MS = Number(process.env.AVALON_ASSASSIN_MS) || 120000;
 const LADY_MS = Number(process.env.AVALON_LADY_MS) || 60000;
 // หน้าจบเกมเปิดบททั้งโต๊ะ + ฉากแทง (6 วิ) — 10 วิดูไม่ทัน · app.js อ่านผ่าน engine.finishedReturnMs (แบบเดียวกับสายลับคำใบ้)
 const FINISHED_RETURN_MS = Number(process.env.AVALON_FINISHED_RETURN_MS) || 30000;
-/** นางแห่งทะเลสาบ (Lady of the Lake) ใช้หลังจบภารกิจ 2, 3, 4 ตามกติกา */
+/** แว่นส่องฝ่าย (Lady of the Lake) ใช้หลังจบภารกิจ 2, 3, 4 ตามกติกา */
 const LADY_AFTER_QUESTS = [2, 3, 4];
 
 /** จำนวนฝ่ายดี : ฝ่ายร้าย ตามจำนวนคน */
@@ -53,44 +53,44 @@ const QUEST_SIZES = {
 
 const ROLE_DEFINITIONS = {
     merlin: {
-        id: 'merlin', team: 'good', thaiName: 'เมอร์ลิน', title: 'ผู้หยั่งรู้', icon: '🔮',
+        id: 'merlin', team: 'good', thaiName: 'เมอร์ลิน', title: 'ผู้รู้ตัวคนร้าย', icon: '🔮',
         image: IMG('merlin'),
-        blurb: 'คุณเห็นฝ่ายร้าย (ยกเว้นมอร์เดรด) ช่วยฝ่ายดีแบบเนียน ๆ — ถ้ามือสังหารจับได้ ฝ่ายดีแพ้'
+        blurb: 'คุณรู้ตัวคนร้าย ช่วยเพื่อนเลือกทีมให้ถูก แต่อย่าให้คนร้ายรู้ว่าคุณคือเมอร์ลิน'
     },
     percival: {
         id: 'percival', team: 'good', thaiName: 'เพอร์ซิวัล', title: 'อัศวินผู้พิทักษ์', icon: '🛡️',
         image: IMG('percival'),
-        blurb: 'คุณเห็นเมอร์ลินกับมอร์กานา แต่ไม่รู้ว่าใครเป็นใคร — ปกป้องเมอร์ลินตัวจริง'
+        blurb: 'คุณมองเห็นเมอร์ลิน ช่วยกันไม่ให้คนร้ายหาเมอร์ลินเจอ'
     },
     loyal: {
-        id: 'loyal', team: 'good', thaiName: 'อัศวินผู้ภักดี', title: 'ฝ่ายดี', icon: '⚔️',
+        id: 'loyal', team: 'good', thaiName: 'อัศวิน', title: 'ฝ่ายดี', icon: '⚔️',
         image: IMG('loyal'),
-        blurb: 'คุณไม่รู้อะไรเลย — อ่านเกม โหวตให้ดี แล้วลงการ์ดสำเร็จทุกครั้ง'
+        blurb: 'คุณเป็นคนดี จำไว้ว่าใครอยู่ในทีมที่ภารกิจพัง'
     },
     assassin: {
         id: 'assassin', team: 'evil', thaiName: 'มือสังหาร', title: 'ฝ่ายร้าย', icon: '🗡️',
         image: IMG('assassin'),
-        blurb: 'ถ้าฝ่ายดีสำเร็จครบ 3 ภารกิจ คุณยังพลิกได้ — แทงเมอร์ลินให้ถูกคน'
+        blurb: 'แอบทำภารกิจให้พัง และหาให้เจอว่าใครคือเมอร์ลิน แทงถูกคนตอนท้าย = พลิกชนะ'
     },
     morgana: {
         id: 'morgana', team: 'evil', thaiName: 'มอร์กานา', title: 'แม่มดเงา', icon: '🌙',
         image: IMG('morgana'),
-        blurb: 'ในสายตาเพอร์ซิวัล คุณดูเหมือนเมอร์ลิน — ใช้มันหลอกเขา'
+        blurb: 'แอบทำภารกิจให้พัง · เพอร์ซิวัลเห็นคุณเหมือนเมอร์ลิน หลอกเขาได้'
     },
     mordred: {
         id: 'mordred', team: 'evil', thaiName: 'มอร์เดรด', title: 'ราชันเงา', icon: '🖤',
         image: IMG('mordred'),
-        blurb: 'เมอร์ลินมองไม่เห็นคุณ — คุณคือฝ่ายร้ายที่ซ่อนได้ลึกที่สุด'
+        blurb: 'แอบทำภารกิจให้พัง · เมอร์ลินมองไม่เห็นคุณ'
     },
     oberon: {
         id: 'oberon', team: 'evil', thaiName: 'โอเบรอน', title: 'ผู้หลงเงา', icon: '👁️',
         image: IMG('oberon'),
-        blurb: 'คุณไม่รู้ว่าพวกเดียวกันคือใคร และพวกเขาก็ไม่รู้จักคุณ (แต่เมอร์ลินเห็นคุณ)'
+        blurb: 'แอบทำภารกิจให้พัง · คุณกับพวกเดียวกันไม่รู้จักกัน'
     },
     minion: {
-        id: 'minion', team: 'evil', thaiName: 'สมุนมอร์เดรด', title: 'ฝ่ายร้าย', icon: '🦇',
+        id: 'minion', team: 'evil', thaiName: 'ลูกสมุน', title: 'ฝ่ายร้าย', icon: '🦇',
         image: IMG('minion'),
-        blurb: 'คุณรู้จักพวกเดียวกัน — แฝงตัวเข้าทีม แล้วลงการ์ดล้มในจังหวะที่ใช่'
+        blurb: 'แอบทำภารกิจให้พัง อย่าให้ใครจับได้'
     }
 };
 
@@ -112,8 +112,8 @@ const ART = {
 const TIMEOUT_HINTS = {
     night: 'หมดเวลา = พร้อมให้อัตโนมัติ',
     team: 'หมดเวลา = เลือกหัวหน้า + คนถัดไปให้',
-    vote: 'หมดเวลา = คนที่ไม่โหวตนับเป็นเห็นด้วย',
-    quest: 'หมดเวลา = ลงการ์ดสำเร็จให้',
+    vote: 'หมดเวลา = คนที่ไม่โหวตนับเป็นให้ไป',
+    quest: 'หมดเวลา = ลงการ์ดช่วยทำให้',
     assassin: 'หมดเวลา = สุ่มแทงฝ่ายดี 1 คน',
     lady: 'หมดเวลา = สุ่มส่องให้ 1 คน'
 };
@@ -433,7 +433,7 @@ function startGame(room) {
 
     setPhase(room, 'night', NIGHT_MS);
     pushHistory(room, '🌙', `เริ่มเกม ${count} คน — ฝ่ายดี ${plan.good} · ฝ่ายร้าย ${plan.evil} · ดูบทของคุณแล้วกดพร้อม`, 'start');
-    if (state.lady) pushHistory(room, '🌊', `${seatName(room, state.lady.holderId)} ถือนางแห่งทะเลสาบ — ใช้ได้หลังภารกิจ 2, 3, 4`, 'lady');
+    if (state.lady) pushHistory(room, '🌊', `${seatName(room, state.lady.holderId)} ถือแว่นส่องฝ่าย — ใช้ได้หลังภารกิจ 2, 3, 4`, 'lady');
     pushFx(room, { kind: 'deal' });
     return room.gameState;
 }
@@ -531,7 +531,7 @@ function submitVote(room, playerId, vote, context = {}) {
     if (state.phase !== 'vote') throw new Error('ตอนนี้ไม่ใช่ช่วงโหวต');
     assertStep(state, context);
     assertSeat(room, playerId);
-    if (vote !== 'approve' && vote !== 'reject') throw new Error('เลือก เห็นด้วย หรือ คัดค้าน');
+    if (vote !== 'approve' && vote !== 'reject') throw new Error('เลือก ให้ไป หรือ ไม่ให้ไป');
     if (state.votes[playerId]) throw new Error('คุณโหวตไปแล้ว');
     state.votes[playerId] = vote;
     if (activeSeats(room).every(seat => state.votes[seat.playerId])) {
@@ -571,7 +571,7 @@ function resolveVote(room) {
 
     if (approved) {
         state.rejectCount = 0;
-        pushHistory(room, '✅', `ทีมผ่าน ${approveCount}:${rejectCount} — ออกภารกิจ ${questNumber}`, 'vote-pass');
+        pushHistory(room, '✅', `ทีมผ่าน ${approveCount}:${rejectCount} — ทำภารกิจ ${questNumber}`, 'vote-pass');
         state.proposal = { leaderId, teamIds };
         state.questCards = {};
         setPhase(room, 'quest', QUEST_MS);
@@ -584,9 +584,9 @@ function resolveVote(room) {
     }
 
     state.rejectCount += 1;
-    pushHistory(room, '❌', `ทีมไม่ผ่าน ${approveCount}:${rejectCount} (คัดค้านติดกัน ${state.rejectCount}/${MAX_REJECTS})`, 'vote-fail');
+    pushHistory(room, '❌', `ทีมไม่ผ่าน ${approveCount}:${rejectCount} (ไม่ให้ไปติดกัน ${state.rejectCount}/${MAX_REJECTS})`, 'vote-fail');
     if (state.rejectCount >= MAX_REJECTS) {
-        return finishGame(room, 'evil', 'rejects', `ทีมถูกคัดค้าน ${MAX_REJECTS} ครั้งติด อาณาจักรแตกแยก`);
+        return finishGame(room, 'evil', 'rejects', `ทีมถูกไม่ให้ไป ${MAX_REJECTS} ครั้งติด อาณาจักรแตกแยก`);
     }
     return beginTeamPhase(room);
 }
@@ -595,13 +595,13 @@ function resolveVote(room) {
 
 function submitQuestCard(room, playerId, card, context = {}) {
     const state = assertPlaying(room);
-    if (state.phase !== 'quest') throw new Error('ตอนนี้ไม่ใช่ช่วงออกภารกิจ');
+    if (state.phase !== 'quest') throw new Error('ตอนนี้ไม่ใช่ช่วงทำภารกิจ');
     assertStep(state, context);
     const seat = assertSeat(room, playerId);
     const teamIds = state.proposal?.teamIds || [];
     if (!teamIds.includes(playerId)) throw new Error('คุณไม่ได้อยู่ในทีมภารกิจนี้');
-    if (card !== 'success' && card !== 'fail') throw new Error('เลือกการ์ด สำเร็จ หรือ ล้มเหลว');
-    if (card === 'fail' && seat.team !== 'evil') throw new Error('ฝ่ายดีลงได้แค่การ์ดสำเร็จ');
+    if (card !== 'success' && card !== 'fail') throw new Error('เลือกการ์ด ช่วยทำ หรือ ทำให้พัง');
+    if (card === 'fail' && seat.team !== 'evil') throw new Error('ฝ่ายดีลงได้แค่การ์ดช่วยทำ');
     if (state.questCards[playerId]) throw new Error('คุณลงการ์ดไปแล้ว');
     state.questCards[playerId] = card;
     const pending = teamIds.filter(id => {
@@ -638,13 +638,13 @@ function resolveQuest(room) {
     pushHistory(
         room,
         result === 'success' ? '🏆' : '💥',
-        `ภารกิจ ${quest.number} ${result === 'success' ? 'สำเร็จ' : 'ล้มเหลว'} (การ์ดล้ม ${failCount} ใบ)`,
+        `ภารกิจ ${quest.number} ${result === 'success' ? 'สำเร็จ' : 'พัง'} (การ์ดทำพัง ${failCount} ใบ)`,
         result === 'success' ? 'quest-success' : 'quest-fail'
     );
     pushFx(room, { kind: 'quest', questNumber: quest.number, result, failCount, cards: state.lastQuest.cards });
 
     if (countResults(state, 'fail') >= WIN_QUESTS) {
-        return finishGame(room, 'evil', 'quests', `ภารกิจล้มเหลวครบ ${WIN_QUESTS} ครั้ง`);
+        return finishGame(room, 'evil', 'quests', `ภารกิจพังครบ ${WIN_QUESTS} ครั้ง`);
     }
     if (countResults(state, 'success') >= WIN_QUESTS) {
         return beginAssassination(room);
@@ -659,7 +659,7 @@ function resolveQuest(room) {
 
 /* ---------------------------------------------------------------- lady of the lake */
 
-/** คนที่ส่องได้: ยังอยู่บนโต๊ะ ไม่ใช่ตัวเอง และไม่เคยถือนางแห่งทะเลสาบมาก่อน */
+/** คนที่ส่องได้: ยังอยู่บนโต๊ะ ไม่ใช่ตัวเอง และไม่เคยถือแว่นส่องฝ่ายมาก่อน */
 function ladyTargets(room) {
     const state = room.gameState;
     const lady = state.lady;
@@ -684,7 +684,7 @@ function ensureLadyHolder(room) {
         if (!candidate.left && !past.has(candidate.playerId)) {
             lady.holderId = candidate.playerId;
             lady.pastHolderIds = [...(lady.pastHolderIds || []), candidate.playerId];
-            pushHistory(room, '🌊', `คนถือนางแห่งทะเลสาบออกจากโต๊ะ — ส่งต่อให้ ${candidate.name}`, 'lady');
+            pushHistory(room, '🌊', `คนถือแว่นส่องฝ่ายออกจากโต๊ะ — ส่งต่อให้ ${candidate.name}`, 'lady');
             return true;
         }
     }
@@ -694,7 +694,7 @@ function ensureLadyHolder(room) {
 function beginLadyPhase(room, afterQuest) {
     const state = room.gameState;
     if (!ensureLadyHolder(room) || !ladyTargets(room).length) {
-        pushHistory(room, '🌊', 'ไม่มีใครให้นางแห่งทะเลสาบส่องแล้ว — ข้ามไปเลือกทีม', 'lady');
+        pushHistory(room, '🌊', 'ไม่มีใครให้แว่นส่องฝ่ายส่องแล้ว — ข้ามไปเลือกทีม', 'lady');
         return beginTeamPhase(room);
     }
     state.lady.afterQuest = afterQuest;
@@ -702,20 +702,20 @@ function beginLadyPhase(room, afterQuest) {
     state.votes = {};
     state.questCards = {};
     setPhase(room, 'lady', LADY_MS);
-    pushHistory(room, '🌊', `${seatName(room, state.lady.holderId)} ใช้นางแห่งทะเลสาบ — เลือกส่องฝ่ายของ 1 คน`, 'lady');
+    pushHistory(room, '🌊', `${seatName(room, state.lady.holderId)} ใช้แว่นส่องฝ่าย — เลือกส่องฝ่ายของ 1 คน`, 'lady');
     return state;
 }
 
 function submitLady(room, playerId, targetId, context = {}) {
     const state = assertPlaying(room);
-    if (state.phase !== 'lady' || !state.lady) throw new Error('ตอนนี้ไม่ใช่ช่วงนางแห่งทะเลสาบ');
+    if (state.phase !== 'lady' || !state.lady) throw new Error('ตอนนี้ไม่ใช่ช่วงแว่นส่องฝ่าย');
     assertStep(state, context);
     assertSeat(room, playerId);
-    if (state.lady.holderId !== playerId) throw new Error('คนถือนางแห่งทะเลสาบเท่านั้นที่ส่องได้');
+    if (state.lady.holderId !== playerId) throw new Error('คนถือแว่นส่องฝ่ายเท่านั้นที่ส่องได้');
     const target = getSeat(room, targetId);
     if (!target) throw new Error('ไม่พบผู้เล่นคนนี้');
     if (targetId === playerId) throw new Error('ส่องตัวเองไม่ได้');
-    if ((state.lady.pastHolderIds || []).includes(targetId)) throw new Error(`${target.name} เคยถือนางแห่งทะเลสาบแล้ว ส่องไม่ได้`);
+    if ((state.lady.pastHolderIds || []).includes(targetId)) throw new Error(`${target.name} เคยถือแว่นส่องฝ่ายแล้ว ส่องไม่ได้`);
     if (!ladyTargets(room).includes(targetId)) throw new Error('เลือกคนนี้ไม่ได้');
     return resolveLady(room, targetId);
 }
@@ -730,7 +730,7 @@ function resolveLady(room, targetId) {
     lady.holderId = targetId;
     lady.pastHolderIds = [...(lady.pastHolderIds || []), targetId];
     lady.afterQuest = null;
-    pushHistory(room, '🌊', `${seatName(room, holderId)} ส่องฝ่ายของ ${target.name} — นางแห่งทะเลสาบย้ายไปที่ ${target.name}`, 'lady');
+    pushHistory(room, '🌊', `${seatName(room, holderId)} ส่องฝ่ายของ ${target.name} — แว่นส่องฝ่ายย้ายไปที่ ${target.name}`, 'lady');
     pushFx(room, { kind: 'lady', holderId, targetId });
     return beginTeamPhase(room);
 }
@@ -820,12 +820,12 @@ function autoResolvePhase(room, options = {}) {
     }
     if (state.phase === 'vote') {
         const missing = activeSeats(room).filter(seat => !state.votes[seat.playerId]).length;
-        if (missing) pushHistory(room, '⏰', `หมดเวลาโหวต — ${missing} คนที่ไม่โหวตนับเป็นเห็นด้วย`);
+        if (missing) pushHistory(room, '⏰', `หมดเวลาโหวต — ${missing} คนที่ไม่โหวตนับเป็นให้ไป`);
         return resolveVote(room);
     }
     if (state.phase === 'quest') {
         const missing = (state.proposal?.teamIds || []).filter(id => !state.questCards[id]).length;
-        if (missing) pushHistory(room, '⏰', `หมดเวลาภารกิจ — ลงการ์ดสำเร็จแทน ${missing} คน`);
+        if (missing) pushHistory(room, '⏰', `หมดเวลาภารกิจ — ลงการ์ดช่วยทำแทน ${missing} คน`);
         return resolveQuest(room);
     }
     if (state.phase === 'lady') {

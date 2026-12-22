@@ -106,6 +106,9 @@
   .lr-gun-pip { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid oklch(0.85 0.05 85 / 0.75); }
   .lr-gun-pip.is-used { background: oklch(0.45 0.02 258); border-color: oklch(0.45 0.02 258); }
   .lr-gun-odds { color: var(--lr-muted); font-variant-numeric: tabular-nums; }
+  .lr-seat .lr-gun { gap: 2px; font-size: 0.7rem; }
+  .lr-seat .lr-gun-pips { gap: 1px; }
+  .lr-seat .lr-gun-pip { width: 5px; height: 5px; border-width: 1px; }
   .lr-gun-odds.is-hot { color: var(--lr-red); }
   .lr-gun.is-dead { color: var(--lr-red); }
   .lr-banner.is-gun { border-color: oklch(0.85 0.02 85); }
@@ -585,7 +588,7 @@ $(function() {
   }
 
   function penaltyWord(state) {
-    return isRevolver(state) ? 'ลั่นไก 🔫' : 'เสียหัวใจ';
+    return isRevolver(state) ? 'ยิงตัวเอง 🔫' : 'เสียหัวใจ';
   }
 
   function currentName(state) {
@@ -609,13 +612,13 @@ $(function() {
         return { text: 'เหลือคุณคนเดียวที่มีไพ่ — ต้องกด โกหก! หงายไพ่ของ ' + who, short: 'ถึงตาคุณ · ต้องท้า', mine: true };
       }
       return mine
-        ? { text: who + ' ลง ' + state.lastPlay.count + ' ใบ อ้างว่าเป็น' + rank + ' — เชื่อไหม?', short: 'ถึงตาคุณ · เชื่อหรือท้า', mine: true }
-        : { text: 'รอ ' + currentName(state) + ' เชื่อหรือท้า ' + who, short: 'รอ ' + currentName(state), mine: false };
+        ? { text: who + ' ลง ' + state.lastPlay.count + ' ใบ บอกว่าเป็น' + rank + ' — เชื่อไหม?', short: 'ตาคุณ · เชื่อไหม', mine: true }
+        : { text: 'รอ ' + currentName(state) + ' ตัดสินใจว่าเชื่อ ' + who + ' ไหม', short: 'รอ ' + currentName(state), mine: false };
     }
     if (emptyHand && !mine) return { text: 'ไพ่คุณหมดมือ — ข้ามตาจนจบรอบ · ตาของ ' + currentName(state), short: 'มือว่าง · รอจบรอบ', mine: false };
     return mine
-      ? { text: 'ถึงตาคุณ — เลือก 1–3 ใบ ลงคว่ำ แล้วอ้างว่าเป็น' + rank, short: 'ถึงตาคุณ · ลงไพ่', mine: true }
-      : { text: 'รอ ' + currentName(state) + ' ลงไพ่ (ต้องอ้างว่าเป็น' + rank + ')', short: 'รอ ' + currentName(state), mine: false };
+      ? { text: 'ตาคุณ — ลงไพ่คว่ำ บอกทุกคนว่าเป็น' + rank, short: 'ถึงตาคุณ · ลงไพ่', mine: true }
+      : { text: 'รอ ' + currentName(state) + ' ลงไพ่', short: 'รอ ' + currentName(state), mine: false };
   }
 
   function showBanner(item) {
@@ -693,9 +696,9 @@ $(function() {
       const lives = reveal.loserLives;
       sub = loser + ' เสียหัวใจ 1 ดวง' + (lives === 0 ? ' · ตกรอบ' : (lives != null ? ' · เหลือ ' + lives + ' ดวง' : ''));
     }
-    if (reveal.outcome === 'devil') return { tone: 'lie', head: '😈 ไพ่ปีศาจ! ทุกคนยกเว้น ' + actor + ' รับโทษ', sub: sub };
+    if (reveal.outcome === 'devil') return { tone: 'lie', head: '😈 ไพ่ปีศาจ! ทุกคนยกเว้น ' + actor + ' โดนลงโทษ', sub: sub };
     return reveal.truthful
-      ? { tone: 'truth', head: '✅ ของจริง! ' + challenger + ' ท้าพลาด', sub: sub }
+      ? { tone: 'truth', head: '✅ ของจริง! ' + challenger + ' จับผิดคน', sub: sub }
       : { tone: 'lie', head: '🚨 จับได้! ' + actor + ' โกหก', sub: sub };
   }
 
@@ -707,7 +710,7 @@ $(function() {
       }).join('');
       $('#tablePile').html(backs);
       const who = state.lastPlay.isMine ? 'คุณ' : escapeHtml(state.lastPlay.playerName || '-');
-      $('#lrPileCaption').html(who + ' ลง ' + state.lastPlay.count + ' ใบ<br>อ้างว่าเป็น <b>' + escapeHtml(rankName(state)) + '</b>');
+      $('#lrPileCaption').html(who + ' ลง ' + state.lastPlay.count + ' ใบ<br>บอกว่าเป็น <b>' + escapeHtml(rankName(state)) + '</b>');
       return;
     }
     const reveal = state.lastReveal;
@@ -721,7 +724,7 @@ $(function() {
       $('#lrPileCaption').html('<div class="lr-verdict is-' + v.tone + '">' + escapeHtml(v.head) + '<small>' + escapeHtml(v.sub) + '</small></div>');
       return;
     }
-    $('#tablePile').html('<span class="lr-empty">ยังไม่มีไพ่บนโต๊ะ</span>');
+    $('#tablePile').html('<span class="lr-empty">' + (state.self && state.self.isCurrent ? 'ลงไพ่คว่ำ 1–3 ใบ<br>โกหกได้ อย่าให้โดนจับ' : 'รอ ' + escapeHtml(currentName(state)) + ' ลงไพ่') + '</span>');
     $('#lrPileCaption').text('');
   }
 
@@ -807,7 +810,7 @@ $(function() {
 
   function eliminationWhy(reason) {
     if (reason === 'caught') return 'โดนจับโกหก';
-    if (reason === 'challenge-fail') return 'ท้าพลาด';
+    if (reason === 'challenge-fail') return 'จับผิดคน';
     if (reason === 'devil') return 'โดนไพ่ปีศาจ';
     if (reason === 'left') return 'ออกจากเกม';
     return isRevolver() ? 'โดนยิง' : 'หัวใจหมด';
@@ -888,7 +891,7 @@ $(function() {
       const room = Math.min(3, ((state.self && state.self.hand) || []).length) - n;
       const devilPicked = selectedIds.some(function(key) { return key.split(':')[0] === 'DEVIL'; });
       claim = n
-        ? (devilPicked ? '😈 ไพ่ปีศาจ — ใครท้า ทุกคนยกเว้นคุณรับโทษ · ' : '') +
+        ? (devilPicked ? '😈 ไพ่ปีศาจ — ใครท้า ทุกคนยกเว้นคุณโดนลงโทษ · ' : '') +
           (state.lastPlay ? 'ลงต่อ = เชื่อ ' + challengeName + ' · ' : '') +
           'บอกว่า ' + n + ' ใบนี้เป็น <b>' + rank + '</b> · ' +
           (fakes ? '<span class="is-lie">' + (fakes === n ? 'โกหกทั้งหมด' : 'โกหก ' + fakes + ' ใบ') + '</span>' : '<span class="is-truth">ของจริง ✓</span>') +
@@ -933,7 +936,7 @@ $(function() {
     // ลงคว่ำ: หลังไพ่ × จำนวน + ฟองคำพูด "บอกว่า Q" (คำอ้าง ไม่ใช่ไพ่ที่เปิด)
     if (h.kind === 'play') return row('🂠', '<span class="hs-card-back" aria-hidden="true"></span><b>×' + escapeHtml(h.count || 1) + '</b>', HS.tag('💬 บอก ' + (CARD_FACE[h.rank] || h.rank || '?'), 'gold'));
     if (/^reveal-/.test(h.kind || '')) {
-      const v = h.kind === 'reveal-lie' ? ['🚨', 'จับโกหกได้', 'up'] : (h.kind === 'reveal-truth' ? ['✅', 'ท้าพลาด', 'down'] : ['😈', 'โดนปีศาจ', 'down']);
+      const v = h.kind === 'reveal-lie' ? ['🚨', 'จับโกหกได้', 'up'] : (h.kind === 'reveal-truth' ? ['✅', 'จับผิดคน', 'down'] : ['😈', 'โดนปีศาจ', 'down']);
       return row(v[0], histWho(state, h.actorId) + '<span class="hs-cards">' + (h.cards || []).map(histCard).join('') + '</span>', HS.tag(v[1], v[2]));
     }
     if (h.kind === 'devil' && !h.playerId) return '<div class="hs-row" data-kind="devil-round"><span class="hs-ico" aria-hidden="true">😈</span><span class="hs-mid">' + HS.tag('มีไพ่ปีศาจ', 'down') + '</span></div>';
@@ -970,7 +973,7 @@ $(function() {
     const actor = (state.players || []).find(function(p) { return p.isCurrent; });
     const emptyActor = actor && Number(actor.handCount || 0) === 0;
     const afk = actor && actor.afk ? 'ตาที่แล้วหมดเวลา เลยได้เวลาสั้นลง · ' : '';
-    if (state.lastPlay && (emptyActor || state.forcedCall)) return afk + 'หมดเวลา = ท้าให้อัตโนมัติ';
+    if (state.lastPlay && (emptyActor || state.forcedCall)) return afk + 'หมดเวลา = ระบบจับโกหกให้';
     return afk + 'หมดเวลา = ลงใบแรกให้อัตโนมัติ';
   }
 
@@ -1014,8 +1017,8 @@ $(function() {
     if (state.lastPlay) {
       window.partyPlay.pingTurn({
         key: 'liar-react-' + (state.lastPlay.playerId || '') + '-' + (state.turnNumber || 0),
-        title: 'เชื่อหรือท้า?',
-        subtitle: (state.lastPlay.playerName || '') + ' อ้างว่า ' + state.lastPlay.count + ' ใบเป็น' + rankName(state),
+        title: 'เชื่อไหม?',
+        subtitle: (state.lastPlay.playerName || '') + ' บอกว่า ' + state.lastPlay.count + ' ใบนี้เป็น' + rankName(state),
         ms: 1100
       });
       return;
@@ -1081,8 +1084,8 @@ $(function() {
         const results = event.results || [{ playerId: event.loserId, died: event.loserLives === 0, lives: event.loserLives }];
         const devil = event.outcome === 'devil';
         const text = devil
-          ? '😈 ไพ่ปีศาจ! ทุกคนยกเว้น ' + actor + ' รับโทษ'
-          : (event.truthful ? '✅ ของจริง! ' + challenger + ' ท้าพลาด' : '🚨 จับได้! ' + actor + ' โกหก') + (gun ? '' : ' −1♥');
+          ? '😈 ไพ่ปีศาจ! ทุกคนยกเว้น ' + actor + ' โดนลงโทษ'
+          : (event.truthful ? '✅ ของจริง! ' + challenger + ' จับผิดคน' : '🚨 จับได้! ' + actor + ' โกหก') + (gun ? '' : ' −1♥');
         queueBanner(text, devil ? 'devil' : (event.truthful ? 'truth' : 'lie'), 2000);
         let hold = 2100;
         if (gun) {
@@ -1237,18 +1240,18 @@ $(function() {
       return '<div class="lr-how-row"><span class="lr-how-ico" aria-hidden="true">' + icon + '</span><span><b>' + head + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span></div>';
     };
     const punish = isRevolver(currentState)
-      ? row('🔫', 'คนแพ้ลั่นไก', 'ปืน 6 ช่อง กระสุน 1 นัด · ปัง = ตกรอบ')
+      ? row('🔫', 'คนแพ้ต้องยิงตัวเอง', 'ปืน 6 ช่อง มีกระสุน 1 นัด · ปัง = ตกรอบ')
       : row('♥♥♥', 'คนแพ้เสียหัวใจ 1 ดวง', 'เริ่ม 3 ดวง · หมด = ตกรอบ');
     Swal.fire({
       title: '🃏 ไพ่โกหก เล่นยังไง',
       html: '<div class="lr-how">' +
         row('🏆', 'รอดคนสุดท้ายชนะ', 'ไม่ใช่ทิ้งไพ่ให้หมดมือ') +
         row('🂠', 'ไพ่ A · K · Q + 🃏', 'แจกคนละ 5 ใบ · สุ่มไพ่บนโต๊ะทุกรอบ') +
-        row('👆', 'ถึงตาคุณ: ลง 1–3 ใบคว่ำ', 'อ้างว่าเป็นไพ่บนโต๊ะ · โกหกได้') +
-        row('🚨', 'คนถัดไป: ท้า “โกหก!” หรือลงต่อ', 'ลงต่อ = เชื่อ') +
-        row('🔍', 'หงายไพ่', 'ไม่ตรงสักใบ = คนลงแพ้ · ตรงหมด = คนท้าแพ้') +
+        row('👆', 'ถึงตาคุณ: ลง 1–3 ใบคว่ำ', 'บอกว่าเป็นไพ่รอบนี้ · โกหกได้') +
+        row('🚨', 'คนถัดไป: กด “โกหก!” หรือลงไพ่ต่อ', 'ลงต่อ = เชื่อ') +
+        row('🔍', 'หงายไพ่', 'มีใบปลอม = คนลงแพ้ · จริงหมด = คนกดแพ้') +
         punish +
-        (currentState && currentState.devilMode ? row('😈', 'ไพ่ปีศาจ', 'ลงใบเดียว · โดนท้า = ทุกคนยกเว้นคนลงรับโทษ') : '') +
+        (currentState && currentState.devilMode ? row('😈', 'ไพ่ปีศาจ', 'ลงใบเดียว · โดนท้า = ทุกคนยกเว้นคนลงโดนยิง') : '') +
         row('⏱', '30 วินาทีต่อตา', 'หมดเวลา = ระบบลงใบแรกให้') +
         row('🃏', 'โจ๊กเกอร์ = ของจริงเสมอ', 'แตะใบเดิมสองครั้ง = ลงทันที') +
         '</div>',

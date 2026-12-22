@@ -1035,7 +1035,7 @@ $(function() {
       renderPins(revealAnim);
       const act = S.activeTeam ? teamLabel(S.activeTeam) : 'ทุกคน';
       let sharedNote = '';
-      if (phase === 'clue' && self.isGiver) sharedNote = S.card ? 'เป้าลับของคุณ — คนอื่นมองไม่เห็น' : 'เป้าลับของคุณ — เลือกการ์ดก่อน';
+      if (phase === 'clue' && self.isGiver) sharedNote = S.card ? '🤫 คุณเห็นแถบสีคนเดียว · ใบ้ให้เพื่อนหมุนเข็มมาตรงนี้' : '🤫 คุณเห็นแถบสีคนเดียว · เลือกการ์ดก่อน';
       else if ((phase === 'guess' || phase === 'leftright') && self.isGiver) sharedNote = 'คุณเห็นเป้า · ห้ามใบ้เพิ่มนะ 🤐';
       else if (phase === 'guess' && canDrag()) sharedNote = 'ลากเข็มร่วมกัน · คุยกันในแชทได้';
       else if (phase === 'guess') sharedNote = act + ' กำลังหมุนเข็ม';
@@ -1062,10 +1062,10 @@ $(function() {
     renderPins(revealAnim);
 
     let note = '';
-    if (phase === 'clue' && self.isGiver) note = S.card ? 'เป้าลับของคุณ — คนอื่นมองไม่เห็น' : 'เป้าลับของคุณ — เลือกการ์ดก่อน';
-    else if (phase === 'guess' && self.isGiver) note = 'คุณเห็นเป้า · รอทุกคนล็อก';
-    else if (phase === 'guess' && self.isGuesser) note = self.locked ? 'ล็อกแล้ว — แก้ได้ก่อนหมดเวลา' : 'ลากเข็มไปตรงที่คิดว่าใช่';
-    else if (phase === 'guess') note = 'ดูเพื่อนทาย — รอบหน้าคุณได้เล่น';
+    if (phase === 'clue' && self.isGiver) note = S.card ? '🤫 คุณเห็นแถบสีคนเดียว · ใบ้ให้เพื่อนหมุนเข็มมาตรงนี้' : '🤫 คุณเห็นแถบสีคนเดียว · เลือกการ์ดก่อน';
+    else if (phase === 'guess' && self.isGiver) note = 'เพื่อนทายใกล้แถบสี = คุณได้แต้มด้วย';
+    else if (phase === 'guess' && self.isGuesser) note = self.locked ? 'ล็อกแล้ว — แก้ได้ก่อนหมดเวลา' : 'ยิ่งใกล้แถบลับ ยิ่งได้แต้ม (สูงสุด 4)';
+    else if (phase === 'guess') note = 'รอบหน้าคุณได้เล่น';
     document.getElementById('wlDialNote').textContent = note;
   }
 
@@ -1079,7 +1079,7 @@ $(function() {
     const mine = teams && myTeam() === S.activeTeam;
     switch (S.phase) {
       case 'clue':
-        if (self.isGiver) return { text: S.card ? 'พิมพ์คำใบ้ที่อยู่ตรงเป้า' : (S.catchUp ? '🔁 ตาพิเศษ! เลือกการ์ด 1 ใบ' : 'ตาคุณใบ้! เลือกการ์ด 1 ใบ'), mine: true };
+        if (self.isGiver) return { text: S.card ? 'อะไรอยู่ตรงแถบสี? พิมพ์ใบ้เพื่อน' : (S.catchUp ? '🔁 ตาพิเศษ! เลือกการ์ด 1 ใบ' : 'ตาคุณใบ้! เลือกการ์ด 1 ใบ'), mine: true };
         if (S.giverAway) return { text: giver + ' หลุด — รอสักครู่', mine: false };
         return { text: (teams ? act + (S.catchUp ? ' 🔁 ตาพิเศษ · ' : ' · ') : '') + giver + ' กำลังคิดคำใบ้…', mine: mine };
       case 'guess':
@@ -1113,11 +1113,11 @@ $(function() {
     const giver = S.giverName || 'ผู้ใบ้';
     switch (S.phase) {
       case 'clue':
-        if (self.isGiver) return { text: S.card ? 'พิมพ์คำใบ้ที่อยู่ตรงเป้า' : 'ตาคุณใบ้! เลือกการ์ด 1 ใบ', mine: true };
+        if (self.isGiver) return { text: S.card ? 'อะไรอยู่ตรงแถบสี? พิมพ์ใบ้เพื่อน' : 'ตาคุณใบ้! เลือกการ์ด 1 ใบ', mine: true };
         if (S.giverAway) return { text: giver + ' หลุด — รอสักครู่', mine: false };
         return { text: giver + ' กำลังคิดคำใบ้…', mine: false };
       case 'guess':
-        if (a.canGuess) return { text: 'ลากเข็มแล้วกดล็อก', mine: true };
+        if (a.canGuess) return { text: 'คำใบ้นี้อยู่ตรงไหน? ลากเข็มไป', mine: true };
         if (self.isGuesser && self.locked) return { text: 'ล็อกแล้ว — รอคนอื่น', mine: false };
         if (self.isGiver) return { text: 'เพื่อนกำลังทายคำใบ้ของคุณ', mine: false };
         return { text: 'เพื่อนกำลังทาย — รอบหน้าคุณได้เล่น', mine: false };

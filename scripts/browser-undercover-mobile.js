@@ -247,7 +247,7 @@ async function layoutProblems(page) {
         await delay(700);
         for (const v of viewers) {
             const word = await v.page.textContent('#ucWordCard .uc-word');
-            if (v.bot === mw) assert(/ไม่มีคำ/.test(word), 'Mr. White เห็น "ไม่มีคำ"');
+            if (v.bot === mw) assert(/ไม่มีคำ/.test(word), 'คนไม่มีคำ เห็น "ไม่มีคำ"');
             else assert(word && word.trim().length > 0 && word.trim() !== '—', `${v.tag} ต้องเห็นคำของตัวเอง`);
         }
         await snap('02-reveal-open');
@@ -294,7 +294,7 @@ async function layoutProblems(page) {
         assert(hostView().phase === 'vote', 'ต้องเข้าโหวต');
         await delay(500);
 
-        // ---------- vote round 1: โหวตพลเมืองคนหนึ่ง (ที่ไม่ใช่หน้าเว็บ) ออก เพื่อดูการ์ดพลเมือง
+        // ---------- vote round 1: โหวตคนคำเดียวกันคนหนึ่ง (ที่ไม่ใช่หน้าเว็บ) ออก เพื่อดูการ์ดคนคำเดียวกัน
         const civTarget = liveBots().find(b => roleOf(b) === 'civilian' && b !== host) || liveBots().find(b => roleOf(b) === 'civilian');
         for (const v of viewers) await pageVote(v.page, civTarget.id);
         await snap('05-vote-picked');
@@ -303,7 +303,7 @@ async function layoutProblems(page) {
         for (const v of viewers) {
             await checkHistory(v.page, {
                 button: '#ucHistBtn', label: 'undercover/vote1/' + v.tag, assert, minRows: 0,
-                forbid: [/สายแฝง/, /Mr\. White/, /พลเมือง/, /เสียง/], forbidSel: ['[data-kind="votes"]', '[data-kind="out"]', '[data-kind="tie"]']
+                forbid: [/คำแปลก/, /ไม่มีคำ/, /คำเดียวกัน/, /เสียง/], forbidSel: ['[data-kind="votes"]', '[data-kind="out"]', '[data-kind="tie"]']
             });
         }
         // มือถือ: ลืมคำ → 🃏 เปิดแผ่นล่าง · 📋 วง/คำใบ้/บันทึก เป็นแผ่นล่าง
@@ -344,13 +344,13 @@ async function layoutProblems(page) {
         // 🕘 หลังเฉลยรอบ 1: คนออก + บท + ใครโหวตใคร (อวาตาร์) + จำนวนเสียง
         await checkHistory(viewers[0].page, {
             button: '#ucHistBtn', label: 'undercover/elim1', assert, minRows: 2,
-            require: [/โดนโหวตออก/, /พลเมือง/, /\d เสียง/], forbid: [/สายแฝง/, /Mr\. White/],
+            require: [/โดนโหวตออก/, /คำเดียวกัน/, /\d เสียง/], forbid: [/คำแปลก/, /ไม่มีคำ/],
             shot: path.join(SHOT_DIR, 'hist-elim1-390.png')
         });
         await pageOf(host).click('#ucContinueBtn');
         await waitFor(() => hostView().phase === 'clue', 5000, 'round 2');
 
-        // ---------- round 2: ทุกคนพูด แล้วโหวต Mr. White
+        // ---------- round 2: ทุกคนพูด แล้วโหวต คนไม่มีคำ
         guard = 0;
         while (hostView().phase === 'clue' && guard++ < 10) {
             const sp = hostView().speakerId;
@@ -371,7 +371,7 @@ async function layoutProblems(page) {
         await waitFor(() => hostView().phase === 'mrwhite', 5000, 'mrwhite phase');
         await delay(1200);
         assert(!(await pageOf(mw).$('.uc-role')), 'คนทายไม่ต้องมีการ์ดใหญ่ดันช่องพิมพ์ลง');
-        assert(await pageOf(mw).$('#ucGuessClues li'), 'Mr. White ต้องเห็นคำใบ้ทั้งเกมตอนทาย');
+        assert(await pageOf(mw).$('#ucGuessClues li'), 'คนไม่มีคำ ต้องเห็นคำใบ้ทั้งเกมตอนทาย');
         await pageOf(mw).fill('#ucGuessInput', 'ไม่รู้เลย');
         await snap('08-mrwhite-guess');
         await pageOf(mw).click('#ucGuessBtn');
@@ -385,7 +385,7 @@ async function layoutProblems(page) {
         await pageOf(host).click('#ucContinueBtn');
         await waitFor(() => hostView().phase === 'clue', 5000, 'round 3');
 
-        // ---------- round 3: โหวตสายแฝงออก → พลเมืองชนะ
+        // ---------- round 3: โหวตคนคำแปลกออก → คนคำเดียวกันชนะ
         guard = 0;
         while (hostView().phase === 'clue' && guard++ < 10) {
             const sp = hostView().speakerId;
@@ -395,7 +395,7 @@ async function layoutProblems(page) {
             await waitFor(() => hostView().speakerId !== sp || hostView().phase !== 'clue', 4000, 'next speaker r3');
         }
         await delay(400);
-        // โหวตเสมอ 2:2 ระหว่างสายแฝงกับพลเมือง Y → สองคนนี้ใบ้เพิ่ม → คนที่เหลือโหวตใหม่ ต้องไม่มีชื่อที่เลือกไว้ก่อนเสมอติดมา
+        // โหวตเสมอ 2:2 ระหว่างคนคำแปลกกับคนคำเดียวกัน Y → สองคนนี้ใบ้เพิ่ม → คนที่เหลือโหวตใหม่ ต้องไม่มีชื่อที่เลือกไว้ก่อนเสมอติดมา
         const aliveIds = hostView().players.filter(p => p.alive).map(p => p.playerId);
         const yId = aliveIds.find(id => id !== uc.id && id !== host.id);
         let alt = 0;
@@ -459,14 +459,14 @@ async function layoutProblems(page) {
         await waitFor(() => hostView().phase === 'finished', 5000, 'finished');
         await delay(1200);
         await snap('10-finished');
-        // 🕘 จบเกม 360: ทุกรอบใหม่→เก่า · Mr. White ทายผิด · รีเฟรชแล้วยังอยู่ (state ห้อง)
+        // 🕘 จบเกม 360: ทุกรอบใหม่→เก่า · คนไม่มีคำ ทายผิด · รีเฟรชแล้วยังอยู่ (state ห้อง)
         {
             const hp = viewers[0].page;
             await hp.setViewportSize({ width: 360, height: 740 });
             await delay(300);
             const info = await checkHistory(hp, {
                 button: '#ucHistBtn', label: 'undercover/finished/360', assert, minRows: 6,
-                require: [/ทายผิด/, /Mr\. White/, /สายแฝง/, /โดนโหวตออก/], shot: path.join(SHOT_DIR, 'hist-finished-360.png')
+                require: [/ทายผิด/, /ไม่มีคำ/, /คำแปลก/, /โดนโหวตออก/], shot: path.join(SHOT_DIR, 'hist-finished-360.png')
             });
             const order = await hp.evaluate(() => [...document.querySelectorAll('.hs-hand[data-round]')].map(e => Number(e.dataset.round)));
             assert(order.join() === '3,2,1', 'รอบเรียงใหม่→เก่า ' + order.join());
@@ -480,7 +480,7 @@ async function layoutProblems(page) {
         }
         for (const v of viewers) {
             const txt = await v.page.textContent('#ucStage');
-            assert(/พลเมืองชนะ/.test(txt) && /คำสายแฝง/.test(txt), `${v.tag}: หน้าจบต้องบอกผู้ชนะและเปิดคำ`);
+            assert(/ฝั่งคำเดียวกันชนะ/.test(txt) && /คำแปลก/.test(txt), `${v.tag}: หน้าจบต้องบอกผู้ชนะและเปิดคำ`);
             assert(/ถูกโหวตออกรอบ 1/.test(txt) && /รอดถึงจบ/.test(txt), `${v.tag}: หน้าจบต้องบอกว่าใครออกรอบไหน`);
             assert(/คุณเป็น/.test(await v.page.textContent('#ucNowSub')), `${v.tag}: หน้าจบต้องบอกว่าตัวเองเป็นบทไหน`);
             assert(/\+2/.test(txt) && /คะแนนสะสมในห้องนี้/.test(txt), `${v.tag}: หน้าจบต้องโชว์แต้ม +2 และคะแนนสะสม`);

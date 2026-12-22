@@ -22,7 +22,7 @@ const ROLE_DEFINITIONS = {
         id: ROLE_CITIZEN,
         icon: '🕵️',
         image: SPYFALL_IMAGE('citizen'),
-        title: 'พลเมือง',
+        title: 'คนรู้สถานที่',
         summary: 'คุณรู้สถานที่และบทในที่นั้น — ถาม–ตอบหาสายลับ อย่าบอกสถานที่ตรงๆ'
     },
     [ROLE_SPY]: {
@@ -509,7 +509,7 @@ function moveToRevealPhase(room) {
     setPhaseDeadline(room, REVEAL_PHASE_MS);
     const match = room.gameState.match;
     const dealer = getPlayer(room, match?.dealerId);
-    pushHistory(room, '🎭', `รอบ ${match?.round || 1}/${match?.totalRounds || 1} — แจกสถานที่และบทแล้ว${dealer ? ` · เจ้ามือ ${dealer.name}` : ''}`, 'gold');
+    pushHistory(room, '🎭', `รอบ ${match?.round || 1}/${match?.totalRounds || 1} — แจกสถานที่และบทแล้ว${dealer ? ` · คนถามคนแรก ${dealer.name}` : ''}`, 'gold');
 }
 
 function pickFirstAsker(room) {
@@ -541,7 +541,7 @@ function moveToDiscussionPhase(room) {
     const firstAsker = dealer && isPlayerOnline(room, dealer.playerId) ? dealer : pickFirstAsker(room);
     state.askerId = firstAsker ? firstAsker.playerId : null;
     if (firstAsker) {
-        pushHistory(room, '🎤', `${firstAsker.name}${firstAsker === dealer ? ' (เจ้ามือ)' : ''} ถามก่อน — เลือก 1 คนแล้วถามได้เลย`, 'teal');
+        pushHistory(room, '🎤', `${firstAsker.name}${firstAsker === dealer ? ' (คนถามคนแรก)' : ''} ถามก่อน — เลือก 1 คนแล้วถามได้เลย`, 'teal');
     }
 }
 
@@ -552,9 +552,9 @@ const VOTE_REASON_TEXT = {
 };
 
 const FINAL_REASON_TEXT = {
-    timeout: 'หมดเวลา — ไล่กล่าวหาทีละคน เริ่มจากเจ้ามือ',
-    host: 'หัวหน้าห้องจบช่วงคุย — ไล่กล่าวหาทีละคน เริ่มจากเจ้ามือ',
-    ready: 'ผู้เล่นเกินครึ่งพร้อมโหวต — ไล่กล่าวหาทีละคน เริ่มจากเจ้ามือ'
+    timeout: 'หมดเวลา — ผลัดกันชี้ตัวทีละคน เริ่มจากคนถามคนแรก',
+    host: 'หัวหน้าห้องจบช่วงคุย — ผลัดกันชี้ตัวทีละคน เริ่มจากคนถามคนแรก',
+    ready: 'ผู้เล่นเกินครึ่งพร้อมโหวต — ผลัดกันชี้ตัวทีละคน เริ่มจากคนถามคนแรก'
 };
 
 // โหมดเสียงข้างมาก (ค่าตั้งห้อง): โหวตลับพร้อมกันครั้งเดียว
@@ -715,18 +715,18 @@ function stopClockAccuse(room, playerId, suspectId) {
         throw new Error('ห้องนี้ใช้โหวตแบบเสียงข้างมาก — รอโหวตตอนจบเวลา');
     }
     if (state.phase !== 'discussion') {
-        throw new Error('หยุดเวลากล่าวหาได้เฉพาะตอนเวลายังเดิน');
+        throw new Error('หยุดเวลาชี้ตัวได้เฉพาะตอนเวลายังเดิน');
     }
     const accuser = getPlayer(room, playerId);
     if (!accuser) {
         throw new Error('ไม่พบผู้เล่น');
     }
     if (state.stopUsed?.[playerId]) {
-        throw new Error('รอบนี้คุณกล่าวหาไปแล้ว (ได้คนละครั้งต่อรอบ)');
+        throw new Error('รอบนี้คุณชี้ตัวไปแล้ว (ได้คนละครั้งต่อรอบ)');
     }
     const suspect = getPlayer(room, suspectId);
     if (!suspect || suspectId === playerId) {
-        throw new Error('เลือกคนที่จะกล่าวหาไม่ถูกต้อง');
+        throw new Error('เลือกคนที่จะชี้ตัวไม่ถูกต้อง');
     }
     state.stopUsed = state.stopUsed || {};
     state.stopUsed[playerId] = true;
@@ -734,7 +734,7 @@ function stopClockAccuse(room, playerId, suspectId) {
     state.phase = 'accuse';
     state.status = 'spyfall_accuse';
     openAccusation(room, playerId, suspectId, 'stop');
-    pushHistory(room, '🛑', `${accuser.name} หยุดเวลา กล่าวหา ${suspect.name} ว่าเป็นสายลับ — ทุกคน (ยกเว้น ${suspect.name}) ต้องเห็นด้วย`, 'amber', { kind: 'stop', by: playerId, target: suspectId });
+    pushHistory(room, '🛑', `${accuser.name} หยุดเวลา ชี้ตัว ${suspect.name} ว่าเป็นสายลับ — ทุกคน (ยกเว้น ${suspect.name}) ต้องเห็นด้วย`, 'amber', { kind: 'stop', by: playerId, target: suspectId });
     return { ...checkAccusation(room), phase: room.gameState.phase };
 }
 
@@ -743,23 +743,23 @@ function finalAccuse(room, playerId, suspectId) {
     assertSpyfall(room);
     const state = room.gameState;
     if (state.phase !== 'final' || !state.finalRound) {
-        throw new Error('ยังไม่ถึงช่วงไล่กล่าวหา');
+        throw new Error('ยังไม่ถึงช่วงผลัดกันชี้ตัว');
     }
     if (state.accusation) {
-        throw new Error('กำลังโหวตคำกล่าวหาอยู่');
+        throw new Error('กำลังโหวตการชี้ตัวอยู่');
     }
     const turnId = state.finalRound.order[state.finalRound.index];
     if (turnId !== playerId) {
         const turnPlayer = getPlayer(room, turnId);
-        throw new Error(`ตอนนี้ตาของ ${turnPlayer?.name || 'คนอื่น'} กล่าวหา`);
+        throw new Error(`ตอนนี้ตาของ ${turnPlayer?.name || 'คนอื่น'} ชี้ตัว`);
     }
     const accuser = getPlayer(room, playerId);
     const suspect = getPlayer(room, suspectId);
     if (!accuser || !suspect || suspectId === playerId) {
-        throw new Error('เลือกคนที่จะกล่าวหาไม่ถูกต้อง');
+        throw new Error('เลือกคนที่จะชี้ตัวไม่ถูกต้อง');
     }
     openAccusation(room, playerId, suspectId, 'final');
-    pushHistory(room, '👉', `${accuser.name} กล่าวหา ${suspect.name} — ทุกคน (ยกเว้น ${suspect.name}) ต้องเห็นด้วย`, 'amber', { kind: 'accuse', by: playerId, target: suspectId });
+    pushHistory(room, '👉', `${accuser.name} ชี้ตัว ${suspect.name} — ทุกคน (ยกเว้น ${suspect.name}) ต้องเห็นด้วย`, 'amber', { kind: 'accuse', by: playerId, target: suspectId });
     return { ...checkAccusation(room), phase: room.gameState.phase };
 }
 
@@ -768,13 +768,13 @@ function voteAccusation(room, playerId, agree) {
     const state = room.gameState;
     const accusation = state.accusation;
     if (!accusation || (state.phase !== 'accuse' && state.phase !== 'final')) {
-        throw new Error('ตอนนี้ไม่มีคำกล่าวหาให้โหวต');
+        throw new Error('ตอนนี้ไม่มีการชี้ตัวให้โหวต');
     }
     if (!getPlayer(room, playerId)) {
         throw new Error('ไม่พบผู้เล่น');
     }
     if (playerId === accusation.suspectId) {
-        throw new Error('คนถูกกล่าวหาไม่ได้โหวต');
+        throw new Error('คนถูกชี้ตัวไม่ได้โหวต');
     }
     if (accusation.votes[playerId] !== undefined) {
         throw new Error('คุณโหวตไปแล้ว');
@@ -819,8 +819,8 @@ function failAccusation(room, why) {
         .filter(Boolean);
     const whyText = why === 'timeout'
         ? 'หมดเวลาโหวต (ไม่โหวต = ไม่เห็นด้วย)'
-        : (noVoters.length ? `${noVoters.join(', ')} ไม่เห็นด้วย` : 'ไม่เป็นเอกฉันท์');
-    pushHistory(room, '✋', `คำกล่าวหา ${accusation.suspectName} ไม่ผ่าน — ${whyText}`, 'neutral', { kind: 'reject', target: accusation.suspectId, by: accusation.accuserId });
+        : (noVoters.length ? `${noVoters.join(', ')} ไม่เห็นด้วย` : 'เห็นด้วยไม่ครบทุกคน');
+    pushHistory(room, '✋', `การชี้ตัว ${accusation.suspectName} ไม่ผ่าน — ${whyText}`, 'neutral', { kind: 'reject', target: accusation.suspectId, by: accusation.accuserId });
     if (accusation.kind === 'stop') {
         resumeClock(room);
     } else {
@@ -910,7 +910,7 @@ function advanceFinalRound(room) {
     }
     setPhaseDeadline(room, getFinalPickMs());
     const turnPlayer = getPlayer(room, final.order[next]);
-    pushHistory(room, '👉', `ตา ${turnPlayer?.name || 'ผู้เล่น'} เลือกคนที่จะกล่าวหา`, 'amber');
+    pushHistory(room, '👉', `ตา ${turnPlayer?.name || 'ผู้เล่น'} เลือกคนที่จะชี้ตัว`, 'amber');
 }
 
 function everyoneVoted(room) {
@@ -946,13 +946,13 @@ function computeRoundPoints(room, result) {
 }
 
 const TEAM_LABELS = {
-    convicted_spy: 'จับสายลับได้ — พลเมืองชนะ',
+    convicted_spy: 'จับสายลับได้ — คนรู้สถานที่ชนะ',
     convicted_innocent: 'จับผิดคน — สายลับชนะ',
     no_conviction: 'ไม่มีใครถูกจับ — สายลับรอด',
     spy_guess_right: 'สายลับทายสถานที่ถูก — สายลับชนะ',
-    spy_guess_wrong: 'สายลับทายสถานที่ผิด — พลเมืองชนะ',
-    spy_left: 'สายลับหนีออกจากเกม — พลเมืองชนะ',
-    majority_spy: 'พลเมืองชนะ',
+    spy_guess_wrong: 'สายลับทายสถานที่ผิด — คนรู้สถานที่ชนะ',
+    spy_left: 'สายลับหนีออกจากเกม — คนรู้สถานที่ชนะ',
+    majority_spy: 'คนรู้สถานที่ชนะ',
     majority_innocent: 'สายลับรอด',
     majority_none: 'สายลับรอด'
 };
@@ -998,7 +998,7 @@ function finishRound(room, result) {
     state.winner = {
         team: result.team,
         reason: result.reason,
-        teamLabel: TEAM_LABELS[result.reason] || (result.team === 'citizens' ? 'พลเมืองชนะ' : 'สายลับรอด'),
+        teamLabel: TEAM_LABELS[result.reason] || (result.team === 'citizens' ? 'คนรู้สถานที่ชนะ' : 'สายลับรอด'),
         spyPlayerId: state.spyPlayerId,
         spyName: spyDisplayName,
         spyLeft: result.reason === 'spy_left',
@@ -1024,8 +1024,8 @@ function finishRound(room, result) {
     const historyText = {
         convicted_spy: `ทุกคนเห็นด้วย — ${result.accusedName} คือสายลับจริง! สถานที่คือ ${state.locationName}`,
         convicted_innocent: `ทุกคนเห็นด้วย แต่ ${result.accusedName} ไม่ใช่สายลับ — สายลับ ${spyDisplayName} ชนะ (สถานที่: ${state.locationName})`,
-        no_conviction: `ไม่มีคำกล่าวหาไหนผ่าน — สายลับ ${spyDisplayName} รอด (สถานที่: ${state.locationName})`,
-        spy_left: `สายลับ ${spyDisplayName} หนีออกจากเกม — พลเมืองชนะ! สถานที่คือ ${state.locationName}`
+        no_conviction: `ไม่มีการชี้ตัวไหนผ่าน — สายลับ ${spyDisplayName} รอด (สถานที่: ${state.locationName})`,
+        spy_left: `สายลับ ${spyDisplayName} หนีออกจากเกม — คนรู้สถานที่ชนะ! สถานที่คือ ${state.locationName}`
     }[result.reason] || null;
     if (historyText) {
         pushHistory(room, result.team === 'citizens' ? '🎉' : '🕶️', historyText, result.team === 'citizens' ? 'green' : 'red');
@@ -1145,7 +1145,7 @@ function handlePlayerLeft(room, playerId) {
         if (accusation.suspectId === playerId) {
             // คนถูกกล่าวหาออก → ยกเลิกคำกล่าวหานี้ (คนกล่าวหาได้สิทธิ์คืน)
             state.accusation = null;
-            pushHistory(room, '🚪', `${accusation.suspectName} ออกจากเกม — ยกเลิกคำกล่าวหา`, 'neutral');
+            pushHistory(room, '🚪', `${accusation.suspectName} ออกจากเกม — ยกเลิกการชี้ตัว`, 'neutral');
             if (accusation.kind === 'stop') {
                 if (state.stopUsed) delete state.stopUsed[accusation.accuserId];
                 resumeClock(room);
@@ -1182,7 +1182,7 @@ function guessLocation(room, playerId, locationId) {
     const phase = room.gameState.phase;
     if (phase !== 'discussion') {
         throw new Error(phase === 'accuse'
-            ? 'มีคนหยุดเวลากล่าวหาอยู่ — ทายได้ตอนเวลาเดินต่อ'
+            ? 'มีคนหยุดเวลาชี้ตัวอยู่ — ทายได้ตอนเวลาเดินต่อ'
             : 'ทายสถานที่ได้เฉพาะตอนเวลายังเดิน (ช่วงคุย)');
     }
     if (!playerId || playerId !== room.gameState.spyPlayerId || !getPlayer(room, playerId)) {
@@ -1207,7 +1207,7 @@ function guessLocation(room, playerId, locationId) {
         correct ? '🕶️' : '🎉',
         correct
             ? `สายลับ ${spyDisplayName} หยุดเวลา ทายถูกว่าเป็น ${guessed.name} — สายลับชนะ!`
-            : `สายลับ ${spyDisplayName} ทาย ${guessed.name} ผิด (ที่จริงคือ ${room.gameState.locationName}) — พลเมืองชนะ!`,
+            : `สายลับ ${spyDisplayName} ทาย ${guessed.name} ผิด (ที่จริงคือ ${room.gameState.locationName}) — คนรู้สถานที่ชนะ!`,
         correct ? 'red' : 'green'
     );
     finishRound(room, {
@@ -1507,7 +1507,7 @@ function buildClientState(room, playerId) {
             reveal: 'จำสถานที่และบทของคุณ — อีกไม่กี่วิจะเริ่มคุย',
             discussion: 'ถาม–ตอบทีละคน — คนที่ถูกถามจะได้ถามคนต่อไป',
             accuse: 'หยุดเวลาแล้ว — โหวตว่าเห็นด้วยไหม (ต้องเห็นด้วยทุกคน)',
-            final: 'หมดเวลา — ไล่กล่าวหาทีละคน เริ่มจากเจ้ามือ',
+            final: 'หมดเวลา — ผลัดกันชี้ตัวทีละคน เริ่มจากคนถามคนแรก',
             vote: 'โหวตเลือก 1 คนที่คิดว่าเป็นสายลับ (ไม่ใช่เลือกสถานที่)',
             finished: 'จบรอบแล้ว — ดูเฉลยด้านล่าง'
         }
@@ -1551,7 +1551,7 @@ function buildAdminReveal(room) {
 module.exports = {
     id: 'spyfall',
     label: 'Spyfall',
-    description: 'สายลับในสถานที่ — พลเมืองรู้ที่และบทในที่นั้น สายลับไม่รู้ ถามตอบแล้วกล่าวหาจับ',
+    description: 'สายลับในสถานที่ — คนรู้สถานที่รู้ที่และบทในที่นั้น สายลับไม่รู้ ถามตอบแล้วชี้ตัวจับ',
     minPlayers: MIN_PLAYERS,
     maxPlayers: 8,
     ROLE_SPY,

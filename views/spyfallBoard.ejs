@@ -331,6 +331,13 @@
   .sf-turn-name { font-family: 'Chakra Petch', 'Bai Jamjuree', sans-serif; font-size: 1.35rem; font-weight: 700; color: var(--sf-text); overflow-wrap: anywhere; }
   .sf-turn.is-me .sf-turn-name { color: var(--sf-amber); }
   .sf-turn-sub { color: var(--sf-muted); font-size: 0.92rem; margin-top: 4px; line-height: 1.45; }
+  .sf-turn-face { display: flex; justify-content: center; margin: 4px 0 8px; }
+  .sf-role-kicker { color: var(--sf-muted); font-size: 0.95rem; }
+  .sf-role-name small { color: var(--sf-muted); font-size: 0.72em; font-weight: 500; }
+  .sf-secret { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; margin-top: 12px; padding: 8px 14px; border-radius: 14px; border: 1px solid rgba(245, 200, 107, 0.45); background: rgba(245, 200, 107, 0.1); color: var(--sf-text); font: inherit; text-align: left; cursor: pointer; }
+  .sf-secret > span { font-size: 1.6rem; }
+  .sf-secret b { flex: 1; font-size: 1rem; }
+  .sf-secret small { color: var(--sf-amber); font-size: 0.85rem; }
   .sf-section-label { font-size: 0.82rem; color: var(--sf-muted); margin: 12px 0 8px; }
   /* คำถามตัวอย่าง — แตะเพื่อเน้นไว้อ่านออกเสียง */
   .sf-prompts { margin: 14px 0 4px; padding: 12px; border-radius: 14px; background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.28); }
@@ -606,8 +613,8 @@
     #mainStage > * { flex: none; min-width: 0; max-width: 100%; }
     .sf-turn { margin-bottom: 8px; }
     .sf-turn-label { display: none; }
-    .sf-turn-name { font-size: 1.15rem; }
-    .sf-turn-sub { font-size: 0.85rem; margin-top: 2px; }
+    .sf-turn-name { font-size: 1.35rem; }
+    .sf-turn-sub { font-size: 1rem; margin-top: 2px; color: var(--sf-text); }
     .sf-answer-hint { margin-top: 6px; padding: 6px 10px; font-size: 0.85rem; }
     .sf-prompts { margin: 8px 0 0; padding: 8px; }
     .sf-prompts-head { margin-bottom: 6px; }
@@ -752,16 +759,16 @@
       <button type="button" id="sfHowToClose" class="sf-btn sf-btn-alt">ปิด</button>
     </div>
     <div class="sf-manual-body">
-      <p><strong>เป้าหมาย:</strong> พลเมืองจับสายลับ · สายลับหลบรอด หรือทายสถานที่ให้ถูก</p>
+      <p><strong>เป้าหมาย:</strong> คนรู้สถานที่จับสายลับ · สายลับหลบรอด หรือทายสถานที่ให้ถูก</p>
       <ol>
-        <li><strong>เปิดบท</strong> — พลเมืองเห็นสถานที่ + บท · สายลับไม่เห็น</li>
-        <li><strong>🎤 ถาม–ตอบ</strong> — เจ้ามือถามก่อน · คนที่ถูกถามตอบ แล้วถามคนอื่นต่อ · ห้ามถามกลับคนที่เพิ่งถามเรา</li>
-        <li><strong>🛑 กล่าวหา</strong> — ใครก็หยุดเวลาได้คนละ 1 ครั้งต่อรอบ · ทุกคนยกเว้นคนถูกกล่าวหาต้องเห็นด้วย ✅ · มีคนไม่เห็นด้วย = เวลาเดินต่อ</li>
+        <li><strong>เปิดบท</strong> — คนรู้สถานที่เห็นสถานที่ + บท · สายลับไม่เห็น</li>
+        <li><strong>🎤 ถาม–ตอบ</strong> — ระบบเลือกคนถามคนแรก · คนที่ถูกถามตอบ แล้วถามคนอื่นต่อ · ห้ามถามกลับคนที่เพิ่งถามเรา</li>
+        <li><strong>🛑 ชี้ตัว</strong> — ใครก็หยุดเวลาได้คนละ 1 ครั้งต่อรอบ · ทุกคนยกเว้นคนถูกชี้ตัวต้องเห็นด้วย ✅ · มีคนไม่เห็นด้วย = เวลาเดินต่อ</li>
         <li><strong>🎯 สายลับ</strong> — หยุดเวลาทายสถานที่ได้ 1 ครั้ง ตอนเวลายังเดิน · ถูกชนะ ผิดแพ้</li>
-        <li><strong>⏰ หมดเวลา</strong> — ไล่กล่าวหาทีละคน เริ่มจากเจ้ามือ · ไม่มีใครถูกจับ = สายลับรอด</li>
+        <li><strong>⏰ หมดเวลา</strong> — ผลัดกันชี้ตัวทีละคน เริ่มจากคนถามคนแรก · ไม่มีใครถูกจับ = สายลับรอด</li>
       </ol>
-      <p><strong>คะแนน:</strong> สายลับรอด 2 · จับผิดคน/ทายถูก 4 · จับสายลับได้ พลเมืองคนละ 1 (คนเริ่มกล่าวหา +1) · สายลับรอบก่อนเป็นเจ้ามือรอบใหม่</p>
-      <p><strong>ห้องโหวตเสียงข้างมาก:</strong> ไม่มีกล่าวหากลางรอบ · หมดเวลาแล้วโหวตลับครั้งเดียว คะแนนสูงสุดถูกจับ (เสมอ = สายลับรอด)</p>
+      <p><strong>คะแนน:</strong> สายลับรอด 2 · จับผิดคน/ทายถูก 4 · จับสายลับได้ คนรู้สถานที่คนละ 1 (คนเริ่มชี้ตัว +1) · สายลับรอบก่อนเป็นคนถามคนแรกรอบใหม่</p>
+      <p><strong>ห้องโหวตเสียงข้างมาก:</strong> ไม่มีชี้ตัวกลางรอบ · หมดเวลาแล้วโหวตลับครั้งเดียว คะแนนสูงสุดถูกจับ (เสมอ = สายลับรอด)</p>
       <p><strong>สายลับ:</strong> แตะชื่อสถานที่ในรายการเพื่อขีดฆ่าที่ตัดทิ้งแล้ว (เห็นคนเดียว)</p>
     </div>
   </div>
@@ -830,8 +837,8 @@ $(function() {
     const map = {
       reveal: '🎭 เปิดบท',
       discussion: '💬 ช่วงคุย',
-      accuse: '🛑 หยุดเวลา กล่าวหา',
-      final: '⏰ ไล่กล่าวหา',
+      accuse: '🛑 หยุดเวลา ชี้ตัว',
+      final: '⏰ ผลัดกันชี้ตัว',
       vote: '🗳️ โหวตจับสายลับ',
       finished: '🏁 เฉลยผล',
       lobby: '⏳ รอเริ่ม'
@@ -886,10 +893,10 @@ $(function() {
       const job = self.locationRoleTitle;
       const finishedIcon = isSpy
         ? { id: 'spy', image: roleInfo.image, icon: roleInfo.icon || '🕶️', alt: 'สายลับ' }
-        : { id: 'citizen', image: roleInfo.image, icon: roleInfo.icon || '🎭', alt: 'พลเมือง' };
+        : { id: 'citizen', image: roleInfo.image, icon: roleInfo.icon || '🎭', alt: 'คนรู้สถานที่' };
       body = '<div class="sf-role-card ' + (isSpy ? 'spy' : '') + (window.__sfRevealAnimate ? ' reveal-pop' : '') + '">' +
         '<div class="sf-role-icon">' + gameIconHtml(finishedIcon, { className: 'game-icon' }) + '</div>' +
-        '<div class="sf-role-name">' + escapeHtml(isSpy ? (roleInfo.title || 'สายลับ') : (job || roleInfo.title || 'พลเมือง')) + '</div>' +
+        '<div class="sf-role-name">' + escapeHtml(isSpy ? (roleInfo.title || 'สายลับ') : (job || roleInfo.title || 'คนรู้สถานที่')) + '</div>' +
         '<p class="sf-role-summary">' +
           (isSpy
             ? 'สถานที่คือ <strong>' + escapeHtml(winner.locationName || '-') + '</strong>'
@@ -900,7 +907,7 @@ $(function() {
       body = '<div class="sf-role-card spy' + (window.__sfRevealAnimate ? ' reveal-pop' : '') + '">' +
         '<div class="sf-role-icon">' + gameIconHtml({ id: 'spy', image: roleInfo.image, icon: roleInfo.icon || '🕶️', alt: 'สายลับ' }, { className: 'game-icon' }) + '</div>' +
         '<div class="sf-role-name">' + escapeHtml(roleInfo.title || 'สายลับ') + '</div>' +
-        '<p class="sf-role-summary">' + escapeHtml(roleInfo.summary || 'คุณไม่รู้สถานที่ — ฟังคำถามให้ดีแล้วเดาให้เนียน') + '</p>' +
+        '<p class="sf-role-summary">' + 'ทุกคนรู้สถานที่ ยกเว้นคุณ<br>🤫 ทำเนียนไม่ให้โดนจับ หรือทายสถานที่ให้ถูก = ชนะ' + '</p>' +
         (pool.length ? '<details class="sf-pool-details"' + (sfPoolOpen ? ' open' : '') + '><summary>📋 สถานที่ที่เป็นไปได้ ' + pool.length + ' แห่ง — แตะเพื่อ' + (sfPoolOpen ? 'ซ่อน' : 'เปิดดู') + '</summary>' +
           '<div class="sf-location-pool-label" style="font-size:0.8rem;color:#94a3b8;margin-top:8px;">แตะเพื่อขีดฆ่าที่ตัดทิ้งแล้ว (เห็นคนเดียว)</div>' +
           '<div class="sf-location-pool">' + pool.map(function(loc) {
@@ -909,18 +916,17 @@ $(function() {
         }).join('') + '</div></details>' : '') +
         (state.canGuessLocation && pool.length
           ? '<div style="margin-top:12px;text-align:center;"><button type="button" id="sfGuessLocationBtn" class="ui-btn ui-btn--primary">🎯 ทายสถานที่</button>' +
-            '<div style="font-size:0.8rem;color:#94a3b8;margin-top:6px;">หยุดเวลาทายได้ครั้งเดียว ตอนเวลายังเดิน — ถูกชนะ ผิดแพ้</div></div>'
+            '<div style="font-size:0.8rem;color:#94a3b8;margin-top:6px;">ทายได้ครั้งเดียว · ถูก = ชนะ · ผิด = แพ้</div></div>'
           : '') +
       '</div>';
     } else if (location) {
       const job = self.locationRoleTitle || '';
       body = '<div class="sf-role-card' + (window.__sfRevealAnimate ? ' reveal-pop' : '') + '">' +
         '<div class="sf-role-icon">' + gameIconHtml({ id: location.id, image: location.image, icon: location.icon || '📍', alt: location.name }, { className: 'game-icon' }) + '</div>' +
-        '<div class="sf-role-name">' + escapeHtml(job || roleInfo.title || 'พลเมือง') + '</div>' +
-        '<div class="sf-location-name">' + escapeHtml(location.name) + '</div>' +
+        '<div class="sf-role-kicker">ทุกคนอยู่ที่</div><div class="sf-location-name">' + escapeHtml(location.name) + '</div>' +
+        '<div class="sf-role-name">' + (job ? '<small>คุณเป็น</small> ' : '') + escapeHtml(job || roleInfo.title || 'คนรู้สถานที่') + '</div>' +
         '<p class="sf-location-hint">' + escapeHtml(location.hint) + '</p>' +
-        '<p class="sf-role-summary">' + (job ? 'บทของคุณคือ <strong>' + escapeHtml(job) + '</strong> — ' : '') +
-        'อย่าเปิดเผยสถานที่หรือบทตัวเองตรงๆ — ถามคนอื่นให้หลุดรูด</p>' +
+        '<p class="sf-role-summary">' +         '🤫 ห้ามพูดชื่อสถานที่ · หาคนที่<strong>ไม่รู้</strong>ว่าอยู่ที่ไหน</p>' +
       '</div>';
     } else {
       body = '<div class="sf-stage-empty">รอเกมเริ่ม...</div>';
@@ -946,7 +952,7 @@ $(function() {
   let pendingVoteTarget = null;
 
   function stageTitle(phase) {
-    return ({ reveal: '🎭 จำบทของคุณ', discussion: '🎤 ถาม–ตอบ', accuse: '🛑 กล่าวหา', final: '⏰ ไล่กล่าวหา', vote: '🗳️ โหวตจับสายลับ', finished: '🏁 เฉลย' })[phase] || '🎮 ตาเล่น';
+    return ({ reveal: '🎭 จำบทของคุณ', discussion: '🎤 ถาม–ตอบ', accuse: '🛑 ชี้ตัว', final: '⏰ ผลัดกันชี้ตัว', vote: '🗳️ โหวตจับสายลับ', finished: '🏁 เฉลย' })[phase] || '🎮 ตาเล่น';
   }
 
   // ตารางสถานที่ของสายลับพับไว้ (ไม่บังส่วนถาม–ตอบ) — จำว่าเปิด/ปิดข้าม re-render
@@ -977,6 +983,11 @@ $(function() {
     sfPrompts.picked = -1;
     $(this).closest('.sf-prompts').replaceWith(renderPrompts({ askerId: sfPrompts.key.split('|')[0], lastAskerId: sfPrompts.key.split('|')[1] }));
   });
+  $(document).on('click', '#sfSecretBtn', function() {
+    const $open = $('#sfRoleOpen');
+    if ($open.is(':visible')) $open.trigger('click');
+    else document.getElementById('sfRoleCard').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
   $(document).on('click', '.sf-prompt', function() {
     sfPrompts.picked = Number($(this).data('prompt'));
     $('.sf-prompt').removeClass('is-picked').attr('aria-pressed', 'false');
@@ -990,14 +1001,16 @@ $(function() {
     const askerName = turn.askerName || '';
     const canPick = turn.isMyTurn || isRoomAdmin;
     const counts = turn.timesAsked || {};
+    const asker = playerById(state, turn.askerId);
     let html = '<div class="sf-turn' + (turn.isMyTurn ? ' is-me' : '') + '">' +
       '<div class="sf-turn-label">ตาถาม</div>' +
-      '<div class="sf-turn-name">' + (turn.isMyTurn ? '🎤 ตาคุณถาม!' : (askerName ? '🎤 ' + escapeHtml(askerName) : '🎤 ใครก็ได้เริ่มถาม')) + '</div>' +
+      (!turn.isMyTurn && asker ? '<div class="sf-turn-face">' + playerAvatarHtml(asker, 72) + '</div>' : '') +
+      '<div class="sf-turn-name">' + (turn.isMyTurn ? '🎤 ตาคุณถาม!' : (askerName ? '🎤 ' + escapeHtml(askerName) + ' กำลังถาม' : '🎤 ใครก็ได้เริ่มถาม')) + '</div>' +
       '<div class="sf-turn-sub">' +
         (turn.isMyTurn
-          ? (turn.lastAskerName ? 'ตอบคำถามของ ' + escapeHtml(turn.lastAskerName) + ' ก่อน แล้ว' : '') + 'เลือก 1 คนด้านล่าง แล้วถามเขาออกเสียงในวง' +
-            (turn.lastAskerName ? ' · ห้ามถามกลับ ' + escapeHtml(turn.lastAskerName) : '')
-          : (askerName ? 'รอ ' + escapeHtml(askerName) + ' เลือกคนที่จะถาม · คนที่ถูกถามจะได้ถามต่อ' : escapeHtml(tip))) +
+          ? (turn.lastAskerName ? 'ตอบคำถามของ ' + escapeHtml(turn.lastAskerName) + ' ก่อน แล้ว' : '') + 'แตะคนที่จะถาม แล้วพูดถามเขา' +
+            (turn.lastAskerName ? ' · ถามกลับไม่ได้: ' + escapeHtml(turn.lastAskerName) : '')
+          : (askerName ? 'ฟังให้ดี ใครตอบแปลก ๆ อาจเป็นสายลับ' : escapeHtml(tip))) +
       '</div>' +
       (turn.isMyTurn && turn.lastAskerName ? '<div class="sf-answer-hint">💬 ตอบกลาง ๆ อย่าเฉลยสถานที่ตรง ๆ — สายลับฟังอยู่</div>' : '') +
       '</div>';
@@ -1008,7 +1021,7 @@ $(function() {
       const allPlayers = (state.players || []);
       const askerId = turn.askerId;
       const pickList = allPlayers.filter(function(p) { return p.playerId !== askerId; });
-      html += '<div class="sf-section-label">' + (turn.isMyTurn ? 'คุณจะถามใคร?' : '👑 กดแทน ' + escapeHtml(askerName || 'คนถาม') + ' ได้ ถ้าเขาลืมกด') + '</div>';
+      html += '<div class="sf-section-label">' + (turn.isMyTurn ? 'คุณจะถามใคร?' : '👑 ' + escapeHtml(askerName || 'คนถาม') + ' ถามใครไปแล้ว? (กดแทนได้)') + '</div>';
       html += '<div class="sf-vote-grid">';
       pickList.forEach(function(p) {
         const blocked = turn.isMyTurn && turn.lastAskerId && p.playerId === turn.lastAskerId;
@@ -1021,7 +1034,7 @@ $(function() {
       });
       html += '</div>';
     } else {
-      html += '<div class="sf-section-label">ถูกถามไปแล้วกี่ครั้ง (ใครยังไม่โดนถาม ลองถามเขาดู)</div><div class="sf-vote-grid">';
+      html += '<div class="sf-section-label">ใครโดนถามไปแล้วบ้าง</div><div class="sf-vote-grid">';
       (state.players || []).forEach(function(p) {
         const isAsker = p.playerId === turn.askerId;
         html += '<div class="sf-vote-btn" style="cursor:default;">' + playerAvatarHtml(p, 30) +
@@ -1033,19 +1046,20 @@ $(function() {
 
     const ready = state.readyVote || {};
     const unanimous = state.voteMode !== 'majority';
+    html += '<button type="button" class="sf-secret" id="sfSecretBtn"><span aria-hidden="true">🎭</span><b>แตะดูความลับของคุณ</b><small>สถานที่ · บท</small></button>';
     html += '<div class="sf-ready">';
     if (unanimous) {
       html += (state.canAccuse
-        ? '<button type="button" id="sfAccuseBtn" class="ui-btn sf-accuse-btn">🛑 กล่าวหา (หยุดเวลา)</button>' +
+        ? '<button type="button" id="sfAccuseBtn" class="ui-btn sf-accuse-btn">🛑 รู้แล้ว! ชี้ตัวสายลับ</button>' +
           '<div class="sf-ready-note">ได้คนละ 1 ครั้งต่อรอบ · ทุกคนต้องเห็นด้วย</div>'
-        : '<button type="button" class="ui-btn sf-accuse-btn" disabled>🛑 รอบนี้คุณกล่าวหาไปแล้ว</button>');
+        : '<button type="button" class="ui-btn sf-accuse-btn" disabled>🛑 รอบนี้คุณชี้ตัวไปแล้ว</button>');
     }
     html += '<button type="button" id="sfReadyVoteBtn" class="ui-btn' + (ready.self ? ' is-on' : '') + '" style="margin-top:10px;" aria-pressed="' + (ready.self ? 'true' : 'false') + '">' +
-        (ready.self ? '✓ คุณพร้อมแล้ว (แตะเพื่อยกเลิก)' : (unanimous ? '🙋 พอแล้ว ข้ามเวลา' : '🙋 พร้อมโหวตแล้ว')) + '</button>' +
+        (ready.self ? '✓ รอคนอื่นกด ' + Number(ready.count || 0) + '/' + Number(ready.needed || 0) + ' (แตะเพื่อยกเลิก)' : (unanimous ? '🙋 คุยพอแล้ว ไปชี้ตัว' : '🙋 คุยพอแล้ว ไปโหวต') + ' (' + Number(ready.count || 0) + '/' + Number(ready.needed || 0) + ')') + '</button>' +
       '<div class="sf-ready-note">พร้อมแล้ว ' + Number(ready.count || 0) + ' คน · ครบ ' + Number(ready.needed || 0) + ' คน ' +
-        (unanimous ? 'ข้ามไปไล่กล่าวหาเลย' : 'ไปโหวตทันที') + ' ไม่ต้องรอหมดเวลา</div>';
+        (unanimous ? 'ข้ามไปผลัดกันชี้ตัวเลย' : 'ไปโหวตทันที') + ' ไม่ต้องรอหมดเวลา</div>';
     if (isRoomAdmin) {
-      html += '<div class="sf-host-row"><button type="button" id="sfEndDiscussionBtn" class="ui-btn ui-btn--ghost">⏭️ จบคุย → ' + (unanimous ? 'ไล่กล่าวหาเลย' : 'ไปโหวตเลย') + ' (หัวหน้าห้อง)</button></div>';
+      html += '<div class="sf-host-row"><button type="button" id="sfEndDiscussionBtn" class="ui-btn ui-btn--ghost">👑 ข้ามเวลาคุยเลย</button></div>';
     }
     html += '</div>';
     return html;
@@ -1060,18 +1074,18 @@ $(function() {
     const a = state.accusation;
     const suspect = playerById(state, a.suspectId) || { name: a.suspectName };
     let html = '<div class="sf-accuse">' +
-      '<div class="sf-accuse-head">' + (a.kind === 'stop' ? '🛑 ' + escapeHtml(a.accuserName) + ' หยุดเวลา' : '👉 ' + escapeHtml(a.accuserName) + ' กล่าวหา') + '</div>' +
-      '<div class="sf-accuse-who">' + playerAvatarHtml(suspect, 40) + '<span><strong>' + escapeHtml(a.suspectName) + '</strong> เป็นสายลับ?</span></div>' +
-      '<div class="sf-accuse-count">เห็นด้วย ' + Number(a.yes || 0) + ' / ' + Number(a.needed || 0) + ' · ต้องเห็นด้วยทุกคน</div>';
+      '<div class="sf-accuse-head">' + (a.kind === 'stop' ? '🛑 ' + escapeHtml(a.accuserName) + ' หยุดเวลา' : '👉 ' + escapeHtml(a.accuserName) + ' ชี้ตัว') + '</div>' +
+      '<div class="sf-accuse-who">' + playerAvatarHtml(suspect, 40) + '<span><strong>' + escapeHtml(a.suspectName) + '</strong> เป็นสายลับไหม?</span></div>' +
+      '<div class="sf-accuse-count">ใช่ ' + Number(a.yes || 0) + ' / ' + Number(a.needed || 0) + ' · ต้องใช่ครบทุกคนถึงจับได้</div>';
     if (a.isSuspect) {
-      html += '<p class="sf-role-summary">คุณถูกกล่าวหา — คุณไม่ได้โหวต รอคนอื่นตัดสิน</p>';
+      html += '<p class="sf-role-summary">คุณถูกชี้ตัว — คุณไม่ได้โหวต รอคนอื่นตัดสิน</p>';
     } else if (a.canVote) {
       html += '<div class="sf-yn">' +
-        '<button type="button" id="sfAgreeBtn" class="ui-btn ui-btn--primary">✅ เห็นด้วย</button>' +
-        '<button type="button" id="sfDisagreeBtn" class="ui-btn">❌ ไม่เห็นด้วย</button>' +
+        '<button type="button" id="sfAgreeBtn" class="ui-btn ui-btn--primary">✅ ใช่ เขานี่แหละ</button>' +
+        '<button type="button" id="sfDisagreeBtn" class="ui-btn">❌ ไม่ใช่</button>' +
       '</div>';
     } else {
-      html += '<p class="sf-role-summary">' + (a.accuserId === (state.self || {}).playerId ? 'คุณเป็นคนกล่าวหา (นับว่าเห็นด้วย)' : (a.myVote ? 'คุณเห็นด้วยแล้ว' : 'คุณไม่เห็นด้วย')) + ' — รอคนอื่น</p>';
+      html += '<p class="sf-role-summary">' + (a.accuserId === (state.self || {}).playerId ? 'คุณเป็นคนชี้ตัว (นับว่าเห็นด้วย)' : (a.myVote ? 'คุณเห็นด้วยแล้ว' : 'คุณไม่เห็นด้วย')) + ' — รอคนอื่น</p>';
     }
     if ((a.waitingNames || []).length) {
       html += '<div class="sf-pending">ยังไม่โหวต: ' + escapeHtml(a.waitingNames.join(', ')) + '</div>';
@@ -1093,8 +1107,8 @@ $(function() {
     if (!others.some(function(p) { return p.playerId === pendingAccuseTarget; })) pendingAccuseTarget = null;
     let html = '<div class="sf-turn' + (ft.isMyTurn ? ' is-me' : '') + '">' +
       '<div class="sf-turn-label">หมดเวลา · คนที่ ' + Number(ft.position || 0) + '/' + Number(ft.total || 0) + '</div>' +
-      '<div class="sf-turn-name">' + (ft.isMyTurn ? '👉 ตาคุณกล่าวหา!' : '👉 ตา ' + escapeHtml(ft.accuserName || '-')) + '</div>' +
-      '<div class="sf-turn-sub">' + (ft.isMyTurn ? 'เลือก 1 คนที่คิดว่าเป็นสายลับ แล้วกดยืนยัน · ทุกคนต้องเห็นด้วย' : 'รอเขาเลือกคนที่จะกล่าวหา · ไม่มีใครถูกจับ = สายลับรอด') + '</div>' +
+      '<div class="sf-turn-name">' + (ft.isMyTurn ? '👉 ตาคุณชี้ตัว!' : '👉 ตา ' + escapeHtml(ft.accuserName || '-')) + '</div>' +
+      '<div class="sf-turn-sub">' + (ft.isMyTurn ? 'แตะคนที่คิดว่าเป็นสายลับ' : 'รอเขาเลือกคนที่จะชี้ตัว · ไม่มีใครถูกจับ = สายลับรอด') + '</div>' +
     '</div>';
     if (ft.isMyTurn) {
       html += '<div class="sf-vote-grid">' + others.map(function(p) {
@@ -1104,7 +1118,7 @@ $(function() {
           (on ? '<span class="sf-tag" style="color:var(--sf-amber);">เลือกอยู่</span>' : '') + '</button>';
       }).join('') + '</div>' +
       '<div class="sf-confirm-bar"><button type="button" id="sfFinalConfirmBtn" class="ui-btn ui-btn--primary"' + (pendingAccuseTarget ? '' : ' disabled') + '>' +
-        (pendingAccuseTarget ? '👉 กล่าวหา ' + escapeHtml(playerNameById(state, pendingAccuseTarget)) : 'เลือกคนก่อน แล้วกดยืนยัน') + '</button></div>';
+        (pendingAccuseTarget ? '👉 ชี้ตัว ' + escapeHtml(playerNameById(state, pendingAccuseTarget)) : 'เลือกคนก่อน แล้วกดยืนยัน') + '</button></div>';
     }
     return html;
   }
@@ -1160,7 +1174,7 @@ $(function() {
     if (w.spyLeft) return 'สายลับ ' + spy + ' ออกจากเกมกลางคัน';
     if (w.reason === 'convicted_spy') return 'ทุกคนเห็นด้วยกับ ' + escapeHtml(w.accuserName || '-') + ' ว่า ' + spy + ' คือสายลับ — ถูกต้อง!';
     if (w.reason === 'convicted_innocent') return 'ทุกคนเห็นด้วยว่า ' + escapeHtml(w.accusedName || '-') + ' คือสายลับ แต่ผิด — สายลับตัวจริงคือ ' + spy;
-    if (w.reason === 'no_conviction') return 'ไม่มีคำกล่าวหาไหนได้เสียงเอกฉันท์ — สายลับ ' + spy + ' จึงรอด';
+    if (w.reason === 'no_conviction') return 'ไม่มีการชี้ตัวไหนที่ทุกคนเห็นด้วย — สายลับ ' + spy + ' จึงรอด';
     if (!w.topVotes) return 'ไม่มีใครโหวตเลย — สายลับ ' + spy + ' จึงรอด';
     if (w.wasTie) return 'คะแนนโหวตเสมอกัน — ไม่มีใครถูกจับ สายลับ ' + spy + ' จึงรอด';
     if (w.accusedPlayerId === w.spyPlayerId) return 'ส่วนใหญ่โหวตจับ ' + spy + ' ซึ่งเป็นสายลับจริง (' + w.topVotes + ' เสียง)';
@@ -1183,7 +1197,7 @@ $(function() {
       const n = Number(counts[p.playerId] || 0);
       return '<div class="sf-roster-row' + (p.isSpy ? ' is-spy' : '') + '">' + playerAvatarHtml(p, 30) +
         '<span class="sf-roster-name"><strong>' + escapeHtml(p.name) + (p.isSelf ? ' (คุณ)' : '') + '</strong>' +
-        '<small>' + (p.isSpy ? '🕶️ สายลับ' : '🎭 ' + escapeHtml(p.roleTitle || 'พลเมือง')) + '</small></span>' +
+        '<small>' + (p.isSpy ? '🕶️ สายลับ' : '🎭 ' + escapeHtml(p.roleTitle || 'คนรู้สถานที่')) + '</small></span>' +
         (showVotes ? '<span class="sf-roster-votes">' + n + ' เสียง</span>' : '') + '</div>';
     }).join('') + '</div>';
     const m = state.match || null;
@@ -1215,7 +1229,7 @@ $(function() {
         (matchContinues
           ? (isRoomAdmin
             ? '<button type="button" id="sfNextRoundBtn" class="ui-btn ui-btn--primary">▶ เริ่มรอบ ' + (m.round + 1) + '/' + m.totalRounds + ' เลย</button>'
-            : '<div class="sf-return-note">สายลับรอบนี้จะเป็นเจ้ามือรอบหน้า</div>')
+            : '<div class="sf-return-note">สายลับรอบนี้จะเป็นคนถามคนแรกรอบหน้า</div>')
           : (isRoomAdmin
             ? '<button type="button" id="sfRematchBtn" data-eg="again" class="ui-btn ui-btn--primary">🎲 เล่นใหม่' + (multi ? 'ทั้งเกม' : 'อีกรอบ') + ' (สุ่มสถานที่ใหม่)</button>' +
               '<button type="button" id="sfBackLobbyBtn" data-eg="back" class="ui-btn">🏠 พาทุกคนกลับห้อง</button>'
@@ -1272,12 +1286,12 @@ $(function() {
     }
     if (state.accusation && (state.phase === 'accuse' || state.phase === 'final')) {
       const a = state.accusation;
-      if (a.isSuspect) return '🛑 คุณถูกกล่าวหา — รอคนอื่นตัดสิน';
-      if (a.canVote) return '🛑 ' + a.suspectName + ' เป็นสายลับไหม? กดเห็นด้วย/ไม่เห็นด้วย';
-      return '🛑 รอคนอื่นโหวตคำกล่าวหา';
+      if (a.isSuspect) return '🛑 คุณถูกชี้ตัว — รอคนอื่นตัดสิน';
+      if (a.canVote) return '🛑 ' + a.suspectName + ' เป็นสายลับไหม? กดใช่/ไม่ใช่';
+      return '🛑 รอคนอื่นโหวตการชี้ตัว';
     }
     if (state.phase === 'final' && state.finalTurn) {
-      return state.finalTurn.isMyTurn ? '👉 ตาคุณกล่าวหา — เลือก 1 คน' : '👉 ตา ' + (state.finalTurn.accuserName || '-') + ' กล่าวหา';
+      return state.finalTurn.isMyTurn ? '👉 ตาคุณชี้ตัว — เลือก 1 คน' : '👉 ตา ' + (state.finalTurn.accuserName || '-') + ' ชี้ตัว';
     }
     if (state.phase === 'vote') {
       return state.self && state.self.hasVoted ? 'โหวตแล้ว — รอคนอื่น' : 'โหวต 1 คนที่คิดว่าเป็นสายลับ';
@@ -1295,7 +1309,7 @@ $(function() {
     return HS.who(av, (p && p.name) || fallbackName || '?');
   }
   // แถวสด: ใคร → ทำอะไร → กับใคร + ป้ายสั้น (เป็นข้อมูลสาธารณะอยู่แล้ว ไม่มีสถานที่/บท)
-  const LIVE = { ask: ['🎤', 'ถาม'], stop: ['🛑', 'หยุดเวลา'], accuse: ['👉', 'กล่าวหา'], reject: ['✋', 'ไม่ผ่าน'] };
+  const LIVE = { ask: ['🎤', 'ถาม'], stop: ['🛑', 'หยุดเวลา'], accuse: ['👉', 'ชี้ตัว'], reject: ['✋', 'ไม่ผ่าน'] };
   function histLive(state, h) {
     const meta = LIVE[h.kind];
     if (!meta) return '';
@@ -1310,7 +1324,7 @@ $(function() {
     const loc = gameIconHtml({ id: r.locationName, image: r.locationImage, icon: r.locationIcon || '📍', alt: r.locationName }, { className: 'game-icon' });
     let out = '<div class="hs-row" data-round="' + r.round + '" data-kind="recap"><span class="hs-ico hs-loc" aria-hidden="true">' + loc + '</span>' +
       '<span class="hs-mid"><b>' + escapeHtml(r.locationName) + '</b></span>' +
-      HS.tag(citizensWon ? '🎉 พลเมืองชนะ' : '🕶️ สายลับชนะ', citizensWon ? 'up' : 'down') + '</div>' +
+      HS.tag(citizensWon ? '🎉 คนรู้สถานที่ชนะ' : '🕶️ สายลับชนะ', citizensWon ? 'up' : 'down') + '</div>' +
       '<div class="hs-row" data-kind="spy"><span class="hs-ico" aria-hidden="true">🕵️</span>' + histWho(state, r.spyId, r.spyName) + HS.tag('สายลับ', 'gold') + '</div>';
     if (r.accusedId) {
       out += '<div class="hs-row" data-kind="accused">' + (r.accuserId ? histWho(state, r.accuserId) : '<span class="hs-ico" aria-hidden="true">🗳️</span>') +
@@ -1349,7 +1363,7 @@ $(function() {
     const compact = window.matchMedia('(max-width: 640px)').matches;
     $('.sf-now-label').text(m && compact ? 'รอบ ' + m.round + '/' + m.totalRounds : 'ตอนนี้');
     if (!m) { $('#sfRoundChip').hide(); return; }
-    $('#sfRoundChip').text('รอบ ' + m.round + '/' + m.totalRounds + (m.dealerName && !compact ? ' · เจ้ามือ ' + m.dealerName : '')).show();
+    $('#sfRoundChip').text('รอบ ' + m.round + '/' + m.totalRounds + (m.dealerName && !compact ? ' · คนถามคนแรก ' + m.dealerName : '')).show();
   }
 
   // มือถือ: บทเป็นแผ่นเลื่อนขึ้นจากล่าง เปิดจากปุ่ม 🎭 — จอเล่นพอดีจอเดียว ไม่ต้องเลื่อน
@@ -1512,13 +1526,13 @@ $(function() {
     html += '<div style="margin-bottom:10px;color:#fca5a5">🕵️ สายลับ: <b>' + esc(d.spyName || '-') + '</b></div>';
     (d.players || []).forEach(function(p) {
       html += '<div style="margin:0 0 6px;padding:7px 10px;border-radius:10px;background:' + (p.isSpy ? '#3b1214' : '#1f1f23') + '"><b>' + esc(p.name) + '</b> · ' +
-        (p.isSpy ? 'สายลับ' : esc(p.locationRoleTitle || 'พลเมือง')) + '</div>';
+        (p.isSpy ? 'สายลับ' : esc(p.locationRoleTitle || 'คนรู้สถานที่')) + '</div>';
     });
     if (d.votes && d.votes.length) {
       html += '<div style="margin:10px 0 4px;font-weight:700">โหวตตอนนี้</div>';
       d.votes.forEach(function(v) { html += '<div>' + esc(v.name) + ' → ' + esc(v.targetName || '-') + '</div>'; });
     }
-    if (d.accusation) html += '<div style="margin-top:8px">กล่าวหา: ' + esc(d.accusation.accuserName) + ' → ' + esc(d.accusation.suspectName) + ' (เห็นด้วย ' + (Number(d.accusation.yes) || 0) + ' · ไม่ ' + (Number(d.accusation.no) || 0) + ')</div>';
+    if (d.accusation) html += '<div style="margin-top:8px">ชี้ตัว: ' + esc(d.accusation.accuserName) + ' → ' + esc(d.accusation.suspectName) + ' (เห็นด้วย ' + (Number(d.accusation.yes) || 0) + ' · ไม่ ' + (Number(d.accusation.no) || 0) + ')</div>';
     html += '</div>';
     Swal.fire(Object.assign({ title: '/m สถานที่และบททั้งวง', html: html }, SF_REVEAL_THEME));
   });
@@ -1535,7 +1549,7 @@ $(function() {
   $(document).on('click', '#sfEndDiscussionBtn', function() {
     Swal.fire({
       icon: 'question',
-      title: (currentState && currentState.voteMode === 'majority') ? 'จบช่วงคุยและไปโหวตเลย?' : 'จบช่วงคุย ไล่กล่าวหาเลย?',
+      title: (currentState && currentState.voteMode === 'majority') ? 'จบช่วงคุยและไปโหวตเลย?' : 'จบช่วงคุย ผลัดกันชี้ตัวเลย?',
       text: 'ใช้เมื่อทุกคนพร้อมแล้ว — เวลาที่เหลือจะถูกข้าม',
       showCancelButton: true,
       confirmButtonText: 'ไปโหวต',
@@ -1719,7 +1733,7 @@ $(function() {
     const w = currentState.winner;
     window.partyPlay.shareResult({
       mode: 'Spyfall',
-      headline: w.teamLabel || (w.team === 'citizens' ? 'พลเมืองชนะ' : 'สายลับชนะ'),
+      headline: w.teamLabel || (w.team === 'citizens' ? 'คนรู้สถานที่ชนะ' : 'สายลับชนะ'),
       sub: 'สายลับ: ' + (w.spyName || '-') + ' · สถานที่: ' + (w.locationName || '-'),
       lines: (currentState.players || []).map(function(p) {
         return (p.name || '-') + (p.playerId === w.spyPlayerId ? ' · สายลับ' : '');
@@ -1744,11 +1758,11 @@ $(function() {
       lines.push(st.match && !st.match.over ? 'จบรอบนี้แล้ว — คุณจะไม่ได้เล่นรอบต่อไป แต้มสะสมไม่นับต่อ' : 'จบเกมแล้ว — กลับไปหน้ารวมห้อง');
     } else if (live) {
       if (self.isSpy) {
-        lines.push('คุณเป็นสายลับ — ออกตอนนี้ = พลเมืองชนะรอบนี้');
+        lines.push('คุณเป็นสายลับ — ออกตอนนี้ = คนรู้สถานที่ชนะรอบนี้');
       } else {
-        if (st.accusation && st.accusation.suspectId === self.playerId) lines.push('คุณถูกกล่าวหาอยู่ — คำกล่าวหานี้จะถูกยกเลิก');
+        if (st.accusation && st.accusation.suspectId === self.playerId) lines.push('คุณถูกชี้ตัวอยู่ — การชี้ตัวนี้จะถูกยกเลิก');
         else if (st.turn && st.turn.isMyTurn) lines.push('ตาคุณถามอยู่ — ตาจะส่งให้คนอื่น');
-        else if (st.finalTurn && st.finalTurn.isMyTurn) lines.push('ตาคุณกล่าวหาอยู่ — ข้ามไปคนต่อไป');
+        else if (st.finalTurn && st.finalTurn.isMyTurn) lines.push('ตาคุณชี้ตัวอยู่ — ข้ามไปคนต่อไป');
         lines.push('รอบนี้เล่นต่อโดยไม่มีคุณ · แต้มสะสมไม่นับต่อ');
       }
       const others = (st.players || []).filter(function(p) { return !p.isSelf; }).length;
@@ -1811,8 +1825,8 @@ $(function() {
     const others = (currentState.players || []).filter(function(p) { return !p.isSelf; });
     let picked = null;
     Swal.fire({
-      title: '🛑 กล่าวหาใคร?',
-      html: '<div style="font-size:0.9rem;color:#cbd5e1;margin-bottom:10px;">เวลาจะหยุด · ทุกคน (ยกเว้นคนถูกกล่าวหา) ต้องเห็นด้วย · ได้ครั้งเดียวต่อรอบ</div>' +
+      title: '🛑 ชี้ตัวใคร?',
+      html: '<div style="font-size:0.9rem;color:#cbd5e1;margin-bottom:10px;">เวลาจะหยุด · ทุกคน (ยกเว้นคนถูกชี้ตัว) ต้องเห็นด้วย · ได้ครั้งเดียวต่อรอบ</div>' +
         '<div class="sf-guess-grid">' + others.map(function(p) {
           return '<button type="button" class="sf-guess-tile sf-accuse-tile" data-target-id="' + escapeHtml(p.playerId) + '">' + playerAvatarHtml(p, 30) + escapeHtml(p.name) + '</button>';
         }).join('') + '</div>',
@@ -1826,7 +1840,7 @@ $(function() {
           picked = String($(this).data('target-id'));
           $(popup).find('.sf-accuse-tile').removeClass('is-picked');
           $(this).addClass('is-picked');
-          Swal.getConfirmButton().textContent = '🛑 กล่าวหา ' + (playerNameById(currentState, picked) || '');
+          Swal.getConfirmButton().textContent = '🛑 ชี้ตัว ' + (playerNameById(currentState, picked) || '');
           Swal.resetValidationMessage();
         });
       },

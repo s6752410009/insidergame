@@ -315,7 +315,7 @@ function startRound(room, starterId) {
     const rank = describeCard(state.targetRank);
     pushHistory(room, rank.icon, `รอบที่ ${state.roundNumber} — ไพ่บนโต๊ะคือ ${rank.thaiName}`, 'round', null, { round: state.roundNumber, rank: state.targetRank });
     if (state.devilActive) {
-        pushHistory(room, '😈', 'รอบนี้มีไพ่ปีศาจ 1 ใบ — ต้องลงใบเดียว ใครท้าโดน ทุกคนยกเว้นคนลงรับโทษ', 'devil');
+        pushHistory(room, '😈', 'รอบนี้มีไพ่ปีศาจ 1 ใบ — ต้องลงใบเดียว ใครท้าโดน ทุกคนยกเว้นคนลงโดนลงโทษ', 'devil');
     }
     pushFx(room, { kind: 'round', targetRank: rank, roundNumber: state.roundNumber, devil: !!state.devilActive });
     return beginTurn(room, starterId);
@@ -376,10 +376,10 @@ function punish(room, playerId, reason) {
         const died = player.shots >= player.bullet;
         if (died) {
             eliminate(room, player, reason || 'shot');
-            pushHistory(room, '💥', `${player.name} ลั่นไก — ปัง! ตกรอบ (นัดที่ ${player.shots})`, 'eliminated',player.playerId, { shots: player.shots, chambers: CHAMBERS });
+            pushHistory(room, '💥', `${player.name} ยิงตัวเอง — ปัง! ตกรอบ (นัดที่ ${player.shots})`, 'eliminated',player.playerId, { shots: player.shots, chambers: CHAMBERS });
         } else {
             const left = CHAMBERS - player.shots;
-            pushHistory(room, '🔫', `${player.name} ลั่นไก — แชะ… รอด (ยิงไป ${player.shots}/${CHAMBERS} · นัดหน้าโดน 1 ใน ${left})`, reason || 'shot',player.playerId, { shots: player.shots, chambers: CHAMBERS });
+            pushHistory(room, '🔫', `${player.name} ยิงตัวเอง — แชะ… รอด (ยิงไป ${player.shots}/${CHAMBERS} · นัดหน้าโดน 1 ใน ${left})`, reason || 'shot',player.playerId, { shots: player.shots, chambers: CHAMBERS });
         }
         return { playerId, died, shots: player.shots, lives: player.alive ? 1 : 0 };
     }
@@ -515,7 +515,7 @@ function submitChallenge(room, playerId, options = {}) {
     } else if (outcome === 'lie') {
         pushHistory(room, '🚨', `${challenger.name} จับได้! ${actorName} โกหก (${shown})`, 'reveal-lie',challenger.playerId, { actorId: lastPlay.playerId, cards: [...lastPlay.cards], rank: state.targetRank });
     } else {
-        pushHistory(room, '😈', `${challenger.name} ท้าโดนไพ่ปีศาจของ ${actorName} — ทุกคนยกเว้น ${actorName} รับโทษ`, 'reveal-devil',challenger.playerId, { actorId: lastPlay.playerId, cards: [...lastPlay.cards], rank: state.targetRank });
+        pushHistory(room, '😈', `${challenger.name} ท้าโดนไพ่ปีศาจของ ${actorName} — ทุกคนยกเว้น ${actorName} โดนลงโทษ`, 'reveal-devil',challenger.playerId, { actorId: lastPlay.playerId, cards: [...lastPlay.cards], rank: state.targetRank });
     }
 
     const reason = outcome === 'lie' ? 'caught' : (outcome === 'truth' ? 'challenge-fail' : 'devil');
@@ -851,7 +851,7 @@ function buildClientState(room, viewerPlayerId) {
 module.exports = {
     id: 'liar',
     label: 'ไพ่โกหก',
-    description: 'รอดคนสุดท้ายชนะ — ลงไพ่คว่ำ อ้างว่าเป็นไพ่บนโต๊ะ ใครแพ้ต้องลั่นไกปืน · 3–8 คน',
+    description: 'รอดคนสุดท้ายชนะ — ลงไพ่คว่ำ บอกว่าเป็นไพ่รอบนี้ ใครแพ้ต้องยิงตัวเอง · 3–8 คน',
     minPlayers: 3,
     maxPlayers: 8,
     // ลำดับตาอยู่ใน gameState.players — roomManager.leaveRoom ต้องไม่ลบที่นั่งกลางเกม

@@ -23,31 +23,31 @@ const CARD_DEFINITIONS = {
         id: 'duke', icon: '👑', image: COUP_IMAGE('duke'),
         name: 'Duke', thaiName: 'ดยุค',
         power: 'เก็บภาษี — หยิบ 3 เหรียญ',
-        counter: 'ขวาง Foreign Aid ของคนอื่นได้'
+        counter: 'กันคนอื่นขอเงินช่วยได้'
     },
     assassin: {
         id: 'assassin', icon: '🗡️', image: COUP_IMAGE('assassin'),
         name: 'Assassin', thaiName: 'นักฆ่า',
-        power: 'ลอบสังหาร — จ่าย 3 เหรียญ บังคับเป้าหมายหงายการ์ด',
+        power: 'ลอบสังหาร — จ่าย 3 เหรียญ อีกฝ่ายเสียการ์ด',
         counter: ''
     },
     captain: {
         id: 'captain', icon: '⚓', image: COUP_IMAGE('captain'),
         name: 'Captain', thaiName: 'กัปตัน',
         power: 'ขโมย — หยิบ 2 เหรียญจากคนอื่น',
-        counter: 'ขวางการโดนขโมยได้'
+        counter: 'กันคนมาขโมยได้'
     },
     ambassador: {
         id: 'ambassador', icon: '🕊️', image: COUP_IMAGE('ambassador'),
         name: 'Ambassador', thaiName: 'ทูต',
-        power: 'แลกเปลี่ยน — จั่ว 2 ใบ แล้วเลือกเก็บ',
-        counter: 'ขวางการโดนขโมยได้'
+        power: 'สลับการ์ด — จั่ว 2 ใบ แล้วเลือกเก็บ',
+        counter: 'กันคนมาขโมยได้'
     },
     contessa: {
         id: 'contessa', icon: '🛡️', image: COUP_IMAGE('contessa'),
         name: 'Contessa', thaiName: 'ท่านหญิง',
         power: '',
-        counter: 'ขวางการลอบสังหารได้'
+        counter: 'กันลอบสังหารได้'
     }
 };
 
@@ -68,16 +68,16 @@ const CLIENT_HISTORY_LIMIT = 40;
 
 const ACTIONS = {
     income: {
-        id: 'income', label: 'Income', thaiLabel: 'รับรายได้', icon: '🪙',
+        id: 'income', label: 'Income', thaiLabel: 'เก็บเงิน', icon: '🪙',
         detail: 'หยิบ 1 เหรียญ', cost: 0, claim: null, blockedBy: [], needsTarget: false
     },
     foreign_aid: {
-        id: 'foreign_aid', label: 'Foreign Aid', thaiLabel: 'เงินช่วยเหลือ', icon: '💶',
-        detail: 'หยิบ 2 เหรียญ (Duke ขวางได้)', cost: 0, claim: null, blockedBy: ['duke'], needsTarget: false
+        id: 'foreign_aid', label: 'Foreign Aid', thaiLabel: 'ขอเงินช่วย', icon: '💶',
+        detail: 'หยิบ 2 เหรียญ (ดยุคกันได้)', cost: 0, claim: null, blockedBy: ['duke'], needsTarget: false
     },
     coup: {
-        id: 'coup', label: 'Coup', thaiLabel: 'รัฐประหาร', icon: '💥',
-        detail: 'จ่าย 7 เหรียญ บังคับหงายการ์ด — ขวางไม่ได้',
+        id: 'coup', label: 'Coup', thaiLabel: 'โค่นทันที', icon: '💥',
+        detail: 'จ่าย 7 เหรียญ อีกฝ่ายเสียการ์ด — กันไม่ได้',
         cost: COUP_COST, claim: null, blockedBy: [], needsTarget: true
     },
     tax: {
@@ -86,16 +86,16 @@ const ACTIONS = {
     },
     assassinate: {
         id: 'assassinate', label: 'Assassinate', thaiLabel: 'ลอบสังหาร', icon: '🗡️',
-        detail: 'จ่าย 3 เหรียญ บังคับเป้าหมายหงายการ์ด (Contessa ขวางได้)',
+        detail: 'จ่าย 3 เหรียญ อีกฝ่ายเสียการ์ด (ท่านหญิงกันได้)',
         cost: ASSASSINATE_COST, claim: 'assassin', blockedBy: ['contessa'], needsTarget: true
     },
     steal: {
         id: 'steal', label: 'Steal', thaiLabel: 'ขโมย', icon: '⚓',
-        detail: 'หยิบ 2 เหรียญจากเป้าหมาย (Captain/Ambassador ขวางได้)',
+        detail: 'หยิบ 2 เหรียญจากเป้าหมาย (กัปตัน/ทูตกันได้)',
         cost: 0, claim: 'captain', blockedBy: ['captain', 'ambassador'], needsTarget: true
     },
     exchange: {
-        id: 'exchange', label: 'Exchange', thaiLabel: 'แลกเปลี่ยน', icon: '🕊️',
+        id: 'exchange', label: 'Exchange', thaiLabel: 'สลับการ์ด', icon: '🕊️',
         detail: 'จั่ว 2 ใบ เลือกเก็บ แล้วคืน 2 ใบ', cost: 0, claim: 'ambassador', blockedBy: [], needsTarget: false
     }
 };
@@ -524,7 +524,7 @@ function submitAction(room, playerId, actionId, targetPlayerId = null) {
 
     // มี 10 เหรียญขึ้นไปถูกบังคับให้ทำรัฐประหารเท่านั้น
     if (actor.coins >= FORCED_COUP_AT && actionId !== 'coup') {
-        throw new Error(`มี ${actor.coins} เหรียญแล้ว ต้องทำรัฐประหารเท่านั้น`);
+        throw new Error(`มี ${actor.coins} เหรียญแล้ว ต้องโค่นเท่านั้น`);
     }
     if (actor.coins < action.cost) throw new Error(`เหรียญไม่พอ (ต้องมี ${action.cost})`);
 
@@ -624,17 +624,17 @@ function submitResponse(room, playerId, response, claimCard = null, context = nu
     }
 
     if (response === 'challenge') {
-        if (pending.blockOnly) throw new Error('แอ็กชันนี้ถูกท้าไปแล้ว — เหลือแค่ขวางหรือปล่อยผ่าน');
-        if (!action.claim) throw new Error('แอ็กชันนี้ challenge ไม่ได้');
+        if (pending.blockOnly) throw new Error('ท่านี้ถูกจับโกหกไปแล้ว — เหลือแค่ขวางหรือปล่อยผ่าน');
+        if (!action.claim) throw new Error('ท่านี้ไม่ได้อ้างการ์ด จับโกหกไม่ได้');
         return resolveChallenge(room, playerId, pending.actorId, action.claim, 'action');
     }
 
     if (response === 'block') {
-        if (!action.blockedBy.length) throw new Error('แอ็กชันนี้ขวางไม่ได้');
-        if (!action.blockedBy.includes(claimCard)) throw new Error('การ์ดนี้ขวางแอ็กชันนี้ไม่ได้');
+        if (!action.blockedBy.length) throw new Error('ท่านี้กันไม่ได้');
+        if (!action.blockedBy.includes(claimCard)) throw new Error('การ์ดนี้กันท่านี้ไม่ได้');
         // แอ็กชันที่เจาะจงเป้าหมาย ให้เฉพาะเป้าหมายขวางได้
         if (pending.targetId && pending.targetId !== playerId) {
-            throw new Error('ขวางแทนคนอื่นไม่ได้');
+            throw new Error('กันแทนคนอื่นไม่ได้');
         }
         state.pendingBlock = { blockerId: playerId, claim: claimCard };
         state.responses = {};
@@ -1002,7 +1002,7 @@ function getActionMenu(room, playerId) {
     return Object.values(ACTIONS).map(action => {
         let reason = '';
         if (mustCoup && action.id !== 'coup') {
-            reason = `มี ${player.coins} เหรียญ (ครบ ${FORCED_COUP_AT}) ต้องรัฐประหารเท่านั้น`;
+            reason = `มี ${player.coins} เหรียญ (ครบ ${FORCED_COUP_AT}) ต้องโค่นเท่านั้น`;
         } else if (player.coins < action.cost) {
             reason = `ต้องมี ${action.cost} เหรียญ · ขาดอีก ${action.cost - player.coins}`;
         }
@@ -1148,7 +1148,7 @@ function buildClientState(room, viewerPlayerId) {
 module.exports = {
     id: 'coup',
     label: 'Coup',
-    description: 'เกมโค่นอำนาจ — โกหกได้ ท้าได้ ใครรอดคนสุดท้ายชนะ',
+    description: 'เกมโค่นอำนาจ — โกหกได้ จับโกหกได้ ใครรอดคนสุดท้ายชนะ',
     minPlayers: 2,
     maxPlayers: 6,
     CARD_DEFINITIONS,

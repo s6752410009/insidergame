@@ -1,8 +1,8 @@
 /**
  * เล่นคำใครไม่เหมือนจนจบผ่าน socket จริง (เซิร์ฟเวอร์ของตัวเอง, data ชั่วคราว)
  *
- * เกม 1: 5 คน พิมพ์คำใบ้ → โหวตสายแฝงออก → พลเมืองชนะ → สถิติ 1 ครั้ง → กลับห้องรอเอง
- * เกม 2: เปิด Mr. White 6 คน → คนหนึ่งหลุด/ออกกลางเกม → โหวต Mr. White → ทายถูก → Mr. White ชนะ
+ * เกม 1: 5 คน พิมพ์คำใบ้ → โหวตคนคำแปลกออก → คนคำเดียวกันชนะ → สถิติ 1 ครั้ง → กลับห้องรอเอง
+ * เกม 2: เปิด คนไม่มีคำ 6 คน → คนหนึ่งหลุด/ออกกลางเกม → โหวต คนไม่มีคำ → ทายถูก → คนไม่มีคำ ชนะ
  * เกม 3: ไม่มีใครกดอะไรเลย → ทุกเฟสหมดเวลาเอง → เกมจบได้ไม่ค้าง
  * ทุกจังหวะเช็กว่า state ที่ส่งถึงแต่ละคนไม่มีคำ/บท/โหวตของคนอื่น
  *
@@ -174,11 +174,11 @@ function statsOf(id) {
         for (let i = 0; i < 5; i++) g1.push(await makePlayer(base));
         g1.forEach(p => sockets.push(p.socket));
         await delay(400);
-        // Mr. White เปิดเป็นค่าเริ่ม (5 คนขึ้นไป) — เกมแรกปิดไว้เพื่อเช็กคำแบ่ง 4:1
+        // คนไม่มีคำ เปิดเป็นค่าเริ่ม (5 คนขึ้นไป) — เกมแรกปิดไว้เพื่อเช็กคำแบ่ง 4:1
         const room1 = await setupRoom(base, g1, 'UC-Play-1', { undercoverMrWhite: false });
         await startAndWaitReveal(g1, room1);
         const v0 = last(g1[0]);
-        assert(v0.roleCounts.undercover === 1 && v0.roleCounts.mrWhite === 0, '5 คน = สายแฝง 1 ไม่มี Mr. White');
+        assert(v0.roleCounts.undercover === 1 && v0.roleCounts.mrWhite === 0, '5 คน = คนคำแปลก 1 ไม่มี คนไม่มีคำ');
         const words = g1.map(p => last(p).self.word);
         const counts = words.reduce((m, w) => ({ ...m, [w]: (m[w] || 0) + 1 }), {});
         assert(Object.keys(counts).length === 2 && Object.values(counts).sort().join() === '1,4', 'คำต้องแบ่ง 4:1 ' + JSON.stringify(counts));
@@ -217,9 +217,9 @@ function statsOf(id) {
         await voteOut(g1.filter(p => p.id !== voter.id), uc.id);
         await waitFor(() => last(g1[0]).phase === 'finished', 4000, 'เกม 1 จบ');
         const f1 = last(g1[2]);
-        assert(f1.winner.team === 'civilians', 'พลเมืองต้องชนะ');
+        assert(f1.winner.team === 'civilians', 'คนคำเดียวกันต้องชนะ');
         assert(f1.pair && f1.players.every(p => p.role), 'จบแล้วเปิดคำและบททุกคน');
-        console.log('3. ใบ้ครบ → โหวตสายแฝงออก → พลเมืองชนะ ✓');
+        console.log('3. ใบ้ครบ → โหวตคนคำแปลกออก → คนคำเดียวกันชนะ ✓');
 
         for (let i = 0; i < 4; i++) g1.forEach(p => p.socket.emit('undercover_requestState', { roomId: room1, playerId: p.id }));
         await delay(900);
@@ -235,7 +235,7 @@ function statsOf(id) {
         assert(!((lobbyRes.headers.get('location') || '').includes('/game/')), 'จบแล้วต้องกลับห้องรอได้');
         console.log('5. จบเกมแล้วพาทุกคนกลับห้องรอเอง ✓');
 
-        // ------------------------------------------------ game 2 (Mr. White, leave, reconnect)
+        // ------------------------------------------------ game 2 (คนไม่มีคำ, leave, reconnect)
         const extra = [];
         for (let i = 0; i < 2; i++) extra.push(await makePlayer(base));
         extra.forEach(p => sockets.push(p.socket));
@@ -247,21 +247,21 @@ function statsOf(id) {
         const before = {};
         g2.forEach(p => { before[p.id] = statsOf(p.id) || { games: 0, wins: 0, losses: 0 }; });
         const toggled = await ack(g2[0].socket, 'updateRoom', { undercoverMrWhite: true });
-        assert(toggled?.success && toggled.room.settings.undercoverMrWhite === true, 'หัวห้องเปิด Mr. White ได้');
+        assert(toggled?.success && toggled.room.settings.undercoverMrWhite === true, 'หัวห้องเปิด คนไม่มีคำ ได้');
         await delay(400);
         await startAndWaitReveal(g2, room1);
         const v2 = last(g2[0]);
-        assert(v2.roleCounts.undercover === 2 && v2.roleCounts.mrWhite === 1, '7 คน = สายแฝง 2 + Mr. White');
+        assert(v2.roleCounts.undercover === 2 && v2.roleCounts.mrWhite === 1, '7 คน = คนคำแปลก 2 + คนไม่มีคำ');
         const mw = g2.find(p => last(p).self.isMrWhite);
-        assert(mw && last(mw).self.word === null && last(mw).self.role?.id === 'mrwhite', 'Mr. White รู้ตัวและไม่มีคำ');
+        assert(mw && last(mw).self.word === null && last(mw).self.role?.id === 'mrwhite', 'คนไม่มีคำ รู้ตัวและไม่มีคำ');
         checkSecrets(g2, 'reveal-2');
 
-        // คนหนึ่ง (ไม่ใช่ Mr. White/หัวห้อง) ออกจากห้องกลางเกม
+        // คนหนึ่ง (ไม่ใช่ คนไม่มีคำ/หัวห้อง) ออกจากห้องกลางเกม
         const leaver = g2.find(p => p !== mw && p !== g2[0] && last(p).self.word === last(g2[0]).self.word) || g2.find(p => p !== mw && p !== g2[0]);
         await ack(leaver.socket, 'leaveRoom', {});
         const g2in = g2.filter(p => p !== leaver);
         await waitFor(() => last(g2[0]).players.find(p => p.playerId === leaver.id)?.left, 3000, 'คนออกถูกนับว่าออก');
-        console.log('6. เกม 2: 7 คน สายแฝง 2 + Mr. White · คนออกกลางเกมถูกตัดออก ✓');
+        console.log('6. เกม 2: 7 คน คนคำแปลก 2 + คนไม่มีคำ · คนออกกลางเกมถูกตัดออก ✓');
 
         // รีคอนเนกต์: ต่อ socket ใหม่แล้วได้คำเดิมคืน
         const recon = g2in.find(p => p !== mw && p !== g2[0]);
@@ -284,25 +284,25 @@ function statsOf(id) {
         await speakRound(g2in, false);
         assert(last(g2in[0]).speakerOrder.length === 0, 'พูดครบแล้ว');
         await voteOut(g2in, mw.id);
-        await waitFor(() => last(mw).phase === 'mrwhite' && last(mw).self.canGuess, 4000, 'Mr. White ได้ทาย');
+        await waitFor(() => last(mw).phase === 'mrwhite' && last(mw).self.canGuess, 4000, 'คนไม่มีคำ ได้ทาย');
         const bystander = g2in.find(p => p !== mw);
         const steal = await ack(bystander.socket, 'undercover_mrWhiteGuess', { step: last(bystander).step, guess: 'x' });
-        assert(steal?.success === false, 'คนอื่นทายแทน Mr. White ไม่ได้');
+        assert(steal?.success === false, 'คนอื่นทายแทน คนไม่มีคำ ไม่ได้');
         const civWord = last(g2in.find(p => p !== mw && !last(p).self.isMrWhite)).self.word;
-        // หาคำพลเมืองจากคำที่คนส่วนใหญ่ได้
+        // หาคำของคนส่วนใหญ่จากคำที่คนส่วนใหญ่ได้
         const tally = {};
         g2in.forEach(p => { const w = last(p).self.word; if (w) tally[w] = (tally[w] || 0) + 1; });
         const majority = Object.keys(tally).sort((a, b) => tally[b] - tally[a])[0] || civWord;
         const guessRes = await ack(mw.socket, 'undercover_mrWhiteGuess', { step: last(mw).step, guess: '  ' + majority.toUpperCase() + ' ' });
-        assert(guessRes?.success, 'Mr. White ทายไม่ได้: ' + JSON.stringify(guessRes));
+        assert(guessRes?.success, 'คนไม่มีคำ ทายไม่ได้: ' + JSON.stringify(guessRes));
         await waitFor(() => last(g2in[0]).phase === 'finished', 3000, 'เกม 2 จบ');
-        assert(last(g2in[0]).winner.team === 'mrwhite' && last(g2in[0]).winner.winnerIds.join() === mw.id, 'Mr. White ทายถูกชนะคนเดียว');
+        assert(last(g2in[0]).winner.team === 'mrwhite' && last(g2in[0]).winner.winnerIds.join() === mw.id, 'คนไม่มีคำ ทายถูกชนะคนเดียว');
         await delay(700);
         const delta = id => { const a = statsOf(id) || {}; const b = before[id]; return { games: a.games - b.games, wins: a.wins - b.wins }; };
         assert(delta(leaver.id).games === 1 && delta(leaver.id).wins === 0, 'คนออกกลางเกมยังถูกนับเป็นแพ้: ' + JSON.stringify(delta(leaver.id)));
-        assert(delta(mw.id).games === 1 && delta(mw.id).wins === 1, 'Mr. White ได้ชนะ');
+        assert(delta(mw.id).games === 1 && delta(mw.id).wins === 1, 'คนไม่มีคำ ได้ชนะ');
         g2in.filter(p => p !== mw).forEach(p => assert(delta(p.id).games === 1 && delta(p.id).wins === 0, 'คนอื่นแพ้หมด (บันทึกครั้งเดียว)'));
-        console.log('8. โหวต Mr. White → ทายถูก (ไม่สนช่องว่าง/ตัวพิมพ์) → Mr. White ชนะ · คนออกนับแพ้ ✓');
+        console.log('8. โหวต คนไม่มีคำ → ทายถูก (ไม่สนช่องว่าง/ตัวพิมพ์) → คนไม่มีคำ ชนะ · คนออกนับแพ้ ✓');
 
         // ------------------------------------------------ game 3 (timeouts only)
         const g3 = [];
@@ -320,7 +320,7 @@ function statsOf(id) {
         const f3 = last(g3[0]);
         assert(f3.phase === 'finished', 'ไม่มีใครกดอะไรเลย เกมต้องจบเองได้ (phase=' + f3.phase + ')');
         ['reveal', 'clue', 'vote', 'elimination'].forEach(ph => assert(seen.has(ph), 'หมดเวลาต้องผ่านเฟส ' + ph));
-        assert(f3.winner.team === 'undercover', 'โต๊ะ AFK จบให้ฝ่ายแฝงรอด');
+        assert(f3.winner.team === 'undercover', 'โต๊ะ AFK จบให้ฝั่งคำแปลกรอด');
         console.log('9. โต๊ะ AFK: ทุกเฟสหมดเวลาเอง เกมจบไม่ค้าง ✓');
 
         assert(!/\[undercover\].*failed/.test(server.getLogs()), 'เซิร์ฟเวอร์ต้องไม่มี error ของโหมดนี้');

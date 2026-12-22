@@ -175,7 +175,7 @@ async function main() {
         // 1. คนที่ไม่ใช่ GM/หัวห้อง กดทายถูกไม่ได้ + มีเหตุผล
         bystander.socket.emit('wordFound');
         const denied = await waitFor(bystander.events, e => e.name === 'notAuthorized', 3000);
-        assert(denied && /ผู้ดำเนินเกม/.test(denied.payload.message), 'คนทั่วไปกด wordFound แล้วไม่มีข้อความบอกเหตุผล');
+        assert(denied && /คนตอบ/.test(denied.payload.message), 'คนทั่วไปกด wordFound แล้วไม่มีข้อความบอกเหตุผล');
         await delay(500);
         assert(!host.events.some(e => e.name === 'displayVote2'), 'คนทั่วไปกด wordFound แล้วเกมไปโหวต');
         results.push('wordFound: คนทั่วไปกดไม่ได้ + บอกเหตุผล');
@@ -220,7 +220,7 @@ async function main() {
             role: document.querySelector('#insRoleName').textContent,
             wordHidden: document.querySelector('#insRoleWord').hidden
         }));
-        assert(chip.role === citizen.role && chip.wordHidden, 'ปุ่มดูบทของพลเมืองผิด ' + JSON.stringify(chip));
+        assert(chip.role === 'คนทาย' && chip.wordHidden, 'ปุ่มดูบทของพลเมืองผิด ' + JSON.stringify(chip));
         results.push('refresh: แชท+คำตอบกลับมา, พลเมืองไม่เห็นคำลับ, ดูบทได้');
 
         let traitorPage = null;
@@ -386,7 +386,7 @@ async function main() {
             await delay(2100);
             host.socket.emit('resetGame');
             await delay(700);
-            becameGm = await citizenPage.evaluate(() => document.querySelector('#reset .role strong').textContent === 'ผู้ดำเนินเกม');
+            becameGm = await citizenPage.evaluate(() => document.querySelector('#reset .role strong').textContent === 'คนตอบ');
         }
         assert(becameGm, 'สุ่มหลายรอบแล้วพลเมืองไม่ได้เป็นผู้ดำเนินเกมสักที');
         await citizenPage.waitForSelector('#wordInput', { state: 'visible', timeout: 9000 });

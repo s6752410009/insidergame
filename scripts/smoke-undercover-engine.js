@@ -106,7 +106,7 @@ console.log(`✓ คู่คำ ${engine.WORD_PAIRS.length} คู่ ไม่
         if (pick.civilian === source.b) swapped += 1;
     }
     assert(seen.size === engine.WORD_PAIRS.length, 'ต้องวนครบทุกคู่');
-    assert(swapped > 20 && swapped < engine.WORD_PAIRS.length - 20, 'ต้องสลับว่าคำไหนเป็นคำพลเมืองแบบสุ่ม');
+    assert(swapped > 20 && swapped < engine.WORD_PAIRS.length - 20, 'ต้องสลับว่าคำไหนเป็นคำของคนส่วนใหญ่แบบสุ่ม');
     const again = engine.pickWordPair(room);
     assert(pairIds.has(again.id), 'ครบแล้วต้องวนใหม่ได้');
     console.log('✓ ไม่ซ้ำคู่คำในห้องเดียวจนครบ และสลับฝั่งคำ');
@@ -116,17 +116,17 @@ console.log(`✓ คู่คำ ${engine.WORD_PAIRS.length} คู่ ไม่
 for (let n = 3; n <= 10; n += 1) {
     const counts = engine.getRoleCounts(n, true);
     const wantUc = n >= 10 ? 3 : (n >= 7 ? 2 : 1);
-    assert(counts.undercover === wantUc, `${n} คน ต้องมีสายแฝง ${wantUc}`);
-    assert(counts.mrWhite === (n >= 5 ? 1 : 0), `${n} คน Mr. White ต้อง ${n >= 5 ? 1 : 0}`);
-    assert(engine.getRoleCounts(n, false).mrWhite === 0, 'ปิด Mr. White ต้องไม่มี');
+    assert(counts.undercover === wantUc, `${n} คน ต้องมีคนคำแปลก ${wantUc}`);
+    assert(counts.mrWhite === (n >= 5 ? 1 : 0), `${n} คน คนไม่มีคำ ต้อง ${n >= 5 ? 1 : 0}`);
+    assert(engine.getRoleCounts(n, false).mrWhite === 0, 'ปิด คนไม่มีคำ ต้องไม่มี');
     const room = started(n, { mrWhite: true });
-    assert(byRole(room, 'undercover').length === counts.undercover, 'จำนวนสายแฝงตอนแจกไม่ตรง');
-    assert(byRole(room, 'mrwhite').length === counts.mrWhite, 'จำนวน Mr. White ตอนแจกไม่ตรง');
+    assert(byRole(room, 'undercover').length === counts.undercover, 'จำนวนคนคำแปลกตอนแจกไม่ตรง');
+    assert(byRole(room, 'mrwhite').length === counts.mrWhite, 'จำนวน คนไม่มีคำ ตอนแจกไม่ตรง');
     const civWords = new Set(byRole(room, 'civilian').map(p => p.word));
     const ucWords = new Set(byRole(room, 'undercover').map(p => p.word));
-    assert(civWords.size === 1 && ucWords.size === 1, 'พลเมืองได้คำเดียวกันหมด สายแฝงได้คำเดียวกันหมด');
-    assert([...civWords][0] !== [...ucWords][0], 'คำพลเมืองกับสายแฝงต้องต่างกัน');
-    assert(byRole(room, 'mrwhite').every(p => p.word === null), 'Mr. White ต้องไม่มีคำ');
+    assert(civWords.size === 1 && ucWords.size === 1, 'คนคำเดียวกันได้คำเดียวกันหมด คนคำแปลกได้คำเดียวกันหมด');
+    assert([...civWords][0] !== [...ucWords][0], 'คำของคนส่วนใหญ่กับคนคำแปลกต้องต่างกัน');
+    assert(byRole(room, 'mrwhite').every(p => p.word === null), 'คนไม่มีคำ ต้องไม่มีคำ');
     assert(room.gameState.phase === 'reveal' && room.gameState.phaseEndsAt > Date.now(), 'เริ่มที่ช่วงดูคำพร้อมเวลา');
 }
 throwsWith(() => started(2), /3–10/, 'ต่ำกว่า 3 คนต้องเริ่มไม่ได้');
@@ -135,10 +135,10 @@ throwsWith(() => started(11), /3–10/, 'เกิน 10 คนต้องเ�
     const room = started(5, { offline: [4], mrWhite: true });
     assert(room.gameState.players.length === 4, 'แจกเฉพาะคนที่ออนไลน์');
     assert(!room.gameState.players.some(p => p.playerId === 'p4'), 'คนออฟไลน์ต้องไม่ได้บท');
-    assert(byRole(room, 'mrwhite').length === 0, '4 คนออนไลน์ Mr. White ต้องไม่มีแม้เปิดตั้งค่า');
+    assert(byRole(room, 'mrwhite').length === 0, '4 คนออนไลน์ คนไม่มีคำ ต้องไม่มีแม้เปิดตั้งค่า');
     throwsWith(() => started(5, { offline: [2, 3, 4] }), /3–10/, 'ออนไลน์ไม่ถึง 3 ต้องเริ่มไม่ได้');
 }
-console.log('✓ จำนวนบท / แจกเฉพาะคนออนไลน์ / คำพลเมือง-สายแฝง');
+console.log('✓ จำนวนบท / แจกเฉพาะคนออนไลน์ / คำของคนส่วนใหญ่-คนคำแปลก');
 
 // ---------------------------------------------------------------- clue-before-vote use cases
 {
@@ -191,7 +191,7 @@ function assertNoLeak(room, label) {
             if (viewer.role !== 'mrwhite' && viewer.alive) {
                 assert(view.self.role === null, `${label}: ผู้เล่นทั่วไปต้องไม่รู้ว่าตัวเองฝั่งไหน`);
             }
-            if (viewer.role === 'mrwhite') assert(view.self.isMrWhite === true, `${label}: Mr. White ต้องรู้ตัว`);
+            if (viewer.role === 'mrwhite') assert(view.self.isMrWhite === true, `${label}: คนไม่มีคำ ต้องรู้ตัว`);
             if (state.phase === 'vote') {
                 Object.entries(state.votes).forEach(([voterId, targetId]) => {
                     if (voterId === viewer.playerId) return;
@@ -229,15 +229,15 @@ function assertNoLeak(room, label) {
     speakAll(room);
     assert(room.gameState.phase === 'vote', 'ใบ้ครบต้องเข้าโหวต');
     voteOut(room, uc.playerId);
-    assert(room.gameState.phase === 'finished', 'โหวตสายแฝงคนเดียวออกต้องจบเกม');
-    assert(room.gameState.winner.team === 'civilians', 'พลเมืองต้องชนะ');
-    assert(room.gameState.winner.winnerIds.length === 4 && !room.gameState.winner.winnerIds.includes(uc.playerId), 'ผู้ชนะ = พลเมืองทุกคน');
+    assert(room.gameState.phase === 'finished', 'โหวตคนคำแปลกคนเดียวออกต้องจบเกม');
+    assert(room.gameState.winner.team === 'civilians', 'คนคำเดียวกันต้องชนะ');
+    assert(room.gameState.winner.winnerIds.length === 4 && !room.gameState.winner.winnerIds.includes(uc.playerId), 'ผู้ชนะ = คนคำเดียวกันทุกคน');
     const view = engine.buildClientState(room, 'p1');
     assert(view.pair && view.players.every(p => p.role && (p.word || p.role.id === 'mrwhite')), 'จบเกมต้องเปิดคำและบททุกคน');
-    console.log('✓ จบแบบพลเมืองชนะ');
+    console.log('✓ จบแบบคนคำเดียวกันชนะ');
 }
 
-// ---------------------------------------------------------------- ending: undercover wins (เหลือพลเมือง 1)
+// ---------------------------------------------------------------- ending: undercover wins (เหลือคนคำเดียวกัน 1)
 {
     const room = started(4);
     const uc = byRole(room, 'undercover')[0];
@@ -249,25 +249,25 @@ function assertNoLeak(room, label) {
         voteOut(room, civ.playerId);
         toNextRound(room);
     }
-    assert(room.gameState.winner.team === 'undercover', 'เหลือพลเมือง 1 คน สายแฝงต้องชนะ');
-    assert(alive(room).length === 2 && alive(room).some(p => p.playerId === uc.playerId), 'สายแฝงต้องรอดจนเหลือพลเมือง 1');
-    assert(room.gameState.winner.winnerIds.join() === uc.playerId, 'ผู้ชนะ = สายแฝง');
-    console.log('✓ จบแบบสายแฝงรอดจนเหลือพลเมือง 1 คน');
+    assert(room.gameState.winner.team === 'undercover', 'เหลือคนคำเดียวกัน 1 คน คนคำแปลกต้องชนะ');
+    assert(alive(room).length === 2 && alive(room).some(p => p.playerId === uc.playerId), 'คนคำแปลกต้องรอดจนเหลือคนคำเดียวกัน 1');
+    assert(room.gameState.winner.winnerIds.join() === uc.playerId, 'ผู้ชนะ = คนคำแปลก');
+    console.log('✓ จบแบบคนคำแปลกรอดจนเหลือคนคำเดียวกัน 1 คน');
 }
 
-// ---------------------------------------------------------------- Mr. White
+// ---------------------------------------------------------------- คนไม่มีคำ
 function gameWithMrWhiteVotedOut(guessCorrect) {
     const room = started(6, { mrWhite: true });
     const mw = byRole(room, 'mrwhite')[0];
     readyAll(room);
     speakAll(room);
     voteOut(room, mw.playerId);
-    assert(room.gameState.phase === 'mrwhite', 'โหวต Mr. White ออกต้องเข้าช่วงทายคำ');
+    assert(room.gameState.phase === 'mrwhite', 'โหวต คนไม่มีคำ ออกต้องเข้าช่วงทายคำ');
     const view = engine.buildClientState(room, mw.playerId);
-    assert(view.self.canGuess === true, 'Mr. White ต้องทายได้');
+    assert(view.self.canGuess === true, 'คนไม่มีคำ ต้องทายได้');
     assert(engine.buildClientState(room, 'p0').self.canGuess === (mw.playerId === 'p0'), 'คนอื่นทายไม่ได้');
     const other = room.gameState.players.find(p => p.playerId !== mw.playerId);
-    throwsWith(() => engine.submitMrWhiteGuess(room, other.playerId, 'x', S(room)), /Mr\. White/, 'คนอื่นทายแทนไม่ได้');
+    throwsWith(() => engine.submitMrWhiteGuess(room, other.playerId, 'x', S(room)), /คนไม่มีคำ/, 'คนอื่นทายแทนไม่ได้');
     throwsWith(() => engine.submitMrWhiteGuess(room, mw.playerId, '   ', S(room)), /พิมพ์คำ/, 'ทายคำว่างไม่ได้');
     const word = room.gameState.pair.civilian;
     const guess = guessCorrect ? `  ${word.split('').join('')} `.toUpperCase() : 'ไม่ใช่แน่นอน';
@@ -277,24 +277,24 @@ function gameWithMrWhiteVotedOut(guessCorrect) {
 {
     const { room, mw } = gameWithMrWhiteVotedOut(true);
     assert(room.gameState.phase === 'finished' && room.gameState.winner.team === 'mrwhite', 'ทายถูกต้องชนะทันที');
-    assert(room.gameState.winner.winnerIds.join() === mw.playerId, 'Mr. White ชนะคนเดียว');
+    assert(room.gameState.winner.winnerIds.join() === mw.playerId, 'คนไม่มีคำ ชนะคนเดียว');
     assert(room.gameState.mrWhiteGuess.correct === true, 'บันทึกว่าทายถูก');
 }
 {
     const { room } = gameWithMrWhiteVotedOut(false);
-    assert(room.gameState.phase === 'elimination', 'ทายผิดแล้วเกมเดินต่อ (สายแฝงยังอยู่)');
+    assert(room.gameState.phase === 'elimination', 'ทายผิดแล้วเกมเดินต่อ (คนคำแปลกยังอยู่)');
     assert(room.gameState.mrWhiteGuess.correct === false, 'บันทึกว่าทายผิด');
     throwsWith(() => engine.submitMrWhiteGuess(room, room.gameState.mrWhiteGuess.playerId, 'อีกที', S(room)), /ทายคำ/, 'ทายได้ครั้งเดียว');
 }
 {
-    // Mr. White ห้ามพูดคนแรก ทุกรอบ
+    // คนไม่มีคำ ห้ามพูดคนแรก ทุกรอบ
     for (let i = 0; i < 200; i += 1) {
         const room = started(6, { mrWhite: true });
         readyAll(room);
         const first = room.gameState.players.find(p => p.playerId === speaker(room));
-        assert(first.role !== 'mrwhite', 'Mr. White ห้ามเป็นคนพูดคนแรก');
+        assert(first.role !== 'mrwhite', 'คนไม่มีคำ ห้ามเป็นคนพูดคนแรก');
     }
-    console.log('✓ Mr. White: ทายถูกชนะ / ทายผิดเล่นต่อ / ไม่พูดคนแรก');
+    console.log('✓ คนไม่มีคำ: ทายถูกชนะ / ทายผิดเล่นต่อ / ไม่พูดคนแรก');
 }
 
 // คนเริ่มพูดวนทุกรอบ
@@ -342,7 +342,7 @@ function gameWithMrWhiteVotedOut(guessCorrect) {
     console.log('✓ เสมอ → ใบ้เพิ่ม → คนที่เหลือโหวตใหม่ → เสมออีก ไม่มีใครออก');
 }
 {
-    // เสมอ/ไม่มีใครโหวตติดกัน MAX_STALE_ROUNDS รอบ → ฝ่ายแฝงรอด (กันเกมไม่จบ)
+    // เสมอ/ไม่มีใครโหวตติดกัน MAX_STALE_ROUNDS รอบ → ฝั่งคำแปลกรอด (กันเกมไม่จบ)
     const room = started(5);
     readyAll(room);
     for (let r = 0; r < engine.MAX_STALE_ROUNDS && room.gameState.phase !== 'finished'; r += 1) {
@@ -350,7 +350,7 @@ function gameWithMrWhiteVotedOut(guessCorrect) {
         engine.autoResolvePhase(room, room.gameState.phaseEndsAt + 1);
         toNextRound(room);
     }
-    assert(room.gameState.phase === 'finished' && room.gameState.winner.team === 'undercover', 'โหวตไม่ลงหลายรอบต้องจบให้ฝ่ายแฝง');
+    assert(room.gameState.phase === 'finished' && room.gameState.winner.team === 'undercover', 'โหวตไม่ลงหลายรอบต้องจบให้ฝั่งคำแปลก');
     console.log('✓ โหวตไม่ลงติดกัน → จบเกม ไม่วนไม่รู้จบ');
 }
 
@@ -444,7 +444,7 @@ function gameWithMrWhiteVotedOut(guessCorrect) {
     engine.autoResolvePhase(room, t());
     assert(room.gameState.phase === 'mrwhite', 'หมดเวลาโหวต = นับเสียงที่มี คนไม่โหวต = งดออกเสียง');
     engine.autoResolvePhase(room, t());
-    assert(room.gameState.mrWhiteGuess.correct === false && room.gameState.phase === 'elimination', 'Mr. White หมดเวลาทาย = ทายผิด');
+    assert(room.gameState.mrWhiteGuess.correct === false && room.gameState.phase === 'elimination', 'คนไม่มีคำ หมดเวลาทาย = ทายผิด');
     engine.autoResolvePhase(room, t());
     assert(room.gameState.phase === 'clue' && room.gameState.round === 2, 'หน้าผลหมดเวลา = รอบถัดไป');
     console.log('✓ หมดเวลาทุกเฟส resolve เองได้');
@@ -460,16 +460,16 @@ function gameWithMrWhiteVotedOut(guessCorrect) {
     const leaver = (room.gameState.players || []).find(p => p.playerId === sp);
     const undercoverLeft = (room.gameState.players || []).filter(p => p.playerId !== sp && p.alive !== false && !p.left && p.role !== 'civilian').length;
     if (leaver && leaver.role !== 'civilian' && undercoverLeft === 0) {
-        // คนที่ออกเป็นฝ่ายแฝงคนสุดท้าย — ถูกกติกาแล้วที่เกมจบให้พลเมืองชนะทันที (บทสุ่ม เคสนี้โผล่เป็นบางรอบ)
+        // คนที่ออกเป็นฝั่งคำแปลกคนสุดท้าย — ถูกกติกาแล้วที่เกมจบให้คนคำเดียวกันชนะทันที (บทสุ่ม เคสนี้โผล่เป็นบางรอบ)
         assert(room.gameState.phase === 'finished' && room.gameState.winner && room.gameState.winner.team === 'civilians',
-            'ฝ่ายแฝงคนสุดท้ายออก = พลเมืองชนะ');
+            'ฝั่งคำแปลกคนสุดท้ายออก = คนคำเดียวกันชนะ');
     } else {
         assert(speaker(room) !== sp && room.gameState.phase === 'clue', 'คนพูดออก = ข้ามไปคนถัดไป');
     }
     const uc = byRole(room, 'undercover')[0];
     if (uc.alive) {
         engine.handlePlayerLeft(room, uc.playerId);
-        assert(room.gameState.phase === 'finished' && room.gameState.winner.team === 'civilians', 'สายแฝงคนเดียวออก = พลเมืองชนะ จบสะอาด');
+        assert(room.gameState.phase === 'finished' && room.gameState.winner.team === 'civilians', 'คนคำแปลกคนเดียวออก = คนคำเดียวกันชนะ จบสะอาด');
         const scoring = engine.getScoringPlayers(room).map(p => p.playerId);
         assert(scoring.includes(uc.playerId), 'คนที่ออกกลางเกมยังนับสถิติ');
     }
@@ -521,17 +521,17 @@ function gameWithMrWhiteVotedOut(guessCorrect) {
     engine.handlePlayerLeft(room, civs[0].playerId);
     assert(room.gameState.phase !== 'finished', 'เหลือ 3 คนยังเล่นต่อ');
     engine.handlePlayerLeft(room, civs[1].playerId);
-    assert(room.gameState.phase === 'finished' && room.gameState.winner.team === 'undercover', 'เหลือ 2 คน (มีสายแฝง) = ฝ่ายแฝงชนะ');
+    assert(room.gameState.phase === 'finished' && room.gameState.winner.team === 'undercover', 'เหลือ 2 คน (มีคนคำแปลก) = ฝั่งคำแปลกชนะ');
 }
 {
-    // Mr. White ออกระหว่างทาย = ทายผิด เกมเดินต่อ
+    // คนไม่มีคำ ออกระหว่างทาย = ทายผิด เกมเดินต่อ
     const room = started(7, { mrWhite: true });
     const mw = byRole(room, 'mrwhite')[0];
     readyAll(room);
     speakAll(room);
     voteOut(room, mw.playerId);
     engine.handlePlayerLeft(room, mw.playerId);
-    assert(room.gameState.phase === 'elimination' && room.gameState.mrWhiteGuess.correct === false, 'Mr. White ออกตอนทาย = ถือว่าทายผิด');
+    assert(room.gameState.phase === 'elimination' && room.gameState.mrWhiteGuess.correct === false, 'คนไม่มีคำ ออกตอนทาย = ถือว่าทายผิด');
 }
 {
     // คนออกตอนโหวตซ้ำ เหลือผู้เข้าชิงคนเดียว → สรุปผลได้
@@ -588,7 +588,7 @@ function gameWithMrWhiteVotedOut(guessCorrect) {
         voteOut(room, mw.playerId);
         engine.submitMrWhiteGuess(room, mw.playerId, 'ผิดแน่ ๆ', S(room));
     }
-    assert(room.gameState.winner?.team === 'civilians', 'ต้องจบแบบพลเมืองชนะ');
+    assert(room.gameState.winner?.team === 'civilians', 'ต้องจบแบบคนคำเดียวกันชนะ');
     // จำลอง finalize ของ app.js: statsRecordedAt กันบันทึกซ้ำ
     let recorded = 0;
     const finalize = () => {
@@ -605,9 +605,9 @@ function gameWithMrWhiteVotedOut(guessCorrect) {
     const civStat = statsManager.getStats(civ.playerId);
     const ucStat = statsManager.getStats(uc.playerId);
     const mwStat = statsManager.getStats(mw.playerId);
-    assert(civStat.modeStats.undercover.games === 1 && civStat.modeStats.undercover.wins === 1, 'พลเมืองได้ชนะ 1');
-    assert(ucStat.modeStats.undercover.losses === 1 && mwStat.modeStats.undercover.losses === 1, 'ฝ่ายแฝงแพ้ 1');
-    assert(civStat.gameHistory[0].mode === 'undercover' && civStat.gameHistory[0].role === 'พลเมือง', 'ประวัติเกมบันทึกบท');
+    assert(civStat.modeStats.undercover.games === 1 && civStat.modeStats.undercover.wins === 1, 'คนคำเดียวกันได้ชนะ 1');
+    assert(ucStat.modeStats.undercover.losses === 1 && mwStat.modeStats.undercover.losses === 1, 'ฝั่งคำแปลกแพ้ 1');
+    assert(civStat.gameHistory[0].mode === 'undercover' && civStat.gameHistory[0].role === 'คนคำเดียวกัน', 'ประวัติเกมบันทึกบท');
     console.log(`✓ สถิติบันทึกครั้งเดียว แยกชนะ/แพ้ตามฝั่ง (data: ${DATA_DIR})`);
 }
 
@@ -671,16 +671,16 @@ function gameWithMrWhiteVotedOut(guessCorrect) {
             const aliveNow = s.players.filter(p => p.alive);
             const side = aliveNow.filter(p => p.role !== 'civilian').length;
             if (s.phase !== 'finished') {
-                assert(side >= 1 || s.phase === 'mrwhite', 'ฝ่ายแฝงหมดแล้วเกมต้องจบ (ยกเว้นรอ Mr. White ทาย)');
+                assert(side >= 1 || s.phase === 'mrwhite', 'ฝั่งคำแปลกหมดแล้วเกมต้องจบ (ยกเว้นรอ คนไม่มีคำ ทาย)');
                 assert(aliveNow.length >= 2, 'เหลือน้อยกว่า 2 คนเกมต้องจบ');
-                if (s.phase !== 'mrwhite') assert(aliveNow.length - side >= 2, 'เหลือพลเมือง 1 คนเกมต้องจบ');
+                if (s.phase !== 'mrwhite') assert(aliveNow.length - side >= 2, 'เหลือคนคำเดียวกัน 1 คนเกมต้องจบ');
                 assert(s.phaseEndsAt, 'ทุกเฟสต้องมีเวลาหมด (กันค้าง)');
             }
             if (s.phase === 'clue') {
                 const sp = players.find(p => p.playerId === speaker(room));
                 assert(sp && sp.alive, 'คนพูดต้องยังรอด');
                 assert(s.speakerOrder.length && players.find(p => p.playerId === s.speakerOrder[0]).role !== 'mrwhite' || roster.every(r => r.role === 'mrwhite' || !players.find(p => p.playerId === r.id)?.alive),
-                    'Mr. White ห้ามพูดคนแรก');
+                    'คนไม่มีคำ ห้ามพูดคนแรก');
             }
             if (s.phase === 'vote') {
                 Object.entries(s.votes).forEach(([voter, target]) => assert(voter !== target, 'ห้ามมีโหวตตัวเอง'));
@@ -692,9 +692,9 @@ function gameWithMrWhiteVotedOut(guessCorrect) {
         endings[w.team] += 1;
         assert(w.winnerIds.length > 0, 'ต้องมีผู้ชนะอย่างน้อย 1 คน');
         const winnerRoles = w.winnerIds.map(id => roster.find(r => r.id === id).role);
-        if (w.team === 'civilians') assert(winnerRoles.every(r => r === 'civilian'), 'ผู้ชนะฝั่งพลเมืองต้องเป็นพลเมือง');
-        if (w.team === 'undercover') assert(winnerRoles.every(r => r !== 'civilian'), 'ผู้ชนะฝั่งแฝงต้องไม่ใช่พลเมือง');
-        if (w.team === 'mrwhite') assert(winnerRoles.join() === 'mrwhite', 'Mr. White ชนะคนเดียว');
+        if (w.team === 'civilians') assert(winnerRoles.every(r => r === 'civilian'), 'ผู้ชนะฝั่งคนคำเดียวกันต้องเป็นคนคำเดียวกัน');
+        if (w.team === 'undercover') assert(winnerRoles.every(r => r !== 'civilian'), 'ผู้ชนะฝั่งแฝงต้องไม่ใช่คนคำเดียวกัน');
+        if (w.team === 'mrwhite') assert(winnerRoles.join() === 'mrwhite', 'คนไม่มีคำ ชนะคนเดียว');
         roster.forEach(r => {
             const want = w.winnerIds.includes(r.id) ? engine.ROLE_POINTS[r.role] : 0;
             assert(room.gameState.points[r.id] === want, `แต้ม ${r.role} ไม่ตรง`);

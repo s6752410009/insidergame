@@ -81,7 +81,7 @@ const IGNORE = /favicon|manifest|service-worker|autoplay|play\(\) failed|AudioCo
             sockets.push(socket);
         }
         await delay(500);
-        // ปิด Mr. White ให้บทง่าย: สายแฝง 1 + พลเมือง 5 → พลเมือง 2 คนออก เกมยังเดินต่อ
+        // ปิด คนไม่มีคำ ให้บทง่าย: คนคำแปลก 1 + คนคำเดียวกัน 5 → คนคำเดียวกัน 2 คนออก เกมยังเดินต่อ
         const created = await ack(bots[0].socket, 'createRoom', { playerId: bots[0].id, name: 'ทดสอบปุ่มออก', gameMode: 'undercover', maxPlayers: 10, undercoverMrWhite: false });
         assert(created?.success, 'createRoom failed');
         const roomId = created.roomId;
@@ -98,7 +98,7 @@ const IGNORE = /favicon|manifest|service-worker|autoplay|play\(\) failed|AudioCo
         const isCiv = b => words.filter(w => w === view(b).self.word).length > 1;
         const host = bots[0];
         const [A, B] = bots.filter(b => b !== host && isCiv(b));
-        assert(A && B, 'ต้องมีพลเมืองที่ไม่ใช่หัวห้อง 2 คน');
+        assert(A && B, 'ต้องมีคนคำเดียวกันที่ไม่ใช่หัวห้อง 2 คน');
 
         const pages = {};
         for (const p of [A, B]) {
@@ -200,8 +200,8 @@ const IGNORE = /favicon|manifest|service-worker|autoplay|play\(\) failed|AudioCo
             assert(res?.success, 'โหวตไม่ได้ ' + JSON.stringify(res));
         }
         await waitFor(() => hostView().phase === 'finished' || hostView().phase === 'elimination', 4000, 'เปิดผลโหวต');
-        assert(hostView().phase === 'finished' && hostView().winner.team === 'civilians', 'โหวตสายแฝงออก → พลเมืองชนะ (เกมจบปกติ)');
-        assert(hostView().winner.winnerIds.includes(A.id), 'คนที่ออกยังนับผลตามฝั่ง (พลเมือง)');
+        assert(hostView().phase === 'finished' && hostView().winner.team === 'civilians', 'โหวตคนคำแปลกออก → คนคำเดียวกันชนะ (เกมจบปกติ)');
+        assert(hostView().winner.winnerIds.includes(A.id), 'คนที่ออกยังนับผลตามฝั่ง (คนคำเดียวกัน)');
         console.log('2. ออกตอนโหวต → /rooms · ที่เหลือโหวตครบแล้วเปิดผลได้ทันที ✓');
 
         // ---------- รอ 15 วิ ต้องไม่ถูกดึงกลับ

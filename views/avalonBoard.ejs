@@ -346,6 +346,23 @@
     .av-quest-token { width: 70px; }
   }
 
+  /* ใครใกล้ชนะ · หน้าคนในทีม · จอรอ */
+  .av-score { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-family: var(--display); }
+  .av-score span { display: inline-flex; align-items: center; gap: 6px; }
+  .av-score b { font-size: 1rem; }
+  .av-score i { width: 20px; height: 20px; border-radius: 50%; border: 2px solid currentColor; opacity: 0.45; }
+  .av-score i.is-on { background: currentColor; opacity: 1; }
+  .av-score .is-good { color: var(--av-good); }
+  .av-score .is-evil { color: var(--av-evil); }
+  .av-score em { font-style: normal; font-size: 0.86rem; color: var(--av-soft); }
+  .av-faces { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 10px 14px; margin: 10px 0; }
+  .av-face { display: grid; justify-items: center; gap: 3px; width: 84px; }
+  .av-face b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.92rem; }
+  .av-face small { font-size: 0.8rem; color: var(--av-gold); }
+  .av-wait { margin: auto; display: grid; justify-items: center; gap: 10px; text-align: center; }
+  .av-wait h2 { font-size: 1.2rem; margin: 0; }
+  .av-wait p { margin: 0; color: var(--av-soft); font-size: 1rem; }
+
   /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง =====
      แถบบนแถวเดียว (ปุ่ม 44px + แชท) · แถบ "ตอนนี้" · กระดานภารกิจ+โต๊ะแบบกะทัดรัด · แผงทำงานกินพื้นที่ที่เหลือ ปุ่มหลักติดล่าง
      สรุปภารกิจ/บันทึกเกม = แผ่นเลื่อนขึ้นจากล่าง (ปุ่ม 📜) · ช่วงดูบท: การ์ดบทเต็มพื้นที่ */
@@ -373,7 +390,10 @@
     .av-quest-label { font-size: 0.66rem; }
     .av-rejects { margin-top: 4px; font-size: 0.74rem; }
     .av-pip { width: 11px; height: 11px; }
-    .av-lastline { display: none; }
+    .av-lastline, .av-rolesline, .av-rejects.is-zero { display: none; }
+    .av-choice { font-size: 1.1rem; }
+    .av-choice-note { font-size: 0.85rem; }
+    .av-role-blurb { font-size: 1rem !important; }
     .av-rolesline { margin-top: 2px; font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
     /* โต๊ะ: 5 คอลัมน์ ที่นั่งเตี้ย แตะได้ ≥44px */
     .av-seats { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
@@ -395,7 +415,9 @@
     /* ช่วงเลือกคน (หัวหน้า/มือสังหาร/ทะเลสาบ): ปุ่มชื่อเต็มอยู่ติดปุ่มยืนยันแทนที่นั่งบนโต๊ะ — ไม่ซ้ำกันสองที่ */
     .av:has(#avAction .av-pickgrid) .av-seats { display: none; }
     .av-pickgrid { gap: 6px; margin: 6px 0; }
-    .av-pick { min-height: 46px; padding: 4px 10px; }
+    .av-pick { min-height: 52px; padding: 4px 8px; position: relative; gap: 8px; }
+    .av-pick .av-pick-mark { position: absolute; left: 30px; bottom: 4px; width: 20px; height: 20px; font-size: 0.75rem; }
+    .av-pick[aria-pressed="false"] .av-pick-mark { display: none; }
     .av-hint { margin-top: auto; padding-top: 6px; }
     #avTeamBtn, #avStabBtn, #avLadyBtn { margin-top: 6px !important; }
     #avStabBtn, #avLadyBtn { margin-top: auto !important; }
@@ -456,9 +478,10 @@
   </section>
 
   <section class="av-board" aria-label="กระดานภารกิจ">
+    <div id="avScore" class="av-score" role="img"></div>
     <div id="avTrack" class="av-track"></div>
     <div class="av-rejects">
-      <span>คัดค้านติดกัน</span>
+      <span>ทีมไม่ผ่านติดกัน</span>
       <span id="avPips" class="av-pips" aria-hidden="true"></span>
       <span id="avRejectText"></span>
     </div>
@@ -558,12 +581,12 @@ $(function() {
   const ART = function(key) { return (S && S.art && S.art[key]) || ''; };
 
   const PHASE_LABEL = {
-    night: '🌙 กลางคืน · ดูบท',
-    team: '👑 เลือกทีม',
-    vote: '🗳 โหวตทีม',
-    quest: '⚔️ ออกภารกิจ',
-    assassin: '🗡 ลอบสังหาร',
-    lady: '🌊 นางแห่งทะเลสาบ',
+    night: '🌙 ดูว่าคุณเป็นใคร',
+    team: '1 👑 เลือกทีม',
+    vote: '2 🗳 โหวต',
+    quest: '3 ⚔️ ทำภารกิจ',
+    assassin: '🗡 หาเมอร์ลิน',
+    lady: '🔍 แว่นส่องฝ่าย',
     finished: '🏁 จบเกม'
   };
 
@@ -596,25 +619,25 @@ $(function() {
       case 'night':
         return self.ready
           ? { text: 'พร้อมแล้ว — รอคนอื่น (' + (S.readyCount || 0) + '/' + S.players.filter(function(p) { return !p.left; }).length + ')', mine: false }
-          : { text: 'แตะการ์ดดูบทของคุณเงียบ ๆ แล้วกดพร้อม', mine: true };
+          : { text: 'แตะการ์ด ดูว่าคุณเป็นใคร', mine: true };
       case 'team':
         return self.canPickTeam
-          ? { text: 'คุณเป็นหัวหน้า — เลือก ' + q.size + ' คนออกภารกิจ ' + q.number, mine: true }
-          : { text: leader + ' กำลังเลือกทีม ' + q.size + ' คน — ช่วยกันเสนอได้', mine: false };
+          ? { text: 'คุณเป็นหัวหน้า: เลือก ' + q.size + ' คน', mine: true }
+          : { text: leader + ' กำลังเลือก ' + q.size + ' คน', mine: false };
       case 'vote':
         return self.canVote
-          ? { text: 'โหวตทีมของ ' + nameOf(S.proposal && S.proposal.leaderId) + ' — เห็นด้วยหรือคัดค้าน', mine: true }
+          ? { text: 'ให้ทีมนี้ไปทำภารกิจไหม?', mine: true }
           : { text: 'โหวตแล้ว — รออีก ' + Math.max(0, S.players.filter(function(p) { return !p.left; }).length - (S.votedCount || 0)) + ' คน', mine: false };
       case 'quest':
-        if (self.canPlayQuest) return { text: 'คุณอยู่ในทีม — ลงการ์ดภารกิจแบบลับ', mine: true };
-        return { text: 'ทีมกำลังออกภารกิจ ' + q.number + ' (' + (S.questPlayedCount || 0) + '/' + q.size + ' ลงแล้ว)', mine: false };
+        if (self.canPlayQuest) return { text: 'เลือกการ์ดลับ 1 ใบ', mine: true };
+        return { text: 'ทีมกำลังทำภารกิจ ' + q.number + ' (' + (S.questPlayedCount || 0) + '/' + q.size + ' ลงแล้ว)', mine: false };
       case 'lady':
-        if (self.canUseLady) return { text: 'คุณถือนางแห่งทะเลสาบ — เลือกส่องฝ่ายของ 1 คน', mine: true };
-        return { text: nameOf(S.lady && S.lady.holderId) + ' กำลังใช้นางแห่งทะเลสาบส่องใครสักคน', mine: false };
+        if (self.canUseLady) return { text: 'คุณถือแว่นส่องฝ่าย — เลือกส่องฝ่ายของ 1 คน', mine: true };
+        return { text: nameOf(S.lady && S.lady.holderId) + ' กำลังใช้แว่นส่องฝ่ายส่องใครสักคน', mine: false };
       case 'assassin':
-        if (self.canAssassinate) return { text: 'คุณคือมือสังหาร — แทงคนที่คิดว่าเป็นเมอร์ลิน', mine: true };
+        if (self.canAssassinate) return { text: 'ใครคือเมอร์ลิน? เลือก 1 คน', mine: true };
         if (self.team === 'evil') return { text: 'ช่วย ' + nameOf(S.assassinId) + ' เดาว่าใครคือเมอร์ลิน', mine: false };
-        return { text: nameOf(S.assassinId) + ' (มือสังหาร) กำลังเล็ง — ทำหน้านิ่งไว้', mine: false };
+        return { text: nameOf(S.assassinId) + ' กำลังหาเมอร์ลิน ทำหน้านิ่งไว้', mine: false };
       case 'finished':
         if (S.winner && S.winner.abandoned) return { text: 'เกมถูกยกเลิก — ผู้เล่นไม่พอ', mine: false };
         return { text: (S.winner && S.winner.team === 'good' ? 'ฝ่ายดีชนะ!' : 'ฝ่ายร้ายชนะ!'), mine: false };
@@ -671,15 +694,22 @@ $(function() {
       const current = S.phase !== 'finished' && S.phase !== 'assassin' && i === S.questIndex && !q.result;
       const cls = 'av-quest' + (current ? ' is-current' : '') + (q.result ? ' is-done' : '');
       const img = q.result === 'success' ? '<img src="' + esc(ART('tokenSuccess')) + '" alt="">' : (q.result === 'fail' ? '<img src="' + esc(ART('tokenFail')) + '" alt="">' : '');
-      const label = q.result === 'success' ? 'สำเร็จ' : (q.result === 'fail' ? 'ล้มเหลว' : (current ? 'ตอนนี้' : 'ภารกิจ ' + q.number));
+      const label = q.result === 'success' ? 'สำเร็จ' : (q.result === 'fail' ? 'พัง' : (current ? 'ตอนนี้' : 'รอบ ' + q.number));
       return '<div class="' + cls + '" aria-label="ภารกิจ ' + q.number + ' ใช้ ' + q.size + ' คน ' + (q.result ? label : '') + '">' +
         '<div class="av-quest-token">' + img + '<span class="av-quest-size">' + q.size + '</span><span class="av-quest-unit">คน</span>' +
-        (q.failsNeeded > 1 && !q.result ? '<span class="av-two-fail" title="ต้องมีการ์ดล้ม 2 ใบถึงจะล้ม">ล้ม 2</span>' : '') +
-        (q.result === 'fail' && q.failCount ? '<span class="av-fail-count" title="การ์ดล้ม">' + q.failCount + '</span>' : '') +
+        (q.failsNeeded > 1 && !q.result ? '<span class="av-two-fail" title="ต้องมีการ์ดทำพัง 2 ใบ ภารกิจถึงจะพัง">พัง 2</span>' : '') +
+        (q.result === 'fail' && q.failCount ? '<span class="av-fail-count" title="การ์ดทำพัง">' + q.failCount + '</span>' : '') +
         '</div><span class="av-quest-label">' + label + '</span></div>';
     }).join(''));
 
+    // ใครใกล้ชนะ: ครบ 3 ก่อนชนะ — เห็นเป้าหมายของทั้งสองฝ่ายตลอดเกม
+    const okN = Number(S.successCount || 0);
+    const badN = Number(S.failCount || 0);
+    const dots = function(k) { return [0, 1, 2].map(function(i) { return '<i class="' + (i < k ? 'is-on' : '') + '"></i>'; }).join(''); };
+    $('#avScore').attr('aria-label', 'ฝ่ายดีทำสำเร็จ ' + okN + ' จาก 3 · ฝ่ายร้ายทำพัง ' + badN + ' จาก 3')
+      .html('<span class="is-good"><b>ดี</b>' + dots(okN) + '</span><em>ครบ 3 ชนะ</em><span class="is-evil">' + dots(badN) + '<b>ร้าย</b></span>');
     const n = Number(S.rejectCount || 0);
+    $('.av-rejects').toggleClass('is-zero', n === 0);
     const max = Number(S.maxRejects || 5);
     $('#avPips').html(Array.from({ length: max }, function(_, i) {
       return '<span class="av-pip' + (i < n ? ' is-on' : '') + (i === max - 1 ? ' is-last' : '') + '"></span>';
@@ -688,8 +718,8 @@ $(function() {
 
     const tc = S.teamCounts;
     const specials = (S.rolesInPlay || []).filter(function(r) { return r.id !== 'loyal' && r.id !== 'minion'; }).map(function(r) { return r.thaiName; });
-    $('#avRolesLine').text(tc ? 'ฝ่ายดี ' + tc.good + ' · ฝ่ายร้าย ' + tc.evil + (specials.length ? ' · บทพิเศษ: ' + specials.join(', ') : '') +
-      (S.lady ? ' · 🌊 นางแห่งทะเลสาบ (หลังภารกิจ 2–4)' : '') : '');
+    $('#avRolesLine').text(tc ? 'ฝ่ายดี ' + tc.good + ' · ฝ่ายร้าย ' + tc.evil + (specials.length ? ' · ' + specials.join(', ') : '') +
+      (S.lady ? ' · 🔍 แว่นส่องฝ่าย (หลังภารกิจ 2–4)' : '') : '');
     renderRecap();
 
     const lv = S.lastVote;
@@ -709,8 +739,8 @@ $(function() {
       const ok = q.result === 'success';
       const team = (q.teamIds || []).map(nameOf).join(', ');
       const verdict = ok
-        ? 'สำเร็จ' + (q.failCount ? ' (มีการ์ดล้ม ' + q.failCount + ')' : '')
-        : 'ล้ม · การ์ดล้ม ' + q.failCount + ' ใบ';
+        ? 'สำเร็จ' + (q.failCount ? ' (มีการ์ดทำพัง ' + q.failCount + ')' : '')
+        : 'พัง · การ์ดทำพัง ' + q.failCount + ' ใบ';
       return '<li class="' + (ok ? 'is-success' : 'is-fail') + '"><b>' + (ok ? '✓' : '✕') + ' ภารกิจ ' + q.number + '</b>' +
         '<span>' + esc(verdict) + (q.leaderId ? ' · หัวหน้า ' + esc(nameOf(q.leaderId)) : '') + '<br>ทีม: ' + esc(team || '-') + '</span></li>';
     }).join(''));
@@ -760,7 +790,7 @@ $(function() {
       else if (mode === 'stab' && disabled && !p.isSelf && p.known === 'evil') tag = 'พวกเดียวกัน';
       else if (mode === 'lady' && disabled && !p.isSelf && p.ladyUsed) tag = 'เคยถือแล้ว';
       else if (!finished && p.ladySeen) tag = 'ส่องแล้ว: ' + (p.ladySeen === 'good' ? 'ฝ่ายดี' : 'ฝ่ายร้าย');
-      else if (!finished && p.isLadyHolder && (S.phase === 'lady' || p.isSelf)) tag = 'ถือทะเลสาบ';
+      else if (!finished && p.isLadyHolder && (S.phase === 'lady' || p.isSelf)) tag = 'ถือแว่นส่อง';
       else if (finished && p.role) tag = p.role.thaiName;
       else if (S.phase === 'assassin' && p.isAssassin) tag = '🗡 มือสังหาร';
       else if (p.onTeam) tag = S.phase === 'quest' ? (p.hasPlayed ? 'ลงการ์ดแล้ว' : 'ในทีม') : 'ถูกเสนอ';
@@ -774,13 +804,13 @@ $(function() {
       } else if (S.phase === 'night' && p.ready && !p.left) {
         badge = '<span class="av-seat-check" aria-label="พร้อม">✓</span>';
       } else if (showVotes && p.lastVote) {
-        badge = '<span class="av-seat-badge"><img src="' + esc(ART(p.lastVote === 'approve' ? 'approve' : 'reject')) + '" alt="' + (p.lastVote === 'approve' ? 'เห็นด้วย' : 'คัดค้าน') + '"></span>';
+        badge = '<span class="av-seat-badge"><img src="' + esc(ART(p.lastVote === 'approve' ? 'approve' : 'reject')) + '" alt="' + (p.lastVote === 'approve' ? 'ให้ไป' : 'ไม่ให้ไป') + '"></span>';
       }
 
       const inner =
         (p.isLeader ? '<img class="av-seat-crown" src="' + esc(ART('crown')) + '" alt="หัวหน้า">' : '') +
         '<span class="av-seat-dot' + (p.online ? ' is-on' : '') + '" title="' + (p.online ? 'ออนไลน์' : 'ออฟไลน์') + '"></span>' +
-        (p.isLadyHolder ? '<span class="av-seat-lady" title="ถือนางแห่งทะเลสาบ" aria-label="ถือนางแห่งทะเลสาบ">🌊</span>' : '') +
+        (p.isLadyHolder ? '<span class="av-seat-lady" title="ถือแว่นส่องฝ่าย" aria-label="ถือแว่นส่องฝ่าย">🔍</span>' : '') +
         badge +
         (finished && p.role
           ? '<img class="av-seat-role" src="' + esc(p.role.image) + '" alt="' + esc(p.role.thaiName) + '">'
@@ -836,19 +866,19 @@ $(function() {
       title = 'พวกเดียวกันของคุณ';
       if (inPlay.indexOf('oberon') >= 0) extra = 'มีโอเบรอนซ่อนอยู่ — เขาเป็นฝ่ายร้ายแต่คุณไม่รู้ว่าเป็นใคร';
     } else if (self.role.id === 'oberon') {
-      empty = 'คุณไม่รู้จักพวกเดียวกัน และพวกเขาก็ไม่รู้จักคุณ — ลงการ์ดล้มให้ถูกจังหวะ';
+      empty = 'คุณไม่รู้จักพวกเดียวกัน และพวกเขาก็ไม่รู้จักคุณ — ลงการ์ดทำพังให้ถูกจังหวะ';
     }
     const pills = list.map(function(k) {
       const cls = k.tag === 'merlin' ? 'is-merlin' : 'is-evil';
       return '<span class="av-name-pill ' + cls + '">' + esc(k.name) + '</span>';
     }).join('');
     const lady = (self.ladyResults || []).map(function(r) {
-      return '<span class="av-name-pill ' + (r.team === 'good' ? 'is-merlin' : 'is-evil') + '">🌊 ' + esc(r.name) + ' · ' + (r.team === 'good' ? 'ฝ่ายดี' : 'ฝ่ายร้าย') + '</span>';
+      return '<span class="av-name-pill ' + (r.team === 'good' ? 'is-merlin' : 'is-evil') + '">🔍 ' + esc(r.name) + ' · ' + (r.team === 'good' ? 'ฝ่ายดี' : 'ฝ่ายร้าย') + '</span>';
     }).join('');
     return '<p class="av-know-title">' + esc(title) + '</p>' +
       (pills ? '<div class="av-team-list">' + pills + '</div>' : '<p class="av-muted">' + esc(empty) + '</p>') +
       (extra ? '<p class="av-muted" style="margin-top:6px;">' + esc(extra) + '</p>' : '') +
-      (lady ? '<p class="av-know-title" style="margin-top:10px;">นางแห่งทะเลสาบที่คุณส่อง</p><div class="av-team-list">' + lady + '</div>' : '');
+      (lady ? '<p class="av-know-title" style="margin-top:10px;">แว่นส่องฝ่ายที่คุณส่อง</p><div class="av-team-list">' + lady + '</div>' : '');
   }
 
   function roleRibbon(self) {
@@ -876,6 +906,14 @@ $(function() {
       '</div></div>';
   }
 
+  // ทีมเป็นรูปหน้า ไม่ใช่ป้ายชื่อเล็ก ๆ — มองปราดเดียวรู้ว่าใครไป
+  function teamFacesHtml(ids) {
+    return '<div class="av-faces">' + ids.map(function(id) {
+      const p = player(id) || { name: '-' };
+      return '<span class="av-face">' + avatarHtml(p, 52) + '<b>' + esc(p.name) + '</b>' + (p.isSelf ? '<small>คุณ</small>' : '') + '</span>';
+    }).join('') + '</div>';
+  }
+
   /* ------------------------------------------------------------ action panel */
   // ปุ่มชื่ออยู่แผงเดียวกับปุ่มยืนยัน — บนมือถือไม่ต้องเลื่อนขึ้นไปแตะโต๊ะแล้วเลื่อนลงมากดส่ง
   function pickGridHtml(ids, opts) {
@@ -884,7 +922,7 @@ $(function() {
       const on = opts.isOn(id);
       const off = !on && opts.isOff(id);
       return '<button type="button" class="av-pick' + (opts.stab ? ' is-stab' : '') + '" data-pick="' + esc(id) + '" aria-pressed="' + on + '"' + (off ? ' disabled' : '') + '>' +
-        '<span class="av-pick-mark" aria-hidden="true">' + (on ? (opts.stab ? '🗡' : '✓') : '') + '</span>' +
+        avatarHtml(p, 34) + '<span class="av-pick-mark" aria-hidden="true">' + (on ? (opts.stab ? '🗡' : '✓') : '') + '</span>' +
         '<span>' + esc(p.name) + (p.isSelf ? ' (คุณ)' : '') + '</span></button>';
     }).join('') + '</div>';
   }
@@ -906,7 +944,7 @@ $(function() {
     if (S.phase === 'night' && (!self.role || self.left)) {
       html = '<h2>กลางคืน</h2><p class="av-muted">ผู้เล่นกำลังดูบทลับของตัวเอง — รอให้ทุกคนพร้อม</p>';
     } else if (S.phase === 'night') {
-      html = (self.ready ? '<h2>บทของคุณ</h2>' : '<h2 class="av-prompt">ตาคุณ: แตะการ์ดดูบทลับ แล้วกดพร้อม</h2>') + roleBlockHtml({ open: roleOpen, deal: !roleSeen }) +
+      html = (self.ready ? '<h2>บทของคุณ</h2>' : '<h2 class="av-prompt">แตะการ์ด ดูว่าคุณเป็นใคร</h2>') + roleBlockHtml({ open: roleOpen, deal: !roleSeen }) +
         '<div class="av-stack" style="margin-top:16px;">' +
         (self.ready
           ? '<p class="av-muted" style="text-align:center;">พร้อมแล้ว · รอคนอื่น ' + (S.readyCount || 0) + '/' + S.players.filter(function(p) { return !p.left; }).length + '</p>'
@@ -916,9 +954,8 @@ $(function() {
       if (self.canPickTeam) {
         if (picksStep !== S.step) { picks = []; picksStep = S.step; }
         const need = q.size - picks.length;
-        html = '<h2 class="av-prompt">ตาคุณ: เลือก ' + q.size + ' คนออกภารกิจ ' + q.number + '</h2>' +
-          '<p class="av-rule">ส่งแล้วทุกคนโหวต · <b>เห็นด้วยเกินครึ่ง</b> = ทีมนี้ออกภารกิจ · ไม่ผ่าน = หัวหน้าคนถัดไป' +
-            (q.failsNeeded > 1 ? ' · ภารกิจนี้ต้องล้ม 2 ใบถึงจะล้ม' : '') + '<br>เลือกตัวเองได้ · แตะชื่อด้านล่าง<span class="av-desk-only">หรือบนโต๊ะ</span></p>' +
+        html = '<h2 class="av-prompt">เลือก ' + q.size + ' คนที่ไว้ใจได้</h2>' +
+          '<p class="av-muted">เลือกตัวเองได้ · แล้วทุกคนโหวตว่าให้ไปไหม</p>' +
           pickGridHtml(S.players.filter(function(p) { return !p.left; }).map(function(p) { return p.playerId; }), {
             label: 'เลือกคนเข้าทีม',
             isOn: function(id) { return picks.indexOf(id) >= 0; },
@@ -928,55 +965,50 @@ $(function() {
           '<button type="button" id="avTeamBtn" class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" style="margin-top:10px;"' + (picks.length === q.size ? '' : ' disabled') + '>' +
           (picks.length === q.size ? 'ส่งทีมให้ทุกคนโหวต' : 'เลือกแล้ว ' + picks.length + '/' + q.size) + '</button>';
       } else {
-        html = '<h2>' + esc(nameOf(S.leaderId)) + ' กำลังเลือกทีม</h2>' +
-          '<p class="av-muted">ภารกิจ ' + q.number + ' ใช้ ' + q.size + ' คน' + (q.failsNeeded > 1 ? ' · ต้องล้ม 2 ใบถึงจะล้ม' : '') + ' — คุยกันเสนอชื่อได้เลย</p>';
+        html = '<div class="av-wait">' + avatarHtml(player(S.leaderId) || {}, 84) + '<h2>' + esc(nameOf(S.leaderId)) + ' กำลังเลือก ' + q.size + ' คน</h2>' +
+          '<p>ช่วยกันบอกว่าใครไว้ใจได้ ใครน่าสงสัย</p></div>';
       }
     } else if (S.phase === 'vote') {
-      const team = ((S.proposal && S.proposal.teamIds) || []).map(function(id) {
-        return '<span class="av-name-pill">' + esc(nameOf(id)) + '</span>';
-      }).join('');
-      const header = '<h2>ทีมของ ' + esc(nameOf(S.proposal && S.proposal.leaderId)) + '</h2><div class="av-team-list">' + team + '</div>';
+      const team = teamFacesHtml((S.proposal && S.proposal.teamIds) || []);
+      const header = '<h2>ทีมของ ' + esc(nameOf(S.proposal && S.proposal.leaderId)) + '</h2>' + team;
       const voters = S.players.filter(function(p) { return !p.left; }).length;
       const bar = '<div class="av-progress" aria-hidden="true"><span style="width:' + Math.round(100 * (S.votedCount || 0) / Math.max(1, voters)) + '%"></span></div>';
       if (self.canVote) {
         const nextRejects = (Number(S.rejectCount) || 0) + 1;
-        html = '<h2 class="av-prompt">ตาคุณ: โหวตทีมนี้</h2>' + header.replace('<h2>', '<h2 class="av-muted" style="font-size:0.95rem;">') +
+        html = '<h2 class="av-prompt">ให้ทีมนี้ไปทำภารกิจไหม?</h2>' + team +
           '<div class="av-choices">' +
-            '<button type="button" class="av-choice av-choice--token is-approve" data-vote="approve"><img src="' + esc(ART('approve')) + '" alt="">เห็นด้วย<span class="av-choice-note">ให้ทีมนี้ไป</span></button>' +
-            '<button type="button" class="av-choice av-choice--token is-reject" data-vote="reject"><img src="' + esc(ART('reject')) + '" alt="">คัดค้าน<span class="av-choice-note">ขอทีมใหม่</span></button>' +
+            '<button type="button" class="av-choice av-choice--token is-approve" data-vote="approve"><img src="' + esc(ART('approve')) + '" alt="">ให้ไป<span class="av-choice-note">ไว้ใจทีมนี้</span></button>' +
+            '<button type="button" class="av-choice av-choice--token is-reject" data-vote="reject"><img src="' + esc(ART('reject')) + '" alt="">ไม่ให้ไป<span class="av-choice-note">เปลี่ยนทีม</span></button>' +
           '</div>' +
           '<p class="av-rule" style="margin-top:10px;">' + (S.rejectCount >= S.maxRejects - 1
-            ? '⚠️ <b>ถ้าไม่ผ่านอีกครั้ง ฝ่ายร้ายชนะทันที</b>'
-            : '<b>เห็นด้วยเกินครึ่ง</b> → ออกภารกิจ · ไม่ผ่าน → หัวหน้าคนถัดไป (คัดค้านติดกัน ' + nextRejects + '/' + S.maxRejects + ')') +
-            '<br>ไม่โหวต = เห็นด้วย · เปิดผลพร้อมกัน</p>' + bar;
+            ? '⚠️ <b>ถ้าทีมนี้ไม่ผ่าน ฝ่ายร้ายชนะทันที</b>'
+            : 'ให้ไปเกินครึ่ง = ได้ไป' + (nextRejects > 1 ? ' · ไม่ผ่านติดกันครบ ' + S.maxRejects + ' = ฝ่ายร้ายชนะ' : '')) + '</p>' + bar;
       } else {
         html = header + ((!self.role || self.left)
           ? '<p class="av-muted">กำลังโหวต ' + (S.votedCount || 0) + '/' + voters + ' · เปิดผลพร้อมกันเมื่อครบ</p>' + bar
-          : '<p class="av-muted">คุณโหวต <b>' + (self.myVote === 'approve' ? 'เห็นด้วย' : (self.myVote === 'reject' ? 'คัดค้าน' : '-')) + '</b> · เปิดผลพร้อมกันเมื่อครบ ' + (S.votedCount || 0) + '/' + voters + '</p>' + bar);
+          : '<p class="av-muted">คุณโหวต <b>' + (self.myVote === 'approve' ? 'ให้ไป' : (self.myVote === 'reject' ? 'ไม่ให้ไป' : '-')) + '</b> · เปิดผลพร้อมกันเมื่อครบ ' + (S.votedCount || 0) + '/' + voters + '</p>' + bar);
       }
     } else if (S.phase === 'quest') {
-      const team = ((S.proposal && S.proposal.teamIds) || []).map(function(id) {
-        return '<span class="av-name-pill">' + esc(nameOf(id)) + '</span>';
-      }).join('');
+      const team = teamFacesHtml((S.proposal && S.proposal.teamIds) || []);
       const bar = '<div class="av-progress" aria-hidden="true"><span style="width:' + Math.round(100 * (S.questPlayedCount || 0) / Math.max(1, q.size)) + '%"></span></div>';
       if (self.canPlayQuest) {
-        html = '<h2 class="av-prompt">ตาคุณ: ลงการ์ดลับ 1 ใบ</h2>' +
-          '<p class="av-rule">ภารกิจ ' + q.number + ' · <b>สำเร็จทุกใบ</b> = ผ่าน · มี<b>ล้ม ' + (q.failsNeeded > 1 ? '2' : '1') + ' ใบ</b> = ภารกิจล้ม</p>' +
+        html = '<h2 class="av-prompt">เลือกการ์ดลับ 1 ใบ</h2>' +
+          '<p class="av-rule"><b>คนดี</b> เลือกช่วยเท่านั้น · <b>คนร้าย</b> เลือกได้ทั้งสองใบ<br>มีการ์ดทำพัง ' + (q.failsNeeded > 1 ? '2' : '1') + ' ใบ = ภารกิจพัง · ไม่มีใครรู้ว่าใครลง</p>' +
           '<div class="av-choices">' +
-            '<button type="button" class="av-choice av-choice--card is-approve" data-card="success"><img src="' + esc(ART('success')) + '" alt="">สำเร็จ</button>' +
-            '<button type="button" class="av-choice av-choice--card is-reject" data-card="fail"><img src="' + esc(ART('fail')) + '" alt="">ล้มเหลว' +
+            '<button type="button" class="av-choice av-choice--card is-approve" data-card="success"><img src="' + esc(ART('success')) + '" alt="">ช่วยทำ</button>' +
+            '<button type="button" class="av-choice av-choice--card is-reject" data-card="fail"><img src="' + esc(ART('fail')) + '" alt="">ทำให้พัง' +
               '<span class="av-choice-note" id="avFailNote" aria-live="polite"></span></button>' +
           '</div><p class="av-muted" style="margin-top:10px;">การ์ดคว่ำและสลับก่อนเปิด — ไม่มีใครรู้ว่าใบไหนของคุณ</p>' + bar;
       } else if (self.onTeam) {
         html = '<h2>ลงการ์ดแล้ว</h2><p class="av-muted">การ์ดของคุณคว่ำไว้แล้ว · รอทีม ' + (S.questPlayedCount || 0) + '/' + q.size + '</p>' + bar;
       } else {
-        html = '<h2>ทีมกำลังออกภารกิจ ' + q.number + '</h2><div class="av-team-list">' + team + '</div>' +
-          '<p class="av-muted">เปิดการ์ดแบบสลับเมื่อครบทีม — เห็นแค่จำนวนการ์ดล้ม</p>' + bar;
+        html = '<h2>ทีมนี้กำลังทำภารกิจ</h2>' + team +
+          '<p class="av-muted">พังไหม? เดี๋ยวรู้ผล</p>' + bar;
       }
     } else if (S.phase === 'lady') {
       const holder = nameOf(S.lady && S.lady.holderId);
       if (self.canUseLady) {
-        html = '<h2 class="av-prompt">ตาคุณ: 🌊 ส่องฝ่าย 1 คน</h2><p class="av-rule">เห็นแค่ <b>ดี/ร้าย</b> (ไม่เห็นบท) · เห็นคนเดียว · แล้วนางแห่งทะเลสาบย้ายไปที่คนนั้น</p>' +
+        html = '<h2 class="av-prompt">ตาคุณ: 🔍 ส่องฝ่าย 1 คน</h2><p class="av-rule">เห็นแค่ <b>ดี/ร้าย</b> (ไม่เห็นบท) · เห็นคนเดียว · แล้วแว่นส่องฝ่ายย้ายไปที่คนนั้น</p>' +
           pickGridHtml(S.ladyTargets || [], {
             label: 'เลือกคนที่จะส่อง',
             isOn: function(id) { return ladyPick === id; },
@@ -985,11 +1017,11 @@ $(function() {
           '<button type="button" id="avLadyBtn" class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" style="margin-top:4px;"' + (ladyPick ? '' : ' disabled') + '>' +
           (ladyPick ? 'ส่อง ' + esc(nameOf(ladyPick)) : 'เลือกคนก่อน') + '</button>';
       } else {
-        html = '<h2>🌊 นางแห่งทะเลสาบ</h2><p class="av-muted">' + esc(holder) + ' กำลังเลือกส่องฝ่ายของ 1 คน — เห็นคนเดียว แล้วนางแห่งทะเลสาบจะย้ายไปอยู่กับคนที่ถูกส่อง</p>';
+        html = '<h2>🔍 แว่นส่องฝ่าย</h2><p class="av-muted">' + esc(holder) + ' กำลังเลือกส่องฝ่ายของ 1 คน — เห็นคนเดียว แล้วแว่นส่องฝ่ายจะย้ายไปอยู่กับคนที่ถูกส่อง</p>';
       }
     } else if (S.phase === 'assassin') {
       if (self.canAssassinate) {
-        html = '<h2 class="av-prompt">ตาคุณ: 🗡 แทงคนที่คิดว่าเป็นเมอร์ลิน</h2><p class="av-rule"><b>ถูก</b> = ฝ่ายร้ายชนะ · <b>พลาด</b> = ฝ่ายดีชนะ · แทงได้ครั้งเดียว · ปรึกษาพวกเดียวกันได้ (รวมโอเบรอน)</p>' +
+        html = '<h2 class="av-prompt">ใครคือเมอร์ลิน?</h2><p class="av-rule"><b>ถูก</b> = ฝ่ายร้ายชนะ · <b>ผิด</b> = ฝ่ายดีชนะ · ปรึกษาพวกเดียวกันได้</p>' +
           pickGridHtml(S.assassinTargets || [], {
             label: 'เลือกคนที่คิดว่าเป็นเมอร์ลิน', stab: true,
             isOn: function(id) { return assassinPick === id; },
@@ -998,7 +1030,7 @@ $(function() {
           '<button type="button" id="avStabBtn" class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" style="margin-top:4px;"' + (assassinPick ? '' : ' disabled') + '>' +
           (assassinPick ? 'แทง ' + esc(nameOf(assassinPick)) : 'เลือกเป้าก่อน') + '</button>';
       } else {
-        html = '<h2>ช่วงลอบสังหาร</h2><p class="av-muted">' + esc(nameOf(S.assassinId)) + ' เปิดตัวเป็นมือสังหาร · ฝ่ายร้ายเปิดตัวคุยกันได้ · ฝ่ายดีห้ามบอกว่าใครคือเมอร์ลิน</p>' +
+        html = '<div class="av-wait">' + avatarHtml(player(S.assassinId) || {}, 84) + '<h2>' + esc(nameOf(S.assassinId)) + ' กำลังหาเมอร์ลิน</h2><p>' + (self.team === 'evil' ? 'ช่วยกันเดาว่าใครคือเมอร์ลิน' : 'เดาถูก = ฝ่ายร้ายพลิกชนะ<br>ห้ามบอกว่าใครคือเมอร์ลิน') + '</p></div>' +
           (self.team === 'evil' && (self.knowledge || []).length ? '<div class="av-team-list">' + self.knowledge.map(function(k) { return '<span class="av-name-pill is-evil">' + esc(k.name) + '</span>'; }).join('') + '</div>' : '');
       }
     } else if (S.phase === 'finished') {
@@ -1069,7 +1101,7 @@ $(function() {
   $(document).on('click', '[data-card]', function() {
     if ($(this).prop('disabled')) return;
     if ($(this).attr('data-card') === 'fail' && !(me() || {}).canFail) {
-      $('#avFailNote').text('ฝ่ายดีลงได้แค่การ์ดสำเร็จ').addClass('is-warn');
+      $('#avFailNote').text('ฝ่ายดีลงได้แค่การ์ดช่วยทำ').addClass('is-warn');
       if (window.gameHaptic) window.gameHaptic([20, 40, 20]);
       return;
     }
@@ -1089,7 +1121,7 @@ $(function() {
     if (!ladyPick) return;
     const target = nameOf(ladyPick);
     Swal.fire({
-      title: 'ส่อง ' + target + ' ?', text: 'คุณจะเห็นว่าเป็นฝ่ายดีหรือฝ่ายร้าย แล้วนางแห่งทะเลสาบจะย้ายไปที่ ' + target,
+      title: 'ส่อง ' + target + ' ?', text: 'คุณจะเห็นว่าเป็นฝ่ายดีหรือฝ่ายร้าย แล้วแว่นส่องฝ่ายจะย้ายไปที่ ' + target,
       showCancelButton: true, confirmButtonText: 'ส่องเลย', cancelButtonText: 'ยังก่อน',
       background: '#1b2336', color: '#fff', confirmButtonColor: '#c9a24a'
     }).then(function(r) { if (r.isConfirmed) send('avalon_lady', { targetId: ladyPick }); });
@@ -1184,12 +1216,12 @@ $(function() {
       '<div class="av-reveal-grid">' + lv.votes.map(function(v) {
         return '<div class="av-reveal-vote"><div class="av-coin"><div class="av-coin-inner">' +
           '<div class="av-coin-back"></div>' +
-          '<div class="av-coin-face"><img src="' + esc(ART(v.vote === 'approve' ? 'approve' : 'reject')) + '" alt="' + (v.vote === 'approve' ? 'เห็นด้วย' : 'คัดค้าน') + '"></div>' +
+          '<div class="av-coin-face"><img src="' + esc(ART(v.vote === 'approve' ? 'approve' : 'reject')) + '" alt="' + (v.vote === 'approve' ? 'ให้ไป' : 'ไม่ให้ไป') + '"></div>' +
           '</div></div><span>' + (v.playerId === lv.leaderId ? '👑 ' : '') + esc(nameOf(v.playerId)) + '</span>' +
           (lv.teamIds.indexOf(v.playerId) >= 0 ? '<em>ในทีม</em>' : '') + '</div>';
       }).join('') + '</div>' +
       '<p class="av-verdict ' + (lv.approved ? 'is-good' : 'is-evil') + '">' + (lv.approved ? 'ผ่าน ' : 'ไม่ผ่าน ') + lv.approveCount + ' : ' + lv.rejectCount + '</p>' +
-      '<p class="av-sheet-sub" style="margin:4px 0 0;">' + (lv.approved ? 'ทีมออกภารกิจได้' : (S.phase === 'finished' ? 'คัดค้านครบ ' + S.maxRejects + ' ครั้ง' : 'หัวหน้าส่งต่อให้ ' + esc(nameOf(S.leaderId)) + ' · คัดค้านติดกัน ' + S.rejectCount + '/' + S.maxRejects)) + '</p>' +
+      '<p class="av-sheet-sub" style="margin:4px 0 0;">' + (lv.approved ? 'ทีมทำภารกิจได้' : (S.phase === 'finished' ? 'ไม่ให้ไปครบ ' + S.maxRejects + ' ครั้ง' : 'หัวหน้าส่งต่อให้ ' + esc(nameOf(S.leaderId)) + ' · ไม่ให้ไปติดกัน ' + S.rejectCount + '/' + S.maxRejects)) + '</p>' +
       '<button type="button" class="ui-btn ui-btn--block" data-close>' + esc(closeLabel()) + '</button>';
     openOverlay('vote', html, 7000);
     const coins = $('#avSheet .av-coin');
@@ -1209,15 +1241,15 @@ $(function() {
     if (!lq) return;
     const success = lq.result === 'success';
     const html = '<h3 id="avOverlayTitle">ผลภารกิจ ' + lq.questNumber + '</h3>' +
-      '<p class="av-sheet-sub">ทีม: ' + esc((lq.teamIds || []).map(nameOf).join(', ')) + '<br>สลับการ์ดแล้ว — ไม่มีใครรู้ว่าใบไหนของใคร' + (lq.failsNeeded > 1 ? ' · ต้องล้ม 2 ใบถึงจะล้ม' : '') + '</p>' +
+      '<p class="av-sheet-sub">ทีม: ' + esc((lq.teamIds || []).map(nameOf).join(', ')) + '<br>สลับการ์ดแล้ว — ไม่มีใครรู้ว่าใบไหนของใคร' + (lq.failsNeeded > 1 ? ' · ต้องพัง 2 ใบถึงจะพัง' : '') + '</p>' +
       '<div class="av-cards-row">' + lq.cards.map(function(card) {
         return '<div class="av-qcard"><div class="av-qcard-inner">' +
           '<img src="' + esc(ART('back')) + '" alt="">' +
-          '<img class="is-face" src="' + esc(ART(card === 'fail' ? 'fail' : 'success')) + '" alt="' + (card === 'fail' ? 'ล้มเหลว' : 'สำเร็จ') + '">' +
+          '<img class="is-face" src="' + esc(ART(card === 'fail' ? 'fail' : 'success')) + '" alt="' + (card === 'fail' ? 'พัง' : 'สำเร็จ') + '">' +
           '</div></div>';
       }).join('') + '</div>' +
-      '<p class="av-verdict ' + (success ? 'is-good' : 'is-evil') + '">' + (success ? 'ภารกิจสำเร็จ' : 'ภารกิจล้มเหลว') + '</p>' +
-      '<p class="av-sheet-sub" style="margin:4px 0 0;">การ์ดล้ม ' + lq.failCount + ' ใบ · รวมภารกิจ สำเร็จ ' + S.successCount + ' · ล้ม ' + S.failCount + ' (ใครถึง 3 ก่อนชนะ)</p>' +
+      '<p class="av-verdict ' + (success ? 'is-good' : 'is-evil') + '">' + (success ? 'ภารกิจสำเร็จ' : 'ภารกิจพัง!') + '</p>' +
+      '<p class="av-sheet-sub" style="margin:4px 0 0;">การ์ดทำพัง ' + lq.failCount + ' ใบ · รวมภารกิจ สำเร็จ ' + S.successCount + ' · พัง ' + S.failCount + ' (ใครถึง 3 ก่อนชนะ)</p>' +
       '<button type="button" class="ui-btn ui-btn--block" data-close>' + esc(closeLabel()) + '</button>';
     openOverlay('quest', html, 5000 + lq.cards.length * 500);
     const cards = $('#avSheet .av-qcard');
@@ -1245,7 +1277,7 @@ $(function() {
     if (ladyFx && !quest && !vote && ladyFx.holderId === playerId) {
       const r = ((me() || {}).ladyResults || []).filter(function(x) { return x.targetId === ladyFx.targetId; }).pop();
       if (r) {
-        openOverlay('lady', '<h3 id="avOverlayTitle">🌊 ผลส่อง: ' + esc(r.name) + '</h3>' +
+        openOverlay('lady', '<h3 id="avOverlayTitle">🔍 ผลส่อง: ' + esc(r.name) + '</h3>' +
           '<p class="av-verdict is-on ' + (r.team === 'good' ? 'is-good' : 'is-evil') + '">' + (r.team === 'good' ? 'ฝ่ายดี' : 'ฝ่ายร้าย') + '</p>' +
           '<p class="av-sheet-sub">มีแค่คุณที่เห็น — จะบอกจริงหรือโกหกก็ได้ · ดูซ้ำได้ที่ "บทของฉัน"</p>' +
           '<button type="button" class="ui-btn ui-btn--block" data-close>' + esc(closeLabel()) + '</button>');
@@ -1260,7 +1292,7 @@ $(function() {
   }
 
   /* ------------------------------------------------------------ 🕘 ประวัติภารกิจ (แผ่นล่างร่วม) */
-  // ใหม่→เก่า ทีละภารกิจ: ผลภารกิจ (ทีม + การ์ดล้ม) · ทุกครั้งที่โหวตทีม (ใครเห็นด้วย/คัดค้าน) · นางแห่งทะเลสาบ (ใครส่องใคร ไม่บอกผล)
+  // ใหม่→เก่า ทีละภารกิจ: ผลภารกิจ (ทีม + การ์ดทำพัง) · ทุกครั้งที่โหวตทีม (ใครเห็นด้วย/คัดค้าน) · แว่นส่องฝ่าย (ใครส่องใคร ไม่บอกผล)
   // ทุกอย่างเปิดเผยแล้วตอนเกิด — ระหว่างโหวต/ลงการ์ดยังไม่มีอะไรของรอบนั้นในแผ่น
   const HS = window.HistorySheet;
   const hist = HS ? HS.mount({ button: '#avHistBtn', title: 'ประวัติ', onOpen: function() { renderHistory(); } }) : null;
@@ -1276,8 +1308,8 @@ $(function() {
     const no = (v.votes || []).filter(function(x) { return x.vote !== 'approve'; }).map(function(x) { return x.playerId; });
     let out = '<div class="hs-row" data-kind="proposal">' + histWho(v.leaderId) + '<span class="hs-ico" aria-hidden="true">👑</span>' +
       '<span class="hs-mid">' + histStrip(v.teamIds) + '</span>' + HS.tag((v.approved ? '✅ ผ่าน ' : '❌ ไม่ผ่าน ') + v.approveCount + ':' + v.rejectCount, v.approved ? 'up' : 'down') + '</div>';
-    if (yes.length) out += '<div class="hs-row" data-kind="approve"><span class="hs-ico" aria-hidden="true">👍</span><span class="hs-mid">' + histStrip(yes) + '</span>' + HS.tag('เห็นด้วย ' + yes.length, 'up') + '</div>';
-    if (no.length) out += '<div class="hs-row" data-kind="reject"><span class="hs-ico" aria-hidden="true">👎</span><span class="hs-mid">' + histStrip(no) + '</span>' + HS.tag('คัดค้าน ' + no.length, 'down') + '</div>';
+    if (yes.length) out += '<div class="hs-row" data-kind="approve"><span class="hs-ico" aria-hidden="true">👍</span><span class="hs-mid">' + histStrip(yes) + '</span>' + HS.tag('ให้ไป ' + yes.length, 'up') + '</div>';
+    if (no.length) out += '<div class="hs-row" data-kind="reject"><span class="hs-ico" aria-hidden="true">👎</span><span class="hs-mid">' + histStrip(no) + '</span>' + HS.tag('ไม่ให้ไป ' + no.length, 'down') + '</div>';
     return out;
   }
   function renderHistory() {
@@ -1298,19 +1330,19 @@ $(function() {
     quests.forEach(function(q) {
       const isLive = !q.result && S.phase !== 'finished';
       const head = q.result
-        ? HS.tag(q.result === 'success' ? '🏆 สำเร็จ' : '💥 ล้มเหลว', q.result === 'success' ? 'up' : 'down')
+        ? HS.tag(q.result === 'success' ? '🏆 สำเร็จ' : '💥 พัง', q.result === 'success' ? 'up' : 'down')
         : HS.tag(isLive ? '▶ ภารกิจนี้' : 'ไม่ได้ออก', isLive ? 'gold' : 'muted');
       let rows = '';
       checks.filter(function(c) { return c.afterQuest === q.number; }).reverse().forEach(function(c) {
-        rows += '<div class="hs-row" data-kind="lady">' + histWho(c.holderId) + '<span class="hs-ico" aria-hidden="true">🌊</span><span class="hs-mid">' + histWho(c.targetId) + '</span>' + HS.tag('ส่องฝ่าย', 'muted') + '</div>';
+        rows += '<div class="hs-row" data-kind="lady">' + histWho(c.holderId) + '<span class="hs-ico" aria-hidden="true">🔍</span><span class="hs-mid">' + histWho(c.targetId) + '</span>' + HS.tag('ส่องฝ่าย', 'muted') + '</div>';
       });
       if (q.result) {
         rows += '<div class="hs-row" data-kind="quest">' + (q.leaderId ? histWho(q.leaderId) : '') + '<span class="hs-ico" aria-hidden="true">' + (q.result === 'success' ? '🏆' : '💥') + '</span>' +
-          '<span class="hs-mid">' + histStrip(q.teamIds) + '</span>' + HS.tag('ล้ม ' + (q.failCount || 0) + ' ใบ', (q.failCount || 0) ? 'down' : 'muted') + '</div>';
+          '<span class="hs-mid">' + histStrip(q.teamIds) + '</span>' + HS.tag('พัง ' + (q.failCount || 0) + ' ใบ', (q.failCount || 0) ? 'down' : 'muted') + '</div>';
       }
       votes.filter(function(v) { return v.questNumber === q.number; }).slice().reverse().forEach(function(v) { rows += histVote(v); });
       out += '<div class="hs-hand" data-quest="' + q.number + '"><div class="hs-hand-head"><span class="hs-hn">' + q.number + '</span>' + head +
-        HS.tag(q.size + ' คน' + (q.failsNeeded > 1 ? ' · ต้องล้ม ' + q.failsNeeded : ''), 'muted') + '</div>' + rows + '</div>';
+        HS.tag(q.size + ' คน' + (q.failsNeeded > 1 ? ' · ต้องพัง ' + q.failsNeeded : ''), 'muted') + '</div>' + rows + '</div>';
     });
     hist.render(out || '<div class="hs-empty">ยังไม่มี</div>', true);
   }
@@ -1325,11 +1357,11 @@ $(function() {
   function pingNeed() {
     if (!window.partyPlay) return;
     const self = me() || {};
-    if (self.canPickTeam) window.partyPlay.pingTurn({ key: 'av-team-' + S.step, title: 'คุณเป็นหัวหน้า', subtitle: 'เลือก ' + quest().size + ' คนออกภารกิจ' });
-    else if (self.canVote) window.partyPlay.pingTurn({ key: 'av-vote-' + S.step, title: 'โหวตทีม', subtitle: 'เห็นด้วยหรือคัดค้าน' });
+    if (self.canPickTeam) window.partyPlay.pingTurn({ key: 'av-team-' + S.step, title: 'คุณเป็นหัวหน้า', subtitle: 'เลือก ' + quest().size + ' คนทำภารกิจ' });
+    else if (self.canVote) window.partyPlay.pingTurn({ key: 'av-vote-' + S.step, title: 'โหวตทีม', subtitle: 'ให้ไปหรือไม่ให้ไป' });
     else if (self.canPlayQuest) window.partyPlay.pingTurn({ key: 'av-quest-' + S.step, title: 'คุณอยู่ในทีม', subtitle: 'ลงการ์ดภารกิจแบบลับ' });
     else if (self.canAssassinate) window.partyPlay.pingTurn({ key: 'av-stab-' + S.step, title: 'คุณคือมือสังหาร', subtitle: 'แทงคนที่คิดว่าเป็นเมอร์ลิน' });
-    else if (self.canUseLady) window.partyPlay.pingTurn({ key: 'av-lady-' + S.step, title: 'นางแห่งทะเลสาบ', subtitle: 'เลือกส่องฝ่ายของ 1 คน' });
+    else if (self.canUseLady) window.partyPlay.pingTurn({ key: 'av-lady-' + S.step, title: 'แว่นส่องฝ่าย', subtitle: 'เลือกส่องฝ่ายของ 1 คน' });
   }
 
   const AV_CUES = {
@@ -1422,14 +1454,14 @@ $(function() {
     Swal.fire({
       title: 'อวาลอน เล่นยังไง',
       html: '<div style="text-align:left; line-height:1.6; font-size:0.95rem;">' +
-        '<p><b>ฝ่ายดี</b> ทำภารกิจสำเร็จ 3 ใน 5 · <b>ฝ่ายร้าย</b> ทำให้ล้ม 3 ครั้ง</p>' +
+        '<p><b>ฝ่ายดี</b> ทำภารกิจสำเร็จ 3 ใน 5 · <b>ฝ่ายร้าย</b> ทำให้พัง 3 ครั้ง</p>' +
         '<p>1. หัวหน้า (มีมงกุฎ) เลือกทีมตามจำนวนบนเหรียญภารกิจ</p>' +
-        '<p>2. ทุกคนโหวตพร้อมกัน — เห็นด้วยเกินครึ่งถึงผ่าน ไม่ผ่านหัวหน้าส่งต่อ · ไม่ผ่านติดกัน 5 ครั้ง ฝ่ายร้ายชนะ</p>' +
-        '<p>3. ทีมลงการ์ดลับ ฝ่ายดีลงได้แค่สำเร็จ ฝ่ายร้ายเลือกได้ · มีการ์ดล้มใบเดียวก็ล้ม (ยกเว้นเหรียญที่เขียน “ล้ม 2”)</p>' +
+        '<p>2. ทุกคนโหวตพร้อมกัน — ให้ไปเกินครึ่งถึงผ่าน ไม่ผ่านหัวหน้าส่งต่อ · ไม่ผ่านติดกัน 5 ครั้ง ฝ่ายร้ายชนะ</p>' +
+        '<p>3. ทีมลงการ์ดลับ ฝ่ายดีลงได้แค่สำเร็จ ฝ่ายร้ายเลือกได้ · มีการ์ดทำพังใบเดียวก็พัง (ยกเว้นเหรียญที่เขียน “พัง 2”)</p>' +
         '<p>4. ฝ่ายดีสำเร็จครบ 3 — ฝ่ายร้ายเปิดตัวคุยกัน (รวมโอเบรอน) แล้วมือสังหารแทงฝ่ายดี 1 คน ถ้าเป็นเมอร์ลิน ฝ่ายร้ายชนะ</p>' +
-        (S.lady ? '<p>🌊 <b>นางแห่งทะเลสาบ</b> (เปิดในห้องนี้): หลังภารกิจ 2, 3, 4 คนถือส่องฝ่ายของ 1 คน (เห็นแค่ดี/ร้าย คนเดียว) แล้วส่งต่อให้คนที่ถูกส่อง · ส่องคนที่เคยถือไม่ได้</p>' : '') +
+        (S.lady ? '<p>🔍 <b>แว่นส่องฝ่าย</b> (เปิดในห้องนี้): หลังภารกิจ 2, 3, 4 คนถือส่องฝ่ายของ 1 คน (เห็นแค่ดี/ร้าย คนเดียว) แล้วส่งต่อให้คนที่ถูกส่อง · ส่องคนที่เคยถือไม่ได้</p>' : '') +
         '<p><b>เมอร์ลิน</b> เห็นฝ่ายร้าย (ยกเว้นมอร์เดรด) · <b>เพอร์ซิวัล</b> เห็นเมอร์ลินกับมอร์กานาแต่แยกไม่ออก · <b>โอเบรอน</b> ไม่รู้จักพวกเดียวกัน</p>' +
-        '<p style="color:#a8b3c9;">หมดเวลา: ไม่โหวต = เห็นด้วย · ไม่ลงการ์ด = สำเร็จ · หัวหน้าไม่เลือก = ระบบเลือกให้' + (S.lady ? ' · ไม่ส่อง = สุ่มให้' : '') + '</p>' +
+        '<p style="color:#a8b3c9;">หมดเวลา: ไม่โหวต = ให้ไป · ไม่ลงการ์ด = สำเร็จ · หัวหน้าไม่เลือก = ระบบเลือกให้' + (S.lady ? ' · ไม่ส่อง = สุ่มให้' : '') + '</p>' +
         ((S.rolesInPlay || []).length ? '<p><b>บทในเกมนี้:</b> ' + S.rolesInPlay.map(function(r) { return esc(r.thaiName) + (r.count > 1 ? ' ×' + r.count : ''); }).join(', ') + '</p>' : '') +
         '</div>',
       background: '#1b2336', color: '#fff', confirmButtonColor: '#c9a24a', confirmButtonText: 'เข้าใจแล้ว'

@@ -196,7 +196,7 @@
         pileKey = newPileKey;
       }
       $('slPile').hidden = state.phase === 'exchange';
-      $('slPileText').textContent = state.phase === 'exchange' ? 'เลือกคืนแล้ว ' + (state.exchangeProgress?.done || 0) + '/2 คน · แลกพร้อมกัน' : state.top ? (state.seats.find(p => p.playerId === state.top.playerId)?.name || '') + ' ลง' + guide.setName(state.top.cards) : state.openingRequired ? 'ผู้ถือ 3♣ เปิดกองก่อน' : 'กองใหม่ · ลงชุดไหนก็ได้';
+      $('slPileText').textContent = state.phase === 'exchange' ? 'เลือกคืนแล้ว ' + (state.exchangeProgress?.done || 0) + '/2 คน · แลกพร้อมกัน' : state.top ? (state.seats.find(p => p.playerId === state.top.playerId)?.name || '') + ' ลง' + guide.setName(state.top.cards) : state.openingRequired ? 'คนมี 3♣ ลงก่อน' : 'กองว่าง · ลงอะไรก็ได้';
       const hand = state.self?.hand || [], newHandKey = state.round + ':' + hand.map(c => c.id).join(',');
       if (newHandKey !== handKey) {
         $('slHand').classList.remove('dealing');
@@ -238,7 +238,7 @@
       $('slClear').disabled = !selected.size || pending;
       $('slNext').hidden = !(state.phase === 'round-end' && state.isHost);
       $('slNext').disabled = pending || !socket.connected;
-      $('slNext').textContent = '↔ รอบ ' + (state.continuous ? (state.sessionRound || state.round) + 1 : 2);
+      $('slNext').textContent = '▶ เริ่มรอบ ' + (state.continuous ? (state.sessionRound || state.round) + 1 : 2);
       const ended = ['round-end', 'finished'].includes(state.phase);
       $('slActions').hidden = (state.phase === 'exchange' && !exchange) || (ended && !(state.phase === 'round-end' && state.isHost));
       if (ended) $('slHandMeta').textContent = ownResult ? 'อันดับ ' + ownResult.place : '';
@@ -315,7 +315,7 @@
       const transitionAt = state.matchComplete ? (state.nextMatchAt || state.returnLobbyAt) : state.roundAdvanceAt;
       if (transitionAt) {
         const seconds = Math.max(0, Math.ceil((transitionAt-Date.now())/1000));
-        $('slResultNext').textContent = (state.nextMatchAt ? '↻ เกมถัดไป' : state.matchComplete ? '⌂' : '↔ รอบ ' + (state.continuous ? (state.sessionRound || state.round)+1 : 2)) + ' · ' + seconds + 's';
+        $('slResultNext').textContent = (state.nextMatchAt ? '↻ เกมถัดไป' : state.matchComplete ? '🏠 กลับห้องใน' : '▶ เริ่มรอบ ' + (state.continuous ? (state.sessionRound || state.round)+1 : 2)) + ' ' + seconds + ' วิ';
         $('slResultNext').setAttribute('aria-label', (state.nextMatchAt ? 'เริ่มเกมถัดไปใน ' : state.matchComplete ? 'กลับห้องรอใน ' : state.continuous ? 'เริ่มรอบถัดไปใน ' : 'เริ่มรอบสองใน ') + seconds + ' วินาที');
       } else $('slResultNext').textContent = '';
       const remaining = state.phaseEndsAt ? Math.max(0, Math.ceil((state.phaseEndsAt - Date.now()) / 1000)) : 0;

@@ -272,7 +272,7 @@ async function finishAndReturn(table, tally, winnerTeam) {
         const merlinKnow = latest(merlin5).self.knowledge.map(k => k.playerId).sort();
         const evil5 = t5.players.filter(p => p.team === 'evil').map(p => p.id).sort();
         assert(JSON.stringify(merlinKnow) === JSON.stringify(evil5), 'เมอร์ลินผ่าน socket เห็นฝ่ายร้ายครบ');
-        t5.players.filter(p => p.role === 'loyal').forEach(p => assert(latest(p).self.knowledge.length === 0, 'อัศวินผู้ภักดีไม่รู้อะไร'));
+        t5.players.filter(p => p.role === 'loyal').forEach(p => assert(latest(p).self.knowledge.length === 0, 'อัศวินไม่รู้อะไร'));
         await nightAll(t5);
         for (let q = 0; q < 3; q += 1) {
             const st = await playRound(t5, { teamPicker: s => pickTeam(t5, s) });
@@ -319,7 +319,7 @@ async function finishAndReturn(table, tally, winnerTeam) {
         const morgana = t7.players.find(p => p.role === 'morgana');
         assert(latest(morgana).self.knowledge.length === 2, 'ฝ่ายร้าย 3 คนเห็นกันเอง 2 คน');
         assert(latest(t7.players[0]).quests[3].failsNeeded === 2, '7 คน ภารกิจ 4 ต้องล้ม 2 ใบ');
-        assert(latest(t7.players[0]).lady === null, 'ค่าเริ่มต้น: ไม่มีนางแห่งทะเลสาบ');
+        assert(latest(t7.players[0]).lady === null, 'ค่าเริ่มต้น: ไม่มีแว่นส่องฝ่าย');
 
         // เกม 4: ฝ่ายดีชนะ — ภารกิจ 4 มีการ์ดล้ม 1 ใบแต่ยังสำเร็จ
         await nightAll(t7);
@@ -345,17 +345,17 @@ async function finishAndReturn(table, tally, winnerTeam) {
         await finishAndReturn(t7, tally7, 'evil');
         console.log('5. 7 คน: ภารกิจ 4 ล้ม 2 ใบ → ล้มครบ 3 → ฝ่ายร้ายชนะ ✓');
 
-        /* ---------------- 7 คน + นางแห่งทะเลสาบ ---------------- */
+        /* ---------------- 7 คน + แว่นส่องฝ่าย ---------------- */
         const tL = await makeTable(base, 7, 'ทะเลสาบ');
         const notHost = await ack(tL.players[1].socket, 'updateRoom', { avalonLady: true });
-        assert(notHost && !notHost.success, 'คนที่ไม่ใช่หัวห้องเปิดนางแห่งทะเลสาบไม่ได้');
+        assert(notHost && !notHost.success, 'คนที่ไม่ใช่หัวห้องเปิดแว่นส่องฝ่ายไม่ได้');
         const ladyOn = await ack(tL.players[0].socket, 'updateRoom', { avalonLady: 'yes-please' });
         assert(ladyOn?.success && ladyOn.room.settings.avalonLady === false, 'ค่าแปลก ๆ ถูก sanitize เป็นปิด');
         const ladyOn2 = await ack(tL.players[0].socket, 'updateRoom', { avalonLady: true });
-        assert(ladyOn2?.success && ladyOn2.room.settings.avalonLady === true, 'หัวห้องเปิดนางแห่งทะเลสาบได้');
+        assert(ladyOn2?.success && ladyOn2.room.settings.avalonLady === true, 'หัวห้องเปิดแว่นส่องฝ่ายได้');
         await startGame(tL);
         let lv = latest(tL.players[0]);
-        assert(lv.lady && lv.lady.holderId && lv.lady.checks.length === 0, 'เริ่มเกมมีคนถือนางแห่งทะเลสาบ');
+        assert(lv.lady && lv.lady.holderId && lv.lady.checks.length === 0, 'เริ่มเกมมีคนถือแว่นส่องฝ่าย');
         const seatIds = lv.players.map(p => p.playerId);
         await nightAll(tL);
         const firstLeader = view(tL).leaderId;
@@ -363,7 +363,7 @@ async function finishAndReturn(table, tally, winnerTeam) {
         await playRound(tL, { teamPicker: s => pickTeam(tL, s) });
         assert(view(tL).phase === 'team', 'หลังภารกิจ 1 ยังไม่ส่อง');
         await playRound(tL, { teamPicker: s => pickTeam(tL, s) });
-        await waitFor(() => view(tL).phase === 'lady', 'หลังภารกิจ 2 ต้องเข้าเฟสนางแห่งทะเลสาบ');
+        await waitFor(() => view(tL).phase === 'lady', 'หลังภารกิจ 2 ต้องเข้าเฟสแว่นส่องฝ่าย');
         await settle(tL);
         const holderL = byId(tL, view(tL).lady.holderId);
         assert(latest(holderL).self.canUseLady && latest(holderL).ladyTargets.length === 6, 'คนถือเห็นรายชื่อ 6 คน');
@@ -400,7 +400,7 @@ async function finishAndReturn(table, tally, winnerTeam) {
         assert(latest(assassinL).self.knowledge.length === 2, 'ช่วงลอบสังหาร ฝ่ายร้ายเห็นกันครบ');
         await assassinate(tL, p => p.team === 'good' && p.role !== 'merlin');
         await finishAndReturn(tL, null, 'good');
-        console.log('5b. 7 คน + นางแห่งทะเลสาบ: เปิด/ปิดได้เฉพาะหัวห้อง · ส่องหลังภารกิจ 2 · ผลลับถึงคนส่องคนเดียว · ท่าผิดถูกปฏิเสธ · ส่งต่อ ✓');
+        console.log('5b. 7 คน + แว่นส่องฝ่าย: เปิด/ปิดได้เฉพาะหัวห้อง · ส่องหลังภารกิจ 2 · ผลลับถึงคนส่องคนเดียว · ท่าผิดถูกปฏิเสธ · ส่งต่อ ✓');
 
         /* ---------------- 6 คน: ออกกลางเกม ---------------- */
         const t6 = await makeTable(base, 6, 'หก');

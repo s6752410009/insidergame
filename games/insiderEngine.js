@@ -137,7 +137,7 @@ function hasEveryoneVoted(gameState, phase) {
 function voteDenyReason(gameState, player, phase) {
     if (!player) return 'ไม่พบผู้เล่น';
     if (player.isGhost) return 'รอบนี้คุณเป็นผี 👻 ไม่มีสิทธิ์โหวต — รอดูผลได้เลย';
-    if (phase === 'vote1' && player.playerId === gameState.guesserId) return 'คุณเป็นคนทายถูก — รอบนี้คนอื่นโหวตว่าคุณใช่จอมบงการไหม';
+    if (phase === 'vote1' && player.playerId === gameState.guesserId) return 'คุณเป็นคนทายถูก — รอบนี้คนอื่นโหวตว่าคุณใช่คนแอบรู้คำไหม';
     if (phase === 'tiebreak' && player.playerId !== gameState.guesserId) return 'คะแนนเสมอ — คนทายถูกเป็นคนตัดสิน';
     return null;
 }
@@ -196,7 +196,7 @@ function buildVote1Result(gameState) {
     let finalTraitorName;
     if (leftTraitors.length) finalTraitorName = traitors.map(t => t.name).join(' และ ') + ' (ออกจากเกม)';
     else if (traitors.length) finalTraitorName = traitors.map(t => t.name).join(' และ ');
-    else finalTraitorName = 'ไม่มีจอมบงการ';
+    else finalTraitorName = 'ไม่มีคนแอบรู้คำ';
     return {
         ...common,
         hasWon: leftTraitors.length > 0 || caughtInsider,
@@ -340,10 +340,10 @@ function processVote2Result(gameState, options = {}) {
             finalTraitorName = traitors[0].name;
         } else if (!picked && topCount === 0) {
             hasWon = true;
-            finalTraitorName = 'ไม่มีจอมบงการ';
+            finalTraitorName = 'ไม่มีคนแอบรู้คำ';
         } else {
             hasWon = false;
-            finalTraitorName = 'ไม่มีจอมบงการ (แต่ผู้เล่นโหวตพลาด)';
+            finalTraitorName = 'ไม่มีคนแอบรู้คำ (แต่ผู้เล่นโหวตพลาด)';
         }
     }
 

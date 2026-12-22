@@ -46,6 +46,6 @@
   <!-- name banner -->
   <path d="M28 252 h184 l-10 17 10 17 h-184 l10 -17z" fill="#f5c86b"/>
   <path d="M28 252 h184 l-10 17 10 17 h-184 l10 -17z" fill="none" stroke="#0f1620" stroke-opacity="0.25" stroke-width="1"/>
-  <text x="120" y="277" text-anchor="middle" font-family="Chakra Petch, Bai Jamjuree, Thonburi, Tahoma, sans-serif" font-size="22" font-weight="700" fill="#1a2332">พลเมือง</text>
-  <text x="120" y="306" text-anchor="middle" font-family="Chakra Petch, Tahoma, sans-serif" font-size="9.5" font-weight="600" fill="#9fd3e2" letter-spacing="4">CIVILIAN</text>
+  <text x="120" y="277" text-anchor="middle" font-family="Chakra Petch, Bai Jamjuree, Thonburi, Tahoma, sans-serif" font-size="22" font-weight="700" fill="#1a2332">คำเดียวกัน</text>
+  <text x="120" y="306" text-anchor="middle" font-family="Chakra Petch, Tahoma, sans-serif" font-size="9.5" font-weight="600" fill="#9fd3e2" letter-spacing="4">SAME WORD</text>
 </svg>

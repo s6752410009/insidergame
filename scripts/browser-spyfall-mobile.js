@@ -191,7 +191,7 @@ async function main() {
         console.log('2f. history sheet during play: asks shown (who → who), no spy/location reveal yet — every role');
         const checkHistory = require('./history-sheet-check');
         const locationName = revealStates.find(state => !state.self.isSpy).location.name;
-        const hiddenNow = { forbid: [new RegExp(locationName), /🕵️|สายลับ|พลเมืองชนะ|จับถูก|จับผิด|ทายถูก|ทายผิด/], forbidSel: ['[data-kind="recap"]', '[data-kind="spy"]', '[data-kind="accused"]', '[data-kind="guess"]'] };
+        const hiddenNow = { forbid: [new RegExp(locationName), /🕵️|สายลับ|คนรู้สถานที่ชนะ|จับถูก|จับผิด|ทายถูก|ทายผิด/], forbidSel: ['[data-kind="recap"]', '[data-kind="spy"]', '[data-kind="accused"]', '[data-kind="guess"]'] };
         for (const session of sessions) {
             await checkHistory(session.page, { button: '#sfHistBtn', label: 'spyfall/play/' + session.client.label, minRows: 1, require: [/ถาม/], ...hiddenNow, assert, shot: path.join(process.env.HISTORY_SHOT_DIR || artifactDir, 'spyfall-history-play-' + session.client.label + '.png') });
         }
@@ -240,7 +240,7 @@ async function main() {
         }
         screenshots.push(...await screenshotPhase(sessions, 'spyfall', 'finished', artifactDir));
         for (const session of sessions.slice(0, 2)) {
-            await require('./history-sheet-check')(session.page, { button: '#sfHistBtn', label: 'spyfall/finished/' + session.client.label, minRows: 3, require: [/รอบ 1/, new RegExp(locationName), /พลเมืองชนะ|สายลับชนะ/, /จับถูก|จับผิด/, /ถาม/], forbid: [/\[object Object\]/], assert, shot: path.join(process.env.HISTORY_SHOT_DIR || artifactDir, 'spyfall-history-finished-' + session.client.label + '.png') });
+            await require('./history-sheet-check')(session.page, { button: '#sfHistBtn', label: 'spyfall/finished/' + session.client.label, minRows: 3, require: [/รอบ 1/, new RegExp(locationName), /คนรู้สถานที่ชนะ|สายลับชนะ/, /จับถูก|จับผิด/, /ถาม/], forbid: [/\[object Object\]/], assert, shot: path.join(process.env.HISTORY_SHOT_DIR || artifactDir, 'spyfall-history-finished-' + session.client.label + '.png') });
         }
         await sessions[0].page.setViewportSize({ width: 360, height: 740 });
         await delay(300);

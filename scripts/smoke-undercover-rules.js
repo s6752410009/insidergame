@@ -2,8 +2,8 @@
  * เทสกติกาจริงของ Undercover (แอป Yanstar) ที่เปลี่ยนในรอบ rules-fidelity — ไม่ต้องมีเซิร์ฟเวอร์
  * รัน: node scripts/smoke-undercover-rules.js
  *
- * ครอบคลุม: 3 คนเล่นได้ · จำนวนบทแนะนำ + ตั้งเอง (ลดเองถ้าเกิน) · Mr. White เปิดเป็นค่าเริ่ม (5 คนขึ้นไป)
- * ฝ่ายแฝงชนะเมื่อเหลือพลเมือง 1 คน · โหวตเสมอ 3 แบบ (speak / revote / none) · แต้มต่อบท + คะแนนสะสมในห้อง
+ * ครอบคลุม: 3 คนเล่นได้ · จำนวนบทแนะนำ + ตั้งเอง (ลดเองถ้าเกิน) · คนไม่มีคำ เปิดเป็นค่าเริ่ม (5 คนขึ้นไป)
+ * ฝั่งคำแปลกชนะเมื่อเหลือคนคำเดียวกัน 1 คน · โหวตเสมอ 3 แบบ (speak / revote / none) · แต้มต่อบท + คะแนนสะสมในห้อง
  * ค่าตั้งห้องผ่าน roomManager (create + updateRoom)
  */
 
@@ -65,7 +65,7 @@ function voteOut(room, targetId) {
 function nextRound(room) {
     if (room.gameState.phase === 'elimination') engine.continueAfterResult(room, 'p0', S(room));
 }
-/** โหวตพลเมืองออกทีละคนจนเกมจบ */
+/** โหวตคนคำเดียวกันออกทีละคนจนเกมจบ */
 function voteCiviliansUntilEnd(room) {
     let guard = 0;
     while (room.gameState.phase !== 'finished' && guard++ < 12) {
@@ -79,82 +79,82 @@ function voteCiviliansUntilEnd(room) {
 
 // ---------------------------------------------------------------- จำนวนบท
 {
-    // แนะนำ: 3–6 คน สายแฝง 1 · 7–9 คน 2 · 10 คน 3 · Mr. White 1 ตั้งแต่ 5 คน
+    // แนะนำ: 3–6 คน คนคำแปลก 1 · 7–9 คน 2 · 10 คน 3 · คนไม่มีคำ 1 ตั้งแต่ 5 คน
     const table = { 3: [1, 0], 4: [1, 0], 5: [1, 1], 6: [1, 1], 7: [2, 1], 8: [2, 1], 9: [2, 1], 10: [3, 1] };
     Object.entries(table).forEach(([n, [uc, mw]]) => {
         const counts = engine.getRoleCounts(Number(n), true, 'auto');
-        assert(counts.undercover === uc && counts.mrWhite === mw, `${n} คน ต้อง สายแฝง ${uc} + Mr. White ${mw} (ได้ ${JSON.stringify(counts)})`);
+        assert(counts.undercover === uc && counts.mrWhite === mw, `${n} คน ต้อง คนคำแปลก ${uc} + คนไม่มีคำ ${mw} (ได้ ${JSON.stringify(counts)})`);
         const civ = Number(n) - counts.undercover - counts.mrWhite;
-        assert(civ > counts.undercover + counts.mrWhite, `${n} คน พลเมืองต้องมากกว่าฝ่ายแฝง`);
+        assert(civ > counts.undercover + counts.mrWhite, `${n} คน คนคำเดียวกันต้องมากกว่าฝั่งคำแปลก`);
     });
-    // ตั้งเองเกินไป → ลดลงเอง ให้พลเมืองยังมากกว่าเสมอ
-    assert(engine.getRoleCounts(5, true, 3).undercover === 1 && engine.getRoleCounts(5, true, 3).mrWhite === 1, '5 คนขอสายแฝง 3 → เหลือ 1 + Mr. White');
+    // ตั้งเองเกินไป → ลดลงเอง ให้คนคำเดียวกันยังมากกว่าเสมอ
+    assert(engine.getRoleCounts(5, true, 3).undercover === 1 && engine.getRoleCounts(5, true, 3).mrWhite === 1, '5 คนขอคนคำแปลก 3 → เหลือ 1 + คนไม่มีคำ');
     assert(engine.getRoleCounts(7, true, 3).undercover === 2, '7 คนขอ 3 → ลดเหลือ 2');
     assert(engine.getRoleCounts(4, false, 2).undercover === 1, '4 คนขอ 2 → ลดเหลือ 1');
-    assert(engine.getRoleCounts(6, false, 2).undercover === 2, '6 คนขอ 2 ได้ (พลเมือง 4)');
+    assert(engine.getRoleCounts(6, false, 2).undercover === 2, '6 คนขอ 2 ได้ (คนคำเดียวกัน 4)');
     assert(engine.getRoleCounts(10, false, 1).undercover === 1, 'ตั้ง 1 คนได้ 1 จริง');
     for (let n = 3; n <= 10; n += 1) {
         engine.UNDERCOVER_COUNT_OPTIONS.forEach(opt => [true, false].forEach(mwOn => {
             const c = engine.getRoleCounts(n, mwOn, opt);
-            assert(c.undercover >= 1, 'ต้องมีสายแฝงอย่างน้อย 1');
-            assert(n - c.undercover - c.mrWhite > c.undercover + c.mrWhite, `${n} คน (${opt}) พลเมืองต้องมากกว่าฝ่ายแฝง`);
+            assert(c.undercover >= 1, 'ต้องมีคนคำแปลกอย่างน้อย 1');
+            assert(n - c.undercover - c.mrWhite > c.undercover + c.mrWhite, `${n} คน (${opt}) คนคำเดียวกันต้องมากกว่าฝั่งคำแปลก`);
         }));
     }
     // sanitize
-    assert(engine.sanitizeUndercoverCount('2') === 2 && engine.sanitizeUndercoverCount('9') === 'auto' && engine.sanitizeUndercoverCount(undefined) === 'auto', 'sanitize จำนวนสายแฝง');
+    assert(engine.sanitizeUndercoverCount('2') === 2 && engine.sanitizeUndercoverCount('9') === 'auto' && engine.sanitizeUndercoverCount(undefined) === 'auto', 'sanitize จำนวนคนคำแปลก');
     assert(engine.sanitizeTieRule('none') === 'none' && engine.sanitizeTieRule('x') === 'speak' && engine.sanitizeTieRule() === 'speak', 'sanitize กติกาเสมอ');
-    // Mr. White เปิดเป็นค่าเริ่ม (ตั้งค่าว่าง) · ปิดได้
-    assert(engine.isMrWhiteEnabled({}) && engine.isMrWhiteEnabled(undefined) && !engine.isMrWhiteEnabled({ undercoverMrWhite: false }), 'Mr. White ค่าเริ่ม = เปิด');
+    // คนไม่มีคำ เปิดเป็นค่าเริ่ม (ตั้งค่าว่าง) · ปิดได้
+    assert(engine.isMrWhiteEnabled({}) && engine.isMrWhiteEnabled(undefined) && !engine.isMrWhiteEnabled({ undercoverMrWhite: false }), 'คนไม่มีคำ ค่าเริ่ม = เปิด');
     const room = started(5);
-    assert(byRole(room, 'mrwhite').length === 1, 'ห้องไม่ได้ตั้งค่า 5 คน ต้องมี Mr. White');
+    assert(byRole(room, 'mrwhite').length === 1, 'ห้องไม่ได้ตั้งค่า 5 คน ต้องมี คนไม่มีคำ');
     const off = started(5, { undercoverMrWhite: false });
-    assert(byRole(off, 'mrwhite').length === 0, 'ปิด Mr. White แล้วต้องไม่มี');
+    assert(byRole(off, 'mrwhite').length === 0, 'ปิด คนไม่มีคำ แล้วต้องไม่มี');
     const manual = started(8, { undercoverCount: 3, undercoverMrWhite: false });
-    assert(byRole(manual, 'undercover').length === 3, '8 คนตั้งสายแฝง 3 ต้องได้ 3');
-    console.log('✓ จำนวนบทแนะนำ / ตั้งเอง / ลดเองเมื่อเกิน / Mr. White ค่าเริ่มเปิด');
+    assert(byRole(manual, 'undercover').length === 3, '8 คนตั้งคนคำแปลก 3 ต้องได้ 3');
+    console.log('✓ จำนวนบทแนะนำ / ตั้งเอง / ลดเองเมื่อเกิน / คนไม่มีคำ ค่าเริ่มเปิด');
 }
 
 // ---------------------------------------------------------------- 3 คนเล่นได้
 {
     const room = started(3);
-    assert(byRole(room, 'undercover').length === 1 && byRole(room, 'civilian').length === 2, '3 คน = พลเมือง 2 สายแฝง 1');
+    assert(byRole(room, 'undercover').length === 1 && byRole(room, 'civilian').length === 2, '3 คน = คนคำเดียวกัน 2 คนคำแปลก 1');
     readyAll(room);
     speakAll(room);
     voteOut(room, byRole(room, 'civilian')[0].playerId);
-    assert(room.gameState.phase === 'finished' && room.gameState.winner.team === 'undercover', '3 คน โหวตพลเมืองออก = เหลือพลเมือง 1 ฝ่ายแฝงชนะ');
+    assert(room.gameState.phase === 'finished' && room.gameState.winner.team === 'undercover', '3 คน โหวตคนคำเดียวกันออก = เหลือคนคำเดียวกัน 1 ฝั่งคำแปลกชนะ');
     const room2 = started(3);
     readyAll(room2);
     speakAll(room2);
     voteOut(room2, byRole(room2, 'undercover')[0].playerId);
-    assert(room2.gameState.winner.team === 'civilians', '3 คน โหวตสายแฝงออก = พลเมืองชนะ');
+    assert(room2.gameState.winner.team === 'civilians', '3 คน โหวตคนคำแปลกออก = คนคำเดียวกันชนะ');
     console.log('✓ 3 คนเล่นได้');
 }
 
-// ---------------------------------------------------------------- ฝ่ายแฝงชนะเมื่อเหลือพลเมือง 1 คน
+// ---------------------------------------------------------------- ฝั่งคำแปลกชนะเมื่อเหลือคนคำเดียวกัน 1 คน
 {
-    // 6 คน สายแฝง 2 ไม่มี Mr. White: พลเมือง 4 → โหวตพลเมืองออก 3 คน = เหลือ 3 คน (สายแฝง 2 + พลเมือง 1) จบเลย
+    // 6 คน คนคำแปลก 2 ไม่มี คนไม่มีคำ: คนคำเดียวกัน 4 → โหวตคนคำเดียวกันออก 3 คน = เหลือ 3 คน (คนคำแปลก 2 + คนคำเดียวกัน 1) จบเลย
     const room = started(6, { undercoverCount: 2, undercoverMrWhite: false });
     voteCiviliansUntilEnd(room);
-    assert(room.gameState.winner.team === 'undercover', 'เหลือพลเมือง 1 คน = ฝ่ายแฝงชนะ');
+    assert(room.gameState.winner.team === 'undercover', 'เหลือคนคำเดียวกัน 1 คน = ฝั่งคำแปลกชนะ');
     assert(alive(room).length === 3, 'จบตอนเหลือ 3 คน (กติกาเดิม "2 คนสุดท้าย" จะเล่นต่อ)');
-    assert(/พลเมืองแค่ 1/.test(room.gameState.winner.reason), 'เหตุผลบอกว่าเหลือพลเมือง 1 คน');
+    assert(/คนคำเดียวกันแค่ 1/.test(room.gameState.winner.reason), 'เหตุผลบอกว่าเหลือคนคำเดียวกัน 1 คน');
 }
 {
-    // 7 คน: สายแฝง 2 + Mr. White 1 + พลเมือง 4 → ชนะด้วยกัน (Mr. White อยู่ในผู้ชนะด้วย)
+    // 7 คน: คนคำแปลก 2 + คนไม่มีคำ 1 + คนคำเดียวกัน 4 → ชนะด้วยกัน (คนไม่มีคำ อยู่ในผู้ชนะด้วย)
     const room = started(7);
     const mw = byRole(room, 'mrwhite')[0];
     voteCiviliansUntilEnd(room);
-    assert(room.gameState.winner.team === 'undercover' && alive(room).length === 4, '7 คน เหลือพลเมือง 1 = ฝ่ายแฝงชนะตอนเหลือ 4 คน');
-    assert(room.gameState.winner.winnerIds.includes(mw.playerId), 'สายแฝงกับ Mr. White ชนะด้วยกัน');
-    assert(room.gameState.points[mw.playerId] === 6, 'Mr. White ฝั่งชนะได้ 6 แต้ม');
-    byRole(room, 'undercover').forEach(p => assert(room.gameState.points[p.playerId] === 10, 'สายแฝงชนะได้ 10 แต้ม'));
-    byRole(room, 'civilian').forEach(p => assert(room.gameState.points[p.playerId] === 0, 'พลเมืองแพ้ได้ 0'));
-    console.log('✓ ฝ่ายแฝงชนะเมื่อเหลือพลเมือง 1 คน · ชนะด้วยกัน · แต้ม 10/6');
+    assert(room.gameState.winner.team === 'undercover' && alive(room).length === 4, '7 คน เหลือคนคำเดียวกัน 1 = ฝั่งคำแปลกชนะตอนเหลือ 4 คน');
+    assert(room.gameState.winner.winnerIds.includes(mw.playerId), 'คนคำแปลกกับ คนไม่มีคำ ชนะด้วยกัน');
+    assert(room.gameState.points[mw.playerId] === 6, 'คนไม่มีคำ ฝั่งชนะได้ 6 แต้ม');
+    byRole(room, 'undercover').forEach(p => assert(room.gameState.points[p.playerId] === 10, 'คนคำแปลกชนะได้ 10 แต้ม'));
+    byRole(room, 'civilian').forEach(p => assert(room.gameState.points[p.playerId] === 0, 'คนคำเดียวกันแพ้ได้ 0'));
+    console.log('✓ ฝั่งคำแปลกชนะเมื่อเหลือคนคำเดียวกัน 1 คน · ชนะด้วยกัน · แต้ม 10/6');
 }
 
 // ---------------------------------------------------------------- โหวตเสมอ
 function tieAB(room) {
-    // a,b ได้คนละ 2 เสียง (6 คน ไม่มี Mr. White → ไม่ต้องลุ้นช่วงทาย)
+    // a,b ได้คนละ 2 เสียง (6 คน ไม่มี คนไม่มีคำ → ไม่ต้องลุ้นช่วงทาย)
     const [a, b, c, d, e, f] = alive(room).map(p => p.playerId);
     [[a, b], [b, a], [c, a], [d, b], [e, a], [f, b]].forEach(([v, t]) => engine.submitVote(room, v, t, S(room)));
     return { a, b, c, d, e, f };
@@ -203,7 +203,7 @@ function tieAB(room) {
     assert(room.gameState.lastElimination.reason === 'tie', 'บันทึกเหตุผลว่าเสมอ');
 }
 {
-    // speak: Mr. White อยู่ในคนที่เสมอ ก็ยังห้ามใบ้เพิ่มเป็นคนแรก
+    // speak: คนไม่มีคำ อยู่ในคนที่เสมอ ก็ยังห้ามใบ้เพิ่มเป็นคนแรก
     for (let i = 0; i < 60; i += 1) {
         const room = started(6);
         readyAll(room);
@@ -216,9 +216,9 @@ function tieAB(room) {
         engine.submitVote(room, other.playerId, mw.playerId, S(room));
         rest.forEach((p, idx) => engine.submitVote(room, p.playerId, idx % 2 ? other.playerId : mw.playerId, S(room)));
         assert(room.gameState.tieBreak, 'ต้องเสมอ');
-        assert(room.gameState.speakerOrder[0] !== mw.playerId, 'Mr. White ห้ามใบ้เพิ่มเป็นคนแรก');
+        assert(room.gameState.speakerOrder[0] !== mw.playerId, 'คนไม่มีคำ ห้ามใบ้เพิ่มเป็นคนแรก');
     }
-    console.log('✓ เสมอแบบ speak: ใบ้เพิ่ม → คนที่เหลือโหวต · เสมอทั้งวง · Mr. White ไม่เริ่มก่อน');
+    console.log('✓ เสมอแบบ speak: ใบ้เพิ่ม → คนที่เหลือโหวต · เสมอทั้งวง · คนไม่มีคำ ไม่เริ่มก่อน');
 }
 {
     // revote: ไม่ใบ้เพิ่ม โหวตใหม่ทันที (คนที่เหลือโหวต)
@@ -254,7 +254,7 @@ function tieAB(room) {
         const leaverWasLastSide = leaver.role === 'undercover' && byRole(room, 'undercover').filter(p => p.alive).length === 1;
         engine.handlePlayerLeft(room, a);
         if (leaverWasLastSide) {
-            assert(room.gameState.phase === 'finished' && room.gameState.winner.team === 'civilians', 'สายแฝงคนเดียวออก = พลเมืองชนะ');
+            assert(room.gameState.phase === 'finished' && room.gameState.winner.team === 'civilians', 'คนคำแปลกคนเดียวออก = คนคำเดียวกันชนะ');
         } else {
             assert(room.gameState.phase === 'elimination' && room.gameState.lastElimination.reason === 'left', `ออกตอน ${when} = รอบนี้ไม่โหวตต่อ`);
             assert(room.gameState.players.find(p => p.playerId === b).alive, 'อีกคนที่เสมอต้องยังอยู่');
@@ -272,19 +272,19 @@ function tieAB(room) {
     speakAll(room);
     const uc = byRole(room, 'undercover')[0];
     voteOut(room, uc.playerId);
-    assert(room.gameState.winner.team === 'civilians', 'เกมแรกพลเมืองชนะ');
-    byRole(room, 'civilian').forEach(p => assert(room.gameState.points[p.playerId] === 2, 'พลเมืองชนะได้ 2'));
-    assert(room.gameState.points[uc.playerId] === 0, 'สายแฝงแพ้ได้ 0');
+    assert(room.gameState.winner.team === 'civilians', 'เกมแรกคนคำเดียวกันชนะ');
+    byRole(room, 'civilian').forEach(p => assert(room.gameState.points[p.playerId] === 2, 'คนคำเดียวกันชนะได้ 2'));
+    assert(room.gameState.points[uc.playerId] === 0, 'คนคำแปลกแพ้ได้ 0');
     const before = engine.buildClientState(room, 'p1');
     assert(before.points && before.roomScores.length === 5, 'จบเกมแล้วส่งแต้มและคะแนนสะสม');
-    // เกมที่สองในห้องเดิม — สายแฝงชนะ → คะแนนสะสมบวกต่อ
+    // เกมที่สองในห้องเดิม — คนคำแปลกชนะ → คะแนนสะสมบวกต่อ
     engine.startGame(room);
     assert(engine.buildClientState(room, 'p1').roomScores === null && engine.buildClientState(room, 'p1').points === null, 'ระหว่างเล่นไม่ส่งคะแนน');
     const uc2 = byRole(room, 'undercover')[0];
     const civ1 = byRole(room, 'civilian')[0];
     const civ1PrevPoints = room.undercoverScores[civ1.playerId].points;
     voteCiviliansUntilEnd(room);
-    assert(room.gameState.winner.team === 'undercover', 'เกมสองสายแฝงชนะ');
+    assert(room.gameState.winner.team === 'undercover', 'เกมสองคนคำแปลกชนะ');
     const board = engine.roomScoreboard(room);
     const ucRow = board.find(r => r.playerId === uc2.playerId);
     const prevUc = uc2.playerId === uc.playerId ? 0 : 2;
@@ -297,15 +297,15 @@ function tieAB(room) {
     assert(JSON.stringify(room.undercoverScores) === snapshot, 'จบแล้วไม่บวกแต้มซ้ำ');
 }
 {
-    // Mr. White ทายถูก ชนะคนเดียว 6 แต้ม
+    // คนไม่มีคำ ทายถูก ชนะคนเดียว 6 แต้ม
     const room = started(6);
     readyAll(room);
     speakAll(room);
     const mw = byRole(room, 'mrwhite')[0];
     voteOut(room, mw.playerId);
     engine.submitMrWhiteGuess(room, mw.playerId, room.gameState.pair.civilian, S(room));
-    assert(room.gameState.winner.team === 'mrwhite', 'Mr. White ทายถูกชนะ');
-    room.gameState.players.forEach(p => assert(room.gameState.points[p.playerId] === (p.playerId === mw.playerId ? 6 : 0), 'แต้ม Mr. White ชนะคนเดียว'));
+    assert(room.gameState.winner.team === 'mrwhite', 'คนไม่มีคำ ทายถูกชนะ');
+    room.gameState.players.forEach(p => assert(room.gameState.points[p.playerId] === (p.playerId === mw.playerId ? 6 : 0), 'แต้ม คนไม่มีคำ ชนะคนเดียว'));
     console.log('✓ แต้มต่อบท 2/6/10 + คะแนนสะสมในห้อง ไม่บวกซ้ำ');
 }
 
@@ -320,8 +320,8 @@ function tieAB(room) {
         hosts[key] = (await playerManager.createOrGetPlayer(randomUUID(), key)).playerId;
     }
     const created = roomManager.createRoom({ name: 'UC rules', gameMode: 'undercover', maxPlayers: 8 }, hosts['host-rules-1']);
-    assert(created.settings.undercoverMrWhite === true, 'สร้างห้องไม่ระบุ = Mr. White เปิด');
-    assert(created.settings.undercoverCount === 'auto' && created.settings.undercoverTieRule === 'speak', 'ค่าเริ่ม: สายแฝงตามจำนวนคน · เสมอใบ้เพิ่ม');
+    assert(created.settings.undercoverMrWhite === true, 'สร้างห้องไม่ระบุ = คนไม่มีคำ เปิด');
+    assert(created.settings.undercoverCount === 'auto' && created.settings.undercoverTieRule === 'speak', 'ค่าเริ่ม: คนคำแปลกตามจำนวนคน · เสมอใบ้เพิ่ม');
     const custom = roomManager.createRoom({
         name: 'UC custom', gameMode: 'undercover', maxPlayers: 8,
         undercoverMrWhite: false, undercoverCount: '2', undercoverTieRule: 'none'

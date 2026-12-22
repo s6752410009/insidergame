@@ -36,7 +36,7 @@ async function waitUiPhase(session, phase, roundNumber) {
         const roundChip = document.getElementById('roundChip');
         const map = { market: 'phase-market', action: 'phase-action', finished: 'phase-finished' };
         const ok = chip && (chip.className.includes(map[expected]) || (expected === 'finished' && /ปิดโต๊ะ|จบ/.test(chip.textContent)));
-        const roundOk = !round || (roundChip && roundChip.textContent.includes('ยก ' + round + ' '));
+        const roundOk = !round || (roundChip && roundChip.textContent.includes('รอบ ' + round + ' '));
         return ok && roundOk;
     }, [phase, roundNumber || 0], { timeout: 40000 });
     // รอฉากเปิดยก/จบเกม (ceremony) หายก่อน
@@ -154,7 +154,7 @@ async function main() {
                 await hostPage.page.setViewportSize({ width: 360, height: 740 });
                 await delay(300);
                 await checkHistory.checkFit(hostPage.page, { bar: '.bm-top-meta', label: 'bm/r1/360', assert });
-                await checkHistory(hostPage.page, { button: '#bmHistBtn', label: 'bm/r1/360', assert, minRows: 1, require: [/▶ ยกนี้/, /ตลาดเปิดอยู่/] });
+                await checkHistory(hostPage.page, { button: '#bmHistBtn', label: 'bm/r1/360', assert, minRows: 1, require: [/▶ รอบนี้/, /ตลาดเปิดอยู่/] });
                 assert((clients[0].lastState.roundLog || []).length === 0, 'roundLog empty before the first market closes');
                 await hostPage.page.setViewportSize({ width: 390, height: 844 });
                 await delay(300);
@@ -162,7 +162,7 @@ async function main() {
             if (round === 2) {
                 await checkFit390(guestPage);
                 const h = await checkHistory(guestPage.page, { button: '#bmHistBtn', label: 'bm/r2/390', assert, minRows: 8,
-                    require: [/ผลลงมือ/, /ผลตลาด/, /ซื้อ 1 ชิ้น/, /สืบข่าว/, /ยก 2[\s\S]*ยก 1[\s\S]*ผลลงมือ[\s\S]*ผลตลาด/],
+                    require: [/ผลลงมือ/, /ผลตลาด/, /ซื้อ 1 ชิ้น/, /แอบดู/, /รอบ 2[\s\S]*รอบ 1[\s\S]*ผลลงมือ[\s\S]*ผลตลาด/],
                     forbid: [/ข่าวลับ/, /เข้ากระเป๋า/, /💵 \d/], shot: path.join(artifactDir, 'hist-r2-390.png') });
                 assert(h.rows >= 8, 'round 1 market + action rows shown');
                 const payload = JSON.stringify(clients[1].lastState.roundLog || []);
@@ -200,10 +200,8 @@ async function main() {
                 await guestPage.page.waitForSelector('.bm-simple-pick-btn');
                 await oneScreen(guestPage, 'r1-action-pick-target', '.bm-card-stage .bm-simple-pick-btn', artifactDir, shots);
                 await guestPage.page.click('[data-simple-cancel]');
-                await guestPage.page.click('#bmToggleAdvanced');
-                await delay(250);
-                await oneScreen(guestPage, 'r1-action-advanced', '#bmToggleAdvanced', artifactDir, shots);
-                await guestPage.page.click('#bmToggleAdvanced');
+                // ทุกท่าต้องเห็นตั้งแต่แรก ไม่มีเมนูซ่อน
+                assert((await guestPage.page.$$('.bm-card-stage .bm-simple-btn')).length === 9, 'ต้องเห็นครบ 9 ท่า');
             }
             // หัวห้องส่งของถ้ามี ไม่งั้นผ่าน · แขกสืบข่าวคนแรก
             const deliver = hostPage.page.locator('.bm-card-stage .bm-simple-btn[data-simple="deliver"]:not([disabled])');
@@ -251,7 +249,7 @@ async function main() {
         await delay(300);
         await checkHistory.checkFit(hostPage.page, { bar: '.bm-top-meta', label: 'bm/finished/360', assert });
         const hFin = await checkHistory(hostPage.page, { button: '#bmHistBtn', label: 'bm/finished/360', assert, minRows: 20,
-            require: [/จบเกม/, /👑 \d/, /จบเกม[\s\S]*ยก 5[\s\S]*ยก 4[\s\S]*ยก 3[\s\S]*ยก 2[\s\S]*ยก 1/], forbid: [/▶ ยกนี้/],
+            require: [/จบเกม/, /👑 \d/, /จบเกม[\s\S]*รอบ 5[\s\S]*รอบ 4[\s\S]*รอบ 3[\s\S]*รอบ 2[\s\S]*รอบ 1/], forbid: [/▶ รอบนี้/],
             shot: path.join(artifactDir, 'hist-finished-360.png') });
         // อยู่ในสถานะห้อง: โหลดหน้าใหม่ยังครบ
         await hostPage.page.reload();

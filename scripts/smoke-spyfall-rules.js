@@ -119,7 +119,7 @@ test('stop the clock: pauses time, suspect cannot vote, one "no" fails and clock
     const view = engine.buildClientState(room, b);
     assert.strictEqual(view.accusation.isSuspect, true);
     assert.strictEqual(view.accusation.canVote, false);
-    assert.throws(() => engine.voteAccusation(room, b, true), /ถูกกล่าวหาไม่ได้โหวต/);
+    assert.throws(() => engine.voteAccusation(room, b, true), /ถูกชี้ตัวไม่ได้โหวต/);
     assert.throws(() => engine.voteAccusation(room, a, true), /โหวตไปแล้ว/, 'accuser already counts as yes');
     assert.throws(() => engine.guessLocation(room, spyOf(room), room.gameState.locationId), /หยุดเวลา/, 'spy cannot reveal while the clock is stopped');
     assert.strictEqual(engine.buildClientState(room, spyOf(room)).canGuessLocation, false);

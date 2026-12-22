@@ -65,7 +65,7 @@ function ago(value) {
                 <% if (game.resultText) { %><span><%= game.resultText %></span><% } %>
             <% } else if (!game.mode || game.mode === 'insider') { %>
                 <% if (game.word) { %><span>คำ “<%= game.word %>”</span><% } %>
-                <% if (game.traitor) { %><span>จอมบงการ <%= game.traitor %></span><% } %>
+                <% if (game.traitor) { %><span>คนแอบรู้คำ <%= game.traitor %></span><% } %>
             <% } else if (game.resultText) { %>
                 <span><%= game.resultText %></span>
             <% } %>

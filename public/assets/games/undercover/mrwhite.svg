@@ -46,6 +46,6 @@
   <rect x="26" y="26" width="188" height="214" rx="94" fill="none" stroke="#f5c86b" stroke-width="2.5"/>
   <path d="M28 252 h184 l-10 17 10 17 h-184 l10 -17z" fill="#fbf6ea"/>
   <path d="M28 252 h184 l-10 17 10 17 h-184 l10 -17z" fill="none" stroke="#f5c86b" stroke-width="1.5"/>
-  <text x="120" y="276" text-anchor="middle" font-family="Chakra Petch, Tahoma, sans-serif" font-size="20" font-weight="700" fill="#1a2332" letter-spacing="1">MR. WHITE</text>
+  <text x="120" y="276" text-anchor="middle" font-family="Chakra Petch, Bai Jamjuree, Thonburi, Tahoma, sans-serif" font-size="20" font-weight="700" fill="#1a2332" letter-spacing="1">ไม่มีคำ</text>
   <text x="120" y="306" text-anchor="middle" font-family="Chakra Petch, Bai Jamjuree, Thonburi, Tahoma, sans-serif" font-size="9.5" font-weight="600" fill="#e8dcc0" letter-spacing="4">NO WORD</text>
 </svg>

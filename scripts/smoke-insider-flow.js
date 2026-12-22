@@ -235,7 +235,7 @@ async function scenarioE() {
     const game = await setupGame(4);
     const masterName = game.gm.newRole.masterName;
     assert(masterName && game.clients.every(c => c.newRole.masterName === masterName), 'E: everyone learns who the Master is');
-    const msg = await waitFor(game.commons[0], 'newMessage', m => m && /ผู้ดำเนินเกมรอบนี้/.test(m.message || ''), 5000);
+    const msg = await waitFor(game.commons[0], 'newMessage', m => m && /คนตอบรอบนี้/.test(m.message || ''), 5000);
     assert(msg.message.includes(masterName), 'E: chat announces the Master');
     assert(game.clients.every(c => c.newRole.role === GM || c.newRole.role === INSIDER || !c.newRole.insiderName), 'E: Insider stays secret');
     console.log('E. Master is public (newRole + chat), Insider secret ✓');

@@ -278,10 +278,12 @@ async function shot(page, name) {
         await checkHistory.checkFit(host, { bar: '.cp-meta', label: 'coup/finished/360', assert });
         const finInfo = await checkHistory(host, {
             button: '#cpHistBtn', label: 'coup/finished/360', assert, minRows: 4,
-            require: [/ผู้ชนะ/, /รัฐประหาร/, /ตกรอบ/], shot: path.join(SHOTS, 'hist-finished-360.png')
+            require: [/ผู้ชนะ/, /โค่น/, /ตกรอบ/], shot: path.join(SHOTS, 'hist-finished-360.png')
         });
         await host.reload({ waitUntil: 'domcontentloaded' });
         await waitPhase(host, "s.phase === 'finished'", 'จบเกมหลังรีเฟรช');
+        await delay(600);
+        await dismissPodium(host);
         await host.click('#cpHistBtn');
         await host.waitForSelector('.hs:not([hidden]) .hs-row', { timeout: 5000 });
         assert((await host.$$('.hs:not([hidden]) .hs-row')).length === finInfo.rows, 'รีเฟรชแล้วประวัติครบเท่าเดิม');

@@ -741,6 +741,8 @@
   }
 
 
+  .ww-ask { display: none; }
+
   /* ===== มือถือ: กระดานพอดีจอเดียว ไม่เลื่อนขึ้นลง =====
      แถบบนแถวเดียว (ปุ่ม 44px) · แถบ "ตอนนี้" บรรทัดเดียว · ที่นั่งกินพื้นที่ที่เหลือ · ปุ่มทำงานติดล่างจอ
      บทของฉัน/คู่มือบท/แชท เปิดเป็นแผ่นซ้อน (ไม่อยู่บนกระดาน) */
@@ -764,6 +766,14 @@
     .ww-mobile-players > .player-grid { flex: none; }
     .player-grid.grid-dense .player-row { padding: 12px 2px 4px; min-height: 56px; }
     .player-grid.grid-dense .player-avatar-stage { width: 32px; height: 32px; }
+    /* คำสั่งใหญ่กลางจอ (โต๊ะใหญ่ที่นั่งเต็มจอ = เหลือบรรทัดเดียว) */
+    .ww-ask { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px 12px; text-align: center; color: #f4f6ff; }
+    .ww-ask:empty { display: none; }
+    .ww-ask-icon { font-size: 3.4rem; line-height: 1.1; }
+    .ww-ask b { font-size: 1.35rem; line-height: 1.35; overflow-wrap: anywhere; }
+    .ww-ask span:not(.ww-ask-icon) { font-size: 0.95rem; color: #b6c0d8; }
+    .ww-mobile-players:has(.grid-dense) .ww-ask-icon, .ww-mobile-players:has(.grid-dense) .ww-ask > span:last-child { display: none; }
+    .ww-mobile-players:has(.grid-dense) .ww-ask b { font-size: 1.05rem; }
     /* แถบบทในเกม: แถวเดียว เฉพาะบทที่มี · แตะเปิดคู่มือบท */
     .ww-mobile-players > .role-strip { flex: none; margin-top: auto; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 6px 0 2px; min-height: 44px; max-height: 84px; overflow: hidden; }
     .ww-mobile-players > .role-strip .role-strip-item.is-inactive { display: none; }
@@ -782,6 +792,7 @@
     .hint-news { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; padding: 4px 8px; }
     .hint-news.is-open { display: block; }
     .hint-vote > .hint-btn { flex: 1 1 calc(50% - 6px); min-width: 0; white-space: normal; line-height: 1.2; }
+    @media (max-height: 760px) { .hint-vote > .hint-btn { padding-block: 2px; font-size: 0.82rem; } .hint-vote { gap: 4px; padding-block: 6px; } }
     .hint-lastcall { padding: 6px 8px; font-size: 0.85rem; }
     .ww-mobile-winner { flex: none; }
   }
@@ -889,6 +900,7 @@
   <!-- ===== MOBILE PLAYER GRID (always visible on mobile) ===== -->
   <div class="ww-mobile-players">
     <div id="mobileInlinePlayerGrid" class="player-grid"></div>
+    <div id="wwAsk" class="ww-ask" aria-live="polite"></div>
     <div id="mobileInlineRoleStrip" class="role-strip" role="button" tabindex="0" aria-label="ดูบทบาททั้งหมดในเกมนี้" style="cursor:pointer;"></div>
   </div>
 
@@ -1355,6 +1367,12 @@
       return icons[team] || '👥';
     }
 
+    // ทีม + ชนะยังไง ในบรรทัดเดียว
+    function teamGoal(team) {
+      if (team === 'werewolf') return 'ทีมหมาป่า · กัดให้เหลือน้อยกว่าเรา';
+      if (team === 'solo') return 'เล่นคนเดียว · ไม่มีทีม';
+      return 'ทีมชาวบ้าน · โหวตหมาป่าออกให้หมด';
+    }
     function teamLabel(team) {
       const labels = {
         village: 'ชาวบ้าน',
@@ -1366,9 +1384,9 @@
     }
 
     function getSeerResultBadgeLabel(resultCode) {
-      if (resultCode === 'good') return 'ออร่าดี';
-      if (resultCode === 'bad') return 'ออร่าไม่ดี';
-      return 'ออร่าไม่ทราบ';
+      if (resultCode === 'good') return 'ดูเป็นคนดี';
+      if (resultCode === 'bad') return 'ดูเป็นคนร้าย';
+      return 'ดูไม่ออก';
     }
 
     function getSeerResultBadgeClass(resultCode) {
@@ -1591,7 +1609,7 @@
         prince: 'ถ้าถูกโหวตออกครั้งแรก ระบบเปิดตัวคุณเป็นเจ้าชายและคุณไม่ตาย',
         lycan: 'ชาวบ้านไม่มีสกิล แต่ผู้หยั่งรู้จะเห็นคุณเป็น «ไม่ดี»',
         diseased: 'ถ้าหมาป่ากัดคุณตาย คืนถัดไปหมาป่าจะป่วยล่าใครไม่ได้',
-        apprenticeSeer: 'ตอนผู้หยั่งรู้ยังรอดคุณไม่มีสกิล — พอไม่มีผู้หยั่งรู้แล้ว คุณตรวจออร่าแทนได้คืนละ 1 คน'
+        apprenticeSeer: 'ตอนผู้หยั่งรู้ยังรอดคุณไม่มีสกิล — พอไม่มีผู้หยั่งรู้แล้ว คุณตรวจได้ว่าใครดีหรือร้าย แทนได้คืนละ 1 คน'
       };
 
       return hints[role.id] || 'ดูคำอธิบายบทของคุณ แล้วลงมือเมื่อถึงช่วงที่ระบบเปิดให้ใช้ความสามารถ';
@@ -1623,7 +1641,7 @@
         '<div class="role-announce-kicker">🎭 บทบาทของคุณ</div>' +
         '<div id="roleAnnouncementName" class="role-announce-name">' + escapeHtml(role.thaiName || 'ยังไม่เปิดเผยบทบาท') + '</div>'
       );
-      $('#roleAnnouncementTeam').text(teamIcon(role.team) + ' ' + (role.team || '-'));
+      $('#roleAnnouncementTeam').text(teamIcon(role.team) + ' ' + teamGoal(role.team));
       $('#roleAnnouncementDescription').text(role.description || 'บทของคุณถูกเปิดเผยแล้ว');
       $('#roleAnnouncementHint').text(roleActionHint(role));
       $('#roleAnnouncementBanner').addClass('visible');
@@ -1648,7 +1666,7 @@
         'oracle-read': '✨',
         'cleric-bless': '⛪',
         'tracker-scan': '🧭',
-        'doctor-save': 'DOC',
+        'doctor-save': '🩺',
         'bodyguard-protect': '🛡️',
         'witch-heal': '🧪',
         'witch-poison': '☠️',
@@ -1718,8 +1736,8 @@
       if (!canAct) return;
       window.partyPlay.pingTurn({
         key: 'ww-night-' + (state.dayNumber || 0),
-        title: 'ถึงตาคุณแล้ว',
-        subtitle: 'คืนนี้เลือกสกิลหรือข้ามได้'
+        title: askNight(nightActions[0]).title,
+        subtitle: ''
       });
     }
 
@@ -2298,7 +2316,7 @@
       }
 
       if (actionType === 'night-kill') return 'แตะเพื่อเลือกเป็นเหยื่อ';
-      if (actionType === 'seer-check') return 'แตะเพื่อตรวจออร่า';
+      if (actionType === 'seer-check') return 'แตะเพื่อดูว่าดีหรือร้าย';
       if (actionType === 'tracker-scan') return 'แตะเพื่อตรวจร่องรอยการใช้สกิล';
       if (actionType === 'doctor-save') return 'แตะเพื่อช่วยชีวิต';
       if (actionType === 'bodyguard-protect') return 'แตะเพื่อคุ้มกัน';
@@ -2466,11 +2484,11 @@
       let metaText = dayNumber > 0 ? `วันที่ ${dayNumber}` : 'ก่อนเริ่มเกม';
 
       if (phase === 'night' && Number(nightStatus.totalAlive || 0) > 0) {
-        metaText += ` • พร้อมเช้า ${nightStatus.readyCount != null ? nightStatus.readyCount : (nightStatus.skipCount || 0)}/${nightStatus.skipNeeded || 0}`;
+        metaText += ` • อยากให้เช้า ${nightStatus.readyCount != null ? nightStatus.readyCount : (nightStatus.skipCount || 0)}/${nightStatus.skipNeeded || 0}`;
       } else if (phase === 'day-vote' && daySummary) {
-        metaText += ` • คะแนนนำ ${daySummary.leadingVoteWeight || 0}/${dayActions.voteThreshold || 0}`;
+        metaText += ` • ${dayActions.voteThreshold || 0} เสียง = ออก`;
       } else if (phase === 'day-discussion' && Number(discussion.totalAlive || 0) > 0) {
-        metaText += ` • พร้อมโหวต ${discussion.skipCount || 0}/${discussion.skipNeeded || discussion.totalAlive || 0}`;
+        metaText += ` • อยากโหวต ${discussion.skipCount || 0}/${discussion.skipNeeded || discussion.totalAlive || 0}`;
       } else if (canAct) {
         metaText += ' • ถึงตาคุณ';
       }
@@ -2543,7 +2561,7 @@
         } else if (nightStatus.canSkip || nightStatus.hasSkipped) {
           headline = 'คืนนี้คุณไม่มีสกิล — รอได้เลย';
           detail = `คืนจะจบเองเมื่อคนมีสกิลเลือกครบ · พร้อม ${Number(nightStatus.readyCount != null ? nightStatus.readyCount : (nightStatus.skipCount || 0))}/${Number(nightStatus.skipNeeded || 0)} คน`;
-          primaryLabel = nightStatus.hasSkipped ? '✅ พร้อมแล้ว' : '🌅 พร้อมจบคืน';
+          primaryLabel = nightStatus.hasSkipped ? '✅ พร้อมแล้ว' : '🌅 ให้เช้าเลย';
         } else {
           kicker = 'ไม่มีสกิลคืนนี้';
           headline = 'ดูที่นั่ง เตรียมข้อมูลไว้สำหรับเช้า';
@@ -3541,8 +3559,64 @@
       });
     };
 
+    // ===== คำสั่งใหญ่กลางจอมือถือ: ตอนนี้ต้องแตะใคร เพื่ออะไร =====
+    function askNight(action) {
+      var type = (action && action.type) || '';
+      var ASK = {
+        'night-kill': ['แตะคนที่จะกัดคืนนี้', 'จะกัด '],
+        'seer-check': ['แตะคนที่อยากรู้ว่าดีหรือร้าย', 'จะตรวจ '],
+        'oracle-read': ['แตะคนที่อยากรู้ว่าเป็นใคร', 'จะตรวจ '],
+        'tracker-scan': ['แตะคนที่จะแอบตามคืนนี้', 'จะตาม '],
+        'doctor-save': ['แตะคนที่จะช่วยไม่ให้ตาย', 'จะช่วย '],
+        'bodyguard-protect': ['แตะคนที่จะปกป้องคืนนี้', 'จะปกป้อง '],
+        'witch-heal': ['แตะคนที่จะให้ยาช่วยชีวิต', 'จะช่วย '],
+        'witch-poison': ['แตะคนที่จะวางยาพิษ', 'จะวางยา '],
+        'vigilante-shot': ['แตะคนที่จะยิง', 'จะยิง '],
+        'hunter-shot': ['แตะคนที่จะยิง', 'จะยิง '],
+        'serial-kill': ['แตะคนที่จะฆ่าคืนนี้', 'จะฆ่า ']
+      };
+      var ask = ASK[type] || ['แตะเลือก 1 คน', 'เลือก '];
+      return { icon: actionEmoji(type), title: ask[0], done: ask[1] };
+    }
+    function renderAsk() {
+      var phase = currentState.phase || '';
+      var st = currentState.actionState || {};
+      var self = getSelfPlayer();
+      var dead = self && self.alive === false;
+      var icon = '', title = '', sub = '', pickedId = null;
+      if (currentState.winner) { $('#wwAsk').empty(); return; }
+      if (dead) { icon = '👻'; title = 'คุณออกแล้ว ดูต่อได้'; sub = 'ห้ามใบ้คนที่ยังเล่นอยู่'; }
+      else if (phase === 'night') {
+        var actions = getActiveNightActions(currentState);
+        var action = isWitchChoiceNight(actions) ? getPreferredNightAction(actions) : actions[0];
+        if (!actions.length) { icon = '😴'; title = 'หลับอยู่ รอเช้า'; sub = 'คืนนี้คุณไม่ต้องทำอะไร'; }
+        else if (!action) { icon = '🧪'; title = 'เลือกยาก่อน'; sub = 'ช่วยชีวิต หรือ วางยาพิษ'; }
+        else {
+          var ask = askNight(action);
+          icon = ask.icon; title = ask.title;
+          if (action.selectedTargetId === '__skip__') { icon = '🫥'; title = 'คืนนี้ไม่ใช้'; sub = 'แตะคนเพื่อเปลี่ยนใจ'; }
+          else if (action.selectedTargetId) { pickedId = action.selectedTargetId; title = ask.done + describeTarget(pickedId); sub = action.locked ? 'เลือกแล้ว รอเช้า' : 'แตะคนอื่นเพื่อเปลี่ยน'; }
+          else if (!(action.targets || []).length) { icon = '😴'; title = 'คืนนี้ยังทำไม่ได้'; sub = action.label || 'รอเช้า'; }
+        }
+      } else if (phase === 'day-discussion') { icon = '💬'; title = 'คุยกัน ใครคือหมาป่า?'; sub = 'เดี๋ยวโหวตไล่ออก 1 คน'; }
+      else if (phase === 'day-vote') {
+        var day = st.dayActions || {};
+        icon = '🗳️'; title = 'แตะคนที่คิดว่าเป็นหมาป่า';
+        if (!day.canVote) title = 'รอผลโหวต';
+        else if (preferredDayTargetMode === 'reveal') { icon = '💥'; title = 'แตะคนที่จะเปิดโปง'; }
+        else if (day.selectedVoteTargetId === '__skip__') { icon = '🙅'; title = 'คุณไม่ไล่ใครออก'; sub = 'แตะคนเพื่อเปลี่ยนใจ'; }
+        else if (day.selectedVoteTargetId) { pickedId = day.selectedVoteTargetId; title = 'โหวตไล่ ' + describeTarget(pickedId); sub = 'แตะคนอื่นเพื่อเปลี่ยน'; }
+      } else { $('#wwAsk').empty(); return; }
+      var p = pickedId ? getPlayerById(pickedId) : null;
+      var face = p && window.renderPlayerAvatar
+        ? window.renderPlayerAvatar({ playerId: p.playerId, avatar: p.avatar, avatarFrame: p.avatarFrame, avatarImage: p.avatarImage, color: p.color, playerName: p.name }, { size: 72 })
+        : '<span class="ww-ask-icon" aria-hidden="true">' + icon + '</span>';
+      $('#wwAsk').html(face + '<b>' + escapeHtml(title) + '</b>' + (sub ? '<span>' + escapeHtml(sub) + '</span>' : ''));
+    }
+
     // ===== RENDER MOBILE HINT BAR (unified: role + action + notes) =====
     function renderMobileHint() {
+      renderAsk();
       var $hint = $('#mobileHint');
       var phase = currentState.phase || '';
       var role = currentState.playerRole;
@@ -3595,9 +3669,9 @@
         var nightSkipNeeded = Number(nightState.skipNeeded || nightState.totalAlive || 0);
         var nightSkipHtml = '';
         if (nightState.hasSkipped || nightState.selfReady) {
-          nightSkipHtml = '<span class="hint-btn btn-done" style="cursor:default;">✅ พร้อมเช้าแล้ว</span>';
+          nightSkipHtml = '<span class="hint-btn btn-done" style="cursor:default;">✅ รอคนอื่นให้เช้า</span>';
         } else if (nightState.canSkip) {
-          nightSkipHtml = '<button class="hint-btn btn-skip" onclick="skipNightPhase()">🌅 พร้อมจบคืน</button>';
+          nightSkipHtml = '<button class="hint-btn btn-skip" onclick="skipNightPhase()">🌅 ให้เช้าเลย</button>';
         }
         // บอกเหตุผลที่คืนยังไม่จบ (ไม่บอกจำนวนบท กันเดาบทของคนที่ตาย)
         var nightWaitReason = '';
@@ -3616,7 +3690,7 @@
           var nightWaitText = amDead
             ? '😴 รอเช้า...'
             : '😴 รอเช้า';
-          var nightReadyMeta = nightSkipNeeded > 0 && !amDead ? '<span class="hint-sep">·</span><span class="hint-text">🌅 พร้อม ' + nightSkipCount + '/' + nightSkipNeeded + '</span>' : '';
+          var nightReadyMeta = nightSkipNeeded > 0 && !amDead ? '<span class="hint-sep">·</span><span class="hint-text">🌅 อยากให้เช้า ' + nightSkipCount + '/' + nightSkipNeeded + '</span>' : '';
           var focusClassIdle = (nightState.canSkip && !nightState.hasSkipped) ? ' hint-focus' : '';
           $hint.html('<div class="hint-bar hint-night' + focusClassIdle + '">' + rolePill + '<span class="hint-text">' + nightWaitText + '</span>' + nightReadyMeta + nightWaitReason + nightSkipHtml + seerTagHtml + oracleTagHtml + newsHtml + notesHtml + '</div>');
           return;
@@ -3665,7 +3739,7 @@
         }
         var nightBtns = '';
         if (action.allowSkip && !action.locked && nightSelId !== '__skip__') {
-          nightBtns = '<button class="hint-btn btn-skip" onclick="selectNightTarget(\'' + escapeHtml(action.type) + '\', \'__skip__\')">🫥 ข้ามสกิลของฉัน</button>';
+          nightBtns = '<button class="hint-btn btn-skip" onclick="selectNightTarget(\'' + escapeHtml(action.type) + '\', \'__skip__\')">🫥 ไม่ใช้คืนนี้</button>';
         }
         if (isWitchChoiceNight(actions)) {
           var potionBtns = actions.map(function(option) {
@@ -3684,8 +3758,8 @@
           seerTagHtml2 = buildSeerResultBadge(lastSeer2, { compact: true });
         }
         var focusClass = (nightSelId || action.locked) ? '' : ' hint-focus';
-        var nightMetaHtml = nightSkipNeeded > 0 ? '<span class="hint-sep">·</span><span class="hint-text">🌅 พร้อม ' + nightSkipCount + '/' + nightSkipNeeded + '</span>' : '';
-        $hint.html('<div class="hint-bar hint-night' + focusClass + '">' + rolePill + '<span class="hint-text">' + actionLabel + '</span><span class="hint-sep">·</span><span class="hint-text">' + status + '</span>' + nightMetaHtml + nightWaitReason + nightBtns + seerTagHtml2 + oracleTagHtml2 + newsHtml + notesHtml + '</div>');
+        var nightMetaHtml = nightSkipNeeded > 0 ? '<span class="hint-sep">·</span><span class="hint-text">🌅 อยากให้เช้า ' + nightSkipCount + '/' + nightSkipNeeded + '</span>' : '';
+        $hint.html('<div class="hint-bar hint-night' + focusClass + '">' + rolePill + '<span class="hint-text hint-dup-meta">' + actionLabel + '</span><span class="hint-sep hint-dup-meta">·</span><span class="hint-text' + (status.indexOf('หมาป่าเล็ง') >= 0 ? '' : ' hint-dup-meta') + '">' + status + '</span>' + nightMetaHtml + nightWaitReason + nightBtns + seerTagHtml2 + oracleTagHtml2 + newsHtml + notesHtml + '</div>');
         return;
       }
 
@@ -3695,7 +3769,7 @@
         var skipNeeded = Number(disc.skipNeeded || disc.totalAlive || 0);
         var btnsHtml = '';
         if (disc.canSkip) {
-          btnsHtml += '<button class="hint-btn" onclick="skipDiscussionPhase()">⏩ พร้อมไปโหวต</button>';
+          btnsHtml += '<button class="hint-btn" onclick="skipDiscussionPhase()">🗳️ ไปโหวตเลย</button>';
         } else if (disc.hasSkipped) {
           btnsHtml += '<span class="hint-btn btn-done" style="cursor:default;">✅ พร้อมโหวตแล้ว</span>';
         }
@@ -3717,7 +3791,7 @@
           btnsHtml += '<span class="hint-text" style="color:#bfdbfe;">⛪ มอบพรแล้ว</span>';
         }
         var focusClass2 = (disc.canSkip || disc.canRevealMayor || disc.canReveal || disc.canClericBless) ? ' hint-focus' : '';
-        var discText = amDead ? '💬 ช่วงประชุม' : '💬 คุยกันได้เลย · พร้อมโหวต ' + skipCount + '/' + skipNeeded + '<span class="hint-dup-meta"> (ครบ = เปิดโหวตทันที)</span>';
+        var discText = amDead ? '💬 ช่วงประชุม' : '🗳️ อยากโหวตแล้ว ' + skipCount + '/' + skipNeeded + '<span class="hint-dup-meta"> (ครบ = เปิดโหวตทันที)</span>';
         $hint.html('<div class="hint-bar hint-discussion' + focusClass2 + '">' + rolePill + '<span class="hint-text">' + discText + '</span>' + btnsHtml + newsHtml + notesHtml + '</div>');
         return;
       }
@@ -3751,7 +3825,7 @@
           } else if (myVoteName) {
             vBtns += '<span class="hint-text" style="color:#6ee7b7;">✅ โหวต ' + escapeHtml(myVoteName) + ' — แตะคนอื่นเพื่อเปลี่ยน</span>';
           } else {
-            vBtns += '<span class="hint-text" style="color:#97a4bf;">👆 แตะที่ผู้เล่นเพื่อโหวตขับออก</span>';
+            vBtns += '<span class="hint-text hint-dup-meta" style="color:#97a4bf;">👆 แตะที่ผู้เล่นเพื่อโหวตออก</span>';
           }
         } else if (amDead) {
           vBtns += '<span class="hint-text" style="color:#97a4bf;">👀 คุณตายแล้ว — ดูเสียงโหวตได้อย่างเดียว</span>';
@@ -3761,7 +3835,7 @@
           vBtns += '<span class="hint-text" style="color:#97a4bf;">⏳ รอผลโหวต</span>';
         }
         if (dayActions.allowSkipVote && dayActions.canVote && myVoteId !== '__skip__') {
-          vBtns += '<button class="hint-btn btn-skip" onclick="selectVoteTarget(\'__skip__\')">🙅 ข้ามโหวต (ไม่ขับใคร)</button>';
+          vBtns += '<button class="hint-btn btn-skip" onclick="selectVoteTarget(\'__skip__\')">🙅 ไม่ไล่ใครออก</button>';
         }
         if (dayActions.canRevealMayor) {
           vBtns += '<button class="hint-btn btn-reveal" onclick="revealMayorRole()">🎖️ เปิดนายก</button>';
@@ -3779,7 +3853,7 @@
         var lastCallHtml = currentState.voteClosesAt
           ? '<div class="hint-lastcall" data-testid="ww-last-call" role="status">⏳ ทุกคนโหวตครบแล้ว — ปิดโหวตใน <span class="ww-lastcall-count">' + lastCallSecondsLeft() + '</span>… ' + (dayActions.canVote ? 'เปลี่ยนใจได้ตอนนี้' : 'รอนับผล') + '</div>'
           : '';
-        $hint.html('<div class="hint-bar hint-vote' + focusClass3 + '">' + lastCallHtml + rolePill + '<span class="hint-text">🗳️ คะแนนนำ ' + leadingVoteWeight + '/' + voteThreshold + ' • ลงแล้ว ' + submittedVoteWeight + '/' + totalVoteWeight + ' เสียง<span class="hint-dup-meta"> · ครบทุกคน = ปิดโหวตใน 4 วิ</span></span>' + vBtns + seerTagVote + oracleTagVote + newsHtml + notesHtml + '</div>');
+        $hint.html('<div class="hint-bar hint-vote' + focusClass3 + '">' + lastCallHtml + rolePill + '<span class="hint-text">🗳️ โหวตแล้ว ' + submittedVoteWeight + '/' + totalVoteWeight + ' · ' + voteThreshold + ' เสียง = ออก<span class="hint-dup-meta"> · ครบทุกคน = ปิดโหวตใน 4 วิ</span></span>' + vBtns + seerTagVote + oracleTagVote + newsHtml + notesHtml + '</div>');
         return;
       }
 
@@ -4431,7 +4505,7 @@
         <div style="display:grid; gap:10px; text-align:left; font-family: Rajdhani, sans-serif;">
           <div style="padding:14px 16px; border-radius:14px; background:linear-gradient(135deg, rgba(192,57,43,0.15), rgba(52,73,94,0.22)); border:1px solid rgba(255,255,255,0.08);">
             <div style="font-size:1.5rem; font-weight:700; margin-bottom:6px;">${renderRoleLabel(role, { iconClass: 'game-icon game-icon-md' })}</div>
-            <div style="display:inline-flex; padding:5px 10px; border-radius:999px; background:rgba(255,255,255,0.08); margin-bottom:8px;">${teamIcon(role.team)} ${escapeHtml(role.team || '-')}</div>
+            <div style="display:inline-flex; padding:5px 10px; border-radius:999px; background:rgba(255,255,255,0.08); margin-bottom:8px;">${teamIcon(role.team)} ${escapeHtml(teamLabel(role.team))}</div>
             <div style="color:#d5def0; margin-bottom:10px;">${escapeHtml(role.description || 'เมื่อเริ่มเกมแล้ว บทบาทของคุณจะปรากฏที่นี่')}</div>
             ${winHint}
           </div>
@@ -5013,9 +5087,9 @@
             ? `พร้อม ${nightSkipCount}/${nightSkipNeeded} คน — รอคนที่มีสกิลเลือกให้เสร็จ`
             : (nightSkipNeeded > 0 ? `พร้อม ${nightSkipCount}/${nightSkipNeeded} คน — ครบและคนมีสกิลเลือกครบ = เช้าทันที` : 'รอสถานะผู้เล่น'));
         const nightButtonHtml = (nightStatus.hasSkipped || nightStatus.selfReady)
-          ? '<button class="action-btn selected" disabled>✅ พร้อมเช้าแล้ว</button>'
+          ? '<button class="action-btn selected" disabled>✅ รอคนอื่นให้เช้า</button>'
           : (nightStatus.canSkip
-            ? '<button class="action-btn" onclick="skipNightPhase()">🌅 พร้อมจบคืน</button>'
+            ? '<button class="action-btn" onclick="skipNightPhase()">🌅 ให้เช้าเลย</button>'
             : '<button class="action-btn" disabled>⏳ รอสถานะกลางคืน</button>');
         $root.append(`
           ${nightLegendHtml}
@@ -5156,21 +5230,21 @@
           title: `🌙 คืนที่ ${state.dayNumber || 1}`,
           subtitle: state.dayNumber === 1
             ? 'คืนแรก! หมาป่ายังฆ่าใครไม่ได้'
-            : 'เข้ากลางคืน คนมีสกิลใช้ได้เลย ระวังตัวดี ๆ นะ'
+            : 'ใครมีสกิล เลือกคนได้เลย'
         };
       }
 
       if (state.phase === 'day-discussion') {
         return {
           title: `☀️ เช้าวันที่ ${state.dayNumber || 1}`,
-          subtitle: 'เริ่มประชุมวันใหม่แล้ว! คุยกันว่าคนไหนน่าสงสัยที่สุด แล้วเตรียมตัวโหวตได้เลย'
+          subtitle: 'คุยกันว่าใครน่าจะเป็นหมาป่า'
         };
       }
 
       if (state.phase === 'day-vote') {
         return {
           title: `🗳️ โหวตวันที่ ${state.dayNumber || 1}`,
-          subtitle: 'โหวตขับคนที่สงสัยออกไปจากเกมกันเลย!'
+          subtitle: 'แตะคนที่คิดว่าเป็นหมาป่า'
         };
       }
 
@@ -5205,31 +5279,16 @@
 
         const steps = [
           {
-            title: '🌘 ความมืดถอยออกไปแล้ว',
-            subtitle: 'ทั้งหมู่บ้านกำลังรอฟังข่าวแรกจากคืนที่ผ่านมา',
-            duration: 2200,
-            sound: morningSound
-          },
-          {
             title: state.morningAnnouncement.lead,
-            subtitle: state.morningAnnouncement.outcomeType === 'death'
-              ? 'ข่าวนี้ถูกประกาศให้ทั้งโต๊ะรับรู้พร้อมกันในเช้าวันนี้'
-              : 'เช้านี้ยังไม่มีศพตรงหน้า ทุกคนจึงต้องคุยและไล่เก็บพิรุธต่อเอง',
-            duration: 2800
+            subtitle: state.morningAnnouncement.detail || '',
+            duration: 3400,
+            sound: morningSound
           }
         ];
 
-        if (state.morningAnnouncement.detail && state.morningAnnouncement.detail !== state.morningAnnouncement.lead) {
-          steps.push({
-            title: '📜 รายละเอียดเพิ่มเติม',
-            subtitle: state.morningAnnouncement.detail,
-            duration: 3000
-          });
-        }
-
         if (personalAftermath) {
           steps.push({
-            title: '🧠 สิ่งที่คุณรับรู้',
+            title: '🤫 คุณรู้คนเดียว',
             subtitle: personalAftermath,
             duration: 2600
           });
@@ -5237,7 +5296,7 @@
 
         steps.push({
           title: phaseCopy.title,
-          subtitle: 'วงประชุมเปิดแล้ว ใช้ recap ด้านบนจับทางโต๊ะต่อได้ทันที',
+          subtitle: 'คุยกันว่าใครน่าจะเป็นหมาป่า',
           duration: 2600
         });
 
@@ -5251,15 +5310,10 @@
 
         return [
           {
-            title: '📢 สรุปผลโหวต',
-            subtitle: 'เวลากลางวันกำลังปิดฉาก และผลตัดสินกำลังถูกเปิดเผย',
-            duration: 2200,
-            sound: voteSummarySound
-          },
-          {
             title: state.dayResolutionAnnouncement.lead,
             subtitle: state.dayResolutionAnnouncement.detail,
-            duration: 3400
+            duration: 3400,
+            sound: voteSummarySound
           },
           {
             title: phaseCopy.title,
@@ -5277,15 +5331,10 @@
             : 'morning-peaceful';
           const finishedSteps = [
             {
-              title: '🌘 ข่าวสุดท้ายจากกลางคืนมาถึงแล้ว',
-              subtitle: 'ก่อนประกาศผู้ชนะ เกมจะเฉลยก่อนว่าคืนล่าสุดเกิดอะไรขึ้น',
-              duration: 2200,
-              sound: finishMorningSound
-            },
-            {
               title: state.morningAnnouncement.lead,
-              subtitle: state.morningAnnouncement.detail || 'นี่คือเหตุการณ์สุดท้ายก่อนเกมจบ',
-              duration: 3400
+              subtitle: state.morningAnnouncement.detail || '',
+              duration: 3400,
+              sound: finishMorningSound
             }
           ];
 
@@ -5305,15 +5354,10 @@
 
           return [
             {
-              title: '📢 สรุปเหตุการณ์ช่วงกลางวัน',
-              subtitle: 'ก่อนประกาศผู้ชนะ มาดูกันว่าช่วงกลางวันช็อตไหนเป็นตัวตัดสิน',
-              duration: 2200,
-              sound: finishDaySound
-            },
-            {
               title: state.dayResolutionAnnouncement.lead,
               subtitle: state.dayResolutionAnnouncement.detail,
-              duration: 3400
+              duration: 3400,
+              sound: finishDaySound
             },
             {
               title: phaseCopy.title,

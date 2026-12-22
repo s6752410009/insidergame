@@ -678,17 +678,17 @@ $(function() {
     }
     if (S.phase === 'clue') {
       if (self.canGiveClue && self.canCover) return { title: 'ตาคุณใบ้คำ + โบนัส', sub: '🚩 ทักสำเร็จ: แตะการ์ดทีมคุณ 1 ใบเพื่อปิดก่อนใบ้ (ไม่ปิดก็ได้)', mine: true };
-      if (self.canGiveClue) return { title: 'ตาคุณใบ้คำ', sub: 'พิมพ์คำเดียว + เลือกจำนวน ให้ลูกทีมเปิดการ์ดสี' + (team === 'red' ? 'แดง' : 'น้ำเงิน'), mine: true };
-      if (self.team === team) return { title: 'รอหัวหน้าใบ้คำ', sub: (sm ? sm.name + ' ' : '') + 'กำลังคิด — คุยกันได้ แต่หัวหน้าห้ามบอกใบ้ทางอื่น', mine: false };
+      if (self.canGiveClue) return { title: 'ตาคุณใบ้คำ', sub: 'คิด 1 คำที่โยงการ์ดสี' + (team === 'red' ? 'แดง' : 'น้ำเงิน') + 'หลายใบ · เลี่ยง 💀', mine: true };
+      if (self.team === team) return { title: 'รอหัวหน้าใบ้คำ', sub: (sm ? sm.name + ' ' : '') + 'กำลังคิดคำใบ้ให้ทีมคุณ', mine: false };
       if (!self.team) return { title: tName + 'กำลังคิดคำใบ้', sub: (sm ? 'หัวหน้า ' + sm.name + ' ' : '') + 'กำลังคิด · คุณดูอยู่ข้างสนาม (ไม่เห็นกุญแจ)', mine: false };
-      return { title: tName + 'กำลังคิดคำใบ้', sub: self.role === 'spymaster' ? 'ดูกุญแจไว้ วางแผนเทิร์นถัดไป' : 'รอสักครู่ เดี๋ยวถึงตาทีมคุณ', mine: false };
+      return { title: tName + 'กำลังคิดคำใบ้', sub: self.role === 'spymaster' ? 'คิดคำใบ้ของทีมคุณรอไว้ได้เลย' : 'รอสักครู่ เดี๋ยวถึงตาทีมคุณ', mine: false };
     }
     const clue = S.clue || {};
     const left = clue.maxGuesses ? Math.max(0, clue.maxGuesses - (clue.guessesMade || 0)) : null;
     if (self.canGuess) {
-      return { title: 'ตาคุณทาย', sub: left === null ? 'เปิดได้ไม่จำกัด จนกว่าจะพลาดหรือกดจบเทิร์น' : 'เปิดได้อีก ' + left + ' ใบ · แตะการ์ดเพื่อเลือก', mine: true };
+      return { title: 'ตาคุณทาย', sub: left === null ? 'การ์ดไหนตรงกับคำใบ้? แตะเลย' : 'การ์ดไหนตรงกับคำใบ้? แตะเลย · เปิดได้อีก ' + left + ' ใบ', mine: true };
     }
-    if (self.team === team && self.role === 'spymaster') return { title: 'ลูกทีมกำลังทาย', sub: 'ห้ามใบ้เพิ่ม ห้ามแชท — นั่งลุ้นอย่างเดียว', mine: false };
+    if (self.team === team && self.role === 'spymaster') return { title: 'ลูกทีมกำลังทาย', sub: '🤫 ห้ามบอกใบ้เพิ่ม นั่งลุ้นอย่างเดียว', mine: false };
     if (self.canFlag) return { title: tName + 'กำลังทาย', sub: 'คำใบ้ "' + (clue.word || '') + '" ผิดกติกา? กด 🚩 ทักได้ (ทีมละ 1 ครั้ง)', mine: false };
     return { title: tName + 'กำลังทาย', sub: 'คำใบ้ "' + (clue.word || '') + '" ' + numText(clue.number), mine: false };
   }
@@ -736,11 +736,11 @@ $(function() {
     if (!S.keyVisible || S.phase === 'finished') { el.hidden = true; return; }
     const count = color => (S.board || []).filter(c => c.color === color && !c.revealed).length;
     el.hidden = false;
-    el.innerHTML = '<span class="note">🔑 กุญแจหัวหน้า — เห็นเฉพาะหัวหน้า ห้ามให้ลูกทีมเห็นจอ</span>' +
+    el.innerHTML = '<span class="note">🔑 คุณเห็นสีคนเดียว อย่าให้ลูกทีมเห็นจอ</span>' +
       '<span class="k"><span class="sw red"></span>แดง ' + count('red') + '</span>' +
       '<span class="k"><span class="sw blue"></span>น้ำเงิน ' + count('blue') + '</span>' +
       '<span class="k"><span class="sw neutral"></span>คนเดินถนน ' + count('neutral') + '</span>' +
-      '<span class="k"><span class="sw assassin"></span>มือสังหาร</span>';
+      '<span class="k"><span class="sw assassin"></span>💀 เปิดโดน = แพ้ทันที</span>';
   }
 
   function baseFont(word) {
@@ -844,7 +844,7 @@ $(function() {
       '<p>' + esc(winWhy()) + '</p>' +
       '<div class="me">' + mine + '</div>' +
       '<p class="cn-result-back" id="cnResultBack" role="timer">' + (backRemainSec() ? 'กลับห้องรออัตโนมัติใน ' + backRemainSec() + ' วิ' : '') + '</p>' +
-      '<div class="cn-result-stats"><span>🟥 เหลือ ' + ((t.red || {}).remaining || 0) + ' คำ</span><span>🟦 เหลือ ' + ((t.blue || {}).remaining || 0) + ' คำ</span><span>' + (S.turnNumber || 0) + ' เทิร์น</span></div>';
+      '<div class="cn-result-stats"><span>🟥 เหลือ ' + ((t.red || {}).remaining || 0) + ' คำ</span><span>🟦 เหลือ ' + ((t.blue || {}).remaining || 0) + ' คำ</span><span>' + (S.turnNumber || 0) + ' ตา</span></div>';
   }
 
   // ท้ายคำใบ้: จบเพราะอะไร + ยังค้างกี่ใบ (ตัวเลข − ที่เปิดถูกของทีมนั้น) ให้ลูกทีมย้อนใช้คำใบ้เก่าได้
@@ -1017,13 +1017,13 @@ $(function() {
         status = '✓ คุณเลือก "' + esc(mineCard.word) + '"' + (need ? ' · ' + mineCard.votes.length + '/' + need + ' เสียง' : '') +
           ' — กดปุ่มเปิด หรือกดค้างที่ใบนี้';
       } else {
-        status = need ? '① แตะการ์ดเพื่อเลือก — ครบ ' + need + ' เสียงเปิดเอง หรือ ② กดเปิดยืนยัน' : '① แตะการ์ดเพื่อเลือก ② กดเปิดยืนยัน';
+        status = need ? 'แตะการ์ดที่ตรงคำใบ้ · เลือกตรงกัน ' + need + ' คน = เปิด' : 'แตะการ์ดที่ตรงคำใบ้ แล้วกดเปิด';
       }
       inner.innerHTML = '<div class="cn-wait">' + status + '</div>' + voteListHtml() +
         '<div class="cn-row">' +
-        '<button type="button" id="cnEndTurnBtn" class="cn-btn"' + (made > 0 ? '' : ' disabled') + '>จบเทิร์น</button>' +
+        '<button type="button" id="cnEndTurnBtn" class="cn-btn"' + (made > 0 ? '' : ' disabled') + '>พอแค่นี้</button>' +
         '<button type="button" id="cnRevealBtn" class="cn-btn cn-btn--primary"' + (mineCard ? ' data-i="' + mineCard.index + '"' : ' disabled') + '>' + (mineCard ? 'เปิด "' + esc(mineCard.word) + '" เลย' : 'เลือกการ์ดก่อน') + '</button>' +
-        '</div><p class="cn-hint">' + (mineCard ? 'แตะใบเดิมซ้ำ = ยกเลิก · ' : '') + 'กดค้างใบใหม่ = เลือก (ยังไม่เปิด) · กดค้างใบที่เลือกแล้ว = เปิด' + (made > 0 ? '' : ' · ต้องเปิดอย่างน้อย 1 ใบก่อนจบเทิร์น') + '</p>';
+        '</div><p class="cn-hint">' + (mineCard ? 'แตะใบเดิมซ้ำ = ยกเลิก' : (made > 0 ? 'ไม่แน่ใจ กด "พอแค่นี้" ได้' : 'เปิดผิดสี = หมดตา · เปิดโดน 💀 = แพ้ทันที')) + '</p>';
       return;
     }
     const d = describeNow();
@@ -1057,7 +1057,7 @@ $(function() {
     const error = localError || (value.trim() && clueServerError ? clueServerError.text : null);
     const ok = !!value.trim() && !localError;
     $('#cnClueErr').toggleClass('cn-err', !!error)
-      .text(error || (ok ? 'จะใบ้: "' + value.trim() + '" ' + numText(clueNumber) + (clueNumber === 'inf' || clueNumber === 0 ? ' · เปิดได้ไม่จำกัด' : ' · ลูกทีมเปิดได้ถึง ' + (clueNumber + 1) + ' ใบ') : 'เลือกจำนวนการ์ดที่คำนี้ใบ้ถึง ด้วย − / +'));
+      .text(error || (ok ? 'จะใบ้: "' + value.trim() + '" ' + numText(clueNumber) + (clueNumber === 'inf' || clueNumber === 0 ? ' · เปิดได้ไม่จำกัด' : ' = โยงถึง ' + clueNumber + ' ใบ (ทีมเปิดได้ถึง ' + (clueNumber + 1) + ')') : 'ตัวเลข = คำนี้โยงถึงการ์ดกี่ใบ'));
     input.classList.toggle('is-bad', !!error);
     $('#cnNumOut').text(numText(clueNumber));
     $('.cn-stepper [data-step="inf"]').attr('aria-pressed', clueNumber === 'inf' ? 'true' : 'false');
@@ -1182,7 +1182,7 @@ $(function() {
         if (f.how === 'cover') { banner('🕶️ ปิด ' + w + '(' + COLOR_NAME[f.color] + ')', 'c-' + f.color); haptic(12); }
         else if (f.color === 'assassin') { banner('💀 ' + w + 'มือสังหาร!', 'c-assassin'); haptic([40, 60, 120]); }
         else if (f.color === f.team) { banner('✅ ' + w + COLOR_NAME[f.color], 'c-' + f.color); haptic(20); }
-        else if (f.color === 'neutral') { banner('🚶 ' + w + 'คนเดินถนน — จบเทิร์น', 'c-neutral'); haptic([20, 40, 20]); }
+        else if (f.color === 'neutral') { banner('🚶 ' + w + 'คนเดินถนน — หมดตา', 'c-neutral'); haptic([20, 40, 20]); }
         else { banner('❌ ' + w + COLOR_NAME[f.color] + '!', 'c-' + f.color); haptic([20, 40, 20]); }
         if (myTeam && f.team !== myTeam && f.color === myTeam) haptic(15);
       } else if (f.type === 'clue') {

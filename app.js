@@ -396,7 +396,7 @@ function buildStructuredData(pathname, canonicalUrl) {
                         name: 'Insider เล่นยังไง?',
                         acceptedAnswer: {
                             '@type': 'Answer',
-                            text: 'ผู้เล่นช่วยกันถามคำถามเพื่อทายคำ โดยมีผู้ดำเนินเกมตอบได้แค่ใช่ ไม่ใช่ หรืออาจจะ หลังทายคำถูกต้องต้องโหวตจับจอมบงการให้เจอ'
+                            text: 'ผู้เล่นช่วยกันถามคำถามเพื่อทายคำ โดยคนตอบบอกได้แค่ใช่ ไม่ใช่ หรืออาจจะ หลังทายคำถูกต้องต้องโหวตจับคนแอบรู้คำให้เจอ'
                         }
                     },
                     {
@@ -1038,7 +1038,7 @@ function endInsiderGameOnTimeout(room) {
         voteDetail: [],
         hasTraitor: traitors.length > 0,
         numTraitors: traitors.length,
-        finalTraitorName: traitors.length ? traitors.map(t => t.name).join(' และ ') : 'ไม่มีจอมบงการ',
+        finalTraitorName: traitors.length ? traitors.map(t => t.name).join(' และ ') : 'ไม่มีคนแอบรู้คำ',
         word: gameState.word || null,
         allRoles: getInsiderScoringPlayers(gameState).map(insiderEngine.rosterRow)
     };
@@ -1062,7 +1062,7 @@ function announceInsiderMaster(room) {
     const master = getInsiderMaster(room?.gameState);
     if (!master) return;
     sendChatMessageToRoom(io, room.roomId, 'System',
-        `🎙️ ผู้ดำเนินเกมรอบนี้: ${master.name} — รู้คำลับ ตอบได้แค่ ใช่ / ไม่ใช่ / ไม่รู้`, '#51cf66');
+        `🎙️ คนตอบรอบนี้: ${master.name} — รู้คำลับ ตอบได้แค่ ใช่ / ไม่ใช่ / ไม่รู้`, '#51cf66');
 }
 
 function clearInsiderQuestionCountdown(roomId) {
@@ -1230,7 +1230,7 @@ function startInsiderDiscussion(room, guesser) {
     gs.tiebreakPick = null;
     io.to(room.roomId).emit('insiderDiscussion', buildInsiderDiscussionPayload(room));
     sendChatMessageToRoom(io, room.roomId, 'System',
-        `🎯 ${guesser.name} ทายถูก! คำลับคือ “${gs.word || '-'}” — คุยหาจอมบงการ ${seconds} วิ`, '#2ecc71');
+        `🎯 ${guesser.name} ทายถูก! คำลับคือ “${gs.word || '-'}” — คุยหาคนแอบรู้คำ ${seconds} วิ`, '#2ecc71');
     scheduleInsiderPhaseTimer(room);
 }
 
@@ -1277,7 +1277,7 @@ function finalizeInsiderVote1(room) {
     }
     io.to(room.roomId).emit('vote1Ended', { ...summary, guesserName: gs.guesserName || null });
     sendChatMessageToRoom(io, room.roomId, 'System',
-        `🗳️ ${gs.guesserName || 'คนทายถูก'} ใช่จอมบงการไหม: ใช่ ${summary.yes} · ไม่ใช่ ${summary.no} — ไม่เกินครึ่ง ไปชี้ตัวจอมบงการ`, '#f39c12');
+        `🗳️ ${gs.guesserName || 'คนทายถูก'} ใช่คนแอบรู้คำไหม: ใช่ ${summary.yes} · ไม่ใช่ ${summary.no} — ไม่เกินครึ่ง ไปชี้ตัวคนแอบรู้คำ`, '#f39c12');
     startInsiderVote2(room);
 }
 
@@ -1948,7 +1948,7 @@ function buildGameEndNotification(room) {
         const winner = gameState.winner || {};
         const words = gameState.pair ? `${gameState.pair.civilian} / ${gameState.pair.undercover}` : '-';
         return {
-            chatMessage: `เกมจบ! ${winner.name || 'จบเกม'} — คำพลเมือง “${gameState.pair?.civilian || '-'}” · คำสายแฝง “${gameState.pair?.undercover || '-'}”`,
+            chatMessage: `เกมจบ! ${winner.name || 'จบเกม'} — คำของคนส่วนใหญ่ “${gameState.pair?.civilian || '-'}” · คำแปลก “${gameState.pair?.undercover || '-'}”`,
             chatColor: winner.team === 'civilians' ? '#38bdf8' : '#f5c86b',
             logMessage: `🫥 คำใครไม่เหมือน จบ — ${winner.name || '-'} · ${words} · ${playerCount} คน`,
             logType: winner.team === 'civilians' ? 'success' : 'warning',
@@ -2052,17 +2052,17 @@ function buildGameEndNotification(room) {
             return {
                 chatMessage: 'เกมจบ! หมดเวลา — ทุกคนแพ้',
                 chatColor: '#9b59b6',
-                logMessage: `🎯 Insider จบ — หมดเวลา ทายคำไม่ได้ ทุกคนแพ้ (จอมบงการ: ${traitorName}) · ${playerCount} คน`,
+                logMessage: `🎯 Insider จบ — หมดเวลา ทายคำไม่ได้ ทุกคนแพ้ (คนแอบรู้คำ: ${traitorName}) · ${playerCount} คน`,
                 logType: 'error',
                 meta: { citizensWon: false, everyoneLoses: true, traitor: traitorName, playerCount, word: gameState.word || null }
             };
         }
         return {
-            chatMessage: `เกมจบ! ${citizensWon ? 'พลเมืองชนะ!' : 'จอมบงการชนะ!'}`,
+            chatMessage: `เกมจบ! ${citizensWon ? 'คนทายชนะ!' : 'คนแอบรู้คำชนะ!'}`,
             chatColor: '#9b59b6',
             logMessage: citizensWon
-                ? `🎯 Insider จบ — พลเมืองชนะ! (จอมบงการ: ${traitorName}) · ${playerCount} คน`
-                : `🎯 Insider จบ — จอมบงการชนะ! (จอมบงการ: ${traitorName}) · ${playerCount} คน`,
+                ? `🎯 Insider จบ — คนทายชนะ! (คนแอบรู้คำ: ${traitorName}) · ${playerCount} คน`
+                : `🎯 Insider จบ — คนแอบรู้คำชนะ! (คนแอบรู้คำ: ${traitorName}) · ${playerCount} คน`,
             logType: citizensWon ? 'success' : 'error',
             meta: { citizensWon, traitor: traitorName, playerCount, word: gameState.word || null }
         };
@@ -4540,10 +4540,10 @@ function cancelInsiderRoundWithoutMaster(room) {
     clearInsiderVoteTimer(roomId);
     clearInsiderReturnTimer(roomId);
     resetInsiderRoomAfterGame(room);
-    addServerLog(io, 'game', roomId, '🎯 Insider ยกเลิกรอบ — ผู้ดำเนินเกมออกจากห้อง (ไม่นับสถิติ)', 'warning', {
+    addServerLog(io, 'game', roomId, '🎯 Insider ยกเลิกรอบ — คนตอบออกจากห้อง (ไม่นับสถิติ)', 'warning', {
         gameMode: 'insider', meta: { event: 'game_abort', reason: 'master_left' }
     });
-    sendChatMessageToRoom(io, roomId, 'System', 'ผู้ดำเนินเกมออกจากห้อง รอบนี้ยกเลิก (ไม่นับสถิติ) เริ่มรอบใหม่ได้เลย', '#f39c12');
+    sendChatMessageToRoom(io, roomId, 'System', 'คนตอบออกจากห้อง รอบนี้ยกเลิก (ไม่นับสถิติ) เริ่มรอบใหม่ได้เลย', '#f39c12');
     io.to(roomId).emit('redirectToLobby', { roomId, reason: 'master-left' });
     io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
     io.emit('roomListUpdate', roomManager.getAllRooms());
@@ -8397,7 +8397,7 @@ io.sockets.on('connection', function(socket) {
             });
 
             // Send chat notification
-            const modeText = enabled ? '🔴🔴 เปิดโหมด 2 จอมบงการ!' : '🔴 ปิดโหมด 2 จอมบงการ (ใช้โหมดปกติ)';
+            const modeText = enabled ? '🔴🔴 เปิดโหมด 2 คนแอบรู้คำ!' : '🔴 ปิดโหมด 2 คนแอบรู้คำ (ใช้โหมดปกติ)';
             sendChatMessageToRoom(io, roomId, 'System', modeText, '#e74c3c');
             
             // Update room list for all clients
@@ -9818,7 +9818,7 @@ io.sockets.on('connection', function(socket) {
             getGameEngine('avalon').submitAssassination(room, playerId, data?.targetId, avalonContext(data)));
     });
 
-    // นางแห่งทะเลสาบ — ผลส่อง (ฝ่ายดี/ร้าย) ไปถึงคนส่องคนเดียวผ่าน buildClientState รายคน
+    // แว่นส่องฝ่าย — ผลส่อง (ฝ่ายดี/ร้าย) ไปถึงคนส่องคนเดียวผ่าน buildClientState รายคน
     safeOn(socket, 'avalon_lady', function(data, callback) {
         handleAvalonCommand(socket, callback, (room, playerId) =>
             getGameEngine('avalon').submitLady(room, playerId, data?.targetId, avalonContext(data)));
@@ -12959,7 +12959,7 @@ io.sockets.on('connection', function(socket) {
 
                     const ucCounts = currentRoom.gameState.roleCounts || {};
                     sendChatMessageToRoom(io, roomId, 'System',
-                        `คำใครไม่เหมือนเริ่มแล้ว — สายแฝง ${ucCounts.undercover || 1} คน${ucCounts.mrWhite ? ' + Mr. White' : ''} · แตะการ์ดดูคำของตัวเอง`, '#f5c86b');
+                        `คำใครไม่เหมือนเริ่มแล้ว — คนคำแปลก ${ucCounts.undercover || 1} คน${ucCounts.mrWhite ? ' + คนไม่มีคำ' : ''} · แตะการ์ดดูคำของตัวเอง`, '#f5c86b');
                     logGameStartFromRoom(currentRoom);
                     emitUndercoverRoomState(currentRoom);
                     currentRoom.gameStarting = false;
@@ -12988,7 +12988,7 @@ io.sockets.on('connection', function(socket) {
                     }
                 });
 
-                const insiderModeMsg = currentRoom.settings.dualTraitorMode ? ' · โหมด 2 จอมบงการ' : '';
+                const insiderModeMsg = currentRoom.settings.dualTraitorMode ? ' · โหมด 2 คนแอบรู้คำ' : '';
                 sendChatMessageToRoom(io, roomId, 'System', `เกม Insider เริ่มแล้ว${insiderModeMsg}`, '#9b59b6');
                 announceInsiderMaster(currentRoom);
                 logGameStartFromRoom(currentRoom, insiderModeMsg);
@@ -13126,7 +13126,7 @@ io.sockets.on('connection', function(socket) {
         emitInsiderRoleState(room);
         
         // Send chat notification
-        const modeMsg = numTraitors === 2 ? ' (โหมด 2 จอมบงการ!)' : '';
+        const modeMsg = numTraitors === 2 ? ' (โหมด 2 คนแอบรู้คำ!)' : '';
         sendChatMessageToRoom(io, roomId, 'System', `เริ่มเกมใหม่! บทบาทถูกสุ่มแล้ว${modeMsg}`, '#9b59b6');
         announceInsiderMaster(room);
         logGameStartFromRoom(room, modeMsg);
@@ -13283,7 +13283,7 @@ io.sockets.on('connection', function(socket) {
         const caller = room.gameState.players.find(p => p.playerId === socket.playerId);
         const isMaster = !!caller && caller.role === gameMasterRole;
         if (!isMaster && !isAdminSocket(room, socket)) {
-            io.to(socket.id).emit('notAuthorized', { message: 'เฉพาะผู้ดำเนินเกมหรือหัวห้องที่กดยืนยันว่าทายถูกได้' });
+            io.to(socket.id).emit('notAuthorized', { message: 'เฉพาะคนตอบหรือหัวห้องที่กดยืนยันว่าทายถูกได้' });
             return;
         }
         // เฉพาะช่วงถาม–ตอบเท่านั้น — กันเปิดโหวตก่อนเปิดคำ หรือ replay หลังจบเกม
@@ -13291,7 +13291,7 @@ io.sockets.on('connection', function(socket) {
 
         const guesserId = data && typeof data === 'object' ? String(data.guesserId || '') : '';
         if (!insiderWordFound(room, guesserId)) {
-            io.to(socket.id).emit('notAuthorized', { message: 'เลือกคนที่ทายคำลับถูกก่อน (ผู้ดำเนินเกมทายเองไม่ได้)' });
+            io.to(socket.id).emit('notAuthorized', { message: 'เลือกคนที่ทายคำลับถูกก่อน (คนตอบทายเองไม่ได้)' });
         }
     });
 
@@ -13305,7 +13305,7 @@ io.sockets.on('connection', function(socket) {
         const caller = room.gameState.players.find(p => p.playerId === socket.playerId);
         const isMaster = !!caller && caller.role === gameMasterRole;
         if (!isMaster && !isAdminSocket(room, socket)) {
-            io.to(socket.id).emit('notAuthorized', { message: 'เฉพาะผู้ดำเนินเกมหรือหัวห้องที่กดไปโหวตได้' });
+            io.to(socket.id).emit('notAuthorized', { message: 'เฉพาะคนตอบหรือหัวห้องที่กดไปโหวตได้' });
             return;
         }
         endInsiderDiscussion(room, 'manual');

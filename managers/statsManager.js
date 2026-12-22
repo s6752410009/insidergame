@@ -1406,7 +1406,7 @@ function recordUndercoverGameEnd(roomId, gameResult) {
     }
 
     const gameTimestamp = new Date().toISOString();
-    const roleLabels = { civilian: 'พลเมือง', undercover: 'สายแฝง', mrwhite: 'Mr. White' };
+    const roleLabels = { civilian: 'คนคำเดียวกัน', undercover: 'คนคำแปลก', mrwhite: 'คนไม่มีคำ' };
     const winnerIds = new Set(Array.isArray(winner.winnerIds) ? winner.winnerIds : []);
 
     players.forEach(player => {

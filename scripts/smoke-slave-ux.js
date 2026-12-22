@@ -470,7 +470,7 @@ async function browserChecks() {
     await deliver(p,{...engine.buildClientState(r,'p0'),resultRecorded:true});
     ok(await p.locator('#slExchangeNotice').isHidden(), 'old exchange receipt never covers final match scores');
     ok(await p.locator('#slResults').isVisible() && await p.locator('#slNext').isHidden(), 'final match shows results without a third-round action');
-    ok(await p.locator('#slRanks .sl-score').count() === 4 && (await p.locator('#slResultNext').innerText()).includes('⌂'), 'all four totals and lobby countdown are visible');
+    ok(await p.locator('#slRanks .sl-score').count() === 4 && (await p.locator('#slResultNext').innerText()).includes('กลับห้องใน'), 'all four totals and lobby countdown are visible');
     await geometry(p,'match result');
     await p.screenshot({path:path.join(shots,'match-final-mobile.png')});
     // จบแมตช์ (ไม่มีแมตช์ต่อ): แถวเล่นอีก/กลับห้อง (public/js/endGame.js) อยู่ในจอ ≥44px ไม่โดนทับ — 390×844 และ 360×740

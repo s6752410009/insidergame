@@ -72,22 +72,22 @@
 </div>
 
 <div id="reset">
-    <p class="role <%= status == 'role' ? '' : 'role-hidden' %>">คุณคือ <strong><%= player.role %></strong></p>
+    <p class="role <%= status == 'role' ? '' : 'role-hidden' %>">คุณคือ <strong><%= ({ 'ผู้ดำเนินเกม': 'คนตอบ', 'จอมบงการ': 'คนแอบรู้คำ' })[player.role] || (player.role ? 'คนทาย' : '') %></strong></p>
 </div>
 
 <div id="chooseWord" class="hidden">
+    <div class="ins-phase__title ins-ask">🤫 ตั้งคำลับให้เพื่อนทาย</div>
     <form id="wordForm" method="post" name="wordForm" action="setWord" autocomplete="off">
         <div class="form-group">
             <input type="text" name="word" class="form-control" id="wordInput" style="width: 60%; display: inline;" placeholder="คำที่ต้องการให้ทาย" />
-            <button type="submit" class="btn btn-warning">ส่ง</button>
-            <small class="form-text"><span style="color: #fff; font-weight: bold;">ถ้าคิดคำไม่ออก กดส่งเลย ระบบจะสุ่มคำให้เลือก 5 คำ</span></small>
+            <button type="submit" class="btn btn-warning" id="wordSubmitBtn">🎲 สุ่มคำให้เลือก</button>
         </div>
     </form>
     <div class="word-timer-container">
         <div id="wordTimerBar" class="word-timer-bar"></div>
         <div id="wordTimerText" class="word-timer-text">30</div>
     </div>
-    <p style="color:#9aa6c0; font-size:0.82rem; margin:8px 0 0; text-align:center;">คุณคือ <strong style="color:#51cf66;">ผู้ดำเนินเกม</strong> — ตั้งคำให้ทุกคนทาย แล้วตอบคำถามในแชทได้แค่ ใช่ / ไม่ใช่ / ไม่รู้</p>
+    <p class="ins-help">เดี๋ยวเพื่อนจะถาม คุณตอบได้แค่ ✅ ใช่ · ❌ ไม่ใช่ · 🤷 ไม่รู้</p>
     <!-- Word suggestion picker (แสดงเมื่อ GM กดส่งโดยไม่พิมพ์คำ) -->
     <div id="wordSuggestionPanel" style="display:none; margin-top:14px; background:linear-gradient(145deg,#1a1b2e,#16213e); border:1px solid rgba(255,255,255,0.1); border-radius:18px; padding:18px; max-width:420px; margin-left:auto; margin-right:auto;">
         <div style="color:#f1c40f; font-size:1rem; font-weight:700; margin-bottom:12px; text-align:center;">🎲 เลือก 1 คำจาก 5 ตัวเลือก</div>
@@ -98,9 +98,9 @@
 
 <div id="reveal">
     <%# render ให้ทุกคน: กด "เล่นอีกรอบ" แล้วบทเปลี่ยนโดยไม่ reload — ผู้ดำเนินเกมคนใหม่ต้องมีปุ่มนี้ด้วย
-        (เดิมมีเฉพาะคนที่เป็นผู้ดำเนินเกมตอนโหลดหน้า → รอบใหม่ค้างที่ตั้งคำ เปิดคำไม่ได้) %>
+        (เดิมมีเฉพาะคนที่เป็นคนตอบตอนโหลดหน้า → รอบใหม่ค้างที่ตั้งคำ เปิดคำไม่ได้) %>
         <div class="reveal-container">
-            <button class="btn btn-warning cta hidden">เปิดเผยคำ</button>
+            <button class="btn btn-warning cta hidden">▶ เริ่มเกม</button>
             <div class="auto-timer-hint" id="revealTimerHint" style="display:none;">
                 <span class="auto-timer-icon">⏱️</span>
                 <span class="auto-timer-text">จะเปิดอัตโนมัติใน <span id="revealCountdown">5</span> วิ</span>
@@ -112,7 +112,7 @@
 <div id="startGame" class="hidden">
     <% if (player.permission == 'admin') { %>
         <div class="start-game-container">
-            <a href="" class="ui-btn ui-btn--primary ui-btn--lg ins-cta" role="button">▶ เริ่มจับเวลาถาม–ตอบ</a>
+            <a href="" class="ui-btn ui-btn--primary ui-btn--lg ins-cta" role="button">▶ เริ่มถามเลย</a>
             <div class="auto-timer-hint" id="startTimerHint" style="display:none;">
                 <span class="auto-timer-icon">⏱️</span>
                 <span class="auto-timer-text">จะเริ่มอัตโนมัติใน <span id="startCountdown">5</span> วิ</span>
@@ -121,7 +121,7 @@
     <% } else { %>
         <div class="waiting-for-host">
             <div class="pulse-icon">⏳</div>
-            <p>รอหัวห้องกดเริ่มจับเวลา…</p>
+            <p>เตรียมถาม… กำลังจะเริ่ม</p>
         </div>
     <% } %>
 </div>
@@ -134,14 +134,14 @@
             <div class="ring ring3"></div>
         </div>
         <div class="countdown-center">
-            <span class="ins-timer-label">เวลาทายคำลับ</span>
+            <span class="ins-timer-label">ทายคำลับให้ทัน</span>
             <span id="timer"></span>
         </div>
     </div>
     <%# ทางลัด "ทายถูกแล้ว": ผู้ดำเนินเกม (คนที่รู้คำ) หรือหัวห้องกด — ไม่ต้องรอนาฬิกาหมด %>
     <button type="button" id="wordFoundBtn" class="ui-btn ui-btn--primary ui-btn--lg ins-cta" hidden>✅ มีคนทายถูกแล้ว</button>
     <p id="countdownHelp" class="ins-help"></p>
-    <button type="button" id="openChatFromCountdown" class="ui-btn ins-cta ins-cta--ghost">💬 เปิดแชทถาม–ตอบ</button>
+    <button type="button" id="openChatFromCountdown" class="ui-btn ins-cta ins-cta--ghost">💬 ถามในแชท</button>
 </div>
 
 <%# กติกาจริง: ทายถูก → คุยเท่าเวลาที่ใช้ถาม → โหวตคนทายถูก → ชี้ตัว (rules/insider/rules.md) %>
@@ -149,7 +149,7 @@
     <div class="ins-phase__kicker">🎯 ทายถูกแล้ว!</div>
     <div class="ins-phase__title"><strong id="insGuesserName"></strong> ทายถูก</div>
     <div class="ins-phase__word">คำลับ: <strong id="insDiscussionWord"></strong></div>
-    <div class="ins-phase__timer"><span class="ins-timer-label">คุยหาจอมบงการ</span><span id="insDiscussionTimer">0:00</span></div>
+    <div class="ins-phase__timer"><span class="ins-timer-label">คุยหาคนแอบรู้คำ</span><span id="insDiscussionTimer">0:00</span></div>
     <p id="insDiscussionHelp" class="ins-help"></p>
     <button type="button" id="insEndDiscussionBtn" class="ui-btn ui-btn--primary ui-btn--lg ins-cta" hidden>🗳️ คุยพอแล้ว → โหวต</button>
     <button type="button" id="openChatFromDiscussion" class="ui-btn ins-cta ins-cta--ghost">💬 เปิดแชท</button>
@@ -157,8 +157,8 @@
 
 <div id="insVote1" class="hidden ins-phase">
     <div class="ins-phase__kicker">🗳️ โหวตรอบ 1 · เหลือ <span id="insVote1Timer">15</span> วิ</div>
-    <div class="ins-phase__title"><strong id="insVote1Guesser"></strong> คือจอมบงการไหม?</div>
-    <p id="insVote1Help" class="ins-help">ใช่เกินครึ่ง = เปิดบทคนนี้เลย · ไม่ถึง = ไปชี้ตัว</p>
+    <div class="ins-phase__title"><strong id="insVote1Guesser"></strong> คือคนแอบรู้คำไหม?</div>
+    <p id="insVote1Help" class="ins-help">เกินครึ่งบอกว่าใช่ = จับคนนี้ · ไม่ถึง = โหวตหาคนอื่นต่อ</p>
     <div class="ins-vote1-btns">
         <button type="button" class="ui-btn ui-btn--lg ins-cta ins-vote1-btn" data-vote1="yes">✅ ใช่</button>
         <button type="button" class="ui-btn ui-btn--lg ins-cta ins-vote1-btn" data-vote1="no">❌ ไม่ใช่</button>
@@ -176,7 +176,7 @@
                 <i class="fas fa-user-secret" style="font-size:1.4em; color:#fff;"></i>
             </div>
             <div style="text-align:left;">
-                <h4 id="vote2Title" style="color:#fff; font-size:1.2rem; font-weight:700; margin:0 0 2px;">โหวตจอมบงการ</h4>
+                <h4 id="vote2Title" style="color:#fff; font-size:1.2rem; font-weight:700; margin:0 0 2px;">โหวตคนแอบรู้คำ</h4>
                 <p id="vote2Subtitle" style="color:#aaa; font-size:0.85rem; margin:0;">แตะการ์ด แล้วกดยืนยัน · เหลือ <span id="vote2Timer" style="color:#f39c12; font-weight:700;">15</span> วิ</p>
             </div>
         </div>
@@ -224,8 +224,15 @@
     </div>
 </div>
 
+<%# พื้นที่ว่างใต้เฟส: ขั้นตอนของเกม · คำถามล่าสุด · หน้าทุกคนในวง (ไม่มีข้อมูลลับ) %>
+<section id="insStage" class="ins-stage" aria-label="สถานะวง">
+    <ol class="ins-steps"><li data-step="ask">❓<b>ทายคำลับ</b></li><li data-step="talk">💬<b>คุยกัน</b></li><li data-step="vote">🗳️<b>จับคนแอบรู้คำ</b></li></ol>
+    <div id="insFeed" class="ins-feed" hidden></div>
+    <div id="insFaces" class="ins-faces"></div>
+</section>
+
 <div id="status" class="hidden">
-    <p>กำลังรอ <strong>ผู้ดำเนินเกม</strong> หรือ <strong> แอดมิน </strong> ...</p>
+    <p>กำลังรอ <strong>คนตอบ</strong> หรือ <strong> แอดมิน </strong> ...</p>
 </div>
 
 
@@ -2195,6 +2202,26 @@
 .ins-help--box { padding: 10px 12px; border-radius: 12px; background: oklch(0.78 0.17 150 / 0.1); border: 1px solid oklch(0.78 0.17 150 / 0.3); margin-bottom: 12px; }
 .ins-help[hidden] { display: none !important; }
 
+/* ขั้นตอน · คำถามล่าสุด · หน้าในวง */
+.ins-ask { display: block; margin-bottom: 6px; font-family: 'Chakra Petch', 'Bai Jamjuree', sans-serif; font-size: 1.35rem; font-weight: 700; line-height: 1.35; color: var(--ins-ink); text-align: center; overflow-wrap: anywhere; }
+#waiting .ins-help { display: block; }
+.ins-stage { display: flex; flex-direction: column; align-items: center; gap: 16px; width: min(100%, 460px); margin: 0 auto; padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px)); color: var(--ins-ink); font-family: 'Bai Jamjuree', sans-serif; }
+.ins-stage[hidden], .ins-feed[hidden] { display: none !important; }
+.ins-steps { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; margin: 0; padding: 0; order: 3; margin-top: auto; }
+.ins-steps li { display: grid; justify-items: center; gap: 2px; padding: 8px 4px; border-radius: 12px; background: var(--ins-surface); font-size: 1.2rem; opacity: 0.55; }
+.ins-steps b { font-size: 0.86rem; white-space: nowrap; }
+.ins-steps li.is-now { opacity: 1; box-shadow: inset 0 0 0 2px var(--ins-warn); }
+.ins-feed { width: 100%; display: grid; gap: 6px; order: 1; }
+.ins-feed__row { display: flex; gap: 8px; align-items: baseline; padding: 8px 12px; border-radius: 12px; background: var(--ins-surface); font-size: 1rem; min-width: 0; }
+.ins-feed__row b { flex: 0 1 auto; max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.86rem; color: var(--ins-muted); }
+.ins-feed__row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ins-faces { order: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 8px; margin: auto 0; }
+.ins-face { display: grid; justify-items: center; gap: 2px; width: 78px; }
+.ins-face b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.86rem; }
+.ins-face small { min-height: 1.2em; font-size: 0.8rem; color: var(--ins-muted); white-space: nowrap; }
+.ins-face.is-gm small { color: var(--ins-gm); font-weight: 700; }
+.ins-face.is-hit small { color: var(--ins-warn); font-weight: 700; }
+
 /* ช่วงคุย / โหวตรอบ 1 */
 .ins-phase { flex-direction: column; align-items: center; gap: 10px; padding: 0 16px 104px; text-align: center; font-family: 'Bai Jamjuree', sans-serif; color: var(--ins-ink); }
 .ins-phase__kicker { font-family: 'Chakra Petch', 'Bai Jamjuree', sans-serif; font-size: 0.95rem; font-weight: 700; color: var(--ins-warn); }
@@ -2281,6 +2308,7 @@ body.gm-role #chatBox .gm-quick-reply .gm-quick-label { font-size: 13px !importa
     /* ปุ่มลอยย้ายไปหัวจอแล้ว — ไม่ต้องเว้นที่ท้ายเฟส */
     html.ins-board #countdown, html.ins-board #voteForm, html.ins-board .ins-phase { padding-bottom: 8px; }
     html.ins-board #countdown, html.ins-board .ins-phase { padding-top: 8px; }
+    html.ins-board .ins-stage { flex: 1 1 0 !important; min-height: 0; overflow: hidden; justify-content: center; }
 
     /* ชี้ตัว: หัวกระชับ · รายชื่อเลื่อนในกล่อง · ปุ่มยืนยันอยู่ในจอเสมอ */
     html.ins-board #voteForm { min-height: 0; flex: 0 1 auto; display: flex; flex-direction: column; }
@@ -2368,12 +2396,36 @@ $(function() {
         if (myIsGhost) note = 'รอบนี้คุณเป็น <strong>ผี 👻</strong> — ไม่มีสิทธิ์โหวต ดูคะแนนสดด้านล่างได้เลย';
         else if (insTiebreak && !amGuesser()) note = 'คะแนนเสมอ — รอ <strong>' + escapeHtml(insGuesserName || 'คนทายถูก') + '</strong> (คนทายถูก) เลือกตัดสิน';
         else if (insTiebreak) note = 'คะแนนเสมอ — คุณทายถูก <strong>เลือกตัดสิน 1 คน</strong>';
-        else if (isGmNow()) note = 'คุณเป็น <strong>ผู้ดำเนินเกม</strong> — โหวตด้วยได้';
+        else if (isGmNow()) note = 'คุณเป็น <strong>คนตอบ</strong> — โหวตด้วยได้';
         $('#vote2GmNote').prop('hidden', !note).html(note);
         var $sub = $('#vote2Subtitle').contents().first();
         if ($sub.length) $sub[0].textContent = cannotVote() ? 'รอโหวต · เหลือ ' : 'แตะการ์ด แล้วกดยืนยัน · เหลือ ';
     }
-    function masterLabel() { return insiderMaster && insiderMaster.name ? insiderMaster.name : 'ผู้ดำเนินเกม'; }
+    function masterLabel() { return insiderMaster && insiderMaster.name ? insiderMaster.name : 'คนตอบ'; }
+    // ชื่อบทที่โชว์ (ค่าที่เก็บในระบบ/สถิติยังเป็นชื่อเดิม)
+    function roleText(role) {
+        if (role === GM_ROLE) return 'คนตอบ';
+        if (role === TRAITOR_ROLE) return 'คนแอบรู้คำ';
+        return role ? 'คนทาย' : '-';
+    }
+    function renderInsStage() {
+        var step = { discussion: 'talk', vote1: 'vote', vote2: 'vote', tiebreak: 'vote' }[insiderPhase] || 'ask';
+        $('.ins-steps li').each(function() { $(this).toggleClass('is-now', this.getAttribute('data-step') === step); });
+        $('#insFeed').prop('hidden', step !== 'ask' || !$('#insFeed').children().length);
+        var gmId = insiderMaster && insiderMaster.playerId;
+        $('#insFaces').html((currentRoomPlayers || []).map(function(p) {
+            var name = p.displayName || p.playerName || '';
+            var isGm = gmId && p.playerId === gmId;
+            var isHit = insGuesserId && p.playerId === insGuesserId;
+            var face = window.renderPlayerAvatar
+                ? window.renderPlayerAvatar({ playerId: p.playerId, avatar: p.avatar, avatarFrame: p.avatarFrame, avatarImage: p.avatarImage, color: p.color, playerName: name }, { size: 48 }) : '👤';
+            return '<div class="ins-face' + (isGm ? ' is-gm' : '') + (isHit ? ' is-hit' : '') + '">' + face + '<b>' + escapeHtml(name) + '</b>' +
+                '<small>' + (isGm ? '🙋 คนตอบ' : (isHit ? '🎯 ทายถูก' : (p.playerId === playerId ? 'คุณ' : ''))) + '</small></div>';
+        }).join(''));
+    }
+    function waitWordHtml() {
+        return '<span class="ins-ask">🤫 ' + escapeHtml(masterLabel()) + ' กำลังตั้งคำลับ</span><span class="ins-help">เดี๋ยวช่วยกันถามเพื่อทายคำ<br>ตอบได้แค่ ✅ ใช่ · ❌ ไม่ใช่ · 🤷 ไม่รู้</span>';
+    }
     function roleKey(role) {
         if (role === GM_ROLE) return 'gm';
         if (role === TRAITOR_ROLE) return 'traitor';
@@ -2389,9 +2441,9 @@ $(function() {
         if (myRole === TRAITOR_ROLE) {
             return revealed
                 ? 'คุณรู้คำลับ — แอบถามนำให้ทุกคนทายถูกก่อนหมดเวลา แต่อย่าให้ใครจับได้'
-                : 'รอผู้ดำเนินเกมเปิดเผยคำ แล้วคุณจะเห็นคำลับคนเดียว';
+                : 'รอคนตอบเปิดเผยคำ แล้วคุณจะเห็นคำลับคนเดียว';
         }
-        return 'คุณไม่รู้คำลับ — ถาม ' + masterLabel() + ' แบบใช่/ไม่ใช่ในแชทเพื่อทายให้ถูก แล้วช่วยกันจับจอมบงการ';
+        return 'คุณไม่รู้คำลับ — ถาม ' + masterLabel() + ' แบบใช่/ไม่ใช่ในแชทเพื่อทายให้ถูก แล้วช่วยกันจับคนแอบรู้คำ';
     }
     function renderRoleChip() {
         if (!myRole) {
@@ -2399,11 +2451,12 @@ $(function() {
             return;
         }
         $('#insRoleChip').removeAttr('hidden');
-        $('#insRoleName').text(myRole).attr('data-role', roleKey(myRole));
+        $('#insRoleName').text(roleText(myRole)).attr('data-role', roleKey(myRole));
         var canSeeWord = (myRole === GM_ROLE || myRole === TRAITOR_ROLE) && !!mySecretWord;
         $('#insRoleWord').prop('hidden', !canSeeWord);
         $('#insRoleWordText').text(canSeeWord ? mySecretWord : '');
         $('#insRoleHint').text(roleHint());
+        setTimeout(renderInsStage, 0);
     }
     function setRolePanelOpen(open) {
         clearTimeout(rolePanelTimer);
@@ -2413,6 +2466,7 @@ $(function() {
         if (open) rolePanelTimer = setTimeout(function() { setRolePanelOpen(false); }, 6000);
     }
     function applyRoleUi() {
+        setTimeout(renderInsStage, 0);
         document.body.classList.toggle('gm-role', isGmNow());
         renderRoleChip();
     }
@@ -2477,6 +2531,7 @@ $(function() {
     // รับข้อมูลเป็น Array ของ object { playerId, playerName, color, permission }
     function updateOnlinePlayerList(players) {
         currentRoomPlayers = players; // Store for admin controls
+        renderInsStage();
         
         $('#onlinePlayerList').empty();
         $('#kickPlayerSelect').empty();
@@ -2515,6 +2570,30 @@ $(function() {
         return String(text).replace(/[&<>"']/g, m => map[m]);
     }
     
+    // คำถาม–คำตอบล่าสุดจากแชท โชว์กลางจอโดยไม่ต้องเปิดแชท
+    function renderInsFeed() {
+        var rows = $('#chatMessages .chat-message-wrapper').filter(function() {
+            return $(this).find('.chat-message-name').first().text().replace(/[:\s]/g, '') !== 'System';   // เอาแต่ที่คนพิมพ์
+        }).slice(-4).map(function() {
+            var who = $(this).find('.chat-message-name').first().text().trim();
+            var text = $(this).find('.chat-message-bubble').first().contents().filter(function() {
+                return this.nodeType === 3 || (this.nodeType === 1 && $(this).is(':not(.chat-message-name, .reply-to-text)'));
+            }).text().trim();
+            return text ? '<div class="ins-feed__row"><b>' + escapeHtml(who) + '</b><span>' + escapeHtml(text) + '</span></div>' : '';
+        }).get().join('');
+        $('#insFeed').html(rows);
+        renderInsStage();
+    }
+    new MutationObserver(renderInsFeed).observe(document.getElementById('chatMessages'), { childList: true, subtree: true });
+    // ช่วงชี้ตัว/หน้าผล ใช้จอเต็ม — ซ่อนพื้นที่นี้
+    (function() {
+        function sync() { $('#insStage').prop('hidden', $('#vote2').is(':visible') || $('#vote2Result').is(':visible')); }
+        var watch = new MutationObserver(sync);
+        ['vote2', 'vote2Result'].forEach(function(id) { watch.observe(document.getElementById(id), { attributes: true, attributeFilter: ['style', 'class'] }); });
+        sync();
+    })();
+    $('#wordInput').on('input', function() { $('#wordSubmitBtn').text(this.value.trim() ? '✓ ใช้คำนี้' : '🎲 สุ่มคำให้เลือก'); });
+
     // Event Listeners สำหรับแถบข้าง
     $('#toggleSidebarBtn').on('click', toggleSidebar);
     $('#closeSidebarBtn').on('click', toggleSidebar);
@@ -2811,7 +2890,7 @@ $(function() {
         $('#modalWord').text(data.word || '');
         $('#modalRoles').empty();
         (data.players || []).forEach(function(p) {
-            $('#modalRoles').append($('<li>').text((p.name || '-') + ' : ' + (p.role || '-')));
+            $('#modalRoles').append($('<li>').text((p.name || '-') + ' : ' + roleText(p.role)));
         });
         $('#adminRevealModal').show();
     });
@@ -2847,7 +2926,7 @@ $(function() {
         if (!myRole) {
             lines.push('กลับไปหน้ารวมห้อง');
         } else if (myRole === GM_ROLE && !voting) {
-            lines.push('คุณเป็นผู้ดำเนินเกม — รอบนี้ยกเลิก ทุกคนกลับห้องรอ');
+            lines.push('คุณเป็นคนตอบ — รอบนี้ยกเลิก ทุกคนกลับห้องรอ');
         } else {
             if (voting) lines.push('โหวตของคุณไม่นับ');
             lines.push('เกมเล่นต่อโดยไม่มีคุณ · บทของคุณยังเป็นความลับ');
@@ -3283,13 +3362,14 @@ $(function() {
         $('#wordFoundBtn').prop('hidden', !canDeclare);
         let help;
         if (isGmNow()) {
-            help = 'เปิดแชทแล้วตอบด้วยปุ่ม <strong>✅ ใช่ / ❌ ไม่ใช่ / 🤷 ไม่รู้</strong><br>มีคนพูดคำลับถูก กด <strong>มีคนทายถูกแล้ว</strong> แล้วเลือกคนทาย';
+            help = '<span class="ins-ask">ตอบคำถามเพื่อน</span>มีคนพูดคำลับถูก กด <strong>มีคนทายถูกแล้ว</strong>';
         } else {
-            help = '🎙️ ผู้ดำเนินเกม: <strong>' + escapeHtml(masterLabel()) + '</strong><br>ถามแบบ ใช่/ไม่ใช่ ในแชท แล้วพิมพ์คำที่คิดว่าใช่' +
-                (isRoomAdmin ? '<br>(หัวห้องกด “มีคนทายถูก” แทนได้)' : '');
+            help = '<span class="ins-ask">ถาม ' + escapeHtml(masterLabel()) + ' แล้วทายคำลับ</span>เช่น “กินได้ไหม?” “อยู่ในบ้านไหม?”';
         }
-        help += '<br><strong>หมดเวลาก่อนทายถูก = ทุกคนแพ้</strong>';
+        help += '<br>⏰ หมดเวลา = แพ้ทุกคน';
         $('#countdownHelp').html(help);
+        $('#openChatFromCountdown').text(isGmNow() ? '💬 ตอบในแชท' : '💬 ถามในแชท').toggleClass('ins-cta--ghost', isGmNow()).toggleClass('ui-btn--primary ui-btn--lg', !isGmNow());
+        renderInsStage();
     }
 
     function updateCountdown(counter) {
@@ -3303,29 +3383,29 @@ $(function() {
 
     // "ทำไมฉันชนะ/แพ้" — ใช้กติกาเดียวกับ statsManager.recordInsiderGameEnd
     function explainMiss(result, sortedVotes) {
-        if (result.decidedBy === 'vote1') return `โหวตว่า ${result.pickedName || 'คนทายถูก'} (คนทายถูก) คือจอมบงการ — แต่ไม่ใช่`;
-        if (result.hasTraitor === false) return 'รอบนี้ไม่มีจอมบงการ แต่มีคนโดนโหวต';
-        if ((result.numTraitors || 1) === 2) return 'ต้องจับจอมบงการให้ได้ทั้ง 2 คน — ' + (result.finalTraitorName || '');
+        if (result.decidedBy === 'vote1') return `โหวตว่า ${result.pickedName || 'คนทายถูก'} (คนทายถูก) คือคนแอบรู้คำ — แต่ไม่ใช่`;
+        if (result.hasTraitor === false) return 'รอบนี้ไม่มีคนแอบรู้คำ แต่มีคนโดนโหวต';
+        if ((result.numTraitors || 1) === 2) return 'ต้องจับคนแอบรู้คำให้ได้ทั้ง 2 คน — ' + (result.finalTraitorName || '');
         const top = sortedVotes[0];
-        if (!top || !top.nbVote2) return 'ไม่มีใครโหวตทันเวลา จอมบงการเลยรอด';
+        if (!top || !top.nbVote2) return 'ไม่มีใครโหวตทันเวลา คนแอบรู้คำเลยรอด';
         if (result.decidedBy === 'tie-unresolved') return `คะแนนเสมอ และ${result.guesserName ? ' ' + result.guesserName : 'คนทายถูก'} ไม่ได้เลือกตัดสิน — ไม่มีใครโดนจับ`;
-        if (result.pickedName) return `${result.tie ? 'เสมอ คนทายถูกเลือก ' : 'โหวตผิดคน — '}${result.pickedName} ไม่ใช่จอมบงการ`;
-        if (top.role && top.role !== TRAITOR_ROLE) return `โหวตผิดคน — ${top.name} ไม่ใช่จอมบงการ`;
-        return 'จอมบงการหลุดรอดไปได้';
+        if (result.pickedName) return `${result.tie ? 'เสมอ คนทายถูกเลือก ' : 'โหวตผิดคน — '}${result.pickedName} ไม่ใช่คนแอบรู้คำ`;
+        if (top.role && top.role !== TRAITOR_ROLE) return `โหวตผิดคน — ${top.name} ไม่ใช่คนแอบรู้คำ`;
+        return 'คนแอบรู้คำหลุดรอดไปได้';
     }
     function buildMyOutcome(result, sortedVotes) {
         if (!myRole) return null;
         if (result.everyoneLoses) {
-            return { win: false, why: 'หมดเวลาก่อนมีคนทายคำลับถูก — กติกาคือทุกคนแพ้ (รวมจอมบงการ)' };
+            return { win: false, why: 'หมดเวลาก่อนมีคนทายคำลับถูก — กติกาคือทุกคนแพ้ (รวมคนแอบรู้คำ)' };
         }
         if (myRole === TRAITOR_ROLE) {
             return result.hasWon
-                ? { win: false, why: 'โดนพลเมืองโหวตจับได้' }
-                : { win: true, why: 'พลเมืองจับจอมบงการไม่สำเร็จ — ' + explainMiss(result, sortedVotes) };
+                ? { win: false, why: 'โดนคนทายโหวตจับได้' }
+                : { win: true, why: 'คนทายจับคนแอบรู้คำไม่สำเร็จ — ' + explainMiss(result, sortedVotes) };
         }
         return result.hasWon
-            ? { win: true, why: result.hasTraitor === false ? 'รอบนี้ไม่มีจอมบงการ และไม่มีใครโดนโหวตผิด'
-                : (result.decidedBy === 'vote1' ? 'โหวตรอบแรกจับคนทายถูกได้ — เขาคือจอมบงการ' : 'ทายคำถูก และโหวตจับจอมบงการได้') }
+            ? { win: true, why: result.hasTraitor === false ? 'รอบนี้ไม่มีคนแอบรู้คำ และไม่มีใครโดนโหวตผิด'
+                : (result.decidedBy === 'vote1' ? 'โหวตรอบแรกจับคนทายถูกได้ — เขาคือคนแอบรู้คำ' : 'ทายคำถูก และโหวตจับคนแอบรู้คำได้') }
             : { win: false, why: explainMiss(result, sortedVotes) };
     }
 
@@ -3341,7 +3421,7 @@ $(function() {
             var isTraitor = p.role === TRAITOR_ROLE;
             return {
                 playerId: p.playerId, name: p.name, avatar: p.avatar, color: p.color, avatarFrame: p.avatarFrame, avatarImage: p.avatarImage,
-                role: roleIcon(p.role) + p.role,
+                role: roleIcon(p.role) + roleText(p.role), isTraitor: p.role === TRAITOR_ROLE,
                 won: result.everyoneLoses ? false : (isTraitor ? traitorWon : citizensWon),
                 isSelf: !!p.playerId && p.playerId === playerId,
                 tag: p.playerId && p.playerId === result.guesserId ? '🎯' : ''
@@ -3349,17 +3429,17 @@ $(function() {
         }).sort(function(a, b) { return (b.won ? 1 : 0) - (a.won ? 1 : 0); });
         var mvp = null;
         if (citizensWon) {
-            var g = roster.find(function(r) { return r.playerId && r.playerId === result.guesserId && r.role.indexOf(TRAITOR_ROLE) < 0; });
+            var g = roster.find(function(r) { return r.playerId && r.playerId === result.guesserId && !r.isTraitor; });
             if (g) mvp = Object.assign({}, g, { badge: '🎯 MVP · ทายคำถูก', sub: result.word ? 'คำลับ “' + result.word + '”' : '' });
         } else if (traitorWon) {
-            var t = roster.find(function(r) { return r.role.indexOf(TRAITOR_ROLE) >= 0; });
+            var t = roster.find(function(r) { return r.isTraitor; });
             if (t) mvp = Object.assign({}, t, { badge: '😈 MVP · เนียนสุด', sub: 'รอดการโหวต' });
         }
         eg.show({
             key: 'ins:' + insEndRound,
             tone: myOutcome ? (myOutcome.win ? 'win' : 'lose') : 'neutral',
             kicker: myOutcome ? (myOutcome.win ? '🏆 คุณชนะ' : 'คุณแพ้') : 'จบเกม',
-            title: result.everyoneLoses ? '⌛ หมดเวลา ทุกคนแพ้' : (citizensWon ? 'พลเมืองชนะ' : 'จอมบงการชนะ'),
+            title: result.everyoneLoses ? '⌛ หมดเวลา ทุกคนแพ้' : (citizensWon ? 'คนทายชนะ' : 'คนแอบรู้คำชนะ'),
             why: result.word && !(mvp && citizensWon) ? 'คำลับ “' + result.word + '”' : '',
             mvp: mvp,
             roster: roster,
@@ -3376,34 +3456,34 @@ $(function() {
         let bgColor = isWin ? 'rgba(46,204,113,0.12)' : 'rgba(231,76,60,0.12)';
         let borderColor = isWin ? 'rgba(46,204,113,0.4)' : 'rgba(231,76,60,0.4)';
         let titleColor = isWin ? '#2ecc71' : '#e74c3c';
-        let title = isWin ? 'พลเมืองชนะแล้ว! 🏆' : 'จอมบงการชนะ!';
+        let title = isWin ? 'คนทายชนะแล้ว! 🏆' : 'คนแอบรู้คำชนะ!';
         let body = '';
 
         if (result.everyoneLoses) {
             emoji = '⌛';
             title = 'หมดเวลา — ทุกคนแพ้!';
-            body = 'ไม่มีใครทายคำลับถูกทันเวลา ทั้งพลเมือง ผู้ดำเนินเกม และจอมบงการแพ้หมด' +
-                (result.finalTraitorName ? `<br>จอมบงการคือ: <strong style="color:#fff;">${escapeHtml(result.finalTraitorName)}</strong>` : '');
+            body = 'ไม่มีใครทายคำลับถูกทันเวลา ทั้งคนทาย คนตอบ และคนแอบรู้คำแพ้หมด' +
+                (result.finalTraitorName ? `<br>คนแอบรู้คำคือ: <strong style="color:#fff;">${escapeHtml(result.finalTraitorName)}</strong>` : '');
         } else if (result.hasTraitor) {
             if (isWin) {
                 body = numTraitors === 2
-                    ? `จับจอมบงการได้ทั้ง 2 คน: <strong style="color:#fff;">${escapeHtml(result.finalTraitorName)}</strong>`
-                    : `จอมบงการคือ: <strong style="color:#fff;">${escapeHtml(result.finalTraitorName)}</strong>`;
+                    ? `จับคนแอบรู้คำได้ทั้ง 2 คน: <strong style="color:#fff;">${escapeHtml(result.finalTraitorName)}</strong>`
+                    : `คนแอบรู้คำคือ: <strong style="color:#fff;">${escapeHtml(result.finalTraitorName)}</strong>`;
             } else {
                 body = numTraitors === 2
-                    ? `พลเมืองโหวตพลาด — ${escapeHtml(result.finalTraitorName)}`
-                    : `จอมบงการคือ: <strong style="color:#fff;">${escapeHtml(result.finalTraitorName)}</strong>`;
+                    ? `คนทายโหวตพลาด — ${escapeHtml(result.finalTraitorName)}`
+                    : `คนแอบรู้คำคือ: <strong style="color:#fff;">${escapeHtml(result.finalTraitorName)}</strong>`;
             }
         } else {
-            title = isWin ? 'พลเมืองชนะแล้ว! 🏆' : 'พลเมืองโหวตพลาด!';
-            body = isWin ? 'ไม่มีจอมบงการในเกมนี้ (รอบผู้เล่นผี)' : 'ไม่มีจอมบงการในเกมนี้ แต่คุณก็ยังโหวตพลาด';
+            title = isWin ? 'คนทายชนะแล้ว! 🏆' : 'คนทายโหวตพลาด!';
+            body = isWin ? 'ไม่มีคนแอบรู้คำในเกมนี้ (รอบผู้เล่นผี)' : 'ไม่มีคนแอบรู้คำในเกมนี้ แต่คุณก็ยังโหวตพลาด';
         }
 
         if (!result.everyoneLoses) {
             const how = [];
             if (result.guesserName) how.push(`🎯 คนทายถูก: <strong style="color:#fff;">${escapeHtml(result.guesserName)}</strong>`);
             const gv = result.guesserVote;
-            if (gv && typeof gv.yes === 'number') how.push(`🗳️ รอบ 1 “คนทายถูกคือจอมบงการ?” ใช่ ${gv.yes} · ไม่ใช่ ${gv.no}`);
+            if (gv && typeof gv.yes === 'number') how.push(`🗳️ รอบ 1 “คนทายถูกคือคนแอบรู้คำ?” ใช่ ${gv.yes} · ไม่ใช่ ${gv.no}`);
             if (result.decidedBy === 'guesser-vote' || result.decidedBy === 'tiebreak') how.push(`⚖️ เสมอ — คนทายถูกตัดสินเลือก ${escapeHtml(result.pickedName || '-')}`);
             if (how.length) body += '<div style="margin-top:8px; line-height:1.6;">' + how.join('<br>') + '</div>';
         }
@@ -3703,15 +3783,15 @@ $(function() {
     $('#insiderShareBtn').on('click', function() {
         if (!window.partyPlay || !lastVote2Result) return;
         var result = lastVote2Result;
-        var headline = result.hasWon ? 'พลเมืองชนะ!' : 'จอมบงการชนะ!';
-        if (result.hasTraitor === false) headline = result.hasWon ? 'พลเมืองชนะ!' : 'โหวตพลาด!';
+        var headline = result.hasWon ? 'คนทายชนะ!' : 'คนแอบรู้คำชนะ!';
+        if (result.hasTraitor === false) headline = result.hasWon ? 'คนทายชนะ!' : 'โหวตพลาด!';
         if (result.everyoneLoses) headline = 'หมดเวลา — ทุกคนแพ้!';
         window.partyPlay.shareResult({
             mode: 'Insider',
             headline: headline,
             sub: result.word ? ('คำลับ: ' + result.word) : '',
             lines: (result.allRoles || []).map(function(p) {
-                return (p.name || '-') + ' · ' + (p.role || '-');
+                return (p.name || '-') + ' · ' + roleText(p.role);
             }),
             accent: '#f1c40f',
             fileName: 'insider-result'
@@ -3759,7 +3839,7 @@ $(function() {
             }).join('');
             Swal.fire({
                 title: 'ทายถูกแล้ว!',
-                html: wordLine + '<div style="margin-top:10px;">' + buttons + '</div><small>นาฬิกาจะหยุด แล้วคุยหาจอมบงการ</small>',
+                html: wordLine + '<div style="margin-top:10px;">' + buttons + '</div><small>นาฬิกาจะหยุด แล้วคุยหาคนแอบรู้คำ</small>',
                 showConfirmButton: false,
                 showCancelButton: true,
                 cancelButtonText: 'ยังก่อน',
@@ -3916,7 +3996,7 @@ $(function() {
             } else { 
                 console.log('[Init] Others - showing wait message');
                 $("#waiting").removeClass('hidden').show();
-                $('#waiting p').html('<span style="color:#fff;">รอ <strong>ผู้ดำเนินเกม</strong> ตั้งคำลับแล้วเปิดเผย… (ไม่เกิน 30 วิ)</span>');
+                $('#waiting p').html(waitWordHtml());
             }
         }, 5000);
         
@@ -4088,12 +4168,12 @@ $(function() {
         
         if(myPlayer) {
             console.log('[newRole] My role:', myPlayer.role);
-            $('.role strong').text(myPlayer.role);
+            $('.role strong').text(roleText(myPlayer.role));
             $('#reset .role').css('display', 'block');
             
             // แสดง notification โหมด 2 จอมบงการ
             if (data.dualTraitorMode && data.numTraitors === 2) {
-                showNotification('🔴🔴 โหมด 2 จอมบงการ! มีจอมบงการ 2 คนในเกมนี้', 'warning', 6000);
+                showNotification('🔴🔴 โหมด 2 คนแอบรู้คำ! มีคนแอบรู้คำ 2 คนในเกมนี้', 'warning', 6000);
             }
             
             // ซ่อนหลัง 5 วิ แล้วแสดงขั้นต่อไป
@@ -4108,7 +4188,7 @@ $(function() {
                 } else {
                     console.log('[newRole] Others - showing wait');
                     $("#waiting").removeClass('hidden').show();
-                    $('#waiting p').html('<span style="color:#fff;">🎙️ ผู้ดำเนินเกม: <strong>' + escapeHtml(masterLabel()) + '</strong><br>รอตั้งคำลับแล้วเปิดเผย… (ไม่เกิน 30 วิ)</span>');
+                    $('#waiting p').html(waitWordHtml());
                 }
             }, 5000);
         } else {
@@ -4142,12 +4222,12 @@ $(function() {
                 message.append($('<strong>').text(data.word || ''));
                 $('#word').empty().append(message).append($('<small class="ins-help" style="display:block;">').text(
                     myPlayer.role == 'จอมบงการ'
-                        ? 'มีแค่คุณกับผู้ดำเนินเกมที่รู้คำนี้ — แอบนำทางให้ทุกคนทายถูก แต่อย่าให้ใครจับได้'
+                        ? 'คุณคือคนแอบรู้คำ · ถามนำให้เพื่อนทายถูก แต่อย่าให้ใครจับได้'
                         : 'ตอบคำถามในแชทได้แค่ ใช่ / ไม่ใช่ / ไม่รู้'
                 ));
             } else {
                 $('#word').empty()
-                    .append($('<span>').text('คุณเป็นพลเมือง — ไม่เห็นคำลับ'))
+                    .append($('<span>').text('คุณคือคนทาย'))
                     .append($('<small class="ins-help" style="display:block;">').text('ช่วยกันถามคำถามแบบใช่/ไม่ใช่ในแชทเพื่อทายคำให้ถูกก่อนหมดเวลา'));
             }
         }
@@ -4177,9 +4257,9 @@ $(function() {
         const canEnd = isGmNow() || isRoomAdmin;
         $('#insEndDiscussionBtn').prop('hidden', !canEnd);
         const next = data.hasGuesserVote
-            ? 'จบแล้วโหวต: <strong>' + escapeHtml(insGuesserName) + '</strong> คือจอมบงการไหม?'
-            : 'จบแล้วโหวตชี้ตัวจอมบงการ';
-        $('#insDiscussionHelp').html((amGuesser() ? 'คุณทายถูก! ' : '') + 'ใครนำทางเก่งผิดปกติ? · ' + next);
+            ? 'จบแล้วโหวต: <strong>' + escapeHtml(insGuesserName) + '</strong> คือคนแอบรู้คำไหม?'
+            : 'จบแล้วโหวตชี้ตัวคนแอบรู้คำ';
+        $('#insDiscussionHelp').html((amGuesser() ? 'คุณทายถูก! ' : '') + '<span class="ins-ask">ใครถามเหมือนรู้คำอยู่แล้ว?</span>' + next);
         renderRoleChip();
         $('#insDiscussion').removeClass('hidden').css('display', 'flex');
         startInsPhaseCountdown(data.endsAt, $('#insDiscussionTimer'), true);
@@ -4224,7 +4304,7 @@ $(function() {
     });
     socket.on('vote1Ended', function(summary) {
         summary = summary || {};
-        showNotification('🗳️ ใช่ ' + (summary.yes || 0) + ' · ไม่ใช่ ' + (summary.no || 0) + ' — ไม่เกินครึ่ง ไปชี้ตัวจอมบงการ', 'warning', 3500);
+        showNotification('🗳️ ใช่ ' + (summary.yes || 0) + ' · ไม่ใช่ ' + (summary.no || 0) + ' — ไม่เกินครึ่ง ไปชี้ตัวคนแอบรู้คำ', 'warning', 3500);
     });
 
     socket.on('displayVote2', function(data) {
@@ -4241,7 +4321,7 @@ $(function() {
         selectedVotes = [];
         setVote2InteractionLocked(false);
         
-        console.log('[displayVote2] Received - เริ่มโหวตหาจอมบงการ, จำนวน:', numTraitors);
+        console.log('[displayVote2] Received - เริ่มโหวตหาคนแอบรู้คำ, จำนวน:', numTraitors);
         hideAllGameElements();
         $('#vote2 .vote2-choices').html('');
         players.forEach(function(votePlayer, index) {
@@ -4251,12 +4331,12 @@ $(function() {
         // อัปเดต UI ตามจำนวนจอมบงการ
         if (numTraitors === 2) {
             $('#dualTraitorModeIndicator').show();
-            $('#vote2Title').text('เลือกจอมบงการ 2 คน!');
+            $('#vote2Title').text('เลือกคนแอบรู้คำ 2 คน!');
             $('#vote2SelectedInfo').css('display', 'flex');
             $('#maxSelect').text('2');
         } else {
             $('#dualTraitorModeIndicator').hide();
-            $('#vote2Title').text(insTiebreak ? '⚖️ เสมอ! คนทายถูกตัดสิน' : 'คิดว่าใครคือจอมบงการ?');
+            $('#vote2Title').text(insTiebreak ? '⚖️ เสมอ! คนทายถูกตัดสิน' : 'คิดว่าใครคือคนแอบรู้คำ?');
             $('#maxSelect').text('1');
         }
         $('#vote2LiveBoard').toggle(!insTiebreak);
@@ -4274,9 +4354,9 @@ $(function() {
         if (insTiebreak) {
             showNotification(amGuesser() ? '⚖️ คะแนนเสมอ — คุณทายถูก เลือกตัดสิน 1 คน' : '⚖️ คะแนนเสมอ — รอคนทายถูกตัดสิน', 'warning', 4000);
         } else if (numTraitors === 2) {
-            showNotification('🎯 โหมด 2 จอมบงการ! เลือก 2 คนที่คิดว่าเป็นจอมบงการ', 'warning', 5000);
+            showNotification('🎯 โหมด 2 คนแอบรู้คำ! เลือก 2 คนที่คิดว่าเป็นคนแอบรู้คำ', 'warning', 5000);
         } else {
-            showNotification('🎯 ชี้ตัว! โหวตหาจอมบงการ', 'warning', 3000);
+            showNotification('🎯 ชี้ตัว! โหวตหาคนแอบรู้คำ', 'warning', 3000);
         }
     });
 
@@ -4313,16 +4393,16 @@ $(function() {
     }
     function insWinnerTag(r) {
         if (r.timedOut || r.everyoneLoses) return HS.tag('⏰ หมดเวลา · ทุกคนแพ้', 'muted');
-        return r.hasWon ? HS.tag('🔵 พลเมืองชนะ', 'up') : HS.tag('🔴 จอมบงการชนะ', 'down');
+        return r.hasWon ? HS.tag('🔵 คนทายชนะ', 'up') : HS.tag('🔴 คนแอบรู้คำชนะ', 'down');
     }
     function insRoundHtml(r) {
         var out = '<div class="hs-sep">🎲 รอบ ' + escapeHtml(r.n) + '</div>' +
             '<div class="hs-row" data-kind="word"><span class="hs-ico" aria-hidden="true">🔤</span><span class="hs-mid"><b>' + escapeHtml(r.word || '—') + '</b></span>' + insWinnerTag(r) + '</div>' +
             '<div class="hs-row" data-kind="questions"><span class="hs-ico" aria-hidden="true">❓</span><span class="hs-mid">' + HS.tag('ถาม ' + (Number(r.questions) || 0) + ' ข้อ', 'gold') + '</span></div>';
         (r.insiders || []).forEach(function(p) {
-            out += '<div class="hs-row" data-kind="insider"><span class="hs-ico" aria-hidden="true">🕵️</span>' + insWho(p) + '<span class="hs-mid"></span>' + HS.tag('จอมบงการ', 'down') + '</div>';
+            out += '<div class="hs-row" data-kind="insider"><span class="hs-ico" aria-hidden="true">🕵️</span>' + insWho(p) + '<span class="hs-mid"></span>' + HS.tag('คนแอบรู้คำ', 'down') + '</div>';
         });
-        if (!(r.insiders || []).length && !r.timedOut) out += '<div class="hs-row" data-kind="insider"><span class="hs-ico" aria-hidden="true">🕵️</span><span class="hs-mid">' + HS.tag('ไม่มีจอมบงการ', 'muted') + '</span></div>';
+        if (!(r.insiders || []).length && !r.timedOut) out += '<div class="hs-row" data-kind="insider"><span class="hs-ico" aria-hidden="true">🕵️</span><span class="hs-mid">' + HS.tag('ไม่มีคนแอบรู้คำ', 'muted') + '</span></div>';
         if (r.picked) {
             var caught = (r.insiders || []).some(function(p) { return p.name === r.picked.name; });
             out += '<div class="hs-row" data-kind="picked"><span class="hs-ico" aria-hidden="true">' + (r.decidedBy === 'vote1' ? '🙋' : '🎯') + '</span>' + insWho(r.picked) + '<span class="hs-mid"></span>' +
@@ -4411,7 +4491,7 @@ $(function() {
                     <span style="font-size:1.1rem; flex-shrink:0;">${roleIcon}</span>
                     <div>
                         <div style="color:#ffffff; font-weight:600; font-size:0.9rem;">${escapeHtml(p.name)}</div>
-                        <div style="color:${roleColor}; font-size:0.8rem; font-weight:500;">${escapeHtml(p.role)}</div>
+                        <div style="color:${roleColor}; font-size:0.8rem; font-weight:500;">${escapeHtml(roleText(p.role))}</div>
                     </div>
                 </div>`;
             });
@@ -4427,7 +4507,7 @@ $(function() {
             .addClass(myOutcome ? (myOutcome.win ? 'is-win' : 'is-lose') : '')
             .html(myOutcome
                 ? `<div class="ins-outcome__title">${myOutcome.win ? '🏆 คุณชนะ!' : '💀 คุณแพ้'}</div>
-                   <div class="ins-outcome__why">คุณเป็น <strong>${escapeHtml(myRole)}</strong> · ${escapeHtml(myOutcome.why)}</div>`
+                   <div class="ins-outcome__why">คุณเป็น <strong>${escapeHtml(roleText(myRole))}</strong> · ${escapeHtml(myOutcome.why)}</div>`
                 : '');
         $('#vote2Result #finalResult').html(finalResult);
         $('#vote2Result #rolesReveal').html(rolesReveal);
@@ -4462,7 +4542,7 @@ $(function() {
             // บอกเหตุผลก่อนพากลับ ไม่งั้นผู้เล่นงงว่าทำไมเกมหาย
             Swal.fire({
                 icon: 'info',
-                title: 'ผู้ดำเนินเกมออกจากห้อง',
+                title: 'คนตอบออกจากห้อง',
                 text: 'รอบนี้ยกเลิก ไม่นับสถิติ กำลังกลับห้องรอ…',
                 timer: 2200,
                 showConfirmButton: false,

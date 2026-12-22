@@ -100,7 +100,7 @@ async function main() {
         await Promise.all(sessions.map(s => s.page.waitForFunction(() => /ช่วงคุย/.test(document.getElementById('phaseChip').textContent), null, { timeout: 30000 })));
         for (const s of sessions) await assertExitButton(s, `discussion/${s.client.label}`);
         const roundChip = await sessions[0].page.textContent('#sfRoundChip');
-        assert(/รอบ 1\/3/.test(roundChip) && /เจ้ามือ/.test(roundChip), `round chip: ${roundChip}`);
+        assert(/รอบ 1\/3/.test(roundChip), `round chip: ${roundChip}`);
 
         const citizenSessions = sessions.filter(s => !s.client.isSpy);
         const spySession = sessions.find(s => s.client.isSpy);
@@ -111,7 +111,7 @@ async function main() {
         await accuser.page.waitForSelector('.sf-accuse-tile');
         await accuser.page.click(`.sf-accuse-tile[data-target-id="${suspect.client.playerId}"]`);
         await accuser.page.click('.swal2-confirm');
-        await Promise.all(sessions.map(s => s.page.waitForFunction(() => /กล่าวหา/.test(document.getElementById('phaseChip').textContent), null, { timeout: 10000 })));
+        await Promise.all(sessions.map(s => s.page.waitForFunction(() => /ชี้ตัว/.test(document.getElementById('phaseChip').textContent), null, { timeout: 10000 })));
         for (const s of sessions) await assertExitButton(s, `accuse/${s.client.label}`);
         assert(await suspect.page.$('#sfAgreeBtn') === null, 'suspect must not get vote buttons');
         assert(await spySession.page.$('#sfAgreeBtn') !== null, 'other players get ✅/❌');
@@ -119,7 +119,7 @@ async function main() {
         await leaver.page.click('#sfDisagreeBtn');
         await Promise.all(sessions.map(s => s.page.waitForFunction(() => /ช่วงคุย/.test(document.getElementById('phaseChip').textContent), null, { timeout: 10000 })));
         const usedLabel = await accuser.page.textContent('.sf-accuse-btn');
-        assert(/กล่าวหาไปแล้ว/.test(usedLabel), `accuser used their stop: ${usedLabel}`);
+        assert(/ชี้ตัวไปแล้ว/.test(usedLabel), `accuser used their stop: ${usedLabel}`);
 
         console.log('3. citizen taps 🚪 ออก mid-round → confirm → /rooms, no pull-back for 15 s');
         await leaver.page.click('#sfExitBtn');

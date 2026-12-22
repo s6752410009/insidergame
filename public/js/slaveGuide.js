@@ -11,7 +11,7 @@
   }
   function requirement(state) {
     if (state.openingRequired) return 'ตาแรกเลือก 3♣ ก่อน · เพิ่มหน้า 3 เป็นชุดได้';
-    if (!state.top) return 'เปิดกองใหม่ · เลือกเดี่ยว คู่ ตอง หรือโฟร์หน้าเดียวกัน';
+    if (!state.top) return 'กองว่าง · ลงอะไรก็ได้ 1–4 ใบเลขเดียวกัน';
     const cards = state.top.cards, count = cards.length;
     return 'ลง' + names[count] + 'ใหญ่กว่า ' + setName(cards) + (count === 1 ? ' · หรือตองตัด' : count === 2 ? ' · หรือโฟร์ตัด' : '');
   }
@@ -31,8 +31,8 @@
     const moves = state.legalMoves || [];
     const matches = moves.filter(move => ids.every(id => move.includes(id)));
     const legal = ids.length > 0 && matches.some(move => move.length === ids.length);
-    let message = state.openingRequired ? 'แตะไพ่ ↑ 3♣ เพื่อเปิดกอง · เพิ่มหน้า 3 เป็นชุดได้' : !state.top ? 'แตะไพ่ ↑ เพื่อเริ่มชุด · เดี่ยว คู่ ตอง หรือโฟร์หน้าเดียวกัน' : 'แตะไพ่ ↑ · ' + requirement(state), invalid = false;
-    if (state.canPlay && !moves.length) message = 'ไม่มีชุดที่ชนะกองนี้ · กดผ่านเพื่อรอกองใหม่';
+    let message = state.openingRequired ? 'แตะ 3♣ เพื่อเริ่ม · ลงเลข 3 ใบอื่นไปด้วยได้' : !state.top ? 'กองว่าง · ลงอะไรก็ได้ 1–4 ใบเลขเดียวกัน' : 'แตะไพ่ ↑ · ' + requirement(state), invalid = false;
+    if (state.canPlay && !moves.length) message = 'ไม่มีไพ่ใหญ่กว่า · กดผ่าน';
     else if (ids.length) {
       if (cards.length !== ids.length) { message = 'ไพ่ในมือเปลี่ยนแล้ว · เลือกชุดใหม่'; invalid = true; }
       else if (cards.some(c => c.rank !== cards[0].rank)) { message = 'ชุดนี้มีหลายหน้า · แตะยกเลิกใบที่ต่างหน้า'; invalid = true; }

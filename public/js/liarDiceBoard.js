@@ -260,8 +260,8 @@
       if (!t) return { ico: '⏳', text: 'รอ' };
       return { icoHtml: tok(t), text: 'ตา ' + t.name };
     }
-    if (!S.bid) return { ico: '👇', text: 'ตาคุณ · เปิดทาย', mine: true };
-    return { ico: '🤔', text: 'ตาคุณ · ทายสูงกว่า หรือ โกหก!', mine: true };
+    if (!S.bid) return { ico: '👇', text: 'ตาคุณ · ทายว่าทั้งโต๊ะมีกี่ลูก', mine: true };
+    return { ico: '🤔', text: 'ตาคุณ · เชื่อก็ทายเพิ่ม ไม่เชื่อกดโกหก!', mine: true };
   }
   function renderNow() {
     var n = nowInfo();
@@ -316,9 +316,9 @@
         el.bid.innerHTML = '<div class="ld-bigbid" data-q="' + b.quantity + '" data-f="' + b.face + '">' +
           '<span class="ld-bigbid-by">' + tok(by) + '</span>' +
           '<b class="ld-bigbid-q">' + b.quantity + '</b><span class="ld-bigbid-x">×</span>' + die3d(b.face, 'is-big') +
-          '<span class="ld-wild" aria-label="เต๋า 1 นับด้วย">+' + faceHtml(1) + '</span></div>';
+          '<span class="ld-wild" aria-label="เต๋า 1 นับด้วย">+' + faceHtml(1) + '</span></div><div class="ld-wildnote"><span>' + esc(nameOf(by)) + ' ว่าทั้งโต๊ะมีอย่างน้อย ' + b.quantity + ' ลูก · นับ</span>' + faceHtml(1) + '<span>ด้วย</span></div>';
       } else if (S && S.status === 'playing') {
-        el.bid.innerHTML = '<div class="ld-bigbid is-empty"><span class="ld-ghost-die">?</span><b class="ld-bigbid-hint">เปิดทาย</b></div>';
+        el.bid.innerHTML = '<div class="ld-bigbid is-empty"><span class="ld-ghost-die">?</span><b class="ld-bigbid-hint">ทั้งโต๊ะ ' + shownTotal + ' ลูก<br>มีหน้าไหนกี่ลูก?</b></div><div class="ld-wildnote">' + faceHtml(1) + '<span>นับเป็นหน้าไหนก็ได้</span></div>';
       } else {
         el.bid.innerHTML = '';
       }
@@ -533,7 +533,7 @@
       if (truth) sfx.truth(); else sfx.lose();
       var winnerOfRound = truth ? rv.bidderId : rv.callerId;
       var loser = seatOf(rv.loserId);
-      queueRibbon((truth ? '<b>จริง!</b>' : '<b>โกหก!</b>') + '<span>' + faceHtml(rv.bid.face) + ' ' + rv.count + (truth ? ' ≥ ' : ' < ') + rv.bid.quantity + '</span><em>' + who(rv.loserId) + ' −1</em>', { bad: !truth, rays: truth, hold: 950 });
+      queueRibbon((truth ? '<b>จริง!</b>' : '<b>โกหก!</b>') + '<span>' + faceHtml(rv.bid.face) + ' ' + rv.count + (truth ? ' ≥ ' : ' < ') + rv.bid.quantity + '</span><em>' + who(rv.loserId) + ' เสียเต๋า −1</em>', { bad: !truth, rays: truth, hold: 950 });
       if (winnerOfRound === playerId) burst(centerOf(el.table), 18, 90);
       await wait(reduceMotion ? 0 : 900);
       haptic(rv.loserId === playerId ? [30, 60, 30] : 10);
@@ -690,7 +690,7 @@
     return sheetHead('🎲 เต๋าโกหก') +
       '<div class="ld-steps"><span><i>🎲</i>เต๋า 5 ลูกใต้ถ้วย</span><span><i>🗣️</i>ทายทั้งโต๊ะ</span><span><i>🤥</i>โกหก!</span><span><i>🏆</i>เหลือคนสุดท้าย</span></div>' +
       '<div class="ld-pt-sep">เต๋า 1 นับเป็นทุกหน้า</div><div class="ld-pt">' +
-      ptRow(faceHtml(1) + '<b>=</b>' + faceHtml(2) + faceHtml(3) + faceHtml(4) + faceHtml(5) + faceHtml(6), 'ไวลด์') +
+      ptRow(faceHtml(1) + '<b>=</b>' + faceHtml(2) + faceHtml(3) + faceHtml(4) + faceHtml(5) + faceHtml(6), 'นับได้ทุกหน้า') +
       '</div><div class="ld-pt-sep">ทายต่อจาก ' + bidChip({ quantity: 3, face: 4 }) + '</div><div class="ld-pt">' +
       ptRow(bidChip({ quantity: 4, face: 2 }) + '<small>จำนวนมากขึ้น</small>', '✓') +
       ptRow(bidChip({ quantity: 3, face: 5 }) + '<small>เท่าเดิม หน้าสูงขึ้น</small>', '✓') +
