@@ -194,7 +194,7 @@ async function main() {
 
         await page.waitForFunction(() => {
             const button = document.getElementById('btnStartGameLobby');
-            return button && /เปิดตลาดมืด/.test(button.textContent || '');
+            return button && /ต้องมี 4 คน/.test(button.textContent || '');
         }, null, { timeout: BROWSER_TIMEOUT_MS });
 
         const badgeText = await page.$eval('#roomGameModeBadge', element => element.textContent.trim());

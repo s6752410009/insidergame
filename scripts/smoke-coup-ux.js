@@ -87,7 +87,9 @@ async function newRoom(base, n) {
     }
     await delay(500);
     assert((await ack(players[0].socket, 'startGameFromLobby', { roomId }))?.success, 'เริ่มเกมไม่ได้');
-    await delay(1500);
+    // เซิร์ฟเวอร์นับถอยหลัง 3 วิ แล้วเช็กคนออนไลน์อีกครั้ง — ต้องรอเริ่มจริงก่อนปิด socket ไม่งั้นเกมถูกยกเลิก
+    for (let i = 0; i < 100 && !players.every(p => p.last()?.phase === 'action'); i++) await delay(100);
+    assert(players.every(p => p.last()?.phase === 'action'), 'เกมต้องเริ่มหลังนับถอยหลัง');
     return { players, roomId };
 }
 
@@ -126,7 +128,7 @@ const stateOf = page => page.evaluate(() => window.__state);
         assert(!menu.find(a => a.id === 'tax').disabled, 'ปุ่มเก็บภาษีต้องกดได้');
         const hasDuke = (await stateOf(p0)).self.influence.some(c => c.id === 'duke');
         const taxText = menu.find(a => a.id === 'tax').text;
-        assert(hasDuke ? /คุณมีจริง/.test(taxText) : /บลัฟ/.test(taxText), 'ปุ่มที่ต้องอ้างการ์ดต้องบอกว่ามีจริงหรือบลัฟ: ' + taxText);
+        assert(hasDuke ? /คุณมีจริง/.test(taxText) : /โกหก/.test(taxText), 'ปุ่มที่ต้องอ้างการ์ดต้องบอกว่ามีจริงหรือบลัฟ: ' + taxText);
         console.log('1. ปุ่มที่กดไม่ได้ยังโชว์พร้อมเหตุผล 🔒 ✓');
 
         // 2. ประกาศเก็บภาษี → คนตอบเห็นคำอธิบายผลของแต่ละปุ่ม
@@ -151,7 +153,7 @@ const stateOf = page => page.evaluate(() => window.__state);
         await delay(900);
         assert(await p1.evaluate(() => window.__errorsShown) === 0, 'กดรัวแล้วไม่ควรเด้ง error: ' + await p1.evaluate(() => window.__lastError));
         const waitText = await p1.textContent('#actionArea');
-        assert(/คุณปล่อยผ่านแล้ว/.test(waitText), 'กดแล้วต้องบอกว่าปล่อยผ่านแล้ว');
+        assert(/คุณเชื่อแล้ว/.test(waitText), 'กดแล้วต้องบอกว่าเชื่อแล้ว');
         const p2Name = (await stateOf(p1)).players.find(p => p.playerId === P2.id).name;
         assert(waitText.includes(p2Name), 'ต้องบอกชื่อคนที่ยังไม่ตัดสินใจ');
         const tags = await p0.$$eval('.cp-tag', els => els.map(e => e.textContent));
@@ -197,12 +199,12 @@ const stateOf = page => page.evaluate(() => window.__state);
         assert(s7.phase === 'lose-influence', 'ท้าแล้วต้องมีคนหงายการ์ด');
         if (s7.pendingLoss.isMe) {
             const why = await p0.textContent('#actionArea');
-            assert(/ท้าแล้วแพ้/.test(why), 'ต้องบอกเหตุผลที่ต้องหงาย: ' + why);
+            assert(/จับผิด/.test(why), 'ต้องบอกเหตุผลที่ต้องหงาย: ' + why);
             await p0.click('#myHand .cp-influence.is-pick');
             await delay(500);
             assert((await stateOf(p0)).phase === 'lose-influence', 'แตะการ์ดครั้งเดียวต้องยังไม่หงาย');
             const confirmText = await p0.textContent('#cpLossConfirm');
-            assert(/ยืนยันหงาย/.test(confirmText), 'ต้องมีปุ่มยืนยันหงาย');
+            assert(/^ทิ้ง /.test(confirmText), 'ต้องมีปุ่มยืนยันหงาย');
             await p0.click('#cpLossConfirm');
             await delay(900);
             assert((await stateOf(p0)).phase !== 'lose-influence', 'กดยืนยันแล้วต้องหงายจริง');
@@ -224,7 +226,7 @@ const stateOf = page => page.evaluate(() => window.__state);
         duo.players[0].socket.close();
         const host = await openPhone(browser, base, duo.roomId, duo.players[0]);
         const foe = duo.players[1];
-        for (let guard = 0; guard < 40; guard++) {
+        for (let guard = 0; guard < 100; guard++) {
             const st = await stateOf(host);
             if (st.phase === 'finished') break;
             if (st.phase === 'lose-influence' && !st.pendingLoss.isMe) {
@@ -240,7 +242,7 @@ const stateOf = page => page.evaluate(() => window.__state);
                     await delay(500);
                     assert((await stateOf(host)).phase === 'action', 'แตะชื่อเป้าหมายรัฐประหารแล้วต้องยังไม่ยิง');
                     const confirm = await host.textContent('[data-confirm-target]');
-                    assert(/ยืนยัน/.test(confirm) && /รัฐประหาร/.test(confirm), 'ต้องมีปุ่มยืนยันรัฐประหาร');
+                    assert(/ยืนยัน/.test(confirm) && /โค่น/.test(confirm), 'ต้องมีปุ่มยืนยันรัฐประหาร');
                     await host.click('[data-confirm-target]');
                 } else {
                     await host.click('.cp-action[data-action="tax"]');
@@ -249,7 +251,7 @@ const stateOf = page => page.evaluate(() => window.__state);
             await delay(600);
         }
         const fin = await stateOf(host);
-        assert(fin.phase === 'finished', 'เกม 2 คนต้องจบได้');
+        assert(fin.phase === 'finished', 'เกม 2 คนต้องจบได้ ค้างที่ ' + fin.phase + ' ' + JSON.stringify(fin.players.map(p => [p.name, p.coins, p.isCurrent])));
         await delay(500);
         const result = await host.textContent('#actionArea');
         assert(/คุณชนะ/.test(result), 'จบเกมต้องบอกผลของตัวเอง');
