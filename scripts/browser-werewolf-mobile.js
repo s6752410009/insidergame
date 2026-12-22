@@ -285,11 +285,11 @@ async function main() {
         // กลางคืน: คำสั่งกลางจอต้องเหมือนกันทุกบท จนกว่าเจ้าของจะแตะดูเอง
         const nightAsks = await Promise.all(sessions.map(session => session.page.$eval('#wwAsk', el => el.textContent.trim())));
         assert(nightAsks[0].length > 5 && new Set(nightAsks).size === 1, 'night prompt leaks the role: ' + JSON.stringify(nightAsks));
-        const wolfPage = sessions.find(session => session.client.label === 'werewolf').page;
-        await wolfPage.click('#wwAsk');
-        assert(/กัด/.test(await wolfPage.textContent('#wwAsk')), 'tapping the night prompt must show the own action');
+        const seerPage = sessions.find(session => session.client.label === 'seer').page;
+        await seerPage.click('#wwAsk');
+        const seerAsk = await seerPage.textContent('#wwAsk'); assert(/ดีหรือร้าย/.test(seerAsk), 'tapping the night prompt must show the own action: ' + seerAsk);
         await delay(4400);
-        assert((await wolfPage.textContent('#wwAsk')).trim() === nightAsks[0], 'night prompt must hide itself again');
+        assert((await seerPage.textContent('#wwAsk')).trim() === nightAsks[0], 'night prompt must hide itself again');
 
         // UX regressions: readable phase title (no N/D1/D2 codes) and a labelled, tappable role strip
         for (const session of sessions) {
