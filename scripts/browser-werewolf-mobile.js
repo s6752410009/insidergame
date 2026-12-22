@@ -49,6 +49,10 @@ async function validateSessions(sessions, phase) {
         assert(metrics.brokenImages.length === 0, `${session.client.label}: broken images in ${phase}: ${metrics.brokenImages.join(', ')}`);
         await assertOneScreen(session, `${phase}/${session.client.label}`);
     }
+    // แถบล่าง: ป้ายบทต้องหน้าตาเหมือนกันทุกบทจนกว่าจะจบเกม — คนข้าง ๆ มองมาต้องไม่รู้บท
+    if (phase === 'finished') return;
+    const pills = await Promise.all(sessions.map(session => session.page.$eval('#mobileHint .hint-role', el => el.outerHTML)));
+    assert(new Set(pills).size === 1 && /บทของฉัน/.test(pills[0]), `bottom bar shows the role in ${phase}: ${JSON.stringify(pills)}`);
 }
 
 
@@ -342,6 +346,8 @@ async function main() {
         await mayorSession.page.click('#mobileHint .hint-role');
         await mayorSession.page.waitForSelector('.swal2-popup', { timeout: 5000 });
         await delay(400);
+        const mayorSheet = await mayorSession.page.textContent('.swal2-popup');
+        assert(/นายก/.test(mayorSheet), 'tapping the role button must show the own role: ' + mayorSheet);
         await mayorSession.page.screenshot({ path: require('path').join(artifactDir, 'sheet-role-mayor.png') });
         await mayorSession.page.click('.swal2-confirm');
         await mayorSession.page.waitForSelector('.swal2-popup', { state: 'detached', timeout: 5000 }).catch(() => {});

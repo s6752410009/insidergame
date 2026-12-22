@@ -3654,9 +3654,9 @@
         : '';
       newsHtml = newsHtml + hostSkipHtml;
 
-      // Role pill text (tappable to open full role info + remaining uses)
+      // ป้ายบท: ระหว่างเล่นเขียนเหมือนกันทุกบท (คนข้าง ๆ มองเห็นแถบนี้) · แตะ = เปิดบทของตัวเอง · จบเกมแล้วโชว์ชื่อบทเลย
       var rolePill = role
-        ? '<span class="hint-role" role="button" tabindex="0" style="cursor:pointer;" onclick="showMyRoleInfo()" title="ดูรายละเอียดบทของคุณ">' + renderRoleLabel(role, { iconClass: 'game-icon' }) + ' ℹ️</span><span class="hint-sep">·</span>'
+        ? '<span class="hint-role" role="button" tabindex="0" style="cursor:pointer;" onclick="showMyRoleInfo()" title="ดูรายละเอียดบทของคุณ">' + (winner ? renderRoleLabel(role, { iconClass: 'game-icon' }) + ' ℹ️' : '🎴 บทของฉัน') + '</span><span class="hint-sep">·</span>'
         : '';
 
       // Skill results vs role guide in hint bar
