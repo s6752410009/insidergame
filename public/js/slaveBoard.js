@@ -315,7 +315,7 @@
       const transitionAt = state.matchComplete ? (state.nextMatchAt || state.returnLobbyAt) : state.roundAdvanceAt;
       if (transitionAt) {
         const seconds = Math.max(0, Math.ceil((transitionAt-Date.now())/1000));
-        $('slResultNext').textContent = (state.nextMatchAt ? '↻ เกมถัดไป' : state.matchComplete ? '🏠 กลับห้องใน' : '▶ เริ่มรอบ ' + (state.continuous ? (state.sessionRound || state.round)+1 : 2)) + ' ' + seconds + ' วิ';
+        $('slResultNext').textContent = (state.nextMatchAt ? '↻ เกมถัดไป' : state.matchComplete ? '🏠 กลับห้องใน' : '▶ เริ่มรอบ ' + (state.continuous ? (state.sessionRound || state.round)+1 : 2)) + (state.matchComplete && !state.nextMatchAt ? ' ' : ' ใน ') + seconds + ' วิ';
         $('slResultNext').setAttribute('aria-label', (state.nextMatchAt ? 'เริ่มเกมถัดไปใน ' : state.matchComplete ? 'กลับห้องรอใน ' : state.continuous ? 'เริ่มรอบถัดไปใน ' : 'เริ่มรอบสองใน ') + seconds + ' วินาที');
       } else $('slResultNext').textContent = '';
       const remaining = state.phaseEndsAt ? Math.max(0, Math.ceil((state.phaseEndsAt - Date.now()) / 1000)) : 0;

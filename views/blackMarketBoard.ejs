@@ -3890,7 +3890,7 @@
       if (locked) {
         return '<div class="bm-locked-box">' +
           '<div class="bm-card-note">🔒 ' + escapeHtml(pendingAction.summaryText || pendingAction.label || 'เลือกแล้ว') + ' · ⏳ รอคนอื่น</div>' +
-          (pendingAction.effectText ? '<div class="bm-card-note">ถ้าสำเร็จ: ' + escapeHtml(pendingAction.effectText) + '</div>' : '') +
+          (pendingAction.effectText ? '<div class="bm-card-note">' + (pendingAction.type === 'pass' ? '' : 'ถ้าสำเร็จ: ') + escapeHtml(pendingAction.effectText) + '</div>' : '') +
           '<div class="bm-btn-row" style="margin-top:0;"><button type="button" class="bm-btn alt bm-undo-choice">↩️ เปลี่ยนใจ เลือกใหม่</button></div>' +
           '</div>';
       }

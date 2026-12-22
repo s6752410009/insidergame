@@ -148,6 +148,7 @@ async function main() {
         }
 
         console.log('5. the round still ends normally (spy guesses) and the exit button stays on the recap');
+        if (!await spySession.page.isVisible('#sfGuessLocationBtn')) await spySession.page.click('#sfRoleOpen');
         await spySession.page.click('#sfGuessLocationBtn');
         await spySession.page.waitForSelector('.sf-guess-tile');
         await spySession.page.click('.sf-guess-tile >> nth=0');

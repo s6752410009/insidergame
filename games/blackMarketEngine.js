@@ -216,7 +216,7 @@ const ACTION_DEFINITIONS = {
         id: 'pass',
         image: blackMarketImage('pass'),
         icon: '🤐',
-        label: 'ผ่านรอบนี้',
+        label: 'อยู่เฉย ๆ',
         shortLabel: 'อยู่เฉย ๆ',
         description: 'ไม่ทำอะไรในรอบนี้ เก็บจังหวะไว้ก่อน',
         targetMode: 'self'
@@ -476,7 +476,7 @@ function getActionEffectText(actionType, actor = null) {
                 ? 'ใช้ปืนยิงด้วยต้นทุน 2 และถ้าสำเร็จมีสิทธิ์ชิงของเพิ่ม'
                 : 'ใช้ปืนกับทุนในมือเพื่อเปิดงานใส่เป้าหมาย';
         case 'pass':
-            return 'เก็บมือไว้ก่อน ไม่เสี่ยง แต่ก็ไม่สร้างแต้มเพิ่มในรอบนี้';
+            return 'ไม่ได้ ไม่เสียอะไรในรอบนี้';
         default:
             return '';
     }
@@ -860,7 +860,7 @@ function resolveActionPhase(room) {
                 ...actor.intelNotes.filter(note => Number(note.roundNumber) !== Number(room.gameState.roundNumber))
             ].slice(0, 5);
             actor.lastMove = `สืบ ${target.name}`;
-            report.push({ kind: 'intel', a: actor.playerId, t: target.playerId, icon: '👁️', text: `${actor.name} ได้ข่าววงในของ ${target.name}`, tone: 'blue' });
+            report.push({ kind: 'intel', a: actor.playerId, t: target.playerId, icon: '👁️', text: `${actor.name} แอบดูข้อมูลของ ${target.name}`, tone: 'blue' });
             notePrivate(actor, '👁️', `ข่าวลับ: ${intel}`, 'blue');
         }
     });

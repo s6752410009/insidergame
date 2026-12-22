@@ -261,7 +261,7 @@
       return { icoHtml: tok(t), text: 'ตา ' + t.name };
     }
     if (!S.bid) return { ico: '👇', text: 'ตาคุณ · ทายว่าทั้งโต๊ะมีกี่ลูก', mine: true };
-    return { ico: '🤔', text: 'ตาคุณ · เชื่อก็ทายเพิ่ม ไม่เชื่อกดโกหก!', mine: true };
+    return { ico: '🤔', text: 'ตาคุณ · ทายเพิ่ม หรือ โกหก!', mine: true };
   }
   function renderNow() {
     var n = nowInfo();
@@ -316,7 +316,7 @@
         el.bid.innerHTML = '<div class="ld-bigbid" data-q="' + b.quantity + '" data-f="' + b.face + '">' +
           '<span class="ld-bigbid-by">' + tok(by) + '</span>' +
           '<b class="ld-bigbid-q">' + b.quantity + '</b><span class="ld-bigbid-x">×</span>' + die3d(b.face, 'is-big') +
-          '<span class="ld-wild" aria-label="เต๋า 1 นับด้วย">+' + faceHtml(1) + '</span></div><div class="ld-wildnote"><span>' + esc(nameOf(by)) + ' ว่าทั้งโต๊ะมีอย่างน้อย ' + b.quantity + ' ลูก · นับ</span>' + faceHtml(1) + '<span>ด้วย</span></div>';
+          '<span class="ld-wild" aria-label="เต๋า 1 นับด้วย">+' + faceHtml(1) + '</span></div><div class="ld-wildnote"><span>ทั้งโต๊ะมีอย่างน้อย ' + b.quantity + ' ลูก ·</span>' + faceHtml(1) + '<span>นับด้วย</span></div>';
       } else if (S && S.status === 'playing') {
         el.bid.innerHTML = '<div class="ld-bigbid is-empty"><span class="ld-ghost-die">?</span><b class="ld-bigbid-hint">ทั้งโต๊ะ ' + shownTotal + ' ลูก<br>มีหน้าไหนกี่ลูก?</b></div><div class="ld-wildnote">' + faceHtml(1) + '<span>นับเป็นหน้าไหนก็ได้</span></div>';
       } else {

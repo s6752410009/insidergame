@@ -119,6 +119,7 @@ async function waitFor(fn, ms, label) {
         page.on('console', m => { if (m.type() === 'error' && !/mp3|favicon|autoplay|vibrate|ERR_|404/i.test(m.text())) errors.push('console: ' + m.text().slice(0, 140)); });
         host.socket.close();
         await page.goto(`${base}/room/${roomId}?playerId=${host.id}`, { waitUntil: 'networkidle' });
+        await page.click('#lobbySettings > summary');
         await page.waitForSelector('#lrLobbyPunish', { timeout: 8000 });
         assert(await page.$eval('#lrLobbyPunish', el => el.value) === 'revolver', '2: ห้องรอโชว์กติกาปัจจุบัน (ปืน)');
         await page.selectOption('#lrLobbyPunish', 'lives');
