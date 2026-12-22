@@ -49,7 +49,7 @@ const ready = page => page.waitForSelector('html.so-ready', { timeout: 20000 });
 const loadsOf = page => { const l = []; page.on('request', r => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) l.push(r.url()); }); return l; };
 const reload = async page => { await page.reload({ waitUntil: 'domcontentloaded' }); await ready(page); };
 const state = page => page.evaluate(() => fetch('/api/solo/soi/state').then(r => r.json()));
-const waitState = (page, s) => page.waitForFunction(x => window.SoiPlay.state === x, s, { timeout: 25000 });
+const waitState = (page, s) => page.waitForFunction(x => window.SoiPlay && window.SoiPlay.state === x, s, { timeout: 25000 });
 const sheet = async (page, re) => { await page.waitForFunction(s => { const e = document.getElementById('soSheet'); return e.offsetParent && new RegExp(s).test(e.textContent); }, re, { timeout: 12000 }); await delay(150); return page.locator('#soSheet').textContent(); };
 const tap = async (page, sel) => { const p = await page.evaluate(q => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel); await page.touchscreen.tap(...p); };
 const shot = async (page, name) => { if (SHOTS) { await delay(350); await page.screenshot({ path: path.join(SHOTS, name + '.png') }); } };

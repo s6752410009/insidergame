@@ -65,7 +65,9 @@ async function newRoom(base, n) {
     }
     await delay(500);
     assert((await ack(players[0].socket, 'startGameFromLobby', { roomId }))?.success, 'เริ่มเกมไม่ได้');
-    await delay(1500);
+    // นับถอยหลัง 3 วิ แล้วเช็กคนออนไลน์อีกครั้ง — รอเริ่มจริงก่อนปิด socket
+    for (let i = 0; i < 100 && !players.every(p => p.last()?.phase === 'action'); i++) await delay(100);
+    assert(players.every(p => p.last()?.phase === 'action'), 'เกมต้องเริ่มหลังนับถอยหลัง');
     return { players, roomId };
 }
 

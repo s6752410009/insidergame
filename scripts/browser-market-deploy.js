@@ -71,7 +71,7 @@ const parked = page => page.evaluate(() => Object.keys(localStorage).filter(k =>
 
         // 5) พับจอระหว่างรอคำตอบ: ของที่ยังไม่ส่งถูกเก็บไว้ในเครื่องทันที เผื่อมือถือปิดแอป
         const c5 = await context(); page = await play(c5, ids[2]); await page.route('**/api/solo/market/sync', () => {}); await page.evaluate(() => { window.MarketStore.act({ a: 'buy', s: 'meatball', n: 1 }); window.MarketStore.flush(); window.MarketStore.act({ a: 'buy', s: 'meatball', n: 2 }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
-        const p5 = await parked(page); assert.equal(p5.length, 1); assert.deepEqual(JSON.parse(p5[0][1]).batches.flatMap(b => b.actions.map(a => a.n)), [1, 2]); await c5.close();
+        const p5 = await parked(page); assert.equal(p5.length, 1); const kept = JSON.parse(p5[0][1]).batches.flatMap(b => b.actions); /* อาจมี read/flag ของหน้าจอที่ส่งแล้วแต่ยังเก็บสำรองไว้ */ assert.ok(kept.every(a => ['buy', 'read', 'flag'].includes(a.a)), JSON.stringify(kept)); assert.deepEqual(kept.filter(a => a.a === 'buy').map(a => a.n), [1, 2], JSON.stringify(kept)); await c5.close();
 
         // 6) ภาพโหลดไม่ได้จนเลิกลอง แล้วเน็ตกลับมา: ขอใหม่และไอคอนบนจอกลับมา · คุณภาพภาพขึ้นคืนได้เมื่อเครื่องลื่น
         const c6 = await context(); let fail = true; page = await play(c6, ids[3], { before: p => p.route('**/market/ui/**', r => (fail ? r.abort() : r.continue())) }); await delay(10500); fail = false; await page.evaluate(() => window.dispatchEvent(new Event('online')));

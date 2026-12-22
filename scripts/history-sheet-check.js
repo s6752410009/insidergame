@@ -11,7 +11,7 @@ module.exports = async function checkHistorySheet(page, opts) {
     const info = await page.evaluate(forbidSel => {
         const sheet = document.querySelector('.hs:not([hidden])');
         const rows = [...sheet.querySelectorAll('.hs-row')];
-        const longText = rows.map(r => r.innerText.trim()).filter(t => t.length > 40);
+        const longText = rows.map(r => r.innerText.trim()).filter(t => t.length > 60 || t.split('\n').some(line => line.trim().length > 40)); // ชื่อ + คำบนการ์ด + ป้าย คนละช่อง ไม่ใช่ประโยค
         // ไอคอนล้วนไม่สื่อ: ทุกแถวต้องมีชื่อ/ป้าย/ตัวเลขอย่างน้อยหนึ่งอย่าง
         const bare = rows.filter(r => !/[\p{L}\p{N}]/u.test(r.innerText)).map(r => r.outerHTML.slice(0, 160));
         return {
