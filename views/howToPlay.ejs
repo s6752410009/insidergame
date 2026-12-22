@@ -197,10 +197,10 @@
         const wwAbility = {
           villager: ['ไม่มีสกิล ใช้การคุยและโหวต', 'ฟังให้ดีว่าใครพูดขัดกัน'],
           werewolf: ['คืนละ 1 เหยื่อ (เริ่มคืนที่ 2) · คุยแชตหมาป่าได้', 'กลางวันเนียนเป็นชาวบ้าน'],
-          alphaWolf: ['โหวตล่านับ 2 เสียง · ผู้หยั่งรู้ตรวจเห็น “ไม่ทราบ”', 'ชี้เป้าล่าให้ฝูง'],
+          alphaWolf: ['โหวตล่านับ 2 เสียง · ผู้หยั่งรู้ตรวจแล้ว “ดูไม่ออก”', 'ชี้เป้าล่าให้ฝูง'],
           mayor: ['กลางวันกดเปิดตัวแล้วเสียงโหวตนับเป็น 2', 'เปิดตัวตอนโหวตสูสี'],
           bodyguard: ['กันการโจมตี 1 คนต่อคืน ห้ามคนเดิมสองคืนติด · กันสำเร็จเกราะแตก', 'คุ้มกันคนที่น่าจะโดนล่า'],
-          seer: ['ตรวจคืนละ 1 คน ผล ดี / ไม่ดี / ไม่ทราบ', 'บอกผลตอนที่มีน้ำหนักที่สุด'],
+          seer: ['ตรวจคืนละ 1 คน ผล ดูเป็นคนดี / คนร้าย / ดูไม่ออก', 'บอกผลตอนที่มีน้ำหนักที่สุด'],
           oracle: ['ตรวจคืนละ 1 คน เห็นบทจริงของเป้า', 'ยืนยันคนที่ถูกสงสัย'],
           doctor: ['ช่วยชีวิตคืนละ 1 คน รวม 2 ครั้งต่อเกม', 'เก็บไว้ช่วยคนสำคัญ'],
           witch: ['ยาช่วย 1 + ยาพิษ 1 · เห็นว่าหมาป่าเล็งใคร ใช้สองขวดคืนเดียวได้', 'ช่วยคนดีหรือวางยาตัวที่มั่นใจ'],
@@ -239,7 +239,7 @@
 
       <h3 class="guide-sub">ข้อมูลที่ผู้หยั่งรู้เห็น</h3>
       <ul class="hp-points">
-        <li><i>🔮</i><span>อัลฟ่าหมาป่ากับคนบ้า = <strong>ไม่ทราบ</strong> · ไลแคนกับฆาตกรต่อเนื่อง = <strong>ไม่ดี</strong></span></li>
+        <li><i>🔮</i><span>อัลฟ่าหมาป่ากับคนบ้า = <strong>ดูไม่ออก</strong> · ไลแคนกับฆาตกรต่อเนื่อง = <strong>ดูเป็นคนร้าย</strong></span></li>
       </ul>
 
       <h3 class="guide-sub">ตั้งค่าห้อง</h3>
@@ -349,7 +349,7 @@
     <article class="guide-card hp-game mode-avalon" id="avalon">
       <%- guideHead('avalon', ['⏱ ~30 นาที', '🏰 อัศวินโต๊ะกลม']) %>
       <h2>ฝ่ายดีทำภารกิจ ฝ่ายร้ายแฝงตัวบ่อนทำลาย</h2>
-      <p>ทุกคนได้บทลับ ฝ่ายดีต้องทำ <strong>ภารกิจสำเร็จ 3 ใน 5</strong> ฝ่ายร้ายต้องทำให้ <strong>ล้ม 3 ครั้ง</strong> ไม่มีใครตกรอบ ทุกคนเล่นจนจบ</p>
+      <p>ทุกคนได้บทลับ ฝ่ายดีต้องทำ <strong>ภารกิจสำเร็จ 3 ใน 5</strong> ฝ่ายร้ายต้องทำให้ <strong>พัง 3 ครั้ง</strong> ไม่มีใครตกรอบ ทุกคนเล่นจนจบ</p>
 
       <h3 class="guide-sub">หนึ่งภารกิจเล่นยังไง</h3>
       <ol class="hp-steps">
@@ -368,7 +368,7 @@
         </figure>
         <figure class="hp-card" tabindex="0" role="button" aria-label="ดูเหรียญให้ไปขนาดใหญ่">
           <div class="hp-card-art is-contain"><img src="/assets/games/avalon/vote-approve.svg" alt="เหรียญให้ไป" width="120" height="120" loading="lazy" decoding="async"></div>
-          <figcaption><b>✅ ให้ไป</b><span class="hp-does">โหวตให้ทีมนี้ไปภารกิจ</span><span class="hp-when">ไว้ใจทุกคนในทีม · ไม่กดใน 60 วิ = = ให้ไป</span></figcaption>
+          <figcaption><b>✅ ให้ไป</b><span class="hp-does">โหวตให้ทีมนี้ไปภารกิจ</span><span class="hp-when">ไว้ใจทุกคนในทีม · ไม่กดใน 60 วิ = ให้ไป</span></figcaption>
         </figure>
         <figure class="hp-card" tabindex="0" role="button" aria-label="ดูเหรียญไม่ให้ไปขนาดใหญ่">
           <div class="hp-card-art is-contain"><img src="/assets/games/avalon/vote-reject.svg" alt="เหรียญไม่ให้ไป" width="120" height="120" loading="lazy" decoding="async"></div>
@@ -388,7 +388,7 @@
         </figure>
         <figure class="hp-card" tabindex="0" role="button" aria-label="ดูเหรียญภารกิจล้มขนาดใหญ่">
           <div class="hp-card-art is-contain"><img src="/assets/games/avalon/token-fail.svg" alt="เหรียญภารกิจล้ม" width="120" height="120" loading="lazy" decoding="async"></div>
-          <figcaption><b>🔴 เหรียญล้ม</b><span class="hp-does">วางบนช่องภารกิจที่ล้ม ครบ 3 = ฝ่ายร้ายชนะ</span><span class="hp-when">ดูว่าใครอยู่ในทีมที่ล้ม</span></figcaption>
+          <figcaption><b>🔴 เหรียญพัง</b><span class="hp-does">วางบนช่องภารกิจที่พัง ครบ 3 = ฝ่ายร้ายชนะ</span><span class="hp-when">ดูว่าใครอยู่ในทีมที่พัง</span></figcaption>
         </figure>
       </div>
 
@@ -405,7 +405,7 @@
         </figure>
         <figure class="hp-card" tabindex="0" role="button" aria-label="ดูการ์ดอัศวินขนาดใหญ่">
           <div class="hp-card-art"><img src="/assets/games/avalon/loyal.webp" alt="การ์ดอัศวิน" width="360" height="504" loading="lazy" decoding="async"></div>
-          <figcaption><b>อัศวิน</b><span class="hp-does">ฝ่ายดี ไม่รู้ข้อมูลอะไรเลย</span><span class="hp-when">จับตาว่าใครอยู่ในทีมที่ล้ม</span></figcaption>
+          <figcaption><b>อัศวิน</b><span class="hp-does">ฝ่ายดี ไม่รู้ข้อมูลอะไรเลย</span><span class="hp-when">จับตาว่าใครอยู่ในทีมที่พัง</span></figcaption>
         </figure>
       </div>
       <p class="hp-group-label" style="color:#ff9aa8">🗡️ ฝ่ายร้าย</p>
@@ -1162,7 +1162,7 @@
       <div class="hp-cards hp-wide is-small" style="--hp-art: 4 / 5">
         <%- cnCard({ img: 'agent-red', c: 'red', word: 'ปลา', alt: 'สายลับทีมแดง', name: '🟥 สายลับแดง', does: 'ทีมแดงได้ 1 ใบ · ทีมแดงเปิดเอง = ทายต่อได้', when: 'ทีมแดงเริ่มก่อนมี 9 ใบ (ไม่งั้น 8)' }) %>
         <%- cnCard({ img: 'agent-blue', c: 'blue', word: 'เรือ', alt: 'สายลับทีมน้ำเงิน', name: '🟦 สายลับน้ำเงิน', does: 'ทีมน้ำเงินได้ 1 ใบ · อีกทีมเปิดโดน = จบเทิร์น', when: 'เปิดคำสุดท้ายของอีกทีม = อีกทีมชนะ' }) %>
-        <%- cnCard({ img: 'bystander', c: 'neutral', word: 'ร่ม', alt: 'คนเดินถนน', name: '🚶 คนเดินถนน', does: 'ไม่ได้แต้ม จบเทิร์นทันที · มี 7 ใบ', when: 'ไม่แน่ใจ กด “จบเทิร์น” ดีกว่า' }) %>
+        <%- cnCard({ img: 'bystander', c: 'neutral', word: 'ร่ม', alt: 'คนเดินถนน', name: '🚶 คนเดินถนน', does: 'ไม่ได้แต้ม จบเทิร์นทันที · มี 7 ใบ', when: 'ไม่แน่ใจ กด “พอแค่นี้” ดีกว่า' }) %>
         <%- cnCard({ img: 'assassin', c: 'assassin', word: 'ระเบิด', alt: 'มือสังหาร', name: '💀 มือสังหาร', does: 'ทีมที่เปิดเจอ <strong>แพ้ทันที</strong> · มี 1 ใบ', when: 'หัวหน้าต้องใบ้ให้ห่างคำนี้' }) %>
       </div>
 
@@ -1170,7 +1170,7 @@
       <ol class="hp-steps">
         <li><strong>💬 หัวหน้าใบ้</strong> คำเดียว + ตัวเลข 0–9 หรือ ∞ เช่น “ทะเล 2” (ไม่เกิน 24 ตัว) · ห้ามคำบนกระดาน คำที่มีคำบนกระดานอยู่ข้างใน หรือส่วนของคำ (“รถ” ตอนมี “รถไฟ”) · ห้ามใบ้ตัวสะกดหรือตำแหน่ง</li>
         <li><strong>👆 ลูกทีมทาย</strong> แตะการ์ดเพื่อเสนอ · เกินครึ่งของลูกทีมที่ออนไลน์เลือกใบเดียวกัน = เปิดทันที หรือคนเสนอกด “เปิดเลย”</li>
-        <li><strong>🔁 ทายต่อหรือหยุด</strong> เปิดได้ถึงตัวเลข + 1 ใบ (0 หรือ ∞ = ไม่จำกัด) · ต้องเปิดอย่างน้อย 1 ใบก่อนกด “จบเทิร์น”</li>
+        <li><strong>🔁 ทายต่อหรือหยุด</strong> เปิดได้ถึงตัวเลข + 1 ใบ (0 หรือ ∞ = ไม่จำกัด) · ต้องเปิดอย่างน้อย 1 ใบก่อนกด “พอแค่นี้”</li>
       </ol>
       <ul class="hp-points">
         <li><i>🤐</i><span><strong>หัวหน้าห้ามแชท</strong> ระหว่างเกม (รวมคนที่เคยเป็นหัวหน้า) เหมือนห้ามทำหน้าทำท่าในเกมจริง</span></li>

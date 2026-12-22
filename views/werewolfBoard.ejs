@@ -1595,7 +1595,7 @@
         alphaWolf: 'เป็นหัวหน้าหมาป่า โหวตล่าแรงกว่า 1 เสียง และผู้หยั่งรู้จะอ่านว่าไม่ทราบ',
         mayor: 'กดเปิดตัวตอนเช้า เพื่อให้เสียงโหวตของคุณนับเป็น 2',
         bodyguard: 'เลือกคุ้มกัน 1 คนตอนกลางคืน และห้ามเลือกคนเดิมติดกัน',
-        seer: 'เลือกตรวจ 1 คนตอนกลางคืน ดูตัวเองไม่ได้ และผลมีแค่ ดี / ไม่ดี / ไม่ทราบ',
+        seer: 'เลือกตรวจ 1 คนตอนกลางคืน ดูตัวเองไม่ได้ และผลคือ ดูเป็นคนดี / คนร้าย / ดูไม่ออก',
         doctor: 'เลือกช่วย 1 คนตอนกลางคืน ใช้รวมได้ 2 ครั้งตลอดเกม',
         witch: 'มียาช่วย 1 ครั้งกับยาพิษ 1 ครั้ง ใช้คืนเดียวกันได้ทั้งคู่ และเห็นว่าหมาป่ากำลังเล็งใคร',
         fool: 'หมาป่าฆ่าคุณไม่ได้ ถ้าถูกโหวตออกตอนกลางวันคุณชนะเดี่ยวทันที',
@@ -3595,7 +3595,7 @@
       var icon = '', title = '', sub = '', pickedId = null;
       if (currentState.winner) { $('#wwAsk').empty(); return; }
       if (dead) { icon = '👻'; title = 'คุณออกแล้ว ดูต่อได้'; sub = 'ห้ามใบ้คนที่ยังเล่นอยู่'; }
-      else if (phase === 'night' && askOpenUntil <= Date.now()) { icon = '🌙'; title = 'คืนนี้คุณต้องทำอะไร?'; sub = 'แตะตรงนี้เพื่อดู · ระวังคนข้าง ๆ'; }
+      else if (phase === 'night' && askOpenUntil <= Date.now()) { icon = '🌙'; title = 'แตะดูว่าคืนนี้ต้องทำอะไร'; sub = 'ระวังคนข้าง ๆ เห็น'; }
       else if (phase === 'night') {
         var actions = getActiveNightActions(currentState);
         var action = isWitchChoiceNight(actions) ? getPreferredNightAction(actions) : actions[0];
@@ -4480,7 +4480,7 @@
             <div style="padding:12px 14px; border-radius:12px; background:rgba(255,255,255,0.06);">1) แจกบท แล้วทุกคนอ่านบทตัวเองเงียบ ๆ</div>
             <div style="padding:12px 14px; border-radius:12px; background:rgba(255,255,255,0.06);">2) กลางคืน คนที่มีสกิลทำแอ็กชันของตัวเองทีละคน</div>
             <div style="padding:12px 14px; border-radius:12px; background:rgba(255,255,255,0.06);">3) ตอนเช้า ระบบสรุปผล แล้วทุกคนคุยกันในวงก่อนโหวต</div>
-            <div style="padding:12px 14px; border-radius:12px; background:rgba(79,70,229,0.16); border:1px solid rgba(129,140,248,0.2);">🔮 ผู้หยั่งรู้ ดูได้แค่ ดี / ไม่ดี / ไม่ทราบ</div>
+            <div style="padding:12px 14px; border-radius:12px; background:rgba(79,70,229,0.16); border:1px solid rgba(129,140,248,0.2);">🔮 ผู้หยั่งรู้ ตรวจแล้วรู้แค่ ดูเป็นคนดี / คนร้าย / ดูไม่ออก</div>
             <div style="padding:12px 14px; border-radius:12px; background:rgba(249,115,22,0.16); border:1px solid rgba(251,191,36,0.2);">🎖️ นายกเปิดตัวแล้วโหวตแรงขึ้นเป็น 2</div>
             <div style="padding:12px 14px; border-radius:12px; background:rgba(46,204,113,0.12); border:1px solid rgba(134,239,172,0.18);">🏡 ชาวบ้านชนะเมื่อหมาป่า (และฆาตกรต่อเนื่องถ้ามี) หมด</div>
             <div style="padding:12px 14px; border-radius:12px; background:rgba(192,57,43,0.16); border:1px solid rgba(248,113,113,0.18);">🐺 หมาป่าชนะเมื่อจำนวนหมาป่าไม่น้อยกว่าคนอื่นที่ยังอยู่ และไม่มีฆาตกรต่อเนื่องเหลือ</div>
@@ -5054,7 +5054,7 @@
         const actions = actionState?.nightActions || [];
         const nightStatus = actionState?.nightStatus || {};
         if (actions.length === 0) {
-          $root.append('<div class="history-row">😴 คืนนี้คุณไม่มีสกิล — รอได้เลย คืนจะจบเองเมื่อคนมีสกิลเลือกครบ (กด «พร้อมจบคืน» เพื่อช่วยให้เช้าเร็วขึ้น)</div>');
+          $root.append('<div class="history-row">😴 คืนนี้คุณไม่มีสกิล — รอได้เลย คืนจะจบเองเมื่อคนมีสกิลเลือกครบ (กด «ให้เช้าเลย» ถ้าไม่อยากรอ)</div>');
         } else {
           if (isWitchChoiceNight(actions)) {
             const selectedAction = getPreferredNightAction(actions);
@@ -5104,7 +5104,7 @@
         $root.append(`
           ${nightLegendHtml}
           <div class="history-row ${nightStatus.canSkip && !nightStatus.hasSkipped && !nightStatus.selfReady ? 'turn-focus' : ''}" style="display:block;">
-            <div class="action-title"><span>🌅</span><strong>พร้อมจบคืน</strong></div>
+            <div class="action-title"><span>🌅</span><strong>ให้เช้าเลย</strong></div>
             <div class="subtle">ไม่ใช่การ์ด «ไม่ใช้สกิล» — กดเพื่อบอกว่าคุณพร้อมเข้าเช้า ถ้าหมดเวลาก่อน คนที่ยังไม่เลือกจะถือว่าไม่ใช้สกิล</div>
             <div class="highlight" style="margin-top:8px;">${escapeHtml(nightStatusText)}</div>
             <div style="margin-top:12px;">${nightButtonHtml}</div>

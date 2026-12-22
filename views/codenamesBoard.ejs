@@ -571,7 +571,7 @@ $(function() {
   const TEAM = { red: 'ทีมแดง', blue: 'ทีมน้ำเงิน' };
   const COLOR_NAME = { red: 'สายลับทีมแดง', blue: 'สายลับทีมน้ำเงิน', neutral: 'คนเดินถนน', assassin: 'มือสังหาร' };
   const ART = { red: '/assets/games/codenames/agent-red.svg', blue: '/assets/games/codenames/agent-blue.svg', neutral: '/assets/games/codenames/bystander.svg', assassin: '/assets/games/codenames/assassin.svg' };
-  const END_TEXT = { limit: 'ครบจำนวนแล้ว', neutral: 'เจอคนเดินถนน', wrong: 'เปิดผิดทีม', ended: 'กดจบเทิร์น', 'clue-timeout': 'หมดเวลาใบ้', 'guess-timeout': 'หมดเวลาทาย', 'no-operatives': 'ไม่มีลูกทีมออนไลน์', 'no-spymaster': 'ไม่มีหัวหน้า', 'host-skip': 'หัวหน้าห้องข้ามเทิร์น', flag: '🚩 โดนทักว่าผิดกติกา', covered: 'ฝ่ายตรงข้ามปิดแล้ว' };
+  const END_TEXT = { limit: 'ครบจำนวนแล้ว', neutral: 'เจอคนเดินถนน', wrong: 'เปิดผิดทีม', ended: 'กดพอแค่นี้', 'clue-timeout': 'หมดเวลาใบ้', 'guess-timeout': 'หมดเวลาทาย', 'no-operatives': 'ไม่มีลูกทีมออนไลน์', 'no-spymaster': 'ไม่มีหัวหน้า', 'host-skip': 'หัวหน้าห้องข้ามเทิร์น', flag: '🚩 โดนทักว่าผิดกติกา', covered: 'ฝ่ายตรงข้ามปิดแล้ว' };
   const WIN_TEXT = { words: 'เจอสายลับครบทุกคน', gift: 'อีกทีมเปิดคำสุดท้ายให้', assassin: 'อีกทีมเปิดเจอมือสังหาร', forfeit: 'อีกทีมไม่เหลือผู้เล่น', abandoned: 'ไม่เหลือลูกทีมให้ทาย', covered: 'สายลับฝ่ายตรงข้ามถูกปิดครบ' };
   const segmenter = window.Intl && Intl.Segmenter ? new Intl.Segmenter('th', { granularity: 'grapheme' }) : null;
 
@@ -1311,7 +1311,7 @@ $(function() {
     send('codenames_reveal', { index: i });
   });
   $(document).on('click', '#cnEndTurnBtn', function() {
-    Swal.fire({ title: 'จบเทิร์นเลยไหม?', text: 'ส่งตาให้อีกทีม', showCancelButton: true, confirmButtonText: 'จบเทิร์น', cancelButtonText: 'ทายต่อ', background: '#1a2332', color: '#fff', confirmButtonColor: '#d9443c' })
+    Swal.fire({ title: 'พอแค่นี้ไหม?', text: 'ส่งตาให้อีกทีม', showCancelButton: true, confirmButtonText: 'พอแค่นี้', cancelButtonText: 'ทายต่อ', background: '#1a2332', color: '#fff', confirmButtonColor: '#d9443c' })
       .then(r => { if (r.isConfirmed) send('codenames_endTurn'); });
   });
   $(document).on('click', '#cnFlagBtn', function() {

@@ -932,7 +932,7 @@ $(function() {
     const isSiteAdminViewer = <%= player.isSiteAdmin ? 'true' : 'false' %>;
     const defaultGameModes = [
         { id: 'insider', label: 'Insider', description: 'เกมจับคนแอบรู้คำและอ่านเกม', minPlayers: 4, maxPlayers: 10 },
-        { id: 'blackmarket', label: 'Black Market', description: 'ตลาดมืด 4-7 คน กวาดของเถื่อน เปิดดีล และหักหลัง', minPlayers: 4, maxPlayers: 7 },
+        { id: 'blackmarket', label: 'Black Market', description: 'ตลาดมืด 4-7 คน กวาดของเถื่อน จับมือ และหักหลัง', minPlayers: 4, maxPlayers: 7 },
         { id: 'werewolf', label: 'Werewolf', description: 'เกมล่าหมาป่าที่มีบทพิเศษ กลางคืนใช้สกิล กลางวันคุยและโหวต · 3–20 คน', minPlayers: 3, maxPlayers: 20 },
         { id: 'spyfall', label: 'Spyfall', description: 'สายลับในสถานที่ 3–8 คน — แต่ละคนมีบทในที่นั้น สายลับไม่รู้ที่ ถามตอบแล้วชี้ตัวจับ', minPlayers: 3, maxPlayers: 8 },
         { id: 'undercover', label: 'คำใครไม่เหมือน', description: 'ทุกคนได้คำเดียวกัน ยกเว้นสายแฝงที่ได้คำคล้าย ๆ — ใบ้คนละคำแล้วโหวตหาคนคำไม่เหมือน · 3–10 คน', minPlayers: 3, maxPlayers: 10 },
@@ -1892,10 +1892,10 @@ $(function() {
                             </label>
                             <label style="display:flex; align-items:center; gap:10px; min-height:48px; padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.04); cursor:pointer; color:#ddd;">
                                 <input type="checkbox" id="spyfallMajority" style="accent-color:#14b8a6; width:20px; height:20px;">
-                                <span>โหวตเสียงข้างมาก (หมดเวลาแล้วโหวตลับครั้งเดียว) — ปิด = กล่าวหาแบบเอกฉันท์ตามคู่มือ</span>
+                                <span>โหวตเสียงข้างมาก (หมดเวลาแล้วโหวตลับครั้งเดียว) — ปิด = ชี้ตัวแล้วทุกคนต้องเห็นด้วย</span>
                             </label>
                         </div>
-                        <div style="margin-top:8px; color:#aaa; font-size:0.85em;">คู่มือ: รอบละ 8 นาที · ใครก็หยุดเวลากล่าวหาได้คนละครั้ง · เปลี่ยนได้ในห้องรอ</div>
+                        <div style="margin-top:8px; color:#aaa; font-size:0.85em;">คู่มือ: รอบละ 8 นาที · ใครก็หยุดเวลาชี้ตัวได้คนละครั้ง · เปลี่ยนได้ในห้องรอ</div>
                     </div>
 
                     <div class="room-form-group" id="codenamesTimerGroup" role="group" aria-labelledby="codenamesTimerLabel" style="display:none;">
@@ -2105,7 +2105,7 @@ $(function() {
                             <option value="60" selected>60 วินาที</option>
                             <option value="90">90 วินาที</option>
                         </select>
-                        <div style="margin-top:8px; color:#aaa; font-size:0.85em;">หมดเวลา = รับรายได้ 1 เหรียญให้อัตโนมัติ · ช่วงท้า/ขวางมี 20 วินาที คนที่หลุดออฟไลน์ถือว่าปล่อยผ่าน</div>
+                        <div style="margin-top:8px; color:#aaa; font-size:0.85em;">หมดเวลา = เก็บเงิน 1 เหรียญให้ · ช่วงจับโกหก/กันมี 20 วินาที คนที่หลุดออฟไลน์ถือว่าเชื่อ</div>
                     </div>
 
                     <div class="room-form-group" id="setthiSettingsGroup" role="group" aria-labelledby="setthiSettingsLabel" style="display:none;">
@@ -2792,7 +2792,7 @@ $(function() {
         '<div class="bm-guide-section"><h4>3 ช่วง</h4><ol>',
         '<li><b>ถาม–ตอบ</b> — คนทายถามคำถามใช่/ไม่ใช่ คนตอบบอกใช่/ไม่ใช่ (คนแอบรู้คำคอยช่วยชี้นำ)</li>',
         '<li><b>ทายคำ</b> — ทุกคนช่วยกันทายคำลับให้ถูกภายในเวลา</li>',
-        '<li><b>โหวต</b> — เมื่อทายคำได้ ทุกคนโหวต (หมดเวลาก่อน = แพ้ทั้งวง)ว่าใครคือคนแอบรู้คำ</li>',
+        '<li><b>โหวต</b> — เมื่อทายคำได้ ทุกคนโหวตว่าใครคือคนแอบรู้คำ (หมดเวลาก่อนทายได้ = แพ้ทั้งวง)</li>',
         '</ol></div>',
         '<div class="bm-guide-section"><h4>ชนะ</h4><ul>',
         '<li><b>คนทายชนะ</b> — โหวตจับคนแอบรู้คำได้ถูกตัว</li>',
@@ -2808,7 +2808,7 @@ $(function() {
         '<li><b>🐺 หมาป่า / จ่าฝูง</b> — กลางคืนรวมกันเลือกกิน 1 คน (คืนแรกยังกินไม่ได้)</li>',
         '</ul></div>',
         '<div class="bm-guide-section"><h4>ฝ่ายหมู่บ้าน — สายข้อมูล</h4><ul>',
-        '<li><b>🔮 ผู้หยั่งรู้ (Seer)</b> — ตรวจ 1 คน/คืน รู้ว่า ดี/ไม่ดี (จ่าฝูงอ่านเป็น “ไม่ทราบ”)</li>',
+        '<li><b>🔮 ผู้หยั่งรู้ (Seer)</b> — ตรวจ 1 คน/คืน รู้ว่าดูเป็นคนดีหรือคนร้าย (จ่าฝูงดูไม่ออก)</li>',
         '<li><b>🔮 นักพยากรณ์ (Oracle)</b> — ตรวจ 1 คน/คืน รู้ “บทบาทจริง” แม่นกว่าผู้หยั่งรู้</li>',
         '<li><b>🐾 นักสอดแนม (Tracker)</b> — ตรวจ 1 คน รู้ว่าเขา “ใช้สกิลคืนนั้นไหม” (สรุปผลตอนเช้า)</li>',
         '</ul></div>',
@@ -2938,7 +2938,7 @@ $(function() {
     function buildUndercoverGuideHtml() {
         return [
             '<div class="bm-guide">',
-            '<div class="bm-guide-section"><h4>เป้าหมาย</h4><p>ทุกคนได้คำเดียวกัน ยกเว้น<b>สายแฝง</b>ที่ได้คำคล้าย ๆ (เช่น กาแฟ / ชา) — ไม่มีใครรู้ว่าตัวเองอยู่ฝั่งไหน</p></div>',
+            '<div class="bm-guide-section"><h4>เป้าหมาย</h4><p>ทุกคนได้คำเดียวกัน ยกเว้น<b>คนคำแปลก</b>ที่ได้คำคล้าย ๆ (เช่น กาแฟ / ชา) — ไม่มีใครรู้ว่าตัวเองอยู่ฝั่งไหน</p></div>',
             '<div class="bm-guide-section"><h4>เล่นยังไง</h4><ol>',
             '<li>แตะการ์ดดูคำของตัวเอง แล้วกดพร้อม</li>',
             '<li>ใบ้คนละ 1 คำตามคิว (พูดปากเปล่า) ห้ามพูดคำตรง ๆ</li>',
@@ -2946,11 +2946,11 @@ $(function() {
             '<li>เปิดบทคนที่ออก แล้วเล่นรอบต่อไป</li>',
             '</ol></div>',
             '<div class="bm-guide-section"><h4>ชนะ</h4><ul>',
-            '<li><b>พลเมือง</b> — ฝ่ายแฝงออกหมด (+2 แต้ม)</li>',
-            '<li><b>ฝ่ายแฝง</b> — เหลือพลเมืองแค่ 1 คน (สายแฝง +10 · Mr. White +6)</li>',
-            '<li><b>Mr. White</b> (ไม่มีคำ · ไม่พูดคนแรก) — ถูกโหวตออกแล้วทายคำพลเมืองถูก ชนะคนเดียว (+6)</li>',
+            '<li><b>คนคำเดียวกัน</b> — โหวตคนคำแปลกกับคนไม่มีคำออกหมด (+2 แต้ม)</li>',
+            '<li><b>ฝั่งคำแปลก</b> — เหลือคนคำเดียวกันแค่ 1 คน (คนคำแปลก +10 · คนไม่มีคำ +6)</li>',
+            '<li><b>คนไม่มีคำ</b> (ไม่ต้องพูดคนแรก) — ถูกโหวตออกแล้วทายคำของคนส่วนใหญ่ถูก ชนะคนเดียว (+6)</li>',
             '</ul></div>',
-            '<div class="bm-guide-section"><h4>คน</h4><p>3–10 คน · 3–6 คน สายแฝง 1 · 7–9 คน 2 · 10 คน 3 · Mr. White ตั้งแต่ 5 คน</p></div>',
+            '<div class="bm-guide-section"><h4>คน</h4><p>3–10 คน · 3–6 คน คนคำแปลก 1 · 7–9 คน 2 · 10 คน 3 · มีคนไม่มีคำตั้งแต่ 5 คน</p></div>',
             '</div>'
         ].join('');
     }

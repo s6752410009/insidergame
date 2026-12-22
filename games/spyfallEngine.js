@@ -541,7 +541,7 @@ function moveToDiscussionPhase(room) {
     const firstAsker = dealer && isPlayerOnline(room, dealer.playerId) ? dealer : pickFirstAsker(room);
     state.askerId = firstAsker ? firstAsker.playerId : null;
     if (firstAsker) {
-        pushHistory(room, '🎤', `${firstAsker.name}${firstAsker === dealer ? ' (คนถามคนแรก)' : ''} ถามก่อน — เลือก 1 คนแล้วถามได้เลย`, 'teal');
+        pushHistory(room, '🎤', `${firstAsker.name} ถามก่อน — เลือก 1 คนแล้วถามได้เลย`, 'teal');
     }
 }
 
