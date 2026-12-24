@@ -3,6 +3,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/coupGuide.css">
 <link rel="stylesheet" href="/static/css/pokerHands.css">
+<link rel="stylesheet" href="/static/css/gamePicker.css?v=1">
 <style>
   :root {
     --lobby-bg: #09090b;
@@ -660,6 +661,22 @@
   }
   .btn-world-invite:hover { background: rgba(241, 196, 15, 0.1); }
   .btn-world-invite:disabled { opacity: 0.6; cursor: wait; }
+  .btn-change-game {
+    min-height: 44px;
+    padding: 6px 18px;
+    border: 0;
+    border-radius: 999px;
+    background: #f5c86b;
+    color: #1a2332;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn-change-game:hover { background: #ffd987; }
+  .btn-change-game:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .swal2-popup.game-pick-popup { width: min(94vw, 880px); padding: 16px 12px; border-radius: 20px; background: oklch(0.18 0.03 275); }
+  .game-pick-popup .swal2-html-container { max-height: 70vh; margin: 8px 0 0; padding: 4px; overflow-y: auto; }
   .btn-edit-room {
     background: #f39c12;
     color: #111;
@@ -966,7 +983,6 @@
   .btn-add-bots {
     background: #059669;
     color: #ecfdf5;
-    margin-left: 8px;
   }
 
   /* ปริศนาฆาตกรรม: โทนเดียวกับป้ายโหมด (กรมท่าเข้ม + ทอง + ขอบแดง) · เต็มความกว้างเหมือนปุ่มแก้ไขห้อง */
@@ -1532,6 +1548,7 @@
           <span>🆔 ID: <strong><%= room.roomId %></strong></span>
           <span>👥 ผู้เล่น: <strong id="lobbyPlayerCount"><%= room.playerCount %></strong>/<span id="lobbyMaxPlayers"><%= room.maxPlayers %></span></span>
           <span id="roomGameModeBadge" data-game-mode="<%= room.gameMode %>"><%= room.gameModeLabel %></span>
+          <button type="button" id="btnChangeGame" class="btn-change-game <%= room.isAdmin ? '' : 'is-hidden' %>">🔁 เปลี่ยนเกม</button>
           <span>🚪 สถานะ: <strong id="lobbyRoomLock"><%= room.locked ? '🔒 ล็อค' : '🔓 เปิด' %></strong></span>
           <span id="dualTraitorBadge" class="<%= room.gameMode === 'insider' && room.dualTraitorMode ? '' : 'is-hidden' %>" style="background: linear-gradient(135deg, #e74c3c, #c0392b);">🔴🔴 2 คนแอบรู้คำ</span>
         </div>
@@ -1637,6 +1654,7 @@
 <script src="/static/js/playerProfile.js?v=3"></script>
 <script src="/js/pokerRankChart.js?v=20261007rules"></script>
 <script src="/js/coupGuide.js?v=2"></script>
+<script src="/static/js/gamePicker.js?v=1"></script>
 <script src="/js/codenamesLobby.js?v=4"></script>
 <script>
   // 🎒 สกิลติดตัวเศรษฐี (โหลดครั้งเดียว · วาดใหม่ทุกครั้งที่ห้องอัปเดต)
@@ -3394,6 +3412,7 @@
     function updateAdminUI() {
       setElementHidden('#btnStartGameLobby', !isAdmin);
       setElementHidden('#adminControlsSection', !isAdmin);
+      setElementHidden('#btnChangeGame', !isAdmin);
       refreshAddBotsButton();
       // Re-render player list เพื่อแสดง/ซ่อน action icons ให้ถูกต้อง
       socket.emit('requestRoomUpdate', { roomId: roomId });
@@ -3538,9 +3557,65 @@
       updateStartButtonState(players);
     }
 
+    // หัวห้องเปลี่ยนเกม: หน้านี้วาดมาสำหรับเกมเดิม → โหลดใหม่ (รวมคนที่จอดับแล้วเพิ่งกลับมา)
+    const renderedGameMode = '<%= room.gameMode %>';
+    let leavingForNewGame = false;
+    function reloadIfGameChanged(payload) {
+      if (leavingForNewGame) return true;
+      if (!payload.gameMode || payload.gameMode === renderedGameMode) return false;
+      leavingForNewGame = true;
+      try { sessionStorage.setItem('roomGameChanged', payload.gameMode); } catch (error) { /* โหมดส่วนตัว */ }
+      window.location.replace('/room/' + encodeURIComponent(roomId));
+      return true;
+    }
+    (function announceNewGame() {
+      let changed = null;
+      try { changed = sessionStorage.getItem('roomGameChanged'); sessionStorage.removeItem('roomGameChanged'); } catch (error) { return; }
+      if (changed !== renderedGameMode) return;
+      Swal.fire({ toast: true, position: 'top', timer: 2500, showConfirmButton: false, background: '#1e1e1e', color: '#fff',
+        title: '🔁 เปลี่ยนเป็น ' + window.GamePicker.getModeSpotlightMeta(renderedGameMode).title });
+    })();
+
+    $('#btnChangeGame').on('click', function () {
+      const modes = <%- JSON.stringify(gameModes.map(m => ({ id: m.id, label: m.label, minPlayers: m.minPlayers, maxPlayers: m.maxPlayers }))) %>;
+      const humans = ((latestRoomPayload && latestRoomPayload.players) || []).filter(p => !String(p.playerId).startsWith('bot_')).length;
+      Swal.fire({
+        title: '🔁 เปลี่ยนเกม',
+        customClass: { popup: 'game-pick-popup' },
+        html: '<div class="gp"><div class="gp-cats" role="group" aria-label="หมวดเกม">' + window.GamePicker.buildModeCategoryChipsHtml(modes)
+          + '</div><div class="gp-grid" role="group" aria-label="เลือกเกม">' + window.GamePicker.buildModeQuickPickHtml(modes) + '</div></div>',
+        showConfirmButton: false,
+        showCloseButton: true,
+        color: '#fff',
+        willOpen: popup => {
+          const grid = popup.querySelector('.gp-grid');
+          window.GamePicker.bindCategoryChips(popup.querySelector('.gp-cats'), grid);
+          modes.forEach(mode => {
+            const card = grid.querySelector('[data-mode-id="' + mode.id + '"]');
+            const current = mode.id === renderedGameMode;
+            const full = humans > mode.maxPlayers;
+            if (!current && !full) return;
+            card.disabled = true;
+            card.classList.add(current ? 'is-current' : 'is-full');
+            card.querySelector('.mq-tag').textContent = current ? '✓ เกมนี้อยู่แล้ว' : 'ไม่เกิน ' + mode.maxPlayers + ' คน';
+          });
+          grid.addEventListener('click', event => {
+            const card = event.target.closest('.mode-quick-card');
+            if (!card || card.disabled || grid.dataset.busy) return;
+            grid.dataset.busy = '1';
+            card.classList.add('is-current');
+            socket.timeout(10000).emit('changeRoomGame', { gameMode: card.dataset.modeId }, (error, res) => {
+              if (!error && res && res.success) return; // roomUpdate พาไปหน้าใหม่เอง
+              Swal.fire({ icon: 'error', title: 'เปลี่ยนเกมไม่สำเร็จ', text: (res && res.error) || 'ลองใหม่อีกครั้ง', background: '#1e1e1e', color: '#fff' });
+            });
+          });
+        }
+      });
+    });
+
     socket.on('roomUpdate', function (payload) {
       // รับทุก roomUpdate ที่มาจากห้องนี้ (ไม่ต้องเช็ค roomId เพราะ socket.io จัดการให้แล้ว)
-      if (!payload) return;
+      if (!payload || reloadIfGameChanged(payload)) return;
       console.log('[roomUpdate]', payload);
       latestRoomPayload = payload;
       updateLobbyModeUI(payload);
@@ -3659,6 +3734,7 @@
         // Show admin controls without reload
         setElementHidden('#btnStartGameLobby', false);
         setElementHidden('#adminControlsSection', false);
+        setElementHidden('#btnChangeGame', false);
         if (latestRoomPayload) {
           latestRoomPayload.admin = data.newAdminId;
           renderPlayers(latestRoomPayload);
@@ -3684,6 +3760,7 @@
         console.log('[adminTransferred] Set isAdmin = false');
         setElementHidden('#btnStartGameLobby', true);
         setElementHidden('#adminControlsSection', true);
+        setElementHidden('#btnChangeGame', true);
         if (latestRoomPayload) {
           latestRoomPayload.admin = data.newAdminId;
           renderPlayers(latestRoomPayload);

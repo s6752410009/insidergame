@@ -3,6 +3,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/home.css?v=<%= typeof buildId !== 'undefined' ? buildId : 'release-20261106' %>">
 <link rel="stylesheet" href="/static/css/worldChat.css?v=1">
+<link rel="stylesheet" href="/static/css/nameEditor.css?v=1">
 <%
     const homeGames = stats ? (stats.totalGames || 0) : 0;
     const homeWins = stats ? (stats.wins || 0) : 0;
@@ -23,7 +24,7 @@
                  data-image="<%= player.avatarImage || '' %>"><%- renderPlayerAvatar(player, { size: 64 }) %></div>
             <div class="home-who">
                 <p class="home-kicker">สวัสดี</p>
-                <p class="home-name"><%= player.playerName %></p>
+                <div data-name-editor><p class="home-name" data-name-text><%= player.playerName %></p></div>
                 <% if (homeGoogleOn && homeGoogleLinked) { %>
                     <span class="home-tag"><i class="fab fa-google" aria-hidden="true"></i> บัญชีปลอดภัย</span>
                 <% } %>
@@ -137,6 +138,7 @@
 <script src="/static/js/playerProfile.js?v=3"></script>
 <script src="/static/js/worldChat.js?v=1"></script>
 <script src="/static/js/homeOnline.js?v=1"></script>
+<script src="/static/js/nameEditor.js?v=1"></script>
 <script>
 $(function() {
     // เก็บ playerId ใน sessionStorage สำหรับ tab นี้

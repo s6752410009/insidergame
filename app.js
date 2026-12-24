@@ -1628,6 +1628,13 @@ function getSocketRoom(socket, expectedMode = null) {
 // ห้ามเรียกกับห้องที่ยังมีคนเล่นอยู่ (นาฬิกาของทั้งห้องจะหยุด)
 function clearAllRoomTimers(roomId) {
     if (roomManager.getRoom(roomId)) return;
+    clearRoomTimersNow(roomId);
+}
+function clearRoomTimersNow(roomId) {
+    if (roomCountdowns.has(roomId)) {
+        clearInterval(roomCountdowns.get(roomId));
+        roomCountdowns.delete(roomId);
+    }
     clearWerewolfPhaseTimer(roomId);
     clearWerewolfTransitionTimer(roomId);
     clearBlackMarketPhaseTimer(roomId);
@@ -4063,6 +4070,14 @@ function isBotTestRoom(room) {
         || (room?.gameState?.players || []).some(player => playerManager.isBotPlayerId(player?.playerId || player?.id));
 }
 
+// มีคำสั่งเพิ่มบอทค้างอยู่ไหม (ทุกโหมด) — ระหว่างนี้ห้ามเปลี่ยนเกม บอทของเกมเก่าจะหลุดเข้าเกมใหม่
+function isAddingBots(roomId) {
+    return [partyModeBotAddInFlight, werewolfBotAddInFlight, coupBotAddInFlight, pokerBotAddInFlight, liarBotAddInFlight,
+        pokdengRuntime.botAddInFlight, setthiRuntime.botAddInFlight, colorcardsRuntime.botAddInFlight, slaveRuntime.botAddInFlight,
+        mysteryRuntime.botAddInFlight, diceRuntime.botAddInFlight, dummyRuntime.botAddInFlight, liarDiceRuntime.botAddInFlight
+    ].some(set => set.has(roomId));
+}
+
 async function addPartyBotsToRoom(socket, data, { mode, seatCap: modeCap, inFlight, afterJoin = null }) {
     const roomId = data?.roomId || socket.roomId;
     const requesterId = socket.playerId;
@@ -6203,6 +6218,7 @@ app.get('/rooms', function(req, res) {
         rooms: rooms,
         gameModes: getAvailableGameModes(),
         gameModeDefaults: gameSettingsManager.getModeDefaultsForClient(),
+        defaultRoomNames: roomManager.DEFAULT_ROOM_NAMES,
         werewolfRoleOptions: getGameEngine('werewolf').getConfigurableRoles(),
         pokerRankGuide: rankGuideForClient()
     });
@@ -7104,6 +7120,7 @@ app.get('/room/:roomId', async function(req, res) {
             isSiteAdmin: isSiteAdminPlayer(req.playerId)
         },
         status: room.gameState.status,
+        gameModes: getAvailableGameModes(),
         werewolfRoleOptions: getGameEngine('werewolf').getConfigurableRoles(),
         // วิธีเล่น Coup ในหน้ารอห้องโชว์รูปการ์ดเหมือนในเกม เลยต้องมี catalog ตั้งแต่ตอนนี้
         // (โหมดสลับได้จากฝั่ง client เลยส่งไปเสมอ ไม่ผูกกับ gameMode ปัจจุบัน)
@@ -8370,6 +8387,31 @@ io.sockets.on('connection', function(socket) {
         }
     });
     
+    // เปลี่ยนเกมในห้องเดิม (หัวห้อง) — หน้าห้องรอของทุกคนรีโหลดเองเมื่อ roomUpdate บอกว่าเกมไม่ตรงกับหน้าที่เปิดอยู่
+    safeOn(socket, 'changeRoomGame', function(data, callback) {
+        const done = typeof callback === 'function' ? callback : function() {};
+        const room = getSocketRoom(socket);
+        if (!room) return done({ success: false, error: 'ไม่พบห้อง' });
+        try {
+            if (room.settings.gameMode === data?.gameMode) return done({ success: true, unchanged: true });
+            if (!isAdminSocket(room, socket)) throw new Error('หัวห้องเท่านั้นที่เปลี่ยนเกมได้');
+            if (isAddingBots(room.roomId)) throw new Error('กำลังเพิ่มบอทอยู่ รอสักครู่');
+            // จบรอบแล้วแต่ยังไม่จบแมตช์ (สายลับระหว่างรอบ / สลาฟรอแมตช์ต่อ) = ยังเล่นกันอยู่
+            if (roomManager.isRoomGameFinished(room) && !tableGameOver(room)) throw new Error('เกมกำลังเล่นอยู่ จบก่อนแล้วค่อยเปลี่ยน');
+            roomManager.assertCanChangeRoomGame(room.roomId, socket.playerId, data?.gameMode);
+            // ยังมีคนค้างหน้าจบเกมเก่า → ปิดโต๊ะตามทางปกติก่อน (บันทึกผล + พากลับห้องรอ)
+            if (roomManager.isRoomGameFinished(room)) returnEndedTableToLobby(room);
+            clearRoomTimersNow(room.roomId);
+            roomManager.changeRoomGame(room.roomId, socket.playerId, data?.gameMode);
+        } catch (error) {
+            return done({ success: false, error: error.message });
+        }
+        io.to(room.roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
+        sendChatMessageToRoom(io, room.roomId, 'System', `🔁 เปลี่ยนเกมเป็น ${getGameEngine(room.settings.gameMode).label}`, '#f5c86b');
+        io.emit('roomListUpdate', roomManager.getAllRooms());
+        done({ success: true });
+    });
+
     // Quick toggle dual traitor mode
     socket.on('toggleDualTraitorMode', function(data) {
         try {

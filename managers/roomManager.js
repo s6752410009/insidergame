@@ -7,7 +7,7 @@
 
 const playerManager = require('./playerManager');
 const { avatarImageField } = require('../public/js/playerAvatar');
-const { normalizeGameMode, getGameEngine } = require('../games/engineRegistry');
+const { normalizeGameMode, getGameEngine, getAvailableGameModes } = require('../games/engineRegistry');
 const gameSettingsManager = require('./gameSettingsManager');
 const fs = require('fs');
 const path = require('path');
@@ -400,6 +400,37 @@ function sanitizeDrawGuessSettings(source) {
 }
 const DRAWGUESS_SETTING_KEYS = ['drawguessRounds', 'drawguessSeconds', 'drawguessCategory', 'drawguessHints', 'drawguessCustomWords', 'drawguessCustomOnly'];
 
+// ชื่อห้องที่ระบบตั้งให้ตามเกม (หน้าสร้างห้องใช้ชุดเดียวกัน)
+const DEFAULT_ROOM_NAMES = {
+    insider: 'เกมจับคนแอบรู้คำ',
+    blackmarket: 'ตลาดมืดคืนนี้',
+    werewolf: 'คืนล่าหมาป่า',
+    spyfall: 'วงสายลับสถานที่',
+    undercover: 'คำใครไม่เหมือน',
+    coup: 'วงโค่นอำนาจ',
+    avalon: 'อวาลอน',
+    liar: 'ไพ่โกหก',
+    poker5: 'ไพ่ 5 ใบ',
+    poker4: 'สี่ใบเก',
+    codenames: 'สายลับคำใบ้',
+    pokdeng: 'ป๊อกเด้ง',
+    wavelength: 'คลื่นความคิด',
+    party: 'วงใครน่าจะ',
+    mystery: 'วงปริศนาฆาตกรรม',
+    drawguess: 'วาดแล้วทาย',
+    slave: 'สลาฟ',
+    colorcards: 'ไพ่ทิ้งสี',
+    setthi: 'เศรษฐี',
+    hilo: 'วงไฮโล',
+    fishprawncrab: 'วงน้ำเต้าปูปลา',
+    dummy: 'วงดัมมี่',
+    liardice: 'วงเต๋าโกหก'
+};
+function isAutoRoomName(name) {
+    const trimmed = String(name || '').trim();
+    return !trimmed || Object.values(DEFAULT_ROOM_NAMES).includes(trimmed) || !!inferGameModeFromRoomName(trimmed);
+}
+
 function inferGameModeFromRoomName(roomName) {
     const trimmed = String(roomName || '').trim();
     if (ROOM_NAME_MODE_HINTS[trimmed]) {
@@ -697,24 +728,9 @@ function generateRoomId() {
     return roomId;
 }
 
-/**
- * สร้างห้องใหม่
- */
-function createRoom(roomData, creatorPlayerId) {
-    const requested = {
-        ...(roomData || {}),
-        gameMode: inferGameModeFromRoomData(roomData || {})
-    };
-    const normalizedRoomData = gameSettingsManager.applyCreateRoomDefaults(requested);
-    const roomId = generateRoomId();
-    const creator = playerManager.getPlayer(creatorPlayerId);
-    const gameMode = inferGameModeFromRoomData(normalizedRoomData);
+/** การตั้งค่าห้องทั้งก้อนของเกมหนึ่ง — ใช้ทั้งตอนสร้างห้องและตอนเปลี่ยนเกมในห้องเดิม */
+function buildRoomSettings(gameMode, normalizedRoomData) {
     const gameEngine = getGameEngine(gameMode);
-    
-    if (!creator) {
-        throw new Error('Creator player not found');
-    }
-
     const hasExplicitWerewolfRoles = gameMode === 'werewolf'
         && Array.isArray(normalizedRoomData.werewolfRoles)
         && normalizedRoomData.werewolfRoles.length > 0;
@@ -735,76 +751,97 @@ function createRoom(roomData, creatorPlayerId) {
         ? Math.min(10, Math.max(0.5, Number(normalizedRoomData.spyfallVoteMinutes) || 1.5))
         : null;
 
+    return {
+        gameMode,
+        maxPlayers: clampMaxPlayers(gameEngine, normalizedRoomData.maxPlayers, 1),
+        roundTime: gameMode === 'werewolf' ? 5 * 60
+            : (gameMode === 'insider' ? Math.round(gameEngine.sanitizeRoundMinutes(normalizedRoomData.roundTime) * 60) : (Number(normalizedRoomData.roundTime) || 5) * 60),
+        // Insider: กล่องจริงมีจอมบงการทุกรอบ — "อาจไม่มีจอมบงการ" เป็นกติกาเสริม ปิดไว้ก่อน
+        traitorOptional: normalizedRoomData.traitorOptional === true,
+        dualTraitorMode: normalizedRoomData.dualTraitorMode || false,
+        // Insider R7: โหวตก่อนว่าคนทายถูกคือจอมบงการไหม (กติกาจริง) — ปิด = โหวตชี้ตัวรอบเดียว
+        insiderGuesserVote: gameMode === 'insider' ? gameEngine.sanitizeGuesserVote(normalizedRoomData.insiderGuesserVote) : undefined,
+        spyfallVoteSeconds: spyfallVoteMinutes != null ? Math.round(spyfallVoteMinutes * 60) : 90,
+        // Spyfall: จำนวนรอบในแมตช์ (คู่มือแนะนำ 5) · แบบโหวต เอกฉันท์ (คู่มือ) / เสียงข้างมาก
+        spyfallRounds: gameMode === 'spyfall' ? gameEngine.sanitizeRounds(normalizedRoomData.spyfallRounds) : undefined,
+        spyfallVoteMode: gameMode === 'spyfall' ? gameEngine.sanitizeVoteMode(normalizedRoomData.spyfallVoteMode) : undefined,
+        // Mr. White เปิดเป็นค่าเริ่ม (ตามจำนวนบทแนะนำของแอป Undercover) — ปิดได้ในห้อง
+        undercoverMrWhite: gameMode === 'undercover' ? normalizedRoomData.undercoverMrWhite !== false : false,
+        undercoverCount: gameMode === 'undercover' ? gameEngine.sanitizeUndercoverCount(normalizedRoomData.undercoverCount) : undefined,
+        undercoverTieRule: gameMode === 'undercover' ? gameEngine.sanitizeTieRule(normalizedRoomData.undercoverTieRule) : undefined,
+        werewolfRoles,
+        wolfCount,
+        ...(gameMode === 'werewolf' && typeof gameEngine.sanitizeWerewolfSettings === 'function'
+            ? gameEngine.sanitizeWerewolfSettings(normalizedRoomData)
+            : {}),
+        avalonRoles: gameMode === 'avalon' && typeof gameEngine.sanitizeRoleSelection === 'function'
+            ? gameEngine.sanitizeRoleSelection(normalizedRoomData.avalonRoles)
+            : undefined,
+        avalonLady: gameMode === 'avalon' && typeof gameEngine.sanitizeLadySetting === 'function'
+            ? gameEngine.sanitizeLadySetting(normalizedRoomData.avalonLady)
+            : undefined,
+        pokerAnte: Math.max(10, Number(normalizedRoomData.pokerAnte) || 500),
+        pokerTableType: normalizedRoomData.pokerTableType === 'cash' ? 'cash' : 'fun',
+        pokerThirdCard: gameMode === 'poker4' && normalizedRoomData.pokerThirdCard === 'up' ? 'up' : 'down',
+        pokdengRotateDealer: gameMode === 'pokdeng' && normalizedRoomData.pokdengRotateDealer === true,
+        pokdengStraights: gameMode === 'pokdeng' ? normalizedRoomData.pokdengStraights !== false : undefined,
+        pokdengMustDraw: gameMode === 'pokdeng' ? normalizedRoomData.pokdengMustDraw === true : undefined,
+        pokdengMaxBet: gameMode !== 'pokdeng' ? undefined
+            : ([100, 200, 500].includes(Number(normalizedRoomData.pokdengMaxBet)) ? Number(normalizedRoomData.pokdengMaxBet) : 500),
+        codenamesClueSeconds: gameMode === 'codenames' ? gameEngine.sanitizeClueSeconds(normalizedRoomData.codenamesClueSeconds) : undefined,
+        codenamesGuessSeconds: gameMode === 'codenames' ? gameEngine.sanitizeGuessSeconds(normalizedRoomData.codenamesGuessSeconds) : undefined,
+        codenamesClueFlag: gameMode === 'codenames' ? gameEngine.sanitizeClueFlag(normalizedRoomData.codenamesClueFlag) : undefined,
+        codenamesTeams: gameMode === 'codenames' ? {} : undefined,
+        wavelengthLaps: Number(normalizedRoomData.wavelengthLaps) === 2 ? 2 : 1,
+        slavePlayMode: gameMode === 'slave' ? gameEngine.sanitizePlayMode(normalizedRoomData.slavePlayMode) : undefined,
+        liarPunishment: gameMode === 'liar' ? gameEngine.sanitizePunishment(normalizedRoomData.liarPunishment) : undefined,
+        liarDevil: gameMode === 'liar' ? gameEngine.sanitizeDevil(normalizedRoomData.liarDevil) : undefined,
+        wavelengthMode: gameMode === 'wavelength' ? sanitizeWavelengthMode(normalizedRoomData.wavelengthMode) : undefined,
+        partyKind: gameMode === 'party' ? sanitizePartySetting('partyKind', normalizedRoomData.partyKind) : undefined,
+        partyLevel: gameMode === 'party' ? sanitizePartySetting('partyLevel', normalizedRoomData.partyLevel) : undefined,
+        partyPenalty: gameMode === 'party' ? sanitizePartySetting('partyPenalty', normalizedRoomData.partyPenalty) : undefined,
+        mysteryDiscussMinutes: gameMode === 'mystery' ? sanitizeMysteryDiscussMinutes(normalizedRoomData.mysteryDiscussMinutes) : undefined,
+        ...(gameMode === 'drawguess' ? sanitizeDrawGuessSettings(normalizedRoomData) : {}),
+        colorcardsTurnSeconds: gameMode !== 'colorcards' ? undefined
+            : ([15, 20, 30].includes(Number(normalizedRoomData.colorcardsTurnSeconds)) ? Number(normalizedRoomData.colorcardsTurnSeconds) : 20),
+        colorcardsTarget: gameMode !== 'colorcards' ? undefined
+            : ([0, 300, 500].includes(Number(normalizedRoomData.colorcardsTarget)) ? Number(normalizedRoomData.colorcardsTarget) : 0),
+        colorcardsStacking: gameMode === 'colorcards' && normalizedRoomData.colorcardsStacking === true,
+        colorcardsMulti: gameMode === 'colorcards' ? normalizedRoomData.colorcardsMulti !== false : undefined,
+        setthiMinutes: gameMode === 'setthi' ? gameEngine.sanitizeMinutes(normalizedRoomData.setthiMinutes) : undefined,
+        // สกิล 🪙 ในห้องนี้ (ค่าเริ่ม = เปิด · ส่ง false มาเท่านั้นถึงปิด)
+        setthiSkills: gameMode === 'setthi' ? normalizedRoomData.setthiSkills !== false : undefined,
+        coupActionSeconds: gameMode === 'coup' ? gameEngine.sanitizeActionSeconds(normalizedRoomData.coupActionSeconds) : undefined,
+        locked: normalizedRoomData.locked || false,
+        password: normalizedRoomData.password || null,
+        tableMode: normalizeTableMode(normalizedRoomData.tableMode)
+    };
+}
+
+/**
+ * สร้างห้องใหม่
+ */
+function createRoom(roomData, creatorPlayerId) {
+    const requested = {
+        ...(roomData || {}),
+        gameMode: inferGameModeFromRoomData(roomData || {})
+    };
+    const normalizedRoomData = gameSettingsManager.applyCreateRoomDefaults(requested);
+    const roomId = generateRoomId();
+    const creator = playerManager.getPlayer(creatorPlayerId);
+    const gameMode = inferGameModeFromRoomData(normalizedRoomData);
+    const gameEngine = getGameEngine(gameMode);
+
+    if (!creator) {
+        throw new Error('Creator player not found');
+    }
+
     const room = {
         roomId,
         name: normalizedRoomData.name || `ห้อง ${roomId}`,
         players: [], // Array of { playerId, playerName, color, socketId, permission }
         admin: creatorPlayerId, // playerId ของ admin
-        settings: {
-            gameMode,
-            maxPlayers: clampMaxPlayers(gameEngine, normalizedRoomData.maxPlayers, 1),
-            roundTime: gameMode === 'werewolf' ? 5 * 60
-                : (gameMode === 'insider' ? Math.round(gameEngine.sanitizeRoundMinutes(normalizedRoomData.roundTime) * 60) : (Number(normalizedRoomData.roundTime) || 5) * 60),
-            // Insider: กล่องจริงมีจอมบงการทุกรอบ — "อาจไม่มีจอมบงการ" เป็นกติกาเสริม ปิดไว้ก่อน
-            traitorOptional: normalizedRoomData.traitorOptional === true,
-            dualTraitorMode: normalizedRoomData.dualTraitorMode || false,
-            // Insider R7: โหวตก่อนว่าคนทายถูกคือจอมบงการไหม (กติกาจริง) — ปิด = โหวตชี้ตัวรอบเดียว
-            insiderGuesserVote: gameMode === 'insider' ? gameEngine.sanitizeGuesserVote(normalizedRoomData.insiderGuesserVote) : undefined,
-            spyfallVoteSeconds: spyfallVoteMinutes != null ? Math.round(spyfallVoteMinutes * 60) : 90,
-            // Spyfall: จำนวนรอบในแมตช์ (คู่มือแนะนำ 5) · แบบโหวต เอกฉันท์ (คู่มือ) / เสียงข้างมาก
-            spyfallRounds: gameMode === 'spyfall' ? gameEngine.sanitizeRounds(normalizedRoomData.spyfallRounds) : undefined,
-            spyfallVoteMode: gameMode === 'spyfall' ? gameEngine.sanitizeVoteMode(normalizedRoomData.spyfallVoteMode) : undefined,
-            // Mr. White เปิดเป็นค่าเริ่ม (ตามจำนวนบทแนะนำของแอป Undercover) — ปิดได้ในห้อง
-            undercoverMrWhite: gameMode === 'undercover' ? normalizedRoomData.undercoverMrWhite !== false : false,
-            undercoverCount: gameMode === 'undercover' ? gameEngine.sanitizeUndercoverCount(normalizedRoomData.undercoverCount) : undefined,
-            undercoverTieRule: gameMode === 'undercover' ? gameEngine.sanitizeTieRule(normalizedRoomData.undercoverTieRule) : undefined,
-            werewolfRoles,
-            wolfCount,
-            ...(gameMode === 'werewolf' && typeof gameEngine.sanitizeWerewolfSettings === 'function'
-                ? gameEngine.sanitizeWerewolfSettings(normalizedRoomData)
-                : {}),
-            avalonRoles: gameMode === 'avalon' && typeof gameEngine.sanitizeRoleSelection === 'function'
-                ? gameEngine.sanitizeRoleSelection(normalizedRoomData.avalonRoles)
-                : undefined,
-            avalonLady: gameMode === 'avalon' && typeof gameEngine.sanitizeLadySetting === 'function'
-                ? gameEngine.sanitizeLadySetting(normalizedRoomData.avalonLady)
-                : undefined,
-            pokerAnte: Math.max(10, Number(normalizedRoomData.pokerAnte) || 500),
-            pokerTableType: normalizedRoomData.pokerTableType === 'cash' ? 'cash' : 'fun',
-            pokerThirdCard: gameMode === 'poker4' && normalizedRoomData.pokerThirdCard === 'up' ? 'up' : 'down',
-            pokdengRotateDealer: gameMode === 'pokdeng' && normalizedRoomData.pokdengRotateDealer === true,
-            pokdengStraights: gameMode === 'pokdeng' ? normalizedRoomData.pokdengStraights !== false : undefined,
-            pokdengMustDraw: gameMode === 'pokdeng' ? normalizedRoomData.pokdengMustDraw === true : undefined,
-            pokdengMaxBet: gameMode !== 'pokdeng' ? undefined
-                : ([100, 200, 500].includes(Number(normalizedRoomData.pokdengMaxBet)) ? Number(normalizedRoomData.pokdengMaxBet) : 500),
-            codenamesClueSeconds: gameMode === 'codenames' ? gameEngine.sanitizeClueSeconds(normalizedRoomData.codenamesClueSeconds) : undefined,
-            codenamesGuessSeconds: gameMode === 'codenames' ? gameEngine.sanitizeGuessSeconds(normalizedRoomData.codenamesGuessSeconds) : undefined,
-            codenamesClueFlag: gameMode === 'codenames' ? gameEngine.sanitizeClueFlag(normalizedRoomData.codenamesClueFlag) : undefined,
-            codenamesTeams: gameMode === 'codenames' ? {} : undefined,
-            wavelengthLaps: Number(normalizedRoomData.wavelengthLaps) === 2 ? 2 : 1,
-            slavePlayMode: gameMode === 'slave' ? gameEngine.sanitizePlayMode(normalizedRoomData.slavePlayMode) : undefined,
-            liarPunishment: gameMode === 'liar' ? gameEngine.sanitizePunishment(normalizedRoomData.liarPunishment) : undefined,
-            liarDevil: gameMode === 'liar' ? gameEngine.sanitizeDevil(normalizedRoomData.liarDevil) : undefined,
-            wavelengthMode: gameMode === 'wavelength' ? sanitizeWavelengthMode(normalizedRoomData.wavelengthMode) : undefined,
-            partyKind: gameMode === 'party' ? sanitizePartySetting('partyKind', normalizedRoomData.partyKind) : undefined,
-            partyLevel: gameMode === 'party' ? sanitizePartySetting('partyLevel', normalizedRoomData.partyLevel) : undefined,
-            partyPenalty: gameMode === 'party' ? sanitizePartySetting('partyPenalty', normalizedRoomData.partyPenalty) : undefined,
-            mysteryDiscussMinutes: gameMode === 'mystery' ? sanitizeMysteryDiscussMinutes(normalizedRoomData.mysteryDiscussMinutes) : undefined,
-            ...(gameMode === 'drawguess' ? sanitizeDrawGuessSettings(normalizedRoomData) : {}),
-            colorcardsTurnSeconds: gameMode !== 'colorcards' ? undefined
-                : ([15, 20, 30].includes(Number(normalizedRoomData.colorcardsTurnSeconds)) ? Number(normalizedRoomData.colorcardsTurnSeconds) : 20),
-            colorcardsTarget: gameMode !== 'colorcards' ? undefined
-                : ([0, 300, 500].includes(Number(normalizedRoomData.colorcardsTarget)) ? Number(normalizedRoomData.colorcardsTarget) : 0),
-            colorcardsStacking: gameMode === 'colorcards' && normalizedRoomData.colorcardsStacking === true,
-            colorcardsMulti: gameMode === 'colorcards' ? normalizedRoomData.colorcardsMulti !== false : undefined,
-            setthiMinutes: gameMode === 'setthi' ? gameEngine.sanitizeMinutes(normalizedRoomData.setthiMinutes) : undefined,
-            // สกิล 🪙 ในห้องนี้ (ค่าเริ่ม = เปิด · ส่ง false มาเท่านั้นถึงปิด)
-            setthiSkills: gameMode === 'setthi' ? normalizedRoomData.setthiSkills !== false : undefined,
-            coupActionSeconds: gameMode === 'coup' ? gameEngine.sanitizeActionSeconds(normalizedRoomData.coupActionSeconds) : undefined,
-            locked: normalizedRoomData.locked || false,
-            password: normalizedRoomData.password || null,
-            tableMode: normalizeTableMode(normalizedRoomData.tableMode)
-        },
+        settings: buildRoomSettings(gameMode, normalizedRoomData),
         gameState: gameEngine.createInitialState(),
         chatHistory: [],
         rejoinableGamePlayers: new Map(),
@@ -819,6 +856,77 @@ function createRoom(roomData, creatorPlayerId) {
     joinRoom(roomId, creatorPlayerId, null, normalizedRoomData.password);
     flushPersistRooms({ force: false }); // ห้องใหม่เท่านั้นที่เปลี่ยน
     
+    return room;
+}
+
+/** ที่นั่งในเกมของคนหนึ่งคน (โหมดที่ไม่มี createPlayerState ใช้รูปแบบกลาง) */
+function createGameStatePlayer(room, player, socketId) {
+    const gameEngine = getGameEngine(room.settings.gameMode);
+    const isAdmin = player.playerId === room.admin;
+    if (typeof gameEngine.createPlayerState === 'function') {
+        return gameEngine.createPlayerState(player, { socketId, isAdmin });
+    }
+    return {
+        playerId: player.playerId,
+        name: player.playerName,
+        playerName: player.playerName,
+        color: player.color,
+        avatar: player.avatar || '👤',
+        avatarFrame: player.avatarFrame || 'none',
+        ...avatarImageField(player),
+        socketId,
+        permission: isAdmin ? 'admin' : null
+    };
+}
+
+/** เช็กก่อนแตะอะไรในห้อง: เปลี่ยนไม่ได้ = throw พร้อมเหตุผล */
+function assertCanChangeRoomGame(roomId, adminPlayerId, requestedMode) {
+    const room = getMappedRoom(roomId);
+    if (!room) throw new Error('ห้องไม่มีอยู่แล้ว');
+    if (room.admin !== adminPlayerId) throw new Error('หัวห้องเท่านั้นที่เปลี่ยนเกมได้');
+    if (!getAvailableGameModes().some(mode => mode.id === requestedMode)) throw new Error('ไม่พบเกมนี้');
+    if (isRoomGameInProgress(room) || room.gameStarting) throw new Error('เกมกำลังเล่นอยู่ จบก่อนแล้วค่อยเปลี่ยน');
+    const gameEngine = getGameEngine(requestedMode);
+    const seatCap = Number(gameEngine.maxPlayers || 10);
+    const humans = getHumanPlayers(room).length;
+    if (humans > seatCap) throw new Error(`เกมนี้เล่นได้ไม่เกิน ${seatCap} คน ตอนนี้มี ${humans} คน`);
+    return { room, gameMode: requestedMode, gameEngine, seatCap };
+}
+
+/**
+ * เปลี่ยนเกมในห้องเดิม — เลขห้อง/ลิงก์/คน/แชท/รหัสผ่านเหมือนเดิม การตั้งค่าเกมเริ่มใหม่ตามเกมที่เลือก
+ * ชื่อห้องที่ระบบตั้งให้เปลี่ยนตามเกม (ชื่อที่หัวห้องตั้งเองไม่แตะ) — ต้องเปลี่ยน ไม่งั้น repairRoomGameMode เดาเกมเดิมจากชื่อ
+ */
+function changeRoomGame(roomId, adminPlayerId, requestedMode) {
+    const { room, gameMode, gameEngine, seatCap } = assertCanChangeRoomGame(roomId, adminPlayerId, requestedMode);
+    if (gameMode === room.settings.gameMode) return room;
+
+    // บอทเกินที่นั่งของเกมใหม่ — เอาตัวที่มาทีหลังออก คนจริงอยู่ครบ
+    while (room.players.length > seatCap) {
+        let last = room.players.length - 1;
+        while (isHumanPlayer(room.players[last])) last -= 1;
+        room.players.splice(last, 1);
+    }
+
+    const normalized = gameSettingsManager.applyCreateRoomDefaults({ gameMode });
+    const settings = buildRoomSettings(gameMode, normalized);
+    settings.maxPlayers = clampMaxPlayers(gameEngine, normalized.maxPlayers, room.players.length);
+    ['locked', 'password', 'tableMode'].forEach(key => { settings[key] = room.settings[key]; });
+    room.settings = settings;
+    if (isAutoRoomName(room.name)) room.name = DEFAULT_ROOM_NAMES[gameMode] || gameEngine.label;
+
+    room.gameState = gameEngine.createInitialState();
+    room.gameState.players = room.players.map(roomPlayer =>
+        createGameStatePlayer(room, playerManager.getPlayer(roomPlayer.playerId) || roomPlayer, roomPlayer.socketId));
+    if (Array.isArray(room.gameState.alivePlayerIds)) {
+        room.gameState.alivePlayerIds = room.players.map(player => player.playerId);
+    }
+    if (gameMode === 'mystery') room.gameState = gameEngine.resetRoomGame(room);
+    if (gameMode === 'codenames') {
+        room.players.filter(player => !isHumanPlayer(player)).forEach(bot => gameEngine.assignBotSeat(room, bot.playerId));
+    }
+    room.rejoinableGamePlayers = new Map();
+    schedulePersistRooms();
     return room;
 }
 
@@ -916,24 +1024,7 @@ function joinRoom(roomId, playerId, socketId = null, password = null, options = 
         if (!Array.isArray(room.gameState.players)) {
             room.gameState.players = [];
         }
-        if (typeof gameEngine.createPlayerState === 'function') {
-            room.gameState.players.push(gameEngine.createPlayerState(player, {
-                socketId,
-                isAdmin: playerId === room.admin
-            }));
-        } else {
-            room.gameState.players.push({
-                playerId: player.playerId,
-                name: player.playerName,
-                playerName: player.playerName,
-                color: player.color,
-                avatar: player.avatar || '👤',
-                avatarFrame: player.avatarFrame || 'none',
-                ...avatarImageField(player),
-                socketId,
-                permission: playerId === room.admin ? 'admin' : null
-            });
-        }
+        room.gameState.players.push(createGameStatePlayer(room, player, socketId));
     }
 
     if (Array.isArray(room.gameState.alivePlayerIds)) {
@@ -1863,6 +1954,9 @@ module.exports = {
     schedulePersistRooms,
     flushPersistRooms,
     createRoom,
+    changeRoomGame,
+    assertCanChangeRoomGame,
+    DEFAULT_ROOM_NAMES,
     joinRoom,
     leaveRoom,
     findRoomIdForPlayer,

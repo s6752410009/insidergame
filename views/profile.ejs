@@ -1,4 +1,5 @@
 <%- contentFor('content') %>
+<link rel="stylesheet" href="/static/css/nameEditor.css?v=1">
 <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <%
     const S = stats || {};
@@ -584,7 +585,7 @@
                      data-use-google-photo="<%= useGooglePhoto ? '1' : '' %>"></div>
                 <div>
                     <p class="pf-kicker"><%= lastPlayed ? 'เล่นล่าสุด ' + lastPlayed : 'ยังไม่เคยเล่น' %></p>
-                    <h1 class="pf-name" id="pfName"><%= player.playerName %></h1>
+                    <div data-name-editor><h1 class="pf-name" id="pfName" data-name-text><%= player.playerName %></h1></div>
                     <div class="pf-tags">
                         <% if (googleLinked) { %>
                             <span class="pf-tag is-safe"><i class="fab fa-google" aria-hidden="true"></i> บัญชีปลอดภัย</span>
@@ -674,15 +675,6 @@
 
             <!-- ============ แต่งตัว ============ -->
             <section class="pf-panel" role="tabpanel" id="panel-style" aria-labelledby="tab-style" hidden>
-                <div class="pf-block">
-                    <h2 class="pf-h">ชื่อ</h2>
-                    <form class="pf-field" id="pfNameForm">
-                        <input class="pf-input" type="text" id="playerNameInput" value="<%= player.playerName %>" maxlength="20" autocomplete="off" aria-label="ชื่อผู้เล่น">
-                        <button type="submit" class="pf-btn is-primary" id="updateNameBtn">บันทึกชื่อ</button>
-                    </form>
-                    <p class="pf-hint">2–20 ตัวอักษร ห้ามซ้ำกับคนอื่น</p>
-                </div>
-
                 <div class="pf-block">
                     <h2 class="pf-h">สีประจำตัว</h2>
                     <div class="pf-swatches" role="group" aria-label="สีชื่อ">
@@ -808,6 +800,7 @@
 <%- include('partials/footerNav', { back: { href: '/', label: 'กลับหน้าหลัก' } }) %>
 
 <%- contentFor('script') %>
+<script src="/static/js/nameEditor.js?v=1"></script>
 <script>
 (function() {
     var root = document.querySelector('.pf');
@@ -886,24 +879,8 @@
     });
     selectTab((location.hash || '#stats').slice(1));
 
-    /* ---------- ชื่อ ---------- */
-    document.getElementById('pfNameForm').addEventListener('submit', function(e) {
-        e.preventDefault();
-        var input = document.getElementById('playerNameInput');
-        var btn = document.getElementById('updateNameBtn');
-        var newName = input.value.trim();
-        if (!newName) { toast('ใส่ชื่อก่อนนะ', true); input.focus(); return; }
-        if (newName === state.name) { toast('ชื่อนี้ใช้อยู่แล้ว'); return; }
-        btn.disabled = true;
-        postJson('/profile/updateName', { name: newName }).then(function(res) {
-            if (!res.success) throw new Error(res.error || 'บันทึกชื่อไม่สำเร็จ');
-            state.name = newName;
-            document.getElementById('pfName').textContent = newName;
-            toast('เปลี่ยนชื่อแล้ว ✓');
-        }).catch(function(err) {
-            toast(err.message || 'บันทึกชื่อไม่สำเร็จ', true);
-        }).then(function() { btn.disabled = false; });
-    });
+    /* ---------- ชื่อ (แก้บนบัตร — nameEditor.js) ---------- */
+    document.addEventListener('playerNameChanged', function(e) { state.name = e.detail.name; toast('เปลี่ยนชื่อแล้ว ✓'); });
 
     /* ---------- สี (เปลี่ยนทันที ถ้าพังค่อยย้อน) ---------- */
     document.querySelectorAll('.pf-swatch').forEach(function(sw) {
