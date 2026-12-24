@@ -15,7 +15,7 @@
 
     <div class="mk-hud" id="mkHud">
         <button type="button" class="mk-cash" data-go="open" data-p="income" aria-label="เงินและรายได้">
-            <span id="mkCashPic"></span><span class="mk-cashtext"><b id="mkCash">0</b><small id="mkRate"></small></span>
+            <span id="mkCashPic"></span><span class="mk-cashtext"><b id="mkCash">0</b><small id="mkRate"></small></span><em class="mk-gain" id="mkGain" aria-hidden="true"></em>
         </button>
         <button type="button" class="mk-loc" data-go="open" data-p="place" aria-label="ทำเลและช่วงเวลา"><b id="mkLoc"></b><small id="mkPhase"></small></button>
         <div class="mk-chips" id="mkChips"></div>
@@ -29,8 +29,10 @@
     <section class="mk-aside" id="mkAside" aria-label="แผงของเรา" hidden></section>
     <section class="mk-dock" id="mkDock" aria-label="คำสั่งตลาด">
         <div class="mk-row" id="mkGoalRow"></div>
-        <div class="mk-card" id="mkCard"></div>
-        <nav class="mk-nav" id="mkNav" aria-label="เมนูเกม"></nav>
+        <div class="mk-deck">
+            <div class="mk-card" id="mkCard"></div>
+            <nav class="mk-nav" id="mkNav" aria-label="เมนูเกม"></nav>
+        </div>
     </section>
     <section class="mk-dock mk-arrange" id="mkArrange" aria-label="จัดผัง" hidden></section>
 

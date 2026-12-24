@@ -77,8 +77,11 @@
             if (back.ok) gr.items.forEach(i => { if (i.img === 'back') A.draw(g0, back.img, pl.back.frame, i.x, i.y); });
             const tint = (pl.stateTint && pl.stateTint[state]) || (pl.tint && pl.tint[phase]), boats = pl.fx && pl.fx.frames['boat-0'];
             if (tint) { screen(g0); g0.globalAlpha = tint.a; g0.globalCompositeOperation = tint.b; g0.fillStyle = tint.c; g0.fillRect(0, 0, W, H); g0.globalAlpha = 1; g0.globalCompositeOperation = 'source-over'; world(g0); }
+            // กลางคืน: หรี่พื้นให้นิ่ง แล้วเปิดไฟอุ่นใต้แผงที่ขายอยู่ แผงกับคนจึงเด่นกว่าพื้น
+            screen(g0); g0.globalCompositeOperation = 'multiply'; g0.fillStyle = arrange ? '#a9a6f0' : '#7f7bd6'; g0.fillRect(0, 0, W, H); g0.globalCompositeOperation = 'source-over'; world(g0);
             if (!props.ok) return;
             const used = {}; C.placedIds(S).forEach(id => { used[cellOf(id)] = id; });
+            if (!arrange) { g0.globalCompositeOperation = 'screen'; Object.keys(used).forEach(k => { const x = cx(Number(k)), y = cy(Number(k)) + 14, gl = g0.createRadialGradient(x, y, 8, x, y, 98); gl.addColorStop(0, 'rgba(255,170,90,.75)'); gl.addColorStop(.5, 'rgba(255,90,150,.3)'); gl.addColorStop(1, 'rgba(255,60,160,0)'); g0.fillStyle = gl; g0.fillRect(x - 98, y - 98, 196, 196); }); g0.globalCompositeOperation = 'source-over'; }
             for (let r = 0; r < grid.rows; r++) for (let c = 0; c < grid.cols; c++) {
                 const cell = r * D.COLS + c, m = marks.find(x => x.cell === cell), x = c * CW, y = -r * CH;
                 let pad = m && m.mood === 'stop' ? 'pad-bad' : m && m.mark ? 'pad-mark' : 'pad-plain';
@@ -86,10 +89,11 @@
                 else if ((selected && used[cell] === selected) || pickCell === cell) pad = 'pad-select';
                 if (state === 'train' && c === 1 && !arrange) continue; // รถไฟผ่าน: เห็นรางกับแผงที่พับหลบ
                 if (boats && (pad === 'pad-plain' || pad === 'pad-mark')) continue; // ตลาดน้ำ: เรือแทนแท่น
-                g0.globalAlpha = pad === 'pad-plain' ? .8 : 1;
+                g0.globalAlpha = pad !== 'pad-plain' ? 1 : arrange ? .8 : .26;
                 A.draw(g0, props.img, pf(pad), x, y);
                 g0.globalAlpha = 1;
             }
+            screen(g2); const sky = g2.createLinearGradient(0, 0, 0, inset.t + 40); sky.addColorStop(0, 'rgba(20,17,80,.72)'); sky.addColorStop(1, 'rgba(20,17,80,0)'); g2.fillStyle = sky; g2.fillRect(0, 0, W, inset.t + 40);
             world(g2);
             gr.items.forEach(i => { if (i.img.indexOf('swag') !== 0) return; const f = i.img === 'swag' && fest && fest.frames.swag && A.image(fest.file); if (f) { if (f.ok) A.draw(g2, f.img, fest.frames.swag, i.x, i.y); } else A.draw(g2, props.img, pf(i.img), i.x, i.y); });
         }
@@ -160,14 +164,14 @@
                 if (q.length < want && agents.length < QUALITY[quality].people && (q.nextJoin || 0) < now) { join(id, now < 1.2); q.nextJoin = now + rnd(.35, 1.7) / (1 + want * .2); }
                 // ขาย: คนหน้าสุดที่ยืนรออยู่จ่ายเงิน จำนวนเงินเท่ารายได้จริงของแผงตั้งแต่ครั้งก่อน
                 const r = rates && rates.stalls[id], gap = clamp(4.6 / Math.sqrt(1 + (r ? r.sold : 1)), 1.5, 5) * (gold ? .55 : 1);
-                if (!sellAt[id]) sellAt[id] = { last: now, next: now + rnd(.6, gap) };
+                if (!sellAt[id]) sellAt[id] = { last: now, from: now, next: now + rnd(.6, gap) };
                 const s = sellAt[id];
                 if (now >= s.next) {
-                    s.next = now + gap * rnd(.75, 1.25);
+                    s.from = now; s.next = now + gap * rnd(.75, 1.25);
                     const a = q.find(x => x.state === 'wait');
                     if (a && r && r.inc > 0) {
                         q.splice(q.indexOf(a), 1); a.state = 'happy'; a.anim = 'happy'; a.until = now + .9; a.path = [];
-                        if (roomFor(a.x, a.y - 62)) { pop(a.x, a.y - 62, r.inc * Math.min(40, now - s.last), 'sale'); s.last = now; }
+                        if (roomFor(a.x, a.y - 62)) { pop(a.x, a.y - 62, r.inc * Math.min(40, now - s.last), 'sale'); s.last = now; if (hooks.sold && !arrange) hooks.sold(sx(a.x), sy(a.y - 40)); }
                         q.forEach((b, i) => { if (b.state === 'wait') { b.path = [slotPos(id, i)]; b.state = 'walk'; } else if (b.path.length) { const p = slotPos(id, i); b.path[b.path.length - 1] = p; if (b.path.length > 1) b.path[b.path.length - 2][0] = p[0]; } });
                     } else if (s.last < now - 45) s.last = now - 30;
                 }
@@ -298,6 +302,9 @@
             }
             g1.globalAlpha = 1;
         }
+        /** จุดของลูกศรอัปเกรด: มุมบนซ้ายของแผง ไม่ทับกลางช่องที่ใช้เลือกแผง */
+        const upSpot = c => ({ x: sx(cx(c)) - Math.max(26, 40 * z), y: sy(cy(c)) - Math.max(20, 30 * z) });
+        const upAt = (px, py) => { if (arrange) return null; let hit = null, near = 23; Object.keys(marksOn).forEach(id => { if (marksOn[id] !== 'up' || !S.stalls[id] || cellOf(id) < 0 || tucked(cellOf(id))) return; const p = upSpot(cellOf(id)), d = Math.hypot(px - p.x, py - p.y); if (d < near) { near = d; hit = id; } }); return hit; };
         function overlay(now) {
             weather(now); screen(g1);
             if (gold) { const gr = g1.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(255,196,0,.34)'); gr.addColorStop(.35, 'rgba(255,196,0,0)'); gr.addColorStop(1, 'rgba(255,196,0,.2)'); g1.fillStyle = gr; g1.fillRect(0, 0, W, H); if (Math.random() < .3) { const ids = C.placedIds(S); if (ids.length) { const c = cellOf(ids[Math.floor(Math.random() * ids.length)]); burst(cx(c), cy(c) - 50, 'coin', 1); } } }
@@ -307,11 +314,17 @@
                 if (im.ok) { g1.globalAlpha = offer.ready ? 1 : .62; g1.drawImage(im.img, f[0], f[1], f[2], f[3], x - f[2] * s / 2, y - 22 * z - f[3] * s / 2 + (offer.ready ? b : 0) - 8, f[2] * s, f[3] * s); g1.globalAlpha = 1; }
                 pill(g1, x, y + 24 * z, offer.price, { size: 13, icon: 'coin', bg: offer.ready ? '#ef2b45' : '#fff', color: offer.ready ? '#fff' : '#1b2150', part: offer.ready ? undefined : offer.part, fill: '#ffd98a' });
             }
-            if (!arrange) C.placedIds(S).forEach(id => { // ป้ายเฉพาะแผงที่มีเรื่องตอนนี้: ที่เลือกอยู่ ที่คุ้มสุด ที่จะได้โฉมใหม่
-                const mark = marksOn[id]; if ((id !== selected && !mark) || tucked(cellOf(id))) return;
-                const c = cellOf(id), up = mark === 'up', x = sx(cx(c) - 44), y = sy(cy(c) + 22);
-                const soon = z > .55 && looks[id] && looks[id].soon; pill(g1, soon ? sx(cx(c)) : x + 8, y, S.stalls[id].lv + (soon ? ' ' + D.STALLS[id].name : ''), { size: z < .6 ? 10 : 11, pad: 6, bg: id === selected ? '#ef2b45' : 'rgba(255,255,255,.94)', color: id === selected ? '#fff' : '#1b2150' });
-                if (up) { const by = y - 22 - Math.abs(Math.sin(now * 3.2)) * 4; g1.fillStyle = '#ef2b45'; g1.beginPath(); g1.arc(x + 8, by, 10, 0, 6.3); g1.fill(); g1.fillStyle = '#fff'; g1.beginPath(); g1.moveTo(x + 8, by - 6); g1.lineTo(x + 13.5, by + 1); g1.lineTo(x + 2.500, by + 1); g1.closePath(); g1.fill(); g1.fillRect(x + 6, by, 4, 5); }
+            if (!arrange) C.placedIds(S).forEach(id => { // ทุกแผง: เลเวล + หลอดขายที่วิ่งจนเหรียญเด้ง · ลูกศร = เงินพอไปถึงโฉมใหม่ แตะซื้อได้เลย
+                const c = cellOf(id); if (c < 0 || tucked(c)) return;
+                const k = clamp(z, .6, 1.1), x = sx(cx(c)), y = sy(cy(c) + 27), on = id === selected, q = sellAt[id], r = rates && rates.stalls[id], part = q && r && r.inc > 0 ? clamp((now - q.from) / Math.max(.2, q.next - q.from), 0, 1) : 0;
+                const w = 66 * k, h = 9 * k, l = x - w / 2 + 6 * k, lv = String(S.stalls[id].lv);
+                g1.fillStyle = 'rgba(24,20,84,.88)'; round(g1, l - 2, y - h / 2 - 2, w + 4, h + 4, h / 2 + 2); g1.fill();
+                if (part > .06) { g1.fillStyle = gold ? '#fff08a' : '#ffc928'; round(g1, l, y - h / 2, Math.max(h, w * part), h, h / 2); g1.fill(); g1.fillStyle = 'rgba(255,255,255,.5)'; g1.fillRect(l + h / 2, y - h / 2 + 1.5 * k, Math.max(0, w * part - h), 1.8 * k); }
+                g1.font = `600 ${Math.round(12 * k)}px ${FONT}`; const bw = Math.max(23 * k, g1.measureText(lv).width + 11 * k), bh = 21 * k, bx = l - bw * .55;
+                g1.fillStyle = '#fff'; round(g1, bx - 1.5, y - bh / 2 - 1.5, bw + 3, bh + 3, bh / 2 + 1.5); g1.fill(); g1.fillStyle = on ? '#ef2b45' : '#4a45c4'; round(g1, bx, y - bh / 2, bw, bh, bh / 2); g1.fill();
+                g1.fillStyle = '#fff'; g1.textAlign = 'center'; g1.textBaseline = 'middle'; g1.fillText(lv, bx + bw / 2, y + 1);
+                if (looks[id] && looks[id].soon && z > .55) pill(g1, x, y + 20 * k, D.STALLS[id].name, { size: 11, pad: 6 });
+                if (marksOn[id] === 'up') { const p = upSpot(c), by = p.y - Math.abs(Math.sin(now * 3.2)) * 5, R = 15; g1.fillStyle = 'rgba(255,205,50,.35)'; g1.beginPath(); g1.arc(p.x, by, R + 5 + Math.sin(now * 5) * 2, 0, 6.3); g1.fill(); g1.fillStyle = '#fff'; g1.beginPath(); g1.arc(p.x, by, R, 0, 6.3); g1.fill(); g1.fillStyle = '#ef2b45'; g1.beginPath(); g1.arc(p.x, by, R - 2, 0, 6.3); g1.fill(); g1.fillStyle = '#fff'; g1.beginPath(); g1.moveTo(p.x, by - 8); g1.lineTo(p.x + 7.5, by + 1); g1.lineTo(p.x - 7.5, by + 1); g1.closePath(); g1.fill(); g1.fillRect(p.x - 2.7, by, 5.4, 7); }
             });
             if (arrange) links(now, used);
             else if (selected && S.stalls[selected] && cellOf(selected) >= 0 && now - selAt < 5) { g1.globalAlpha = clamp((5 - (now - selAt)) * 2, 0, 1); links(now, used, selected); g1.globalAlpha = 1; } // โชว์เพื่อนบ้านตอนเพิ่งแตะ แล้วจางไป
@@ -396,7 +409,7 @@
             const still = phase + S.loc + marks.map(m => m.mood[0]).join(''); if (still !== stillStamp) { stillStamp = still; dirty = true; }
         }
         return {
-            resize, start, stop, warm, set, where, cellAt, bump, shout, rain, burst: (cell, k, n) => burst(cx(cell), cy(cell) - 40, k, n), hitsOf,
+            resize, start, stop, warm, set, where, cellAt, upAt, bump, shout, rain, burst: (cell, k, n) => burst(cx(cell), cy(cell) - 40, k, n), hitsOf,
             inset(v) { inset = v; camera(); }, marks(v) { marksOn = v; }, pan, entrance() { panY = -1e4; camera(); }, zoomAt, get view() { return { z, zoom, over: z > fitZ + .001, maxZoom: Math.max(1, 1.35 / baseZ) }; }, resetView() { zoom = 1; panX = panY = 0; camera(); },
             select(id, cell) { if (id !== selected) selAt = clock(); if (selected === id && pickCell === (cell === undefined ? -1 : cell)) return; selected = id; pickCell = cell === undefined ? -1 : cell; dirty = true; },
             offer(v) { offer = v; }, arrange(v) { arrange = v; hitKey = ''; dirty = true; }, redraw() { dirty = true; }, pace(n) { fps = n; },

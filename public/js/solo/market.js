@@ -44,7 +44,7 @@
         const sc = C.scene(S, t), now = S.loc + sc.state + sc.phase; if (lastPhase && now !== lastPhase && sc.state === 'train') Snd.play('train'); lastPhase = now;
         const gold = S.buffs.some(b => b.k === 'gold' && b.until > t); Snd.scene((gold ? ['gold'] : []).concat([S.loc, 'market']));
     }
-    let beat = 0;
+    let beat = 0, soldAt = 0;
     function step() {
         if (!live || document.hidden || !St.S) return;
         beat++; UI.hud();
@@ -94,7 +94,8 @@
             const hit = D.MILESTONES.find(m => before < m && after >= m);
             if (hit) { scene.warm(); if (!D.TIERS.includes(hit)) { Snd.play('tier'); scene.burst(St.S.stalls[id].cell, 'star', 8); } snack(`${D.STALLS[id].name} ระดับ ${hit} รายได้ ×2`, 'good'); Snd.haptic([20, 50, 30]); }
         },
-        shout: cash => scene.shout(cash), gold: () => scene.rain(), rain: () => scene.rain(), burst: id => { const c = St.S.stalls[id].cell; if (c >= 0) scene.burst(c, 'star', 10); }, joy: id => { const c = St.S.stalls[id].cell; if (c >= 0) scene.burst(c, 'heart', 4); },
+        sold: (x, y) => { if (performance.now() - soldAt > 700) { soldAt = performance.now(); UI.fly(x, y, 1); } },
+        shout: cash => { scene.shout(cash); const b = root.querySelector('.mk-voice'), q = b && b.getBoundingClientRect(); if (q && q.width) UI.fly(q.left + q.width / 2, q.top, 2); }, gold: () => scene.rain(), rain: () => scene.rain(), burst: id => { const c = St.S.stalls[id].cell; if (c >= 0) scene.burst(c, 'star', 10); }, joy: id => { const c = St.S.stalls[id].cell; if (c >= 0) scene.burst(c, 'heart', 4); },
         moved() { UI.pick(null); scene.select(null); state(); scene.warm(); coverShow(`กำลังย้ายไป${D.LOCS[St.S.loc].name}`); setTimeout(coverHide, reducedMs(900)); St.flush(); },
         busy: () => Boolean(plan), escape() { if (plan) arrangeEnd(); }, onTier: () => { Snd.play('tier'); }
     });
@@ -127,7 +128,7 @@
         if (!down || (e && e.pointerId !== down.p)) return; const d = down; down = null; clearTimeout(d.timer);
         if (plan && plan.id) { drop(cancel); return; } if (cancel || d.rep) return;
         if (plan) { plan.focus = d.id; scene.arrange(plan); planPanel(); Snd.play('ui'); return; }
-        if (d.moved) return; tapCell(d.cell, d.id);
+        if (d.moved) return; const up = scene.upAt(d.x, d.y); if (up) { UI.jump(up); return; } tapCell(d.cell, d.id);
     };
     cv.addEventListener('pointerup', e => finish(e)); cv.addEventListener('pointercancel', e => finish(e, true));
     function tapCell(cell, id) {

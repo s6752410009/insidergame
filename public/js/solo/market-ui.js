@@ -155,6 +155,27 @@
         if (S.ev) { if (evSeen !== S.ev.n) { evSeen = S.ev.n; if (!now) { Snd.play('bell'); Snd.haptic(20); } } }
     }
 
+    // ---------- เหรียญบินเข้ากระเป๋า ----------
+    const cashEl = root.querySelector('.mk-cash'), gainEl = $('mkGain'); let flying = 0;
+    /** เหรียญจากจุดบนจอบินเข้าถุงเงิน แล้วถุงเด้ง (ภาพล้วนๆ เงินจริงเข้าไปแล้ว) */
+    function fly(x, y, n) {
+        if (reduced || document.hidden || now || !cashEl.animate) return;
+        const to = $('mkCashPic').getBoundingClientRect(), tx = to.left + to.width / 2 - 13, ty = to.top + to.height / 2 - 13;
+        for (let i = 0; i < n && flying < 14; i++) {
+            const el = document.createElement('span'), a = [x - 13, y - 13], b = [a[0] + (Math.random() - .5) * 90, a[1] - 20 - Math.random() * 50], at = p => `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px)`;
+            el.className = 'mk-fly'; el.innerHTML = icon('coin', 26); root.appendChild(el); flying++;
+            const run = el.animate([{ transform: at(a) + ' scale(.5)' }, { transform: at(b) + ' scale(1.1)', offset: .32, easing: 'cubic-bezier(.5, 0, .8, .5)' }, { transform: at([tx, ty]) + ' scale(.7)' }], { duration: 620 + i * 70, easing: 'ease-out' });
+            const done = () => { el.remove(); flying--; }; run.oncancel = done;
+            run.onfinish = () => { done(); cashEl.classList.remove('is-up'); void cashEl.offsetWidth; cashEl.classList.add('is-up'); };
+        }
+    }
+    /** อัปเกรดแล้วรายได้ขึ้นเท่าไร: เด้งข้างยอดเงิน */
+    function gain(before) {
+        const up = (rates ? rates.total : 0) - before; if (up < .5 || !gainEl.animate) return;
+        gainEl.textContent = `+${fmt(up)}/วิ`; gainEl.getAnimations().forEach(a => a.cancel());
+        gainEl.animate(reduced ? [{ opacity: 1 }, { opacity: 1, offset: .8 }, { opacity: 0 }] : [{ opacity: 0, transform: 'translateY(12px) scale(.8)' }, { opacity: 1, transform: 'none', offset: .18 }, { opacity: 1, transform: 'none', offset: .75 }, { opacity: 0, transform: 'translateY(-10px)' }], { duration: 1100 });
+    }
+
     // ---------- ซื้อ ----------
     const QTY = [['1', '×1'], ['10', '×10'], ['next', 'ถึงโฉมใหม่'], ['max', 'สูงสุด']], QKEY = 'market:qty:v1';
     let qty = null; try { qty = localStorage.getItem(QKEY); } catch (e) { /* จำไม่ได้ */ }
@@ -177,7 +198,7 @@
         if (hooks.bought) hooks.bought(id, before, r.lv, fresh);
         return true;
     }
-    actions.buy = d => { const ok = buy(d.s, d.q || undefined, d.cell === undefined ? undefined : Number(d.cell)); pulse(); return ok; };
+    actions.buy = d => { const was = rates ? rates.total : 0, ok = buy(d.s, d.q || undefined, d.cell === undefined ? undefined : Number(d.cell)); pulse(); if (ok) gain(was); return ok; };
     actions.qty = d => { setQty(d.q); Snd.play('ui'); pulse(); };
     actions.qtyNext = () => { const i = QTY.findIndex(q => q[0] === qtyNow()); setQty(QTY[(i + 1) % QTY.length][0]); Snd.play('ui'); pulse(); };
     const qtyBar = () => `<div class="mk-seg" role="group" aria-label="จำนวนที่อัปเกรด">${QTY.map(q => `<button type="button" data-go="qty" data-q="${q[0]}" aria-pressed="${qtyNow() === q[0]}">${q[1]}</button>`).join('')}</div>`;
@@ -200,7 +221,7 @@
     function card() {
         const id = current(), S = St.S, st = D.STALLS[id], me = S.stalls[id], m = milestone(id), r = rates && rates.stalls[id];
         const spec = me && me.lv >= D.SPEC_LEVEL && !me.spec, full = !me && C.freeCell(S) < 0;
-        return `<button type="button" class="mk-pick" data-go="open" data-p="stall" data-s="${id}" data-key="p${id}" aria-label="ดู${st.name}">${A.stallPic(id, 52)}${me ? `<em>ระดับ ${me.lv}</em>` : ''}</button>
+        return `<button type="button" class="mk-pick" data-go="open" data-p="stall" data-s="${id}" data-key="p${id}" aria-label="ดู${st.name}">${A.stallPic(id, 58)}${me ? `<em>ระดับ ${me.lv}</em>` : ''}</button>
             <button type="button" class="mk-info" data-go="open" data-p="stall" data-s="${id}"><b>${st.name}</b>${me ? `<span class="mk-inc">${r ? '+' + fmt(r.inc) + '/วิ' : 'อยู่ในคลัง'}</span><u class="mk-bar"><i style="width:${Math.round(m.part * 100)}%"></i></u><small>${spec ? 'เลือกทางพิเศษ' : `อีก ${m.left} ${m.look ? 'โฉมใหม่' : 'รายได้'} ×2`}</small>` : `<span>${D.CATS[st.cat]}</span><small>${full ? 'ช่องเต็ม ขยายตลาดก่อน' : pickedCell >= 0 ? 'เปิดที่ช่องที่เลือก' : 'แผงใหม่ คนมาเพิ่ม'}</small>`}</button>
             ${me ? `<button type="button" class="mk-qty" data-go="qtyNext" aria-label="เปลี่ยนจำนวนที่อัปเกรด">${{ 1: '×1', 10: '×10', next: 'โฉม<br>ใหม่', max: 'สูง<br>สุด' }[qtyNow()]}</button>` : ''}${full ? '<button type="button" class="mk-buy" data-go="arrange"><b>ขยาย</b><span>ดูผัง</span></button>' : buyBtn(id, { cell: pickedCell })}`;
     }
@@ -226,13 +247,15 @@
         }
         void t;
     }
-    actions.goalbuy = d => { if (picked !== d.s) pick(d.s); const ok = buy(d.s, '1'); pulse(); return ok; };
+    actions.goalbuy = d => { if (picked !== d.s) pick(d.s); const was = rates ? rates.total : 0, ok = buy(d.s, '1'); pulse(); if (ok) gain(was); return ok; };
+    /** แตะลูกศรบนแผง = อัปเกรดไปถึงโฉมใหม่เลย */
+    function jump(id) { const was = rates ? rates.total : 0; pick(id); if (buy(id, 'next')) { pulse(); gain(was); } }
     function voice() {
         const S = St.S, t = St.gameNow(), e = C.energyInfo(S, t), c = C.comboNow(S, t), n = Math.floor(e.now), has = C.placedIds(S).length > 0, gold = S.buffs.find(b => b.k === 'gold' && b.until > t), hype = C.has(S, 'golden');
         const g = goal();
         return `<button type="button" class="mk-goal${g.hot ? ' mk-goal--hot' : ''}" ${g.go}>${g.pic}<span><b>${g.title}</b><small>${g.sub}</small>${g.part === undefined ? '' : `<u class="mk-bar"><i style="width:${Math.round(g.part * 100)}%"></i></u>`}</span></button>
-            ${hype ? `<button type="button" class="mk-round mk-gold${gold ? ' is-on' : S.hype >= C.HYPE_FULL ? ' is-ready' : ''}" data-go="gold" style="--p:${gold ? 100 : Math.round(S.hype / C.HYPE_FULL * 100)}" aria-label="นาทีทอง">${icon('golden', 30)}<small>${gold ? until(gold.until) : S.hype >= C.HYPE_FULL ? 'พร้อม!' : S.hype + '/' + C.HYPE_FULL}</small></button>` : ''}
-            <button type="button" class="mk-round mk-voice${n < 1 || !has ? ' is-off' : ''}" data-go="tap" data-hold="150" style="--p:${Math.round(e.now / e.max * 100)}" aria-label="เรียกลูกค้า แรงเหลือ ${n} จาก ${e.max}">${icon('voice', 34)}<small>${n < 1 ? 'อีก ' + Math.ceil((1 - e.now) * e.sec) + ' วิ' : n + '/' + e.max}</small>${c.n > 1 ? `<em>×${c.mul.toFixed(2).replace(/0$/, '')}</em>` : ''}</button>`;
+            ${hype ? `<button type="button" class="mk-round mk-gold${gold ? ' is-on' : S.hype >= C.HYPE_FULL ? ' is-ready' : ''}" data-go="gold" style="--p:${gold ? 100 : Math.round(S.hype / C.HYPE_FULL * 100)}" aria-label="นาทีทอง">${icon('golden', 34)}<small>${gold ? until(gold.until) : S.hype >= C.HYPE_FULL ? 'พร้อม!' : S.hype + '/' + C.HYPE_FULL}</small></button>` : ''}
+            <button type="button" class="mk-round mk-voice${n < 1 || !has ? ' is-off' : ''}" data-go="tap" data-hold="150" style="--p:${Math.round(e.now / e.max * 100)}" aria-label="เรียกลูกค้า แรงเหลือ ${n} จาก ${e.max}">${icon('voice', 42)}<small>${n < 1 ? 'อีก ' + Math.ceil((1 - e.now) * e.sec) + ' วิ' : n + '/' + e.max}</small>${c.n > 1 ? `<em>×${c.mul.toFixed(2).replace(/0$/, '')}</em>` : ''}</button>`;
     }
     let tapNews = 0;
     function shoutOut() {
@@ -253,7 +276,7 @@
         const S = St.S; if (!S || !A.m) return; const free = Object.keys(S.staff).filter(id => !S.staff[id].at).length, open = C.placedIds(S).filter(id => !Object.keys(S.staff).some(p => S.staff[p].at === id)).length;
         const cnt = { staff: Math.min(free, open), orders: S.orders.filter(o => o.done && !o.got).length, skills: C.has(S, 'skills') ? C.skillPoints(S) - C.spent(S) : 0, stalls: C.placedIds(S).filter(id => S.stalls[id].lv >= D.SPEC_LEVEL && !S.stalls[id].spec).length, arrange: 0 };
         const lock = { staff: !C.has(S, 'staff'), orders: !C.has(S, 'orders'), skills: !C.has(S, 'skills') }, at = now && { stall: 'stalls', assign: 'staff', race: 'orders' }[now.name] || now && now.name;
-        put($('mkNav'), TABS.map(x => `<button type="button" ${x[2] === 'arrange' ? 'data-go="arrange"' : `data-go="open" data-p="${x[2]}"`} class="${at === x[2] ? 'on' : ''}${lock[x[2]] ? ' mk-locked' : ''}"${at === x[2] ? ' aria-current="page"' : ''}><span>${icon(x[0], 28)}${lock[x[2]] ? `<i>${icon('lock', 16)}</i>` : badge(cnt[x[2]])}</span>${x[1]}</button>`).join(''));
+        put($('mkNav'), TABS.map(x => `<button type="button" ${x[2] === 'arrange' ? 'data-go="arrange"' : `data-go="open" data-p="${x[2]}"`} class="${at === x[2] ? 'on' : ''}${lock[x[2]] ? ' mk-locked' : ''}"${at === x[2] ? ' aria-current="page"' : ''}><span>${icon(x[0], 32)}${lock[x[2]] ? `<i>${icon('lock', 16)}</i>` : badge(cnt[x[2]])}</span>${x[1]}</button>`).join(''));
     }
     function dock() { if (!St.S || !A.m) return; put($('mkCard'), card()); put($('mkGoalRow'), voice()); nav(); }
     /** เพิ่งกดอะไรไป: อัปเดตทุกส่วนทันที */
@@ -261,5 +284,5 @@
     /** จอใหญ่: รายการแผงเปิดค้างไว้เหนือแท่น ไม่ต้องกดเข้าออก */
     function aside() { const el = $('mkAside'); if (!el.offsetParent || !St.S || now) return; put(el, `<div class="mk-head"><h2>แผงของเรา</h2></div><div class="mk-body">${panels.stalls.body({ aside: 1 })}</div>`); }
     const hooks = {};
-    window.MarketUI = { $, esc, fmt, icon, clock, dur, until, put, panel(name, def) { panels[name] = def; }, actions, open, close, refresh, snack, toast, svg, hooks, aside, stateEnd, unitText, hud, chips, place, dock, nav, pulse, quote, holdToast, buy, buyBtn, qtyBar, qtyNow, milestone, goal, pick, shoutOut, nextStall, FEATURE, reduced, sheetEl, setRates(r) { rates = r; }, get rates() { return rates; }, get current() { return St.S ? current() : null; }, get pickedCell() { return pickedCell; }, get now() { return now; } };
+    window.MarketUI = { $, esc, fmt, icon, clock, dur, until, put, panel(name, def) { panels[name] = def; }, actions, open, close, refresh, snack, toast, svg, hooks, aside, stateEnd, unitText, hud, chips, place, dock, nav, pulse, quote, holdToast, buy, fly, jump, buyBtn, qtyBar, qtyNow, milestone, goal, pick, shoutOut, nextStall, FEATURE, reduced, sheetEl, setRates(r) { rates = r; }, get rates() { return rates; }, get current() { return St.S ? current() : null; }, get pickedCell() { return pickedCell; }, get now() { return now; } };
 })();
