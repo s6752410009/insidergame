@@ -381,6 +381,10 @@
     .cn-card { aspect-ratio: 16 / 10; }
     .cn-back-word { font-size: 0.74rem; }
   }
+  /* หน้าต่างคอม/แท็บเล็ตที่ไม่เหลือขอบข้าง: เว้นช่องขวาให้ปุ่มแชทลอย เนื้อหาไม่ลอดใต้ปุ่ม */
+  @media (min-width: 641px) and (max-width: 1310px) {
+    .cn { padding-right: 66px; }
+  }
   /* มือถือแนวนอน: กระดานให้พอดีความสูงจอ แผงข้างไปขวา */
   @media (orientation: landscape) and (max-height: 520px) {
     .cn { --board-w: min(56vw, calc((100vh - 70px) * 1.62)); max-width: none; }

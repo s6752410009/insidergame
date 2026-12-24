@@ -990,6 +990,8 @@ html.st-active .chat-box { top: calc(60px + env(safe-area-inset-top, 0px)); bott
   .st-chip-cash { font-size: 0.98rem; }
   .st-dot { width: 20px; height: 20px; font-size: 12px; }
 }
+/* หน้าต่างคอม/แท็บเล็ตที่ไม่เหลือขอบข้าง: เว้นช่องขวาให้ปุ่มแชทลอย เนื้อหาไม่ลอดใต้ปุ่ม */
+@media (min-width: 641px) and (max-width: 999px) and (min-height: 621px) { .st { padding-right: 62px; } .st-top { padding-right: 0; } }
 /* จอกว้าง: grid 3 คอลัมน์ ผู้เล่น | กระดาน | แผงตา · กระดานย่อตามความสูงจอ ไม่มีอะไรลอยทับกระดาน */
 @media (min-width: 1000px) {
   html.st-active {

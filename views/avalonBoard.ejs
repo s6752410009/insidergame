@@ -339,6 +339,10 @@
   @keyframes avPulse { 0%, 100% { box-shadow: 0 0 0 0 oklch(0.85 0.12 85 / 0.5); } 50% { box-shadow: 0 0 0 6px oklch(0.85 0.12 85 / 0); } }
   button.av-seat.is-pickable { animation: avPulse 2s ease-in-out infinite; }
 
+  /* หน้าต่างคอม/แท็บเล็ตที่ไม่เหลือขอบข้าง: เว้นช่องขวาให้ปุ่มแชทลอย เนื้อหาไม่ลอดใต้ปุ่ม */
+  @media (min-width: 641px) and (max-width: 890px) {
+    .av { padding-right: 66px; }
+  }
   @media (min-width: 720px) {
     .av { padding-top: var(--sp-4); }
     .av-title { font-size: 1.4rem; }

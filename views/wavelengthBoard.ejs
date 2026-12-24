@@ -406,8 +406,12 @@
     .wl-pin { font-size: 0.78rem; max-width: 120px; }
   }
   /* แท็บเล็ต/มือถือแนวนอน: ปุ่มแชทลอยมุมขวาบนทับปุ่มเครื่องมือที่อยู่แถวเดียวกัน */
-  @media (min-width: 520px) and (max-width: 1000px) {
+  @media (min-width: 520px) and (max-width: 640px) {
     .wl-tools { margin-right: 104px; }
+  }
+  /* หน้าต่างคอม/แท็บเล็ตที่ไม่เหลือขอบข้าง: เว้นช่องขวาให้ปุ่มแชทลอย เนื้อหาไม่ลอดใต้ปุ่ม */
+  @media (min-width: 641px) and (max-width: 890px) {
+    .wl { padding-right: 66px; }
   }
   /* มือถือแนวนอน: จอเตี้ย หน้าปัดต้องพอดีช่องเหนือ dock */
   @media (orientation: landscape) and (max-height: 520px) {

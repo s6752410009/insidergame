@@ -129,7 +129,9 @@ header.app-header img { width:144px !important; max-width:100% !important; heigh
 header.app-header a:focus-visible { outline:2px solid #f5c86b; outline-offset:4px; }
 
 /* Secondary game controls use the same visible icon at every screen size. */
-button[data-control-icon] { position:relative; display:inline-flex; align-items:center; justify-content:center; flex:0 0 44px !important; width:44px !important; min-width:44px !important; min-height:44px !important; padding:8px !important; font-size:0 !important; gap:0 !important; }
+/* น้ำหนักศูนย์: ปุ่มที่ลอยอยู่มุมจอ (.chat-toggle = fixed) ต้องลอยต่อไปได้ ไม่หลุดไปต่อท้ายหน้า */
+:where(button[data-control-icon]) { position:relative; }
+button[data-control-icon] { display:inline-flex; align-items:center; justify-content:center; flex:0 0 44px !important; width:44px !important; min-width:44px !important; min-height:44px !important; padding:8px !important; font-size:0 !important; gap:0 !important; }
 button[data-control-icon]::before { content:'' !important; display:block; width:22px; height:22px; margin:0 !important; background:currentColor; -webkit-mask:var(--control-icon) center/contain no-repeat; mask:var(--control-icon) center/contain no-repeat; }
 button[data-control-icon]::after { content:none !important; }
 button[data-control-icon] > :not(.unread-dot):not(#slChatUnread) { display:none !important; }

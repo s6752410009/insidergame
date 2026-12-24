@@ -641,7 +641,10 @@
   .sf-role-open { display: none; }
   @media (min-width: 641px) { .sf-role-open { display: none !important; } }
   /* ปุ่มแชทอยู่ในแถบบน ไม่ลอยทับปุ่มยืนยัน */
-  .sf-top-meta .chat-toggle { position: relative !important; inset: auto !important; min-height: 44px; min-width: 44px; margin: 0; padding: 0 4px; box-shadow: none; }
+  /* คอม: หน้าเลื่อนได้ ปุ่มแชทจึงลอยมุมขวาล่างเหมือนเกมอื่น ขอบขวาเว้นไว้ให้ ไม่ทับปุ่มเล่น */
+  @media (min-width: 641px) { .sf-top-meta .chat-toggle { position: fixed !important; inset: auto 15px 24px auto !important; min-height: 44px; min-width: 44px; } }
+  @media (min-width: 641px) and (max-width: 1040px) { body.content { padding-right: 66px; } }
+  @media (max-width: 640px) { .sf-top-meta .chat-toggle { position: relative !important; inset: auto !important; min-height: 44px; min-width: 44px; margin: 0; padding: 0 4px; box-shadow: none; } }
 </style>
 
 <div id="connectionStatus" class="sf-connection">กำลัง reconnect...</div>
