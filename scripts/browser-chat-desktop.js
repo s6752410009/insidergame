@@ -36,6 +36,9 @@ function inspect() {
     }
     const q = btn.getBoundingClientRect(), out = { pos: getComputedStyle(btn).position, x: Math.round(q.left), y: Math.round(q.top), w: Math.round(q.width), h: Math.round(q.height), bad: [] };
     if (q.left < 0 || q.top < 0 || q.right > innerWidth + 1 || q.bottom > innerHeight + 1) out.bad.push('ตกขอบจอ');
+    // มีพิกัดแต่โดนกรอบแม่ตัด = มองไม่เห็นและกดไม่ได้
+    const front = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+    if (!out.bad.length && (!front || !btn.contains(front) && !front.closest('[class*="backdrop"], [class*="overlay"], [class*="reveal"], [class*="modal"], [class*="sheet"], [class*="splash"], .role-announce-banner, .swal2-container, dialog'))) out.bad.push('มองไม่เห็น โดน ' + (front ? front.tagName + '.' + front.className : 'ว่าง'));
     if (out.pos === 'fixed') {
         const old = btn.style.visibility; btn.style.visibility = 'hidden';
         const seen = new Set();
@@ -76,7 +79,7 @@ function inspect() {
                 // หน้าต่างแนะนำ/เปิดไพ่ที่เด้งตอนเริ่ม ไม่ใช่เรื่องที่วัด
                 await page.evaluate(() => { if (window.Swal) window.Swal.close(); scrollTo(0, 0); }); await delay(250);
                 const top = await page.evaluate(inspect); await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await delay(120);
-                const end = await page.evaluate(inspect); await page.screenshot({ path: path.join(artifacts, `${mode.id}-${w}.png`) });
+                const end = await page.evaluate(inspect); await delay(process.env.CHAT_SETTLE ? 1500 : 0); await page.screenshot({ path: path.join(artifacts, `${mode.id}-${w}.png`) });
                 const at = x => (x.inline ? 'แชทอยู่บนหน้า' : x.missing ? 'ไม่มีปุ่ม' : `${x.pos} ${x.x},${x.y} ${x.w}x${x.h}`);
                 const bad = new Set([].concat(top.missing ? ['ไม่มีปุ่มแชท'] : [], top.bad || [], (end.bad || []).map(x => 'เลื่อนลง: ' + x)));
                 rows.push(`${mode.id} ${w}x${h}: ${at(top)}${bad.size ? '  ✗ ' + [...bad].join(' · ') : ''}`); if (bad.size) problems.push(rows[rows.length - 1]);

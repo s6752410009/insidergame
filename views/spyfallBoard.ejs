@@ -642,8 +642,8 @@
   @media (min-width: 641px) { .sf-role-open { display: none !important; } }
   /* ปุ่มแชทอยู่ในแถบบน ไม่ลอยทับปุ่มยืนยัน */
   /* คอม: หน้าเลื่อนได้ ปุ่มแชทจึงลอยมุมขวาล่างเหมือนเกมอื่น ขอบขวาเว้นไว้ให้ ไม่ทับปุ่มเล่น */
-  @media (min-width: 641px) { .sf-top-meta .chat-toggle { position: fixed !important; inset: auto 15px 24px auto !important; min-height: 44px; min-width: 44px; } }
-  @media (min-width: 641px) and (max-width: 1040px) { body.content { padding-right: 66px; } }
+  @media (min-width: 641px) { .chat-toggle { position: fixed !important; inset: auto 15px 24px auto !important; min-height: 44px; min-width: 44px; } }
+  @media (min-width: 641px) and (max-width: 1050px) { .sf-page { padding-right: 68px; } }
   @media (max-width: 640px) { .sf-top-meta .chat-toggle { position: relative !important; inset: auto !important; min-height: 44px; min-width: 44px; margin: 0; padding: 0 4px; box-shadow: none; } }
 </style>
 
@@ -1377,7 +1377,10 @@ $(function() {
   }
   $('#sfRoleOpen').on('click', function() { setRoleSheet(!$('#sfMain').hasClass('role-open')); });
   $('#sfRoleClose, #sfRoleBackdrop').on('click', function() { setRoleSheet(false); });
-  $('#toggleChat').appendTo('.sf-top-meta');
+  // มือถือ: ปุ่มแชทเข้าแถบบน · คอม: ลอยมุมขวาล่าง (ต้องอยู่นอกกรอบเกม ไม่งั้นโดนกรอบตัดจนมองไม่เห็น)
+  const chatMq = window.matchMedia('(max-width: 640px)');
+  function placeChat() { if (chatMq.matches) $('#toggleChat').appendTo('.sf-top-meta'); else $('#toggleChat').insertAfter('#chatBox'); }
+  placeChat(); chatMq.addEventListener('change', placeChat);
 
   const SF_CUES = {
     gold: { sound: 'go', rank: 2 },
