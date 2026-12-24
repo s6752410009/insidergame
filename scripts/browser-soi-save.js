@@ -145,7 +145,7 @@ const CASES = {
     async yesterday() { // M4 + M5: กลับมาวันถัดไป บอกครั้งเดียว
         const page = await device(); await startDaily(page); await play(page, 900); await tap(page, '#soPause'); assert.match(await sheet(page, 'พักเกม'), /เล่นให้จบก่อน \d\d:\d\d น\./); await until(async () => (await state(page)).daily.savedTicks >= 900, 'จุดเก็บ');
         await tap(page, '[data-go="leave"]'); await modes(page); assert.match(await page.locator('.is-daily').textContent(), /เล่นให้จบก่อน/); await shot(page, 'deadline-hub'); await page.evaluate(() => localStorage.removeItem('soi:run:v1'));
-        pass(26 * 3600000); await reload(page); await sheet(page, 'รอบเมื่อวานหลุดกลางทาง'); await shot(page, 'yesterday'); await page.tap('.so-sheet [data-go="close"]'); await delay(500); await reload(page); await delay(1200); assert.equal(await page.locator('#soScrim').isVisible(), false, 'บอกครั้งเดียว');
+        pass((new Date().getHours() >= 21 ? 20 : 26) * 3600000); /* ต้องตกวันถัดไปเสมอ: หลัง 22:00 บวก 26 ชม. จะข้ามไปสองวัน */ await reload(page); await sheet(page, 'รอบเมื่อวานหลุดกลางทาง'); await shot(page, 'yesterday'); await page.tap('.so-sheet [data-go="close"]'); await delay(500); await reload(page); await delay(1200); assert.equal(await page.locator('#soScrim').isVisible(), false, 'บอกครั้งเดียว');
     },
     async 'late-resume'() { // M5: กลับมาเล่นต่อหลังเส้นตาย: บอกก่อนเล่น ไม่ใช่หลังเล่นจบ
         const page = await device(); await startDaily(page); await play(page, 900); await hide(page); await until(async () => (await state(page)).daily.savedTicks >= 900, 'จุดเก็บ'); const s = await saved(page); await page.evaluate(() => { window.SoiStore.saveRun = () => {}; }); await putSaved(page, { ...s, meta: { ...s.meta, sendBy: Date.now() - 1000 } });

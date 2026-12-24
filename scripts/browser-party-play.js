@@ -90,7 +90,7 @@ async function main() {
     }
     ok(await pages[1].locator('#ptInfo .pt-sheet-head #ptHowBtn').count() === 1, 'mobile: how-to button lives in the 📋 sheet head');
     ok(await pages[0].locator('.pt-tools #ptHowBtn').count() === 1, 'desktop: how-to stays in the top bar');
-    await checkHistory(pages[1], { button: '#ptHistBtn', label: 'party/question/360', assert: ok, minRows: 1, require: [/▶ รอบนี้/], forbid: [/เสียง/, /โดน/] });
+    await checkHistory(pages[1], { button: '#ptHistBtn', label: 'party/question/360', assert: ok, minRows: 1, require: [/▶ รอบนี้/], forbid: [/\d\s*เสียง/], forbidSel: ['.hs-hand:has(.hs-tag) .hs-row:not([data-kind="question"])'] });
     await pages[0].screenshot({ path: path.join(SHOTS, '02-question-desktop.png') });
     ok(await pages[1].locator('[data-vote]').count() === 3, 'mobile voter sees the 3 other players, not self');
     ok(await pages[1].getByRole('button', { name: 'ออกจากเกม' }).count() === 1, 'exit control present');

@@ -4025,6 +4025,17 @@ function finalizeAvalonGameIfNeeded(room) {
 
 // ==================== บอท (Coup / Werewolf) ====================
 // หน้าตาบอทชุดเดียวกับเกมอื่น (ชื่อ "บอท…" + เลขท้าย id กันชื่อซ้ำ) — รองรับโต๊ะใหญ่ถึง 20 ที่
+// เลขท้าย 3 หลักซ้ำกับบอทห้องอื่นได้ (ชื่อห้ามซ้ำทั้งเว็บ) ซ้ำเมื่อไรก็สุ่มเลขใหม่ ไม่ใช่เพิ่มบอทไม่ได้
+async function nameBot(botId, base) {
+    let tail = botId.slice(-3);
+    for (let tries = 0; ; tries += 1) {
+        try { return await playerManager.updatePlayerName(botId, `${base} ${tail}`); } catch (error) {
+            if (tries >= 20 || !/ถูกใช้แล้ว/.test(error.message)) throw error;
+            tail = uuidv4().slice(0, tries < 5 ? 3 : 6);
+        }
+    }
+}
+
 const PARTY_BOT_NAMES = ['บอทสมชาย', 'บอทสมหญิง', 'บอทสมศักดิ์', 'บอทวิชัย', 'บอทปราณี', 'บอทมานี', 'บอทชูใจ', 'บอทสายฝน', 'บอทแก้วตา', 'บอทก้องภพ',
     'บอทมะลิ', 'บอทเอกชัย', 'บอทจันทร์เพ็ญ', 'บอทธนา', 'บอทนภา', 'บอทปิติ', 'บอทวีระ', 'บอทอรุณ', 'บอทพิมพ์ใจ', 'บอทกล้า'];
 // อวาตาร์/สีต้องอยู่ในชุดที่ playerManager อนุญาต (AVAILABLE_AVATARS / AVAILABLE_COLORS) ไม่งั้นโดนปฏิเสธ
@@ -4109,7 +4120,7 @@ async function addPartyBotsToRoom(socket, data, { mode, seatCap: modeCap, inFlig
                 slot = (slot + 1) % PARTY_BOT_NAMES.length;
             }
             await playerManager.createOrGetPlayer(botId, { approved: true });
-            await playerManager.updatePlayerName(botId, `${PARTY_BOT_NAMES[slot]} ${botId.slice(-3)}`);
+            await nameBot(botId, PARTY_BOT_NAMES[slot]);
             await playerManager.updatePlayerColor(botId, PARTY_BOT_COLORS[slot % PARTY_BOT_COLORS.length]);
             await playerManager.updatePlayerAvatar(botId, PARTY_BOT_AVATARS[slot]);
             if (roomManager.isRoomGameInProgress(room) || room.gameStarting || room.players.length >= seatCap) break;
@@ -9995,7 +10006,7 @@ io.sockets.on('connection', function(socket) {
                     const botId = `bot_${uuidv4()}`;
                     const slot = room.players.length % botNames.length;
                     await playerManager.createOrGetPlayer(botId, { approved: true });
-                    await playerManager.updatePlayerName(botId, `${botNames[slot]} ${botId.slice(-3)}`);
+                    await nameBot(botId, botNames[slot]);
                     await playerManager.updatePlayerColor(botId, botColors[slot]);
                     await playerManager.updatePlayerAvatar(botId, botAvatars[slot]);
                     if (roomManager.isRoomGameInProgress(room) || room.players.length >= seatCap) break;
@@ -11245,7 +11256,7 @@ io.sockets.on('connection', function(socket) {
                     const botId = `bot_${uuidv4()}`;
                     const slot = room.players.length % botNames.length;
                     await playerManager.createOrGetPlayer(botId, { approved: true });
-                    await playerManager.updatePlayerName(botId, `${botNames[slot]} ${botId.slice(-3)}`);
+                    await nameBot(botId, botNames[slot]);
                     await playerManager.updatePlayerColor(botId, botColors[slot]);
                     await playerManager.updatePlayerAvatar(botId, botAvatars[slot]);
                     if (roomManager.isRoomGameInProgress(room) || room.players.length >= seatCap) break;
