@@ -165,7 +165,7 @@
                 const list = [['ทุกเกม', 'all'], ...modes.map((item) => [`${item.icon} ${item.name}`, item.mode])], key = JSON.stringify(list);
                 // รายการเดิมไม่ต้องสร้างใหม่ ไม่งั้นรายการที่กำลังเปิดเลือกอยู่ปิดไปเอง
                 if (select.dataset.list !== key) { select.dataset.list = key; select.replaceChildren(...list.map((item) => new Option(...item))); }
-                select.value = state.mode;
+                if (select.value !== state.mode) select.value = state.mode;
             }
             const chip = bar.querySelector('[data-plays-person]');
             chip.hidden = !state.player;
@@ -838,18 +838,19 @@
         const apply = (input, done) => {
             clearTimeout(typing);
             // พิมพ์ปี พ.ศ. ก็ได้
-            const day = input.value.replace(/^2[45]\d{2}/, (year) => year - 543);
-            if (!isDay(day)) return done ? showFilters() : undefined; // ยังพิมพ์ไม่ครบ
-            const bad = day < firstDay || day > today(), crossed = (input === from ? day : from.value) > (input === to ? day : to.value);
+            const asked = input.value.replace(/^2[45]\d{2}/, (year) => year - 543), now = today();
+            if (!isDay(asked)) return done ? showFilters() : undefined; // ยังพิมพ์ไม่ครบ
+            // วันที่ไม่มีบันทึก → ใช้วันใกล้สุดที่เลือกได้ แล้วบอกไว้จนกว่าจะเลือกใหม่
+            const day = asked < firstDay ? firstDay : asked > now ? now : asked, bad = day !== asked;
+            const crossed = (input === from ? day : from.value) > (input === to ? day : to.value);
             // พิมพ์ "1" ค้างไว้ก่อนพิมพ์ "5" ยังไม่ใช่วันที่ 1 — จะเตือนหรือขยับอีกช่องต้องรอให้พิมพ์จบแน่ๆ ก่อน
             if ((bad || crossed) && input === editing && !done) { typing = setTimeout(apply, 2000, input, true); return; }
-            problem.hidden = !bad;
-            if (bad) { problem.textContent = `เลือกได้ตั้งแต่ ${mediumDay(firstDay)} ถึงวันนี้`; return; }
             if (day !== input.value) input.value = day;
             if (crossed) (input === from ? to : from).value = day; // อีกช่องขยับตาม ช่วงจึงไม่มีทางกลับหัว
             const days = [from.value, to.value];
-            if (days.join() === [state.from, state.to].join()) return;
-            change(() => setRange(presetOf(...days), ...days));
+            if (days.join() !== [state.from, state.to].join()) change(() => setRange(presetOf(...days), ...days));
+            problem.hidden = !bad;
+            if (bad) problem.textContent = `เลือกได้ตั้งแต่ ${mediumDay(firstDay)} ถึงวันนี้`;
         };
         bar.addEventListener('keydown', (event) => {
             if (!event.target.matches('[data-date]')) return;

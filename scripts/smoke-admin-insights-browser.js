@@ -573,7 +573,20 @@ async function typedDates(page, today) {
     // ถึง ก่อน ตั้งแต่: กด Enter แล้วอีกช่องตามมาทันที
     await page.locator('#playsChartTitle').click(); // ออกจากช่องก่อน ไม่งั้นพิมพ์ต่อในช่องปี
     await ask(page, async () => { await other.focus(); await page.keyboard.type('11112026'); await page.keyboard.press('Enter'); }, { from: '2026-11-11', to: '2026-11-11' }, 'Enter settles it');
+    // วันที่ไม่มีบันทึก: ใช้วันใกล้สุดที่เลือกได้ และบอกไว้จนกว่าจะเลือกใหม่
+    const first = await box.getAttribute('min'), note = page.locator('#adminInsights [data-plays-date-error]');
+    const fill = async (input, digits) => { await page.locator('#playsChartTitle').click(); await input.focus(); await page.keyboard.type(digits, { delay: 40 }); await page.locator('#playsChartTitle').click(); };
+    for (const year of ['2026', '2569']) {
+        await ask(page, () => page.locator('#adminInsights [data-range="today"]').click(), { from: today, to: today }, 'before a refused date');
+        await ask(page, () => fill(box, '0101' + year), { from: first, to: today }, `a day before the first record, year ${year}`);
+        equal([await box.inputValue(), await note.isVisible()], [first, true], 'the first recorded day is used, and the page says why');
+        await ask(page, () => fill(other, '1212' + year), { from: first, to: '2026-12-12' }, `then the other end, year ${year}`);
+        equal([await box.inputValue(), await other.inputValue(), await note.isHidden()], [first, '2026-12-12', true], 'both ends hold, and the line goes away');
+    }
+    await ask(page, () => fill(other, '12122099'), { from: first, to: today }, 'a day in the future');
+    equal([await other.inputValue(), await note.isVisible()], [today, true], 'the future becomes today, and the page says why');
     await ask(page, () => page.locator('#adminInsights [data-range="today"]').click(), { from: today, to: today }, 'after typing');
+    assert(await note.isHidden(), 'choosing again clears the line');
 }
 // ตอนนี้: ห้องเยอะไม่ดันปุ่มเลือกวันหนี · เชื่อมต่อไม่ได้ต้องบอก ไม่ค้างชื่อเดิม
 const look = page => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));

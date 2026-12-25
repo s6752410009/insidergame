@@ -6,7 +6,7 @@ Files: `public/js/adminPlays.js` (page), `public/js/adminInsights.js` (only the 
 
 ## Choosing days
 
-- Presets **วันนี้ / เมื่อวาน / 7 วัน / 30 วัน / ทั้งหมด**, or any **ตั้งแต่–ถึง**. Both dates are included. A start after the end moves the end along; future dates become today. **‹ ›** moves by the length of the chosen range.
+- Presets **วันนี้ / เมื่อวาน / 7 วัน / 30 วัน / ทั้งหมด**, or any **ตั้งแต่–ถึง**. Both dates are included. A start after the end moves the end along; a date before the first record or in the future becomes the nearest day that can be chosen, and a line says so until the next choice. **‹ ›** moves by the length of the chosen range.
 - All days are **Asia/Bangkok** days, whatever the browser's time zone. A page left open past midnight moves **วันนี้** to the new day.
 - Typed dates are read after a short pause, so a half-typed year is never asked for. A half-typed day that would move the other end or raise the warning waits longer (typing 1, then 5, means 15); Enter or leaving the field settles it at once. While a field is being typed in, nothing on the page writes to it: setting even the same `min`, `max` or `value` again makes the browser forget the digits. A Buddhist year (2569) is accepted.
 - The address keeps the choice: `?range=today|yesterday|7|30|all` or `?from=YYYY-MM-DD&to=YYYY-MM-DD`, plus `mode` and `focusPlayer`. Older `period`, `days` and `month` links still open. `playerId` belongs to the browser identity flow and is never a filter here.
