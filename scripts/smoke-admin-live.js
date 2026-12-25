@@ -1,5 +1,6 @@
 'use strict';
 // แถบ "ตอนนี้" และ "ทีละรอบ" กับห้องที่เล่นจริง: เปิดห้อง → เริ่มเกม → หัวห้องสั่งจบ · เกมเดี่ยวนับจากหน้าที่เปิดอยู่
+// เกมที่ใช้ /m เปลี่ยนเกม (ทดสอบ) มีแถวให้ดูแต่ไม่เข้ายอด
 //   node scripts/smoke-admin-live.js   (เซิร์ฟเวอร์ชั่วคราว ข้อมูลชั่วคราว ไม่แตะของจริง)
 require('./isolateTestData');
 const assert = require('node:assert/strict');
@@ -88,6 +89,30 @@ async function client(query) {
     ok(ended.success, 'the host ends the game: ' + ended.error);
     const stopped = await until(async () => { const list = (await ask('/rounds', 'period=range&fresh=1')).rounds; return list[0]?.state === 'stopped' && list; }, 'the round is marked unfinished');
     same([stopped.length, stopped[0].result], [1, 'หัวห้องสั่งจบเกม'], 'still one line, now with the reason');
+
+    // เกมทดสอบในห้องเดียวกันสองเกมติด: เกมแรกเล่นจนจบ เกมที่สองหัวห้องสั่งจบ
+    const tester = await client(), mate = await client();
+    const lab = (await ack(tester.socket, 'createRoom', { playerId: tester.id, name: 'ห้องลองของ', gameMode: 'setthi', maxPlayers: 4 })).roomId;
+    ok((await ack(mate.socket, 'joinRoom', { roomId: lab, playerId: mate.id })).success, 'a second room for trying things out');
+    const sit = () => { for (const person of [tester, mate]) person.socket.emit('setRoom', { roomId: lab, playerId: person.id }); };
+    const playing = async () => (await ask('/live')).rooms.some(room => room.roomId === lab && room.status === 'playing');
+    const lines = async () => (await ask('/rounds', 'period=range&fresh=1')).rounds.filter(round => round.roomId === lab);
+    const before = (await ask('', 'period=range&fresh=1')).totals;
+    const games = [
+        ['startGameFromLobby', () => ack(tester.socket, 'setthi_end', {}), 'done'],
+        ['endgame_rematch', () => ack(tester.socket, 'endTableSession', { roomId: lab, playerId: tester.id }), 'stopped'],
+    ];
+    for (const [index, [begin, finish, state]] of games.entries()) {
+        sit();
+        ok((await ack(tester.socket, begin, { roomId: lab })).success, `test game ${index + 1} starts`);
+        sit();
+        await until(playing, `test game ${index + 1} is running`);
+        ok((await ack(tester.socket, 'setthi_debug_mint', { amount: 1000 })).success, 'the host uses /m to change the game');
+        ok((await finish()).success, `test game ${index + 1} ends`);
+        const shown = await until(async () => { const list = await lines(); return list.length === index + 1 && list[0].state === state && list; }, `test game ${index + 1} has its line`);
+        ok(shown.every(round => round.test), 'its line is marked as a test');
+        same((await ask('', 'period=range&fresh=1')).totals, before, `test game ${index + 1} (${state}) adds nobody and no round`);
+    }
     console.log(`Admin live strip: ${checks} checks passed`);
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
     sockets.forEach(socket => socket.disconnect());

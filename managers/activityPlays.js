@@ -7,23 +7,29 @@ const { DAILY_CHART_DAYS } = require('./activityReport');
 const DAY = 86400000,
     BKK = 7 * 3600000,
     HOUR = 3600000;
+const EARLY_HOURS = 0b111111; // เที่ยงคืนถึงหกโมงเช้า (ช่วงที่รอบของเมื่อคืนยังมาจบได้)
 const dayOf = (ms) => new Date(ms + BKK).toISOString().slice(0, 10);
 const startOfDay = (key) => Date.parse(key + 'T00:00:00+07:00');
 
-// solo_market_open: เกมเปิดร้านไม่มีเริ่ม/จบ จดแค่ครั้งแรกของวันที่กลับมาเปิด = แวะมาเล่น 1 ครั้ง
-const START = new Set(['game_start', 'solo_market_open']),
+// ตลาดนัดไม่มีเริ่ม/จบ มีแต่บรรทัดว่ากลับมาเปิดร้าน ย้ายทำเล แข่งจบ → นับเป็นแวะมาเล่นวันละ 1 ครั้ง
+const VISIT = ['solo_market_open', 'solo_market_move', 'solo_market_race'],
+    isVisit = (mode) => mode === 'solo_market';
+const START = new Set(['game_start', ...VISIT]),
     END = new Set(['game_end', 'round_end']),
     STOP = new Set(['game_abort', 'table_end']);
 const PLAY_EVENTS = [...START, ...END, ...STOP];
-// โต๊ะเดียวเล่นหลายตา: จดเริ่มครั้งเดียวแต่จดจบทุกตา จึงนับจากตาที่จบ
+// โต๊ะเดียวเล่นหลายตา: จดเริ่มครั้งเดียวแต่จดจบทุกตา จึงนับเฉพาะตาที่เล่นจบ
 const MANY_HANDS = new Set(['poker4', 'poker5', 'slave']);
 const manyHands = (mode) => MANY_HANDS.has(mode);
+const isHand = (entry) =>
+    MANY_HANDS.has(entry.gameMode) && END.has(entry.meta?.event);
 const isSolo = (mode) => String(mode || '').startsWith('solo_');
+const FORGET_AFTER = 6 * HOUR; // จบที่มาช้ากว่านี้ไม่ใช่ของรอบที่เปิดค้างไว้
 
 function roundsOf(mode, { starts = 0, ends = 0, events = 0 } = {}) {
-    if (MANY_HANDS.has(mode)) return Math.max(starts, ends);
-    // เกมเดี่ยวบางเกมจดเฉพาะตอนจบ ส่วนเกมเปิดร้านไม่มีเริ่ม/จบเลย
-    return starts || ends || (isSolo(mode) && events ? 1 : 0);
+    if (MANY_HANDS.has(mode)) return ends;
+    if (isVisit(mode)) return events ? 1 : 0;
+    return starts || ends; // เกมเดี่ยวบางเกมจดเฉพาะตอนจบ
 }
 
 // ป้ายเกมในบันทึกเป็น "🎯 Insider" — แยกรูปกับชื่อ
@@ -65,24 +71,47 @@ const isTail = (bucket) =>
     !MANY_HANDS.has(bucket.mode) &&
     !isSolo(bucket.mode) &&
     !bucket.counts.starts;
-// ใครเล่นในวันนั้นของเกมนั้น (ไม่นับคนที่แค่เข้าห้อง)
-function playersIn(bucket, query) {
-    if (isTail(bucket)) return [];
-    return bucket.people.filter(
-        (person) =>
-            (person.played || isSolo(bucket.mode)) &&
-            (!query.playerId || person.playerId === query.playerId),
-    );
+const placeOf = (day, mode) => day + ' ' + mode;
+/** buckets ต้องมีของวันก่อนวันแรกมาด้วย ไว้ดูว่าใครเล่นค้างข้ามเที่ยงคืน */
+function reader(buckets, { from, query }) {
+    const firstDay = dayOf(from),
+        places = new Map(
+            buckets.map((bucket) => [placeOf(bucket.day, bucket.mode), bucket]),
+        );
+    // เริ่มเมื่อคืนมาจบหลังเที่ยงคืน = เล่นของเมื่อวาน ไม่ใช่คนของวันนี้
+    const finishedLastNight = (bucket, person) => {
+        if (person.starts || !person.ends || MANY_HANDS.has(bucket.mode))
+            return false;
+        if (!(person.hourMask & EARLY_HOURS)) return false;
+        const then = places
+            .get(placeOf(dayOf(startOfDay(bucket.day) - DAY), bucket.mode))
+            ?.people.find((item) => item.playerId === person.playerId);
+        return Boolean(then) && then.starts - then.ends >= person.ends;
+    };
+    return {
+        days: buckets.filter((bucket) => bucket.mode && bucket.day >= firstDay),
+        // ใครเล่นในวันนั้นของเกมนั้น (ไม่นับคนที่แค่เข้าห้องหรือแวะร้านค้าในเกม)
+        players: (bucket) =>
+            isTail(bucket)
+                ? []
+                : bucket.people.filter(
+                      (person) =>
+                          (person.played || isVisit(bucket.mode)) &&
+                          (!query.playerId ||
+                              person.playerId === query.playerId) &&
+                          !finishedLastNight(bucket, person),
+                  ),
+    };
 }
 
+// เล่นคนเดียว = รอบของแต่ละคนบวกกัน · เล่นด้วยกัน = รอบของห้อง (คนสี่คนในรอบเดียวคือ 1 รอบ)
 function bucketRounds(bucket, players, query) {
-    const own = players.reduce(
+    if (!query.playerId && !isSolo(bucket.mode))
+        return isTail(bucket) ? 0 : roundsOf(bucket.mode, bucket.counts);
+    return players.reduce(
         (sum, person) => sum + roundsOf(bucket.mode, person),
         0,
     );
-    if (query.playerId || isTail(bucket)) return own;
-    const counted = roundsOf(bucket.mode, bucket.counts);
-    return isSolo(bucket.mode) ? Math.max(counted, own) : counted;
 }
 
 function summarizePlays(buckets, window) {
@@ -93,20 +122,22 @@ function summarizePlays(buckets, window) {
         modes = new Map(),
         days = new Set(),
         hours = Array.from({ length: 24 }, () => new Set());
-    const lastDay = dayOf(Math.max(window.from, window.to));
-    const span = Math.round((startOfDay(lastDay) - window.from) / DAY) + 1,
+    const lastDay = dayOf(Math.max(window.from, window.to)),
+        firstDay = startOfDay(dayOf(window.from)), // "ทั้งหมด" เริ่มที่เวลาของบันทึกแรก ไม่ใช่เที่ยงคืน
+        read = reader(buckets, window);
+    const span = Math.round((startOfDay(lastDay) - firstDay) / DAY) + 1,
         monthly = span > DAILY_CHART_DAYS;
     const keyOf = (day) => (monthly ? day.slice(0, 7) : day);
-    for (let at = window.from; dayOf(at) <= lastDay; at += DAY)
+    for (let at = firstDay; dayOf(at) <= lastDay; at += DAY)
         if (!points.has(keyOf(dayOf(at))))
             points.set(keyOf(dayOf(at)), {
                 rounds: 0,
                 people: new Set(),
                 games: new Map(),
             });
-    for (const bucket of buckets) {
-        if (!bucket.mode || window.to < window.from) continue;
-        const players = playersIn(bucket, query),
+    for (const bucket of read.days) {
+        if (window.to < window.from) continue;
+        const players = read.players(bucket),
             rounds = bucketRounds(bucket, players, query);
         if (!players.length && !rounds) continue;
         // ปุ่มเลือกเกมต้องเห็นทุกเกมของช่วงนั้นเสมอ แม้กำลังดูเกมเดียว
@@ -202,14 +233,19 @@ function summarizePlays(buckets, window) {
     };
 }
 
-// วันที่มีการเล่นจริงตามตัวกรอง ใหม่ → เก่า (หน้าถัดไปกระโดดข้ามวันว่างได้เลย)
-function playDays(buckets, query) {
-    const days = new Map();
-    for (const bucket of buckets) {
-        if (!bucket.mode) continue;
+// วันที่มีแถวให้ดูตามตัวกรอง ใหม่ → เก่า (หน้าถัดไปกระโดดข้ามวันว่างได้เลย)
+// รวมวันที่มีแต่โต๊ะที่เปิดแล้วเลิกก่อนจบตาแรก หรือมีแต่เกมทดสอบ: ยอดเป็น 0 แต่ยังมีแถว
+function playDays(buckets, window) {
+    const { query } = window,
+        read = reader(buckets, window),
+        days = new Map();
+    for (const bucket of read.days) {
         if (query.mode !== 'all' && query.mode !== bucket.mode) continue;
-        const rounds = bucketRounds(bucket, playersIn(bucket, query), query);
-        if (rounds) days.set(bucket.day, (days.get(bucket.day) || 0) + rounds);
+        const players = read.players(bucket),
+            rounds = bucketRounds(bucket, players, query),
+            tests = !query.playerId && bucket.counts.testStarts;
+        if (players.length || rounds || tests) // รอบเก่าบางรอบจดแต่ชื่อ ไม่มีรหัสคนเล่น
+            days.set(bucket.day, (days.get(bucket.day) || 0) + rounds);
     }
     return [...days]
         .map(([day, rounds]) => ({ day, rounds }))
@@ -238,10 +274,21 @@ function resultText(message) {
         .slice(0, 400);
 }
 
-const FORGET_AFTER = 6 * HOUR, // จบที่มาช้ากว่านี้ไม่ใช่ของรอบที่เปิดค้างไว้
-    SOLO_GAP = 30 * 60000; // เล่นเดี่ยวติดๆ กันรวมเป็นแถวเดียว
+const SOLO_GAP = 30 * 60000; // เล่นเดี่ยวติดๆ กันรวมเป็นแถวเดียว
 const markedTest = (entry) =>
     entry.meta?.debugUsed === true || entry.meta?.debug === true;
+const isPerson = (id) =>
+    typeof id === 'string' && id !== '' && !/^bot_/i.test(id);
+const peopleOf = ({ meta = {}, roomId }) =>
+    [
+        ...(Array.isArray(meta.participantIds) ? meta.participantIds : []),
+        ...(roomId ? [] : [meta.playerId, meta.actorId]),
+    ].filter(isPerson);
+// คนออกหมดแล้วบอทเล่นต่อกันเอง: ยอดรายวันไม่นับตานั้น (botOnly ใน activityReport)
+const botsOnly = (entry) =>
+    !peopleOf(entry).length &&
+    !(Number(entry.meta?.humans) > 0) &&
+    (entry.meta?.humans === 0 || Number(entry.meta?.bots) > 0);
 // isTest: ยอดรายวันรู้จักเกมทดสอบจากทุกบรรทัดของเกมนั้น ไม่ใช่แค่บรรทัดเริ่ม/จบ (ดู getRounds)
 function buildRounds(entries, isTest = markedTest) {
     const rounds = [],
@@ -249,6 +296,7 @@ function buildRounds(entries, isTest = markedTest) {
     const create = (entry, at) => {
         const round = {
             id: entry.id,
+            day: dayOf(at), // เป็นของวันที่เริ่ม
             mode: entry.gameMode || '',
             label: entry.gameModeLabel || entry.gameMode || '',
             roomId: entry.roomId || null,
@@ -257,7 +305,8 @@ function buildRounds(entries, isTest = markedTest) {
             endAt: null,
             lastAt: at,
             starts: 0,
-            hands: 0,
+            hands: 0, // จบแล้วกี่ครั้ง
+            counted: 0, // เฉพาะที่มีคนเล่นอยู่
             stopped: false,
             continues: false, // เล่นต่อข้ามเที่ยงคืน (แถวของวันถัดไป)
             carried: false, // ต่อมาจากเมื่อคืน
@@ -272,22 +321,15 @@ function buildRounds(entries, isTest = markedTest) {
         return round;
     };
     const join = (round, entry) => {
-        const meta = entry.meta || {},
-            ids = [
-                ...(Array.isArray(meta.participantIds)
-                    ? meta.participantIds
-                    : []),
-                ...(entry.roomId ? [] : [meta.playerId, meta.actorId]),
-            ];
-        for (const id of ids)
-            if (typeof id === 'string' && id && !/^bot_/i.test(id))
-                round.people.set(
-                    id,
-                    meta.participantNames?.[id] ||
-                        round.people.get(id) ||
-                        (id === meta.playerId ? meta.playerName : '') ||
-                        '',
-                );
+        const meta = entry.meta || {};
+        for (const id of peopleOf(entry))
+            round.people.set(
+                id,
+                meta.participantNames?.[id] ||
+                    round.people.get(id) ||
+                    (id === meta.playerId ? meta.playerName : '') ||
+                    '',
+            );
         if (typeof meta.players === 'string' && meta.players)
             round.recorded = meta.players;
         if (Number(meta.humans) > round.humans)
@@ -305,11 +347,17 @@ function buildRounds(entries, isTest = markedTest) {
             entry.gameMode || '',
         ]);
         let round = open.get(key);
-        // เกมที่เริ่มแล้วยังไม่จบรอได้หลายชั่วโมง · เกมเดี่ยวที่จบไปแล้ว เว้นนานถือว่ากลับมาใหม่
-        const ending = END.has(event) && round?.starts > round?.hands;
+        // เกมที่เริ่มแล้วยังไม่จบรอได้หลายชั่วโมง · เกมเดี่ยวที่จบไปแล้ว เว้นนานหรือขึ้นวันใหม่ถือว่ากลับมาใหม่
+        const ending = END.has(event) && round?.starts > round?.hands,
+            gap = isVisit(entry.gameMode)
+                ? DAY
+                : solo && !ending
+                  ? SOLO_GAP
+                  : FORGET_AFTER;
         if (
             round &&
-            at - round.lastAt > (solo && !ending ? SOLO_GAP : FORGET_AFTER)
+            (at - round.lastAt > gap ||
+                (solo && !ending && round.day !== dayOf(at)))
         )
             round = null;
         if (START.has(event)) {
@@ -322,11 +370,12 @@ function buildRounds(entries, isTest = markedTest) {
                 round &&
                 !round.stopped &&
                 MANY_HANDS.has(round.mode) &&
-                dayOf(round.lastAt) !== dayOf(at);
+                round.day !== dayOf(at);
             if (newDay) round.continues = true;
             if (!round || round.stopped || newDay) round = create(entry, at);
             if (newDay) round.carried = true;
             round.hands++;
+            if (!botsOnly(entry)) round.counted++;
             round.endAt = at;
             round.result = resultText(entry.message);
         } else if (STOP.has(event)) {
@@ -351,11 +400,13 @@ function buildRounds(entries, isTest = markedTest) {
         ...round,
         at: round.startAt || round.endAt,
         // นับแบบเดียวกับยอดรายวัน (roundsOf) ผลรวมของแถวจึงเท่ากับตัวเลขด้านบน
-        rounds: isSolo(round.mode)
-            ? Math.max(round.starts, round.hands)
-            : MANY_HANDS.has(round.mode)
-              ? Math.max(1, round.hands)
-              : 1,
+        rounds: isVisit(round.mode)
+            ? 1
+            : isSolo(round.mode)
+              ? Math.max(round.starts, round.hands)
+              : MANY_HANDS.has(round.mode)
+                ? round.counted
+                : 1,
         state:
             round.hands || round.continues
                 ? 'done'
@@ -370,13 +421,14 @@ function buildRounds(entries, isTest = markedTest) {
 
 module.exports = {
     PLAY_EVENTS,
-    STOP_EVENTS: [...STOP],
+    FORGET_AFTER,
     DAY,
     HOUR,
     dayOf,
     startOfDay,
     isSolo,
     manyHands,
+    isHand,
     roundsOf,
     splitLabel,
     summarizePlays,

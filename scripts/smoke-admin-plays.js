@@ -25,8 +25,11 @@ const LABEL = {
     insider: '🎯 Insider',
     undercover: '🫥 คำใครไม่เหมือน',
     poker5: '♠ ไพ่ 5 ใบ',
+    setthi: '🏙️ เศรษฐี',
     solo_memory: '🧠 จับคู่การ์ดความจำ',
     solo_market: '🏪 ตลาดนัด',
+    solo_wordle: '🧩 ทายคำ',
+    solo_traffic: '🚦 จราจร',
 };
 const entry = (at, mode, event, meta = {}, extra = {}) => ({
     id: 'e' + String(++serial).padStart(5, '0'),
@@ -121,7 +124,8 @@ async function filterCases(name = 'database', connect = async (rows) => createTe
         error: [{ kind: 'error' }, 2],
         detail: [{ kind: 'detail' }, 1],
         'one person': [{ playerId: 'a' }, 3],
-        'one person or a stopped game': [{ playerId: 'b', orEvents: plays.STOP_EVENTS }, 3],
+        'one room': [{ rooms: ['room-insider'], events: plays.PLAY_EVENTS }, 4],
+        'no such room': [{ rooms: ['room-coup'] }, 0],
         'text is literal, never a pattern': [{ search: '(A+b)*' }, 1],
         'pattern characters match nothing': [{ search: '.*' }, 0],
         'name through known ids': [{ search: 'zzz', ids: ['b'] }, 2],
@@ -154,7 +158,9 @@ function pureCases() {
     same(plays.roundsOf('insider', { starts: 5, ends: 4 }), 5, 'a started game counts once');
     same(plays.roundsOf('poker5', { starts: 1, ends: 12 }), 12, 'one table counts every hand');
     same(plays.roundsOf('solo_memory', { ends: 3 }), 3, 'solo games without a start line count their ends');
+    same(plays.roundsOf('poker5', { starts: 1 }), 0, 'a table without a finished hand has no round yet');
     same(plays.roundsOf('solo_market', { events: 9 }), 1, 'a visit to the idle game counts once a day');
+    same(plays.roundsOf('solo_traffic', { events: 9 }), 0, 'shopping inside a solo game is not playing');
     same(plays.roundsOf('insider', { events: 9 }), 0, 'joining a room is not playing');
     // จับคู่เริ่ม/จบ
     const rounds = plays.buildRounds(history.slice().sort((a, b) => a.timestamp.localeCompare(b.timestamp)));
@@ -190,7 +196,7 @@ function pureCases() {
         end('2026-12-26 00:15:00', 'poker5', ['nun', 'mark'], 'nun ชนะมือที่ 2', { resultId: 'm2' }),
     ]);
     same(lateTable.map((round) => [plays.dayOf(round.at), round.rounds, round.state, round.carried]), [
-        ['2026-12-25', 1, 'done', false], ['2026-12-26', 2, 'done', true],
+        ['2026-12-25', 0, 'done', false], ['2026-12-26', 2, 'done', true],
     ], 'a table opened just before midnight is not called unfinished');
     const puzzle = (rows) => plays.buildRounds(rows.map(([at, event]) => entry(at, 'solo_memory', event, { playerId: 'nun' }))).map((round) => [round.rounds, round.state]);
     same(puzzle([['2026-12-26 10:00:00', 'game_start'], ['2026-12-26 10:50:00', 'game_end']]), [[1, 'done']], 'a slow solo game is one round, not two');
@@ -285,6 +291,122 @@ async function archiveCases(name, make) {
     same((await feed({ playerId: 'nun' })).activity.total, 8, `${name}: feed by person`);
 }
 
+// เรื่องที่เคยทำให้ยอดกับรายการไม่ตรงกัน — เรื่องละวัน ห่างกันหลายวัน จึงถามทีละเรื่องได้
+const solo = (at, mode, event, playerId) => entry(at, mode, event, { playerId });
+const stop = (at, mode, message) =>
+    entry(at, mode, 'game_abort', {}, { message: `${LABEL[mode]} ${message}` });
+const edges = [
+    solo('2026-11-01 10:00:00', 'solo_traffic', 'solo_traffic_buy', 'fah'),
+    // เปิดโต๊ะไพ่แล้วเลิกก่อนจบตาแรก
+    start('2026-11-03 20:00:00', 'poker5', ['nun', 'mark']),
+    stop('2026-11-03 20:01:00', 'poker5', 'หัวห้องจบโต๊ะ ระหว่างเกม (จบกลางคัน)'),
+    // จบหลังเที่ยงคืน แล้ววันนั้นมีคนอื่นเล่นเกมเดียวกัน
+    start('2026-11-05 23:55:00', 'insider', ['fah', 'mark']),
+    end('2026-11-06 00:10:00', 'insider', ['fah', 'mark'], 'หมดเวลา ทุกคนแพ้'),
+    start('2026-11-06 20:00:00', 'insider', ['oat', 'nun']),
+    end('2026-11-06 20:10:00', 'insider', ['oat', 'nun'], 'คนทายชนะ!'),
+    // เกมเดี่ยวคร่อมเที่ยงคืน แล้ววันใหม่ไม่ได้เล่นอีก
+    solo('2026-11-08 23:55:00', 'solo_wordle', 'game_start', 'fah'),
+    solo('2026-11-09 00:05:00', 'solo_wordle', 'game_end', 'fah'),
+    // โอ๊ตออกก่อนจบ · รอบถัดมาหัวห้องสั่งเลิก (บรรทัดนั้นไม่บอกว่าใครอยู่)
+    start('2026-11-11 20:00:00', 'undercover', ['fah', 'mark', 'oat']),
+    end('2026-11-11 20:20:00', 'undercover', ['fah', 'mark'], 'คนส่วนใหญ่ชนะ!'),
+    start('2026-11-11 20:30:00', 'undercover', ['fah', 'mark', 'oat']),
+    stop('2026-11-11 20:35:00', 'undercover', 'หัวห้องจบโต๊ะ ระหว่างเกม (จบกลางคัน)'),
+    // เกมเดียวยาวห้าชั่วโมง
+    start('2026-11-13 22:00:00', 'setthi', ['fah', 'mark']),
+    end('2026-11-14 03:20:00', 'setthi', ['fah', 'mark'], 'fah ชนะ'),
+    // ทั้งวันมีแต่เกมทดสอบ
+    start('2026-11-16 20:00:00', 'insider', ['fah'], { debugUsed: true }),
+    // ไม่มีบันทึกตอนจบ แล้วห้องเดิมกำลังเล่นเกมเดิมอยู่ตอนนี้
+    start('2026-11-18 20:00:00', 'insider', ['fah', 'mark']),
+    // มาร์คลุกหลังตาแรก · สองตาสุดท้ายเหลือแต่บอท
+    start('2026-11-20 20:00:00', 'poker5', ['nun', 'mark']),
+    end('2026-11-20 20:05:00', 'poker5', ['nun', 'mark'], 'nun ชนะมือที่ 1'),
+    end('2026-11-20 20:10:00', 'poker5', ['nun'], 'nun ชนะมือที่ 2'),
+    end('2026-11-20 20:15:00', 'poker5', [], 'บอทชนะมือที่ 3', { bots: 2 }),
+    end('2026-11-20 20:20:00', 'poker5', [], 'บอทชนะมือที่ 4', { bots: 2 }),
+    // เปิดร้านค้างไว้ข้ามคืน: วันใหม่มีแต่บรรทัดย้ายทำเลกับแข่งจบ
+    solo('2026-11-22 23:50:00', 'solo_market', 'solo_market_open', 'oat'),
+    solo('2026-11-23 00:20:00', 'solo_market', 'solo_market_move', 'oat'),
+    solo('2026-11-23 09:20:00', 'solo_market', 'solo_market_race', 'oat'),
+    // รอบเก่าที่จดแค่จำนวนคน ไม่มีรหัสว่าใครเล่น และเป็นรอบเดียวของวัน
+    entry('2026-11-25 20:00:00', 'coup', 'game_start', { playerCount: 5 }),
+];
+async function edgeCases(name, open) {
+    const { archive, spans } = await open(edges);
+    const context = { players: PLAYERS, liveRooms: new Map([['room-insider', 'insider']]) };
+    const on = async (from, to = from, extra = {}) => {
+        const raw = { period: 'range', from, to, ...extra },
+            { totals, people } = await archive.getPlays(raw, context),
+            { rounds } = await archive.getRounds(raw, context);
+        return { totals: [totals.people, totals.rounds], people, rounds, lines: rounds.map((round) => [round.day.slice(5), round.state, round.rounds]) };
+    };
+    const day = async (...args) => { const { totals, lines } = await on(...args); return { totals, lines }; };
+    same(await day('2026-11-01'), { totals: [0, 0], lines: [] }, `${name}: buying something in a solo game is not a round`);
+    same(await day('2026-11-03'), { totals: [2, 0], lines: [['11-03', 'stopped', 0]] }, `${name}: a table closed before its first hand ended has no round, but still has its line`);
+    same(await day('2026-11-06'), { totals: [2, 1], lines: [['11-06', 'done', 1]] }, `${name}: finishing last night's game is not playing today`);
+    same(await day('2026-11-05', '2026-11-06'), { totals: [4, 2], lines: [['11-06', 'done', 1], ['11-05', 'done', 1]] }, `${name}: both days together keep everyone`);
+    same(await day('2026-11-08'), { totals: [1, 1], lines: [['11-08', 'done', 1]] }, `${name}: a solo game belongs to the day it began`);
+    same(await day('2026-11-09'), { totals: [0, 0], lines: [] }, `${name}: and is not counted again the next day`);
+    same(await day('2026-11-13', '2026-11-14'), { totals: [2, 1], lines: [['11-13', 'done', 1]] }, `${name}: a five-hour game is one line`);
+    same(await day('2026-11-14'), { totals: [0, 0], lines: [] }, `${name}: its end adds nothing to the next day`);
+    const tests = await on('2026-11-16');
+    same([tests.totals, tests.rounds.map((round) => round.test)], [[0, 0], [true]], `${name}: a day with nothing but a test game still shows its line`);
+    same(await day('2026-11-18'), { totals: [2, 1], lines: [['11-18', 'open', 1]] }, `${name}: an old round is not "playing" because its room plays again today`);
+    same(await day('2026-11-20'), { totals: [2, 2], lines: [['11-20', 'done', 2]] }, `${name}: hands played only by bots are not counted`);
+    same(await day('2026-11-20', '2026-11-20', { playerId: 'mark' }), { totals: [1, 1], lines: [['11-20', 'done', 1]] }, `${name}: one person is credited with the hands they sat in`);
+    same(await day('2026-11-23'), { totals: [1, 1], lines: [['11-23', 'open', 1]] }, `${name}: a shop left open overnight is one visit a day`);
+    same(await day('2026-11-25'), { totals: [0, 1], lines: [['11-25', 'open', 1]] }, `${name}: a round without player ids is still a round with a line`);
+    const mine = await on('2026-11-11', '2026-11-11', { playerId: 'oat' });
+    same(mine.rounds.map((round) => [round.state, round.result]), [['stopped', 'หัวห้องสั่งจบเกม'], ['done', 'คนส่วนใหญ่ชนะ!']], `${name}: someone who left early still sees how the round ended`);
+    // ยอดด้านบน = ผลรวมของแถว ไม่ว่าจะดูทุกคนหรือทีละคน
+    for (const playerId of ['', 'fah', 'mark', 'oat', 'nun']) {
+        const all = [], people = new Set();
+        let before = '';
+        do {
+            const page = await archive.getRounds({ period: 'all', playerId, before }, context);
+            all.push(...page.rounds.filter((round) => !round.test));
+            before = page.next;
+        } while (before);
+        all.forEach((round) => round.players.forEach((id) => people.add(id)));
+        const { totals } = await archive.getPlays({ period: 'all', playerId }, context);
+        same([playerId ? people.has(playerId) : people.size, all.reduce((sum, round) => sum + round.rounds, 0)], [playerId ? true : totals.people, totals.rounds], `${name}: lines and totals agree for ${playerId || 'everyone'}`);
+    }
+    // ถามเฉพาะวันที่มีการเล่น ไม่ลากช่วงว่างระหว่างวันออกมาด้วย
+    if (spans) {
+        spans.length = 0;
+        await archive.getRounds({ period: 'all', playerId: 'nun' }, context);
+        ok(spans.length > 2 && spans.every((hours) => hours <= 60), `${name}: distant days are read one by one (${spans})`);
+    }
+    // "ทั้งหมด" เริ่มที่เวลาของบันทึกแรก แต่ต้องนับเป็นวันเต็ม
+    const all = await archive.getPlays({ period: 'all' }, context);
+    same([all.range.days, all.points.length], [56, 56], `${name}: all time counts whole days`);
+}
+
+// ยอดที่บวกไม่สำเร็จต้องไม่ดูเหมือนยอดปัจจุบัน · เซิร์ฟเวอร์สองตัวที่ซ้อนกันตอน deploy ต้องเห็นของกันและกัน
+async function neverStale() {
+    const make = (root, daily) => createActivityArchive({ useDatabase: true, model: root, dailyModel: daily, now: () => now, dailyRefreshMs: 60000 });
+    const root = createTestModel(), daily = createTestModel(), archive = make(root, daily);
+    await importInto(archive);
+    const count = async (from, raw) => (await from.getPlays({ period: 'range', ...raw }, {})).totals.rounds;
+    const before = await count(archive);
+    const replace = daily.replaceOne;
+    daily.replaceOne = async () => { throw new Error('refused'); };
+    archive.add(start('2026-12-26 21:25:00', 'insider', ['fah', 'mark']));
+    await assert.rejects(count(archive, { fresh: '1' }), /refused/);
+    await assert.rejects(count(archive), /refused/, 'an old total is not passed off as the current one');
+    await assert.rejects(archive.getRounds({ period: 'range' }, {}), /refused/);
+    checks += 3;
+    daily.replaceOne = replace;
+    same(await count(archive), before + 1, 'and the page recovers by itself');
+    const next = make(root, daily);
+    await importInto(next);
+    same(await count(next), before + 1, 'the new server starts with the same total');
+    archive.add(start('2026-12-26 21:26:00', 'undercover', ['oat', 'nun']));
+    same([await count(archive, { fresh: '1' }), await count(next, { fresh: '1' })], [before + 2, before + 2], 'pressing refresh also picks up what the old server just counted');
+}
+
 // หน้าแอดมินต้องตอบได้ทันที แม้มีงานช้าค้างอยู่ก่อนหน้า
 async function neverQueued() {
     const root = createTestModel(),
@@ -324,9 +446,9 @@ async function neverQueued() {
     same((await again.getPlays({ period: 'range' }, {})).totals.people, 4, 'totals are ready right after a restart');
 }
 
-const importInto = async (archive) => {
+const importInto = async (archive, rows = history) => {
     await archive.init();
-    await archive.importLogs({ async *exportEntries() { yield* history; } });
+    await archive.importLogs({ async *exportEntries() { yield* rows; } });
 };
 async function runAll() {
     pureCases();
@@ -343,6 +465,16 @@ async function runAll() {
         await importInto(archive);
         return { archive, scans: () => opened };
     });
+    await edgeCases('database', async (rows) => {
+        const model = createTestModel(), find = model.find, spans = [];
+        model.find = (filter, ...rest) => {
+            if (filter?.at?.$gte) spans.push((filter.at.$lte - filter.at.$gte) / 36e5);
+            return find(filter, ...rest);
+        };
+        const archive = createActivityArchive({ useDatabase: true, model, dailyModel: createTestModel(), now: () => now, dailyRefreshMs: 0 });
+        await importInto(archive, rows);
+        return { archive, spans };
+    });
     const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'admin-plays-'));
     try {
@@ -351,13 +483,19 @@ async function runAll() {
             await importInto(archive);
             return { archive, scans: () => 0 };
         });
+        await edgeCases('file', async (rows) => {
+            const archive = createActivityArchive({ useDatabase: false, file: path.join(dir, 'edges.ndjson'), now: () => now, dailyRefreshMs: 0 });
+            await importInto(archive, rows);
+            return { archive };
+        });
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }
     await neverQueued();
+    await neverStale();
 }
 
-module.exports = { filterCases, archiveCases, importInto, now, checked: () => checks };
+module.exports = { filterCases, archiveCases, edgeCases, importInto, now, checked: () => checks };
 if (require.main === module)
     runAll()
         .then(() => console.log(`Admin plays: ${checks} checks passed`))

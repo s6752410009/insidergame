@@ -8,6 +8,7 @@ body:has(.admin-container) > .container-fluid {
     padding-inline: 0;
     margin-bottom: 0;
     min-height: 100vh;
+    overflow: clip; /* hidden ทำให้หัวข้อวันที่ (position: sticky) ไม่ติดขอบบน */
 }
 body:has(.admin-container) header.app-header { display: none !important; }
 body:has(.admin-container) .app-header,

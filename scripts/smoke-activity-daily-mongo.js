@@ -97,6 +97,19 @@ const timer = setTimeout(() => {
         await played.importInto(archive);
         return { archive, scans: () => scans };
     });
+    await clear();
+    await played.edgeCases('MongoDB', async (rows) => {
+        const archive =
+            require('../managers/activityArchive').createActivityArchive({
+                useDatabase: true,
+                model: root,
+                dailyModel: daily,
+                now: () => played.now,
+                dailyRefreshMs: 0,
+            });
+        await played.importInto(archive, rows);
+        return { archive };
+    });
     // ตัวช่วยของ "ทีละรอบ" ต้องสร้างได้จริง และฐานข้อมูลต้องเลือกใช้ index
     for (let i = 0; i < 50; i++) {
         if ((await root.collection.indexExists('plays_at').catch(() => false)))

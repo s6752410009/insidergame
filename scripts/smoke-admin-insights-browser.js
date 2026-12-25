@@ -289,9 +289,13 @@ async function layout(page, tag) {
             if (!rect.width || !rect.height || element.closest('[data-plays-gamechips]')) return;
             if (rect.left < -1 || rect.right > innerWidth + 1) issues.push('cut off: ' + (element.id || element.className || element.textContent.slice(0, 30)));
         });
-        document.querySelectorAll('.insights .plays-chips button, .insights .plays-dates input, .insights [data-step], .insights .plays-game-head, .insights .plays-person').forEach(element => {
+        document.querySelectorAll('.plays-pick button, .insights :is(.plays-dates input, .insights-button, .plays-game-head, .plays-game-chip, .plays-person, .plays-round-head), .insights .plays-link:not(.plays-totals *)').forEach(element => {
             const rect = element.getBoundingClientRect();
-            if (rect.width && rect.height && rect.height < 36) issues.push('too small to press: ' + element.textContent.trim().slice(0, 20) + ' ' + Math.round(rect.height));
+            if (rect.width && rect.height && rect.height < 43.5) issues.push('too small to press: ' + element.textContent.trim().slice(0, 20) + ' ' + Math.round(rect.height));
+        });
+        document.querySelectorAll('.plays-totals strong').forEach(element => {
+            const card = element.closest('dl > div').getBoundingClientRect(), rect = element.getBoundingClientRect();
+            if (rect.width && rect.right > card.right - 6) issues.push('number leaves its card: ' + element.textContent);
         });
         const bars = [...document.querySelectorAll('[data-plays="chart"] .plays-bar')].map(bar => bar.getBoundingClientRect()).filter(bar => bar.width);
         if (bars.length && !bars.some(bar => bar.height > 40)) issues.push('no visible bar');
@@ -433,6 +437,7 @@ async function fullChecks(page, base, artifacts) {
     // กดแท่ง = เข้าไปดูวันนั้น แล้วกลับได้
     const day = await ask(page, () => column(1).click(), { from: D9, to: D9 }, 'press a bar');
     equal([day.unit, day.hours[20].people, addressOf(page)], ['hour', 14, { from: D9, to: D9 }], 'one day is shown by the hour');
+    equal(await page.locator('#playsChartTitle').innerText(), 'คนเข้ามาเล่นช่วงกี่โมง', 'the heading says what the hours mean');
     assert(await page.locator('[data-plays-back]').isVisible(), 'there is a way back');
     await ask(page, () => page.locator('[data-plays-back]').click(), { from: D10, to: D9 }, 'back from one day');
 
@@ -467,7 +472,9 @@ async function fullChecks(page, base, artifacts) {
     const lines = page.locator('[data-plays-rounds] .plays-round');
     await page.waitForFunction(() => document.querySelector('[data-plays-rounds]')?.getAttribute('aria-busy') === 'false' && document.querySelectorAll('.plays-round').length === 3);
     equal(await lines.locator('.plays-round-game b').allTextContents(), ['คำใครไม่เหมือน', 'Coup', 'Insider'], 'one line per round, newest first');
-    equal(await lines.locator('.plays-round-time b').allTextContents(), ['20:00', '21:00', '20:00'], 'each line starts with the time it began');
+    equal(await lines.locator('.plays-round-time b').allTextContents(), ['20:00–20:20', '21:00–21:03', '20:00–20:12'], 'each line says from when to when');
+    equal(await lines.locator('.plays-round-time small').allTextContents(), ['20 นาที', '3 นาที', '12 นาที'], 'and how long that was');
+    equal(await lines.locator('.plays-head b').allTextContents(), ['14 คน', '1 คน + บอท 1', '2 คน'], 'each line says how many people played');
     equal(await lines.locator('.plays-state').allTextContents(), ['เล่นไม่จบ'], 'only the unfinished game is marked');
     assert((await lines.nth(1).innerText()).includes('หัวห้องสั่งจบเกม') && (await lines.nth(2).innerText()).includes('คนทายชนะ!'), 'each line says how it ended');
     await lines.nth(0).locator('.plays-round-head').click();
@@ -496,9 +503,61 @@ async function fullChecks(page, base, artifacts) {
     answer = { success: false, starting: true, error: 'x' };
     await page.route(broken, route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify(answer) }));
     await page.locator('#adminInsights [data-range="today"]').click();
-    await page.waitForFunction(() => /เพิ่งเปิด/.test(document.querySelector('[data-plays="status"]').textContent));
-    assert(await problem.isHidden(), 'a server that just started is not an error');
+    const starting = page.locator('#adminInsights [data-plays-waiting]');
+    await starting.waitFor({ state: 'visible' });
+    assert(/เพิ่งเปิด/.test(await starting.innerText()) && await problem.isHidden(), 'a server that just started is not an error');
     await ask(page, () => page.unroute(broken), { from: today }, 'the page retries by itself');
+    assert(await starting.isHidden(), 'the notice leaves when the numbers arrive');
+    await typedDates(page, today);
+    await liveStrip(page);
+}
+
+// พิมพ์วันทีละตัว: ไม่ถามเซิร์ฟเวอร์กลางคัน ไม่ลบเลขที่พิมพ์ค้าง · พิมพ์ปี พ.ศ. ก็ได้ (12/12 ใช้ได้ทั้งแบบวันก่อนและเดือนก่อน)
+async function typedDates(page, today) {
+    const box = page.locator('#adminInsights [data-date="from"]'), asked = [];
+    const listen = request => { const url = new URL(request.url()); if (url.pathname === PLAYS_PATH) asked.push(url.searchParams.get('from')); };
+    for (const year of ['2026', '2569']) {
+        await ask(page, () => page.locator('#adminInsights [data-range="yesterday"]').click(), { from: thaiDay(1) }, 'before typing');
+        asked.length = 0;
+        page.on('request', listen);
+        await ask(page, async () => { await box.focus(); await page.keyboard.type('1212' + year, { delay: 90 }); }, { from: '2026-12-12' }, `typing the year ${year}`);
+        page.off('request', listen);
+        equal([asked, await box.inputValue()], [['2026-12-12'], '2026-12-12'], `typing a date with the year ${year} asks once, for that day`);
+        await page.locator('#playsChartTitle').click();
+    }
+    await ask(page, () => page.locator('#adminInsights [data-range="today"]').click(), { from: today, to: today }, 'after typing');
+}
+// ตอนนี้: ห้องเยอะไม่ดันปุ่มเลือกวันหนี · เชื่อมต่อไม่ได้ต้องบอก ไม่ค้างชื่อเดิม
+const look = page => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+async function liveStrip(page) {
+    const strip = page.locator('#adminInsights [data-plays-now]'), url = '**/admin/api/plays/live*';
+    const room = index => ({ roomId: 'r' + index, room: 'ห้อง ' + index, mode: 'insider', icon: '🎯', name: 'Insider', status: index < 4 ? 'playing' : 'waiting', bots: 0,
+        people: [{ playerId: 'p' + index, playerName: index === 1 ? HOSTILE : 'คนที่ ' + index, avatar: '🐼', color: '#3498db', avatarFrame: 'none' }] });
+    await page.route(url, route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, at: new Date().toISOString(), online: 9, playing: 3, rooms: [1, 2, 3, 4].map(room) }) }));
+    await look(page);
+    await strip.locator('.plays-now-room').first().waitFor();
+    assert(/3 คน กำลังเล่น/.test((await strip.innerText()).replace(/\s+/g, ' ')) && (await strip.innerText()).includes(HOSTILE), 'the strip says how many people are playing, and who');
+    equal([await strip.locator('.plays-now-room').count(), await strip.locator('button').innerText()], [3, 'ดูอีก 1 ห้อง'], 'three rooms first, the rest on request');
+    await strip.locator('button').click();
+    equal([await strip.locator('.plays-now-room').count(), await strip.locator('button').innerText()], [4, 'ย่อ'], 'every room on request');
+    await strip.locator('button').click();
+    await page.unroute(url);
+    await page.route(url, route => route.abort());
+    for (let miss = 0; miss < 2; miss++) await Promise.all([page.waitForEvent('requestfailed', request => request.url().includes('/plays/live')), look(page)]);
+    await page.waitForFunction(() => /ดูไม่ได้/.test(document.querySelector('[data-plays-now]').textContent));
+    equal(await strip.locator('.plays-now-room').count(), 0, 'nobody is shown as playing when the server cannot be asked');
+    await page.unroute(url);
+    await look(page);
+    await page.waitForFunction(() => /ยังไม่มีใครเล่น/.test(document.querySelector('[data-plays-now]').textContent));
+}
+// เปิดหน้าค้างไว้ข้ามเที่ยงคืน: "วันนี้" ต้องขยับเป็นวันใหม่เอง
+async function midnight(page, base) {
+    const today = thaiDay(0), yesterday = thaiDay(1);
+    await page.clock.setFixedTime(new Date(`${yesterday}T23:59:00+07:00`));
+    await open(page, `${base}/admin/insights`, { from: yesterday, to: yesterday }, 'one minute to midnight');
+    await page.clock.setFixedTime(new Date());
+    await ask(page, () => look(page), { from: today, to: today }, 'after midnight');
+    equal([await pressed(page), addressOf(page), (await scopeLine(page)).startsWith('วันนี้ · ')], ['today', {}, true], 'today moves on to the new day by itself');
 }
 
 // ---------- มือถือ: แตะกราฟ และทุกอย่างอยู่ในจอ ----------
@@ -507,6 +566,13 @@ async function phoneChecks(page, base, width, artifacts) {
     await open(page, `${base}/admin/insights`, { from: today, to: today }, `${tag} today`);
     await layout(page, `${tag} today`);
     await shot(page, artifacts, `insights-${width}`);
+    const plays = url => url.pathname === PLAYS_PATH;
+    await page.route(plays, async route => { const answer = await route.fetch(), data = await answer.json(); data.totals = { people: 12900, rounds: 118717, games: 30, days: 57 }; await route.fulfill({ response: answer, json: data }); });
+    await page.goto(`${base}/admin/insights?range=30`, { waitUntil: 'domcontentloaded' });
+    await settled(page);
+    equal(await page.locator('[data-plays="totals"] strong').allTextContents(), ['12,900', '118,717', '30'], `${tag} large numbers`);
+    await layout(page, `${tag} large numbers`);
+    await page.unroute(plays);
     await open(page, `${base}/admin/insights?from=${D10}&to=${D9}`, { from: D10, to: D9 }, `${tag} chosen days`);
     await page.locator('.plays-game-head[data-game="undercover"]').click();
     await page.waitForFunction(() => document.querySelectorAll('#playsGame-undercover [data-player]').length === 14);
@@ -551,6 +617,37 @@ async function adminOverviewChecks(page, base, width, artifacts) {
         ['ทุกเกม', '🫥 คำใครไม่เหมือน 14 คน', '🎯 Insider 2 คน', '👑 Coup 1 คน'], `${tag} each game button says how many people came`);
     await layout(page, `${tag} log tab`);
     await shot(page, artifacts, `admin-logs-${width}`);
+    assert(/^อัปเดต \d{2}:\d{2} น\.$/.test((await plays.locator('[data-plays-status]').innerText()).trim()), `${tag} the log tab says how fresh it is`);
+    await Promise.all([page.waitForResponse(response => /\/plays\/rounds\?.*fresh=1/.test(response.url())), plays.locator('[data-plays-refresh]').click()]);
+    await page.waitForFunction(() => document.querySelector('[data-plays-rounds]').getAttribute('aria-busy') === 'false' && document.querySelectorAll('#lgPlays .plays-round').length === 3);
+    // เลื่อนอ่านยาวๆ แล้วยังเห็นว่าเป็นของวันไหน
+    await page.setViewportSize({ width, height: 420 });
+    const stuck = await page.evaluate(async () => {
+        const day = document.querySelector('#lgPlays .plays-day');
+        window.scrollTo({ top: scrollY + day.getBoundingClientRect().top + 30, behavior: 'instant' });
+        await new Promise(requestAnimationFrame);
+        const head = day.querySelector('h3').getBoundingClientRect(), seen = document.elementFromPoint(head.left + 20, head.top + head.height / 2);
+        return [Math.round(head.top), seen === day.querySelector('h3')];
+    });
+    equal(stuck, [0, true], `${tag} the date stays on top while its rounds are read`);
+    await page.setViewportSize({ width, height: 900 });
+    // โหลดไม่ได้: บอกที่เดียว และไม่เหลือตัวเลขของช่วงก่อน
+    const broken = url => url.pathname.startsWith(PLAYS_PATH) && !url.pathname.endsWith('/live');
+    let starting = false;
+    await page.route(broken, route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ success: false, starting, error: 'โหลดข้อมูลไม่สำเร็จ' }) }));
+    await plays.locator('[data-range="7"]').click();
+    await plays.locator('[data-plays-problem]').waitFor({ state: 'visible' });
+    equal([await page.locator('text=โหลดข้อมูลไม่สำเร็จ').filter({ visible: true }).count(), await plays.locator('.plays-round, .plays-skeleton, .plays-game-chip').count(), await plays.locator('[data-plays-sum]').innerText(), await plays.locator('[data-plays-refresh]').isVisible()],
+        [1, 0, '', false], `${tag} a failure is said once and leaves no old numbers`);
+    starting = true;
+    await plays.locator('[data-range="30"]').click();
+    await plays.locator('[data-plays-waiting]').waitFor({ state: 'visible' });
+    assert(await plays.locator('[data-plays-problem]').isHidden(), `${tag} a server that just started is explained in the log tab too`);
+    await page.unroute(broken);
+    await page.waitForFunction(() => document.querySelectorAll('#lgPlays .plays-round').length > 3);
+    await plays.locator('[data-date="from"]').fill(D10);
+    await plays.locator('[data-date="to"]').fill(D9);
+    await page.waitForFunction(() => document.querySelector('[data-plays-rounds]').getAttribute('aria-busy') === 'false' && document.querySelectorAll('#lgPlays .plays-round').length === 3);
     await plays.locator('[data-only="insider"]').click();
     await page.waitForFunction(() => document.querySelectorAll('#lgPlays .plays-round').length === 1);
     equal(await plays.locator('[data-plays-gamechips] button').count(), 4, `${tag} the other games stay one press away`);
@@ -596,7 +693,8 @@ async function run() {
             }
         } finally { await stranger.close(); }
         const viewports = [{ width: 1280, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 780 }];
-        for (const viewport of viewports) {
+        // SMOKE_ONLY=page หรือ admin: แยกรันสองส่วนพร้อมกันได้
+        for (const viewport of process.env.SMOKE_ONLY === 'admin' ? viewports.slice(0, 1) : viewports) {
             // วันของหน้าเว็บเป็นเวลาไทยเสมอ แม้เปิดจากเครื่องที่ตั้งเขตเวลาอื่น · 390 = จอสัมผัส
             const context = await browser.newContext({ viewport, locale: 'th-TH', acceptDownloads: true, hasTouch: viewport.width === 390,
                 timezoneId: viewport.width === 320 ? 'America/Los_Angeles' : 'Asia/Bangkok' });
@@ -610,10 +708,11 @@ async function run() {
                 await currentPage.locator('input[name="password"]').fill(adminPassword);
                 await Promise.all([currentPage.waitForURL(url => url.pathname === '/admin'),
                     currentPage.locator('input[name="password"]').press('Enter')]);
-                if (viewport.width === 1280) await apiChecks(context, base, fixture);
-                if (viewport.width === 1280) await fullChecks(currentPage, base, artifacts);
-                else await phoneChecks(currentPage, base, viewport.width, artifacts);
                 if (!adminStorageState) adminStorageState = await context.storageState();
+                if (process.env.SMOKE_ONLY === 'admin') continue;
+                if (viewport.width === 1280) await apiChecks(context, base, fixture);
+                if (viewport.width === 1280) { await fullChecks(currentPage, base, artifacts); await midnight(currentPage, base); }
+                else await phoneChecks(currentPage, base, viewport.width, artifacts);
                 equal(errors, [], `[${viewport.width}] no browser errors or failed local assets`);
                 console.log(`admin-insights-browser: ${viewport.width}px passed`);
             } catch (error) {
@@ -621,7 +720,7 @@ async function run() {
                 throw error;
             } finally { await context.close(); currentPage = null; }
         }
-        for (const viewport of viewports) {
+        for (const viewport of process.env.SMOKE_ONLY === 'page' ? [] : viewports) {
             const context = await browser.newContext({ viewport, locale: 'th-TH', storageState: adminStorageState });
             context.setDefaultTimeout(TIMEOUT_MS);
             const errors = [];

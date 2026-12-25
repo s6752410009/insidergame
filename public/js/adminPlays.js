@@ -71,6 +71,8 @@
         const shown = people.slice(0, count), rest = total - shown.length;
         return h('span.plays-names', null, h('span', null, shown.map(nameOf).join(', ')), rest > 0 ? h('small', null, `และอีก ${number(rest)} คน`) : null);
     }
+    /** "6 คน  Mark., ฟ้า, นุ่น…" — จำนวนขึ้นก่อน ไม่ต้องบวกเอง */
+    const headCount = (people, bots) => [`${number(people)} คน`, bots ? `บอท ${number(bots)}` : ''].filter(Boolean).join(' + ');
     const seen = new Map(); // playerId → คนที่เคยโชว์ (ชื่อบนป้าย "เฉพาะ …" ขึ้นทันทีที่กด)
     const personButton = (person, note) => (seen.set(person.playerId, person), h('button.plays-person', { type: 'button', data: { player: person.playerId }, title: `ดูเฉพาะ ${nameOf(person)}` },
         avatar(person, 28), h('span.plays-person-name', null, nameOf(person)), note));
@@ -79,7 +81,7 @@
     // ---------- ตัวกรอง (ชุดเดียวใช้ทุกแท็บ) ----------
     const PRESETS = { today: 'วันนี้', yesterday: 'เมื่อวาน', 7: '7 วัน', 30: '30 วัน', all: 'ทั้งหมด' };
     const state = { range: 'today', from: today(), to: today(), mode: 'all', player: '', metric: 'people', table: false, back: null };
-    let data = null, firstDay = '2026-10-31', editing = null;
+    let data = null, choices = [], firstDay = '2026-10-31', editing = null;
     function presetDays(range) {
         const now = today();
         if (range === 'yesterday') return [shift(now, -1), shift(now, -1)];
@@ -125,10 +127,10 @@
     }
     function query(extra) {
         const params = new URLSearchParams();
+        // หน้าเปิดค้างข้ามเที่ยงคืน "วันนี้" ต้องขยับตาม
+        if (state.range !== 'custom') setRange(state.range);
         if (state.range === 'all') params.set('period', 'all');
         else {
-            // หน้าเปิดค้างข้ามเที่ยงคืน "วันนี้" ต้องขยับตาม
-            if (state.range !== 'custom') setRange(state.range);
             params.set('period', 'range');
             params.set('from', state.from);
             params.set('to', state.to);
@@ -152,11 +154,12 @@
             bar.querySelectorAll('[data-date]').forEach((input) => {
                 input.min = firstDay;
                 input.max = now;
+                // ช่องที่กำลังพิมพ์อยู่ห้ามแตะ ไม่งั้นเลขที่พิมพ์ค้างไว้หาย (พิมพ์ 1 แล้ว 5 กลายเป็น 05)
                 if (input !== editing) input.value = days[input.dataset.date === 'from' ? 0 : 1];
             });
             const select = bar.querySelector('[data-plays-mode]');
             if (select) {
-                const modes = (data?.modes || []).slice().sort((a, b) => a.name.localeCompare(b.name, 'th'));
+                const modes = choices.slice().sort((a, b) => a.name.localeCompare(b.name, 'th'));
                 if (state.mode !== 'all' && !modes.some((item) => item.mode === state.mode)) modes.push(gameInfo(state.mode));
                 select.replaceChildren(new Option('ทุกเกม', 'all'), ...modes.map((item) => new Option(`${item.icon} ${item.name}`, item.mode)));
                 select.value = state.mode;
@@ -175,12 +178,14 @@
             button.disabled = whole || (size > 0 ? days[1] >= now : days[0] <= firstDay);
         });
     }
+    // โต๊ะไพ่ที่เลิกก่อนจบตาแรกมีคนแต่ 0 รอบ · รอบเก่าที่ไม่มีรหัสคนเล่นมีรอบแต่ 0 คน
+    const played = () => Boolean(data.totals.people || data.totals.rounds);
     const known = new Map(); // mode → { icon, name } จากทุกคำตอบที่เคยได้
     const gameInfo = (mode) => known.get(mode) || { mode, icon: '🎮', name: mode };
     function change(update, keepBack) {
-        editing = null;
         if (!keepBack) state.back = null;
         update();
+        all('[data-plays-date-error]').forEach((line) => { line.hidden = true; });
         writeAddress();
         showFilters();
         load();
@@ -196,9 +201,10 @@
         throw Object.assign(new Error(answer.error || 'โหลดข้อมูลไม่สำเร็จ'), { starting: answer.starting });
     }
     const plain = (error) => error instanceof TypeError ? 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้' : error.message;
-    const setStatus = (text) => { const line = part('status'); if (line) line.textContent = text; };
+    const setStatus = (text) => all('[data-plays-status]').forEach((line) => { line.textContent = text; });
+    const show = (selector, visible) => all(selector).forEach((box) => { box.hidden = !visible; });
     const STARTING_LIMIT = 180000; // เตรียมประวัตินานกว่านี้ถือว่ามีปัญหา บอกตรงๆ แทนที่จะให้รอไปเรื่อยๆ
-    let request = null, waiting = null, loadedAt = 0, loading = false, startingSince = 0;
+    let request = null, waiting = null, loadedAt = 0, loading = false, failed = false, startingSince = 0;
     async function load({ fresh = false, quiet = false } = {}) {
         if (quiet && loading) return;
         loading = true;
@@ -209,18 +215,20 @@
             body?.setAttribute('aria-busy', 'true');
             all('[data-plays-gamechips]').forEach((box) => box.setAttribute('aria-busy', 'true'));
             if (!data) skeleton();
+            failed = false;
         }
-        if (roundsShown()) loadRounds(true, fresh);
-        else roundsStale = true;
+        if (roundsShown()) loadRounds({ reset: true, fresh, quiet });
+        else if (!quiet || leftAt === null) roundsStale = true;
         try {
             const answer = await get('', query({ fresh: fresh && '1' }), mine.signal);
             if (mine !== request) return;
             data = answer;
+            choices = answer.modes;
             loadedAt = Date.now();
             startingSince = 0;
             if (answer.range.recordedSince) firstDay = answer.range.recordedSince;
             answer.modes.forEach((item) => known.set(item.mode, item));
-            all('[data-plays-problem]').forEach((box) => { box.hidden = true; });
+            show('[data-plays-problem], [data-plays-waiting]', false);
             render();
             setStatus(`อัปเดต ${clock(answer.generatedAt)} น.`);
             body?.setAttribute('aria-busy', 'false');
@@ -228,23 +236,39 @@
         } catch (error) {
             if (mine !== request || error.name === 'AbortError') return;
             loading = false;
+            if (quiet) return; // ยอดบนจอยังถูกตามเวลา "อัปเดต" ที่บอกไว้ รอบหน้าลองใหม่
             if (error.starting && !startingSince) startingSince = Date.now();
             if (error.starting && Date.now() - startingSince < STARTING_LIMIT) {
-                setStatus('เซิร์ฟเวอร์เพิ่งเปิด กำลังเตรียมประวัติ…');
+                setStatus('');
+                show('[data-plays-problem]', false);
+                show('[data-plays-waiting]', true);
                 waiting = setTimeout(load, 2500);
                 return;
             }
-            if (quiet) return;
-            startingSince = 0;
-            setStatus('');
-            all('[data-plays-gamechips]').forEach((box) => box.setAttribute('aria-busy', 'false'));
-            all('[data-plays-problem]').forEach((box) => { box.hidden = false; box.firstElementChild.textContent = plain(error); });
-            body?.setAttribute('aria-busy', 'false');
-            if (body) body.hidden = true;
+            fail(error);
         }
+    }
+    // โหลดไม่ได้: เอาตัวเลขเก่าออกทุกที่ ไม่ปล่อยให้ดูเหมือนเป็นของช่วงที่เพิ่งเลือก
+    function fail(error) {
+        failed = true;
+        data = null;
+        startingSince = 0;
+        setStatus('');
+        show('[data-plays-waiting]', false);
+        show('[data-plays-problem]', true);
+        all('[data-plays-problem]').forEach((box) => { box.firstElementChild.textContent = plain(error); });
+        all('[data-plays-sum], [data-plays-gamechips]').forEach((box) => { box.replaceChildren(); box.setAttribute('aria-busy', 'false'); });
+        body?.setAttribute('aria-busy', 'false');
+        if (body) body.hidden = true;
+        if (!roundsHost) return;
+        roundsRequest?.abort();
+        roundsStale = true;
+        roundsHost.replaceChildren();
+        roundsHost.setAttribute('aria-busy', 'false');
     }
     function skeleton() {
         if (!body) return;
+        body.hidden = false;
         const block = (name) => h(`div.plays-skeleton.${name}`);
         part('totals').replaceChildren(...[0, 1, 2].map(() => block('is-total')));
         part('chart').replaceChildren(block('is-chart'));
@@ -286,11 +310,11 @@
     const hourTitle = (hour) => `${String(hour).padStart(2, '0')}:00–${String((hour + 1) % 24).padStart(2, '0')}:00 น.`;
     function renderChart() {
         const unit = data.unit, hourly = unit === 'hour', title = document.getElementById('playsChartTitle');
-        const empty = !data.totals.rounds;
+        const empty = !played();
         title.closest('section').hidden = hourly && Boolean(state.player) && !empty;
         title.textContent = state.player
             ? unit === 'month' ? 'เล่นกี่รอบในแต่ละเดือน' : 'เล่นกี่รอบในแต่ละวัน'
-            : hourly ? 'คนเล่นช่วงกี่โมง' : `${state.metric === 'rounds' ? 'เล่นกี่รอบ' : 'มีคนเล่นกี่คน'}ในแต่ละ${unit === 'month' ? 'เดือน' : 'วัน'}`;
+            : hourly ? 'คนเข้ามาเล่นช่วงกี่โมง' : `${state.metric === 'rounds' ? 'เล่นกี่รอบ' : 'มีคนเล่นกี่คน'}ในแต่ละ${unit === 'month' ? 'เดือน' : 'วัน'}`;
         const metric = hourly ? 'people' : state.player ? 'rounds' : state.metric;
         part('metric').hidden = hourly || Boolean(state.player);
         part('metric').querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.metric === state.metric)));
@@ -309,8 +333,10 @@
     function nothing() {
         const yesterday = state.range === 'today' && !state.player && state.mode === 'all';
         const filtered = state.player || state.mode !== 'all';
-        const who = state.player ? `${data?.person?.playerName || 'คนนี้'} ไม่ได้เล่น` : 'ไม่มีใครเล่น';
-        return emptyNote(yesterday ? 'วันนี้ยังไม่มีใครเล่น' : `ช่วงนี้${state.player ? ' ' : ''}${who}${state.mode === 'all' ? '' : ` ${gameInfo(state.mode).name}`}`,
+        const now = state.to === today() && state.from === state.to;
+        const when = now ? 'วันนี้' : state.range === 'yesterday' ? 'เมื่อวาน' : state.range === 'all' ? '' : state.from === state.to ? `วันที่ ${shortDay(state.from)} ` : `${shortDay(state.from)} – ${state.to === today() ? 'วันนี้' : shortDay(state.to)} `;
+        const who = state.player ? `${/ $/.test(when) || !when ? '' : ' '}${data?.person?.playerName || 'คนนี้'} ${now ? 'ยังไม่ได้เล่น' : 'ไม่ได้เล่น'}` : now ? 'ยังไม่มีใครเล่น' : 'ไม่มีใครเล่น';
+        return emptyNote(`${when}${who}${state.mode === 'all' ? '' : ` ${gameInfo(state.mode).name}`}`,
             yesterday ? h('button.insights-button', { type: 'button', data: { quick: 'yesterday' } }, 'ดูเมื่อวาน') : null,
             filtered ? h('button.insights-button', { type: 'button', data: { quick: 'clear' } }, 'ดูทุกเกม ทุกคน') : null,
             !yesterday && !filtered && state.range !== 'all' ? h('button.insights-button', { type: 'button', data: { quick: 'all' } }, 'ดูทั้งหมด') : null);
@@ -333,7 +359,7 @@
             h('tbody', null, rows.map((item) => h('tr', null,
                 h('th', { scope: 'row' }, unit === 'hour' ? item.title : h('button.plays-link', { type: 'button', data: { point: item.key } }, unit === 'month' ? item.title : weekDay(item.key))),
                 alone ? null : h('td.is-number', null, number(item.people)),
-                unit === 'hour' ? null : [h('td.is-number', null, number(item.rounds)), h('td.is-games', null, topGames(item).map((game) => `${game.icon} ${game.name} ${number(alone ? game.rounds : game.people)}`).join(' · '))])))));
+                unit === 'hour' ? null : [h('td.is-number', null, number(item.rounds)), h('td.is-games', null, topGames(item).map((game) => h('span', null, `${game.icon} `, h('span', null, `${game.name} `), number(alone ? game.rounds : game.people))))])))));
     }
 
     // ---------- กราฟแท่ง: ชี้ แตะ หรือกดลูกศร แล้วบอกตัวเลขของแท่งนั้น ----------
@@ -462,7 +488,7 @@
         host.replaceChildren(...shown.map((game) => {
             // มีเกมเดียวก็เปิดรายชื่อให้เลย (ไม่จำไว้ในชุดที่ผู้ใช้กดเปิดเอง)
             const open = !one && (games.length === 1 || openGames.has(game.mode)), id = `playsGame-${game.mode}`;
-            const head = h('button.plays-game-head', { type: 'button', data: { game: game.mode }, 'aria-expanded': one ? null : String(open), 'aria-controls': one ? null : id },
+            const head = h('button.plays-game-head', { type: 'button', data: { game: game.mode }, 'data-chosen': openGames.has(game.mode), 'aria-expanded': one ? null : String(open), 'aria-controls': one ? null : id },
                 h('span.plays-icon', { 'aria-hidden': 'true' }, game.icon),
                 h('span.plays-game-main', null,
                     h('span.plays-game-line', null, h('span.plays-game-name', null, game.name),
@@ -541,7 +567,7 @@
         const best = data.hours.reduce((top, item) => (item.people > top.people ? item : top));
         part('peak').textContent = `เยอะสุด ${hourTitle(best.hour)}`;
         drawChart(part('hours'), data.hours.map((item) => ({ key: String(item.hour), label: String(item.hour).padStart(2, '0'), title: hourTitle(item.hour), people: item.people })),
-            { metric: 'people', unit: 'hour', label: 'คนเล่นช่วงกี่โมง', compact: true });
+            { metric: 'people', unit: 'hour', label: 'คนเข้ามาเล่นช่วงกี่โมง', compact: true });
     }
 
     // ---------- ปุ่มเกมในแท็บบันทึกกิจกรรม: เกมไหนมากี่คน ----------
@@ -556,7 +582,7 @@
             ] : []));
         });
         all('[data-plays-sum]').forEach((line) => {
-            line.replaceChildren(...(total.rounds ? [
+            line.replaceChildren(...(played() ? [
                 state.player ? null : h('span', null, h('strong', null, number(total.people)), ' คนเล่น'),
                 h('span', null, h('strong', null, number(total.rounds)), ' รอบ'),
                 h('span', null, h('strong', null, number(total.games)), ' เกม'),
@@ -568,15 +594,16 @@
     const roundsHost = document.querySelector('[data-plays-rounds]');
     const roundsShown = () => Boolean(roundsHost && roundsHost.offsetParent);
     let roundsStale = true, roundsRequest = null, roundsNext = null, roundsPeople = {}, roundsPages = 0;
+    let leftAt = null; // ไปดูบันทึกของห้องจากตรงไหนของรายการ กลับมาแล้วต้องอยู่ที่เดิม
     // ไม่มีบันทึกตอนจบเกือบทั้งหมดคือคนออกไปก่อน สำหรับคนอ่านคือเรื่องเดียวกับเลิกกลางเกม
     const STATES = { playing: 'กำลังเล่น', stopped: 'เล่นไม่จบ', open: 'เล่นไม่จบ' };
-    async function loadRounds(reset, fresh) {
+    async function loadRounds({ reset = false, fresh = false, quiet = false } = {}) {
         if (!roundsHost) return;
         roundsRequest?.abort();
         const mine = roundsRequest = new AbortController();
         roundsStale = false;
         const list = roundsHost.querySelector('.plays-rounds');
-        roundsHost.setAttribute('aria-busy', 'true');
+        if (!quiet) roundsHost.setAttribute('aria-busy', 'true');
         if (reset && !list) roundsHost.replaceChildren(...[0, 1, 2, 3, 4].map(() => h('div.plays-skeleton.is-row')));
         try {
             const answer = await get('/rounds', query({ before: reset ? '' : roundsNext, fresh: fresh && '1' }), mine.signal);
@@ -596,10 +623,10 @@
         } catch (error) {
             if (mine !== roundsRequest || error.name === 'AbortError') return;
             roundsStale = true;
-            if (error.starting) return; // load() รอเซิร์ฟเวอร์แล้วเรียกใหม่ให้เอง
+            if (quiet || error.starting || failed) return; // load() ลองใหม่หรือบอกปัญหาไว้ด้านบนให้แล้ว
             roundsHost.setAttribute('aria-busy', 'false');
             const again = h('button.insights-button', { type: 'button' }, 'ลองอีกครั้ง');
-            again.addEventListener('click', () => loadRounds(reset));
+            again.addEventListener('click', () => loadRounds({ reset }));
             if (reset) roundsHost.replaceChildren(emptyNote(plain(error), again));
             else roundsHost.querySelector('.plays-more')?.replaceWith(emptyNote(plain(error), again));
         }
@@ -612,7 +639,7 @@
         for (const round of rounds) {
             let group = host.lastElementChild;
             if (!group || group.dataset.day !== round.day) {
-                const title = round.day === now ? `วันนี้ · ${weekDay(round.day)}` : round.day === shift(now, -1) ? `เมื่อวาน · ${weekDay(round.day)}` : fullDay(round.day);
+                const title = `${round.day === now ? 'วันนี้ · ' : round.day === shift(now, -1) ? 'เมื่อวาน · ' : ''}${scopeDay(round.day)}`;
                 group = h('section.plays-day', { data: { day: round.day } }, h('h3', null, title), h('ul'));
                 host.append(group);
             }
@@ -623,12 +650,14 @@
     let serial = 0;
     function roundRow(round) {
         const people = round.players.map((id) => roundsPeople[id]).filter(Boolean);
-        const from = round.startAt || round.endAt, ended = round.endAt && round.startAt && round.state !== 'playing';
+        const from = round.startAt || round.endAt, playing = round.state === 'playing', ended = !playing && round.startAt && round.endAt;
+        const until = playing ? 'ตอนนี้' : ended ? clock(round.endAt) : '';
         const alone = round.mode.startsWith('solo_'), id = `playsRound-${++serial}`;
-        const who = people.length ? [faces(people, 4, 28), nameLine(people, people.length, 4)] : h('span.plays-names', null, h('span', null, round.names || 'ไม่ได้บันทึกชื่อ'));
+        const who = people.length ? [faces(people, 4, 28), h('span.plays-head', null, alone ? null : h('b', null, headCount(people.length, round.bots)), h('span', null, people.slice(0, 8).map(nameOf).join(', ')))]
+            : h('span.plays-names', null, h('span', null, round.names || 'ไม่ได้บันทึกชื่อ'));
         const row = h('li.plays-round', { data: { state: round.state } },
             h('button.plays-round-head', { type: 'button', 'aria-expanded': 'false', 'aria-controls': id, data: { round: '1' } },
-                h('span.plays-round-time', null, h('b', null, clock(from)), h('small', null, round.state === 'playing' ? 'ตอนนี้' : ended ? lasting(round.startAt, round.endAt) : '')),
+                h('span.plays-round-time', null, h('b', null, clock(from), until && h('span', null, `–${until}`)), h('small', null, until && lasting(from, playing ? new Date().toISOString() : round.endAt))),
                 h('span.plays-icon', { 'aria-hidden': 'true' }, round.icon),
                 h('span.plays-round-game', null, h('b', null, round.name), h('small', null, [round.room, round.rounds > 1 ? `${number(round.rounds)} รอบ` : '', round.test ? 'ทดสอบ' : ''].filter(Boolean).join(' · '))),
                 h('span.plays-round-who', null, who),
@@ -646,71 +675,99 @@
                 round.state === 'playing' ? 'กำลังเล่นอยู่' : round.endAt ? `${round.state === 'stopped' ? 'เลิก' : 'จบ'} ${clock(round.endAt, true)}` : round.state === 'open' && !round.mode.startsWith('solo_') ? 'ไม่มีบันทึกตอนจบ' : ''].filter(Boolean).join(' · ')],
             ['ผล', short && short.scrollHeight > short.clientHeight + 1 ? round.result : ''],
             ['ชื่อที่บันทึกไว้', people.length ? '' : round.names],
-            ['บอท', round.bots ? `${number(round.bots)} ตัว` : ''],
+            ['บอท', !people.length && round.bots ? `${number(round.bots)} ตัว` : ''],
             ['หมายเหตุ', round.test ? 'เกมทดสอบ (ใช้คำสั่งแอดมิน)' : ''],
         ].filter(([, value]) => value);
         const recent = round.roomId && Date.now() - Date.parse(round.startAt || round.endAt) < 7 * 864e5 && document.getElementById('lgRaw');
         panel.replaceChildren(
             people.length ? h('div.plays-name-grid', null, people.map((person) => personButton(person))) : '',
             h('dl.plays-facts', null, facts.map(([name, value]) => h('div', null, h('dt', null, name), h('dd', null, value)))),
-            recent ? h('button.plays-link', { type: 'button', data: { room: round.roomId, roomName: round.room || '' } }, 'ดูบันทึกดิบของห้องนี้', icon('open')) : '');
+            recent ? h('button.plays-link', { type: 'button', data: { room: round.roomId, roomName: round.room || '' } }, 'ดูบันทึกทุกอย่างของห้องนี้', icon('open')) : '');
     }
 
     // ---------- ตอนนี้ ----------
-    let liveTimer = null, liveSeen = '';
+    const ROOMS_SHOWN = 3; // ห้องเพิ่มขึ้นเองได้ตลอด ไม่ให้ดันปุ่มเลือกวันหนีมือ
+    let liveTimer = null, liveSeen = '', liveMisses = 0, lastLive = null, allRooms = false;
     async function loadLive() {
         clearTimeout(liveTimer);
-        const shown = !document.hidden && all('[data-plays-now]').some((box) => box.offsetParent);
-        if (shown) {
+        const seen = !document.hidden && all('[data-plays-now]').some((box) => box.offsetParent);
+        if (seen) {
             try {
                 const live = await get('/live', '');
-                showLive(live);
-                // มีรอบเริ่ม/จบใหม่ และกำลังดูช่วงที่รวมวันนี้: ดึงยอดใหม่เงียบๆ (ไม่กวนถ้ากำลังเปิดอ่านอะไรอยู่)
+                liveMisses = 0;
+                showLive(lastLive = live);
                 const rooms = JSON.stringify(live.rooms.map((room) => [room.roomId, room.mode, room.status]));
-                const reading = roundsPages > 1 || (data?.games.length > 1 && data.games.some((game) => openGames.has(game.mode))) || document.querySelector('.plays-tip:not([hidden]), .plays-round-body:not([hidden]), .plays-people.is-all, .insights :focus-visible');
-                const age = Date.now() - loadedAt, due = age > 60000 || (age > 5000 && liveSeen && rooms !== liveSeen);
-                if (data && due && !reading && state.to === today()) load({ quiet: true });
+                keepFresh(Boolean(liveSeen) && rooms !== liveSeen);
                 liveSeen = rooms;
-            } catch (error) { /* แถบนี้พลาดได้ รอบหน้าลองใหม่ ส่วนอื่นของหน้ายังใช้ได้ */ }
+            } catch (error) {
+                // พลาดครั้งเดียวปล่อยผ่าน · พลาดซ้ำต้องบอก ไม่ค้างชื่อคนที่อาจเลิกเล่นไปแล้ว
+                if (++liveMisses >= 2) liveLost(plain(error));
+            }
         }
         liveTimer = setTimeout(loadLive, 15000);
     }
+    /** ดึงยอดใหม่เงียบๆ เมื่อมีรอบเริ่ม/จบ หรือยอดเก่าเกิน 1 นาที — ไม่กวนถ้ากำลังอ่านอะไรอยู่บนจอ */
+    function keepFresh(changed) {
+        if (loading) return;
+        if (failed) return void load(); // ต่อเซิร์ฟเวอร์ได้แล้ว ไม่ต้องรอให้กดลองใหม่
+        if (!data) return;
+        const age = Date.now() - loadedAt, due = age > 60000 || (age > 5000 && changed);
+        // "วันนี้/เมื่อวาน/7 วัน" ที่เปิดค้างข้ามเที่ยงคืนต้องขยับไปวันใหม่
+        const moved = state.range !== 'custom' && presetDays(state.range).join() !== [state.from, state.to].join();
+        if (moved || (due && state.to === today())) if (!reading()) load({ quiet: true });
+    }
+    // ของที่เปิดค้างไว้ในอีกแท็บไม่นับ ไม่งั้นยอดหยุดอัปเดตโดยไม่มีใครรู้
+    function reading() {
+        const visible = (selector) => all(selector).some((element) => element.getClientRects().length);
+        return (roundsShown() && roundsPages > 1)
+            || visible('.plays-tip:not([hidden]), .plays-round-body:not([hidden]), .plays-people.is-all, .plays-game-head[data-chosen] + .plays-game-body:not([hidden]), .insights :focus-visible');
+    }
+    function liveLost(reason) {
+        all('[data-plays-now]').forEach((box) => {
+            box.classList.remove('is-live');
+            box.replaceChildren(h('p.plays-now-line', null, h('span.plays-now-dot.is-lost', { 'aria-hidden': 'true' }),
+                h('span', null, 'ตอนนี้ดูไม่ได้ว่าใครเล่นอยู่'), h('span.insights-muted', null, `${reason} · กำลังลองใหม่`)));
+        });
+    }
     function showLive(live) {
         const playing = live.rooms.filter((room) => room.status === 'playing'), idle = live.rooms.filter((room) => room.status !== 'playing');
+        const rooms = [...playing, ...idle], shown = allRooms ? rooms : rooms.slice(0, ROOMS_SHOWN);
         const card = (room) => h('li.plays-now-room', { data: { status: room.status === 'playing' ? 'playing' : 'waiting' } },
             h('span.plays-icon', { 'aria-hidden': 'true' }, room.icon),
             h('span.plays-now-text', null,
-                h('span.plays-now-game', null, h('b', null, room.name), h('small', null, [room.room, { playing: '', finished: 'เพิ่งจบรอบ' }[room.status] ?? 'ยังไม่เริ่ม'].filter(Boolean).join(' · '))),
+                h('span.plays-now-game', null, h('b', null, room.name), h('small', null, [headCount(room.people.length, room.bots), room.room, { playing: '', finished: 'เพิ่งจบรอบ' }[room.status] ?? 'ยังไม่เริ่ม'].filter(Boolean).join(' · '))),
                 h('span.plays-who', null, faces(room.people, 3, 24), nameLine(room.people, room.people.length, 24))));
         all('[data-plays-now]').forEach((box) => {
             box.classList.toggle('is-live', playing.length > 0);
             box.replaceChildren(h('p.plays-now-line', null, h('span.plays-now-dot', { 'aria-hidden': 'true' }),
                 h('span', null, 'ตอนนี้ ', playing.length ? [h('strong', null, `${number(live.playing)} คน`), ' กำลังเล่น'] : 'ยังไม่มีใครเล่น'),
                 h('span.insights-muted', null, `เปิดเว็บอยู่ ${number(live.online)} คน`)),
-            live.rooms.length ? h('ul.plays-now-rooms', null, [...playing, ...idle].slice(0, 12).map(card)) : '',
-            live.rooms.length > 12 ? h('p.insights-muted', null, `และอีก ${number(live.rooms.length - 12)} ห้อง`) : '');
+            rooms.length ? h('ul.plays-now-rooms', null, shown.map(card)) : '',
+            rooms.length > ROOMS_SHOWN ? h('button.plays-link', { type: 'button', data: { more: 'rooms' } }, allRooms ? 'ย่อ' : `ดูอีก ${number(rooms.length - ROOMS_SHOWN)} ห้อง`) : '');
         });
     }
 
     // ---------- การกด ----------
+    const jumpTo = (top) => window.scrollTo({ top, behavior: 'instant' }); // เปลี่ยนหน้าในแท็บ ไม่ใช่เลื่อนอ่าน
     const goTo = (element) => element?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     function openRounds() {
         const tab = document.querySelector('.tab-btn[data-tab="logs"]');
         if (!tab || roundsShown()) return goTo(roundsHost?.closest('section') || roundsHost);
         tab.click();
         document.querySelector('[data-lg-view="plays"]')?.click();
-        window.scrollTo(0, 0);
+        jumpTo(0);
     }
     document.addEventListener('click', (event) => {
         const on = (selector) => event.target.closest(selector);
         let hit;
         if ((hit = on('[data-plays-filters] [data-range]'))) return change(() => setRange(hit.dataset.range));
         if ((hit = on('[data-step]'))) {
-            const size = span(state.from, state.to) * Number(hit.dataset.step);
-            let from = shift(state.from, size), to = shift(state.to, size);
-            if (to > today()) { from = shift(from, 1 - span(today(), to)); to = today(); }
+            // ชนขอบแล้วยังได้จำนวนวันเท่าเดิม (ไม่หดจาก 7 วันเหลือ 3 วัน)
+            const days = span(state.from, state.to), now = today();
+            let from = shift(state.from, days * Number(hit.dataset.step));
+            if (shift(from, days - 1) > now) from = shift(now, 1 - days);
             if (from < firstDay) from = firstDay;
-            if (to < from) to = from;
+            const end = shift(from, days - 1), to = end > now ? now : end;
             return change(() => setRange(presetOf(from, to), from, to));
         }
         if (on('[data-plays-person]')) return change(() => { state.player = ''; });
@@ -738,7 +795,8 @@
         if ((hit = on('[data-more]'))) {
             if (hit.dataset.more === 'games') { moreGames = true; renderGames(); }
             if (hit.dataset.more === 'people') { allPeople = true; renderPeople(); }
-            if (hit.dataset.more === 'rounds') { hit.disabled = true; hit.textContent = 'กำลังโหลด…'; loadRounds(false); }
+            if (hit.dataset.more === 'rounds') { hit.disabled = true; hit.textContent = 'กำลังโหลด…'; loadRounds(); }
+            if (hit.dataset.more === 'rooms') { allRooms = !allRooms; showLive(lastLive); }
             return;
         }
         if ((hit = on('.plays-game-head'))) {
@@ -746,6 +804,7 @@
             if (state.player) return change(() => { state.mode = state.mode === mode ? 'all' : mode; });
             const panel = hit.nextElementSibling, open = panel.hidden;
             openGames[open ? 'add' : 'delete'](mode);
+            hit.toggleAttribute('data-chosen', open);
             hit.setAttribute('aria-expanded', String(open));
             panel.hidden = !open;
             if (open && !panel.childElementCount) fillNames(panel, data.games.find((game) => game.mode === mode));
@@ -758,30 +817,44 @@
             if (open && !panel.childElementCount) fillRound(hit.parentElement.round, panel);
             return;
         }
-        if ((hit = on('.plays-round-body [data-room]'))) document.dispatchEvent(new CustomEvent('plays:room', { detail: { roomId: hit.dataset.room, roomName: hit.dataset.roomName } }));
+        if ((hit = on('.plays-round-body [data-room]'))) {
+            leftAt = window.scrollY;
+            document.dispatchEvent(new CustomEvent('plays:room', { detail: { roomId: hit.dataset.room, roomName: hit.dataset.roomName } }));
+            jumpTo(0);
+        }
     });
     let typing = null;
     for (const bar of filterBars) {
         bar.addEventListener('submit', (event) => event.preventDefault());
         bar.querySelector('[data-plays-mode]')?.addEventListener('change', (event) => { const mode = event.target.value; change(() => { state.mode = mode; }); });
         const from = bar.querySelector('[data-date="from"]'), to = bar.querySelector('[data-date="to"]'), problem = bar.querySelector('[data-plays-date-error]');
+        const apply = (input, done) => {
+            clearTimeout(typing);
+            // พิมพ์ปี พ.ศ. ก็ได้
+            const day = input.value.replace(/^2[45]\d{2}/, (year) => year - 543);
+            if (!isDay(day)) return done ? showFilters() : undefined; // ยังพิมพ์ไม่ครบ
+            const bad = day < firstDay || day > today();
+            problem.hidden = !bad;
+            if (bad) { problem.textContent = `เลือกได้ตั้งแต่ ${mediumDay(firstDay)} ถึงวันนี้`; return; }
+            if (day !== input.value) input.value = day;
+            // อีกช่องขยับตาม ช่วงจึงไม่มีทางกลับหัว
+            if (from.value > to.value) (input === from ? to : from).value = day;
+            const days = [from.value, to.value];
+            if (days.join() === [state.from, state.to].join()) return;
+            change(() => setRange(presetOf(...days), ...days));
+        };
         bar.addEventListener('keydown', (event) => { if (event.target.matches('[data-date]')) editing = event.target; });
-        bar.addEventListener('focusout', () => { editing = null; });
         bar.addEventListener('change', (event) => {
             const input = event.target.closest('[data-date]');
             if (!input) return;
             clearTimeout(typing);
-            // พิมพ์ปีทีละตัวก็ยิง change — รอให้พิมพ์จบก่อน
-            typing = setTimeout(() => {
-                const bad = !isDay(input.value) || input.value < firstDay || input.value > today();
-                problem.hidden = !bad;
-                if (bad) { problem.textContent = `เลือกได้ตั้งแต่ ${mediumDay(firstDay)} ถึงวันนี้`; return; }
-                // อีกช่องขยับตาม ช่วงจึงไม่มีทางกลับหัว
-                if (from.value > to.value) (input === from ? to : from).value = input.value;
-                const days = [from.value, to.value];
-                if (state.range !== 'all' && days.join() === [state.from, state.to].join()) return;
-                change(() => setRange(presetOf(...days), ...days));
-            }, 350);
+            // พิมพ์ทีละตัวก็ยิง change — รอให้พิมพ์จบก่อน · เลือกจากปฏิทินไม่ต้องรอ
+            typing = setTimeout(apply, input === editing ? 700 : 0, input);
+        });
+        bar.addEventListener('focusout', (event) => {
+            const input = event.target.closest('[data-date]');
+            editing = null;
+            if (input) apply(input, true);
         });
     }
     document.addEventListener('visibilitychange', () => { if (!document.hidden) loadLive(); });
@@ -789,7 +862,14 @@
     window.AdminPlays = {
         query,
         /** หน้าแอดมินเรียกตอนเปลี่ยนแท็บ */
-        shown() { if (roundsShown() && roundsStale) loadRounds(true); loadLive(); },
+        shown() {
+            if (roundsShown()) {
+                if (roundsStale && !failed) loadRounds({ reset: true });
+                else if (leftAt !== null) jumpTo(leftAt);
+                leftAt = null;
+            }
+            loadLive();
+        },
     };
     readAddress();
     showFilters();

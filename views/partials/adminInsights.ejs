@@ -3,7 +3,7 @@
 <main class="insights" id="adminInsights">
     <div class="insights-header">
         <div><% if (!embedded) { %><a class="insights-back" href="/admin">← แอดมิน</a><% } %><h1><%= embedded ? 'ภาพรวม' : 'สถิติการใช้งาน' %></h1></div>
-        <div class="insights-header-actions"><p class="insights-status" data-plays="status" role="status" aria-live="polite">กำลังโหลด…</p><button class="insights-button insights-icon-button" data-plays-refresh type="button" aria-label="รีเฟรชข้อมูล" title="รีเฟรช"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"/></svg></button></div>
+        <div class="insights-header-actions"><p class="insights-status" data-plays-status role="status" aria-live="polite">กำลังโหลด…</p><button class="insights-button insights-icon-button" data-plays-refresh type="button" aria-label="รีเฟรชข้อมูล" title="รีเฟรช"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"/></svg></button></div>
     </div>
     <%- include('adminPlaysFilters') %>
     <div class="plays-body" data-plays="body" aria-busy="true">
@@ -13,7 +13,7 @@
                 <h2 id="playsChartTitle">คนเล่น</h2>
                 <div class="plays-chart-tools">
                     <button class="plays-link" type="button" data-plays-back hidden></button>
-                    <div class="plays-switch" data-plays="metric" role="group" aria-label="ดูเป็น"><button type="button" data-metric="people" aria-pressed="true">คน</button><button type="button" data-metric="rounds" aria-pressed="false">รอบ</button></div>
+                    <div class="plays-pick" data-plays="metric" role="group" aria-label="ดูเป็น"><button type="button" data-metric="people" aria-pressed="true">คน</button><button type="button" data-metric="rounds" aria-pressed="false">รอบ</button></div>
                     <button class="plays-link" type="button" data-plays-table>ตาราง</button>
                 </div>
             </div>
@@ -30,7 +30,7 @@
                     <ul class="plays-people" data-plays="people"></ul>
                 </section>
                 <section class="insights-section" data-plays="hoursSection" aria-labelledby="playsHoursTitle">
-                    <div class="insights-section-head"><h2 id="playsHoursTitle">คนเล่นช่วงกี่โมง</h2><span class="insights-muted" data-plays="peak"></span></div>
+                    <div class="insights-section-head"><h2 id="playsHoursTitle">คนเข้ามาเล่นช่วงกี่โมง</h2><span class="insights-muted" data-plays="peak"></span></div>
                     <div data-plays="hours"></div>
                 </section>
             </div>
@@ -44,7 +44,7 @@
             <label><span class="insights-sr-only">กิจกรรม</span><select id="insightKind" name="kind"><option value="all">ทุกกิจกรรม</option><option value="start">เริ่มเล่น</option><option value="end">เล่นจบ</option><option value="join">เข้าห้อง</option><option value="leave">ออกห้อง</option><option value="admin">แอดมิน</option><option value="error">ข้อผิดพลาด</option><option value="detail">ระหว่างเล่น</option><option value="abort">หยุดกลางเกม</option></select></label>
             <label class="insights-search"><span class="insights-sr-only">ค้นหา</span><input id="insightSearch" name="search" placeholder="ค้นหาชื่อ / ห้อง / กิจกรรม" aria-label="ค้นหาชื่อ ห้อง หรือกิจกรรม" maxlength="100" type="search"></label>
             <button class="insights-button" id="insightClear" type="button" hidden>ล้าง</button>
-            <button class="insights-button insights-icon-button" id="insightExport" type="button" aria-label="ดาวน์โหลด CSV หน้านี้" title="ดาวน์โหลด CSV หน้านี้"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></svg></button>
+            <button class="insights-button insights-icon-button" id="insightExport" type="button" aria-label="ดาวน์โหลด CSV หน้านี้" title="ดาวน์โหลด CSV หน้านี้"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></svg></button>
         </form>
         <div class="insights-table-heading" aria-hidden="true"><span>เวลา</span><span>ผู้เล่น</span><span>เกม</span><span>กิจกรรม</span></div>
         <ol class="insights-timeline" id="insightActivity" tabindex="0" aria-label="บันทึกทุกอย่าง" aria-busy="false"></ol>

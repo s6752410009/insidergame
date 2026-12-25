@@ -910,9 +910,6 @@
     .lg-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 16px; margin-bottom: 16px; }
     .lg-head-text { min-width: 0; }
     .lg-title { margin: 0; }
-    .lg-views { display: flex; padding: 4px; gap: 4px; border: 1px solid var(--ad-border-strong); border-radius: 10px; }
-    .lg-views button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 7px; background: none; color: var(--ad-text-dim); font: inherit; font-weight: 600; cursor: pointer; }
-    .lg-views button[aria-pressed="true"] { background: var(--ad-text); color: #12141f; }
     .lg-plays { --insight-bg: var(--ad-surface); --plays-ground: var(--ad-surface); }
     .lg-sub { margin: 4px 0 0; color: var(--ad-text-mute); font-size: 0.85rem; }
     .lg-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -1627,14 +1624,17 @@
         <div class="panel lg">
             <div class="lg-head">
                 <h2 class="lg-title">📋 บันทึกกิจกรรม</h2>
-                <div class="lg-views" role="group" aria-label="มุมมอง">
+                <div class="plays-pick lg-views" role="group" aria-label="มุมมอง">
                     <button type="button" data-lg-view="plays" aria-pressed="true">เกมที่เล่น</button>
-                    <button type="button" data-lg-view="raw" aria-pressed="false">บันทึกดิบ</button>
+                    <button type="button" data-lg-view="raw" aria-pressed="false">บันทึกทุกอย่าง</button>
                 </div>
             </div>
             <div class="insights lg-plays" id="lgPlays">
                 <%- include('partials/adminPlaysFilters', { chips: true }) %>
-                <p class="plays-sum" data-plays-sum></p>
+                <div class="plays-sum-row">
+                    <p class="plays-sum" data-plays-sum></p>
+                    <div class="insights-header-actions"><p class="insights-status" data-plays-status></p><button class="insights-button insights-icon-button" data-plays-refresh type="button" aria-label="รีเฟรชข้อมูล" title="รีเฟรช"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"/></svg></button></div>
+                </div>
                 <div class="plays-game-chips" data-plays-gamechips role="group" aria-label="เกม"></div>
                 <div data-plays-rounds></div>
             </div>
@@ -4419,7 +4419,7 @@ $(function() {
         fetchLogs(true);
     }
 
-    // สองมุมมอง: "เกมที่เล่น" (ทีละรอบ — adminPlays.js) กับ "บันทึกดิบ" (ทุกบรรทัดจากเซิร์ฟเวอร์)
+    // สองมุมมอง: "เกมที่เล่น" (ทีละรอบ — adminPlays.js) กับ "บันทึกทุกอย่าง" (ทุกบรรทัดจากเซิร์ฟเวอร์)
     function logRawShown() {
         return $('#tab-logs').hasClass('active') && !document.getElementById('lgRaw').hidden;
     }
@@ -4431,7 +4431,7 @@ $(function() {
         if (window.AdminPlays) window.AdminPlays.shown();
     }
     $('[data-lg-view]').on('click', function() { showLogView($(this).data('lg-view')); });
-    // "ดูบันทึกดิบของห้องนี้" จากรอบที่เปิดดูอยู่
+    // "ดูบันทึกทุกอย่างของห้องนี้" จากรอบที่เปิดดูอยู่
     document.addEventListener('plays:room', function(event) {
         logView.roomId = event.detail.roomId;
         logView.roomName = event.detail.roomName;

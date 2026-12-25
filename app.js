@@ -2086,7 +2086,7 @@ function notifyGameEndAfterRecord(room, options = {}) {
     const notification = buildGameEndNotification(room);
     const style = getGameModeLogStyle(room.settings.gameMode);
     const people = summarizeRoomPeople(room);
-    const activity = { participantIds:people.humanIds, debugUsed:!!room.gameState?.debugUsed };
+    const activity = { participantIds:people.humanIds, ...roundMarks(room) };
     if (!notification) {
         // ทุกเกมต้องมีบรรทัด "จบเกม" แม้ไม่มีสรุปผล (เช่นโหมดใหม่ที่ยังไม่มี gameEndNotification)
         addServerLog(io, 'game', room.roomId, `${style.emoji} ${style.label} จบเกม · ${people.total} คน`, 'success', {
@@ -2145,10 +2145,19 @@ function summarizeRoomSettings(settings = {}) {
     return parts.slice(0, 16).join(', ').slice(0, 380);
 }
 
+// ป้ายประจำรอบ: บรรทัดเริ่ม จบ หยุด และการใช้ /m ของรอบเดียวกันมีรหัสตรงกัน
+// รอบที่ใช้ /m แก้เกมจึงตัดออกจากยอดหน้าแอดมินได้ทั้งรอบ ไม่ใช่แค่บรรทัดจบ
+function roundMarks(room) {
+    const state = room?.gameState;
+    return { gameId:state?.gameId || state?.playId || null, debugUsed:!!state?.debugUsed };
+}
+
 function logGameStartFromRoom(room, extra = '') {
     if (!room?.roomId) {
         return;
     }
+    // บางเกมใช้ state เดิมเล่นรอบต่อไป จึงออกรหัสใหม่ทุกครั้งที่เริ่ม (เศรษฐี/สลาฟมี gameId ของตัวเอง)
+    if (room.gameState) room.gameState.playId = uuidv4();
 
     const style = getGameModeLogStyle(room.settings.gameMode);
     const people = summarizeRoomPeople(room);
@@ -2163,8 +2172,7 @@ function logGameStartFromRoom(room, extra = '') {
             gameMode: room.settings.gameMode,
             meta: {
                 participantIds:people.humanIds,
-                gameId:room.gameState?.gameId || null,
-                debugUsed:!!room.gameState?.debugUsed,
+                ...roundMarks(room),
                 playerCount,
                 humans: people.humans,
                 bots: people.bots,
@@ -6419,7 +6427,8 @@ soloGames.listSoloGames().forEach(meta => {
         isSiteAdmin: isSiteAdminPlayer,
         leaderboard: (entryOf, { order = 'desc', limit = 20 } = {}) => soloLeaderboard(game.meta.id, limit, entryOf, order),
         // การใช้สิทธิ์แอดมินในเกมเดี่ยว → หมวด admin (ขึ้นแท็บแอดมินเหมือนเศรษฐี/สลาฟ)
-        adminLog: (playerId, message, extra) => addServerLog(io, 'admin', null, `${resolveDisplayPlayerName(playerId, playerId)} ${game.meta.title}: ${message}`, 'warning', { gameMode: `solo_${meta.id}`, meta: { playerId, ...(extra || {}) } }),
+        // debug: การกด /m ไม่ใช่การเล่น ยอดหน้าแอดมินไม่นับ
+        adminLog: (playerId, message, extra) => addServerLog(io, 'admin', null, `${resolveDisplayPlayerName(playerId, playerId)} ${game.meta.title}: ${message}`, 'warning', { gameMode: `solo_${meta.id}`, meta: { playerId, debug: true, ...(extra || {}) } }),
         // จด log หลังบ้าน (เริ่ม/จบ/ผลแต่ละตา) ของเกมนี้
         log: (playerId, message, type, meta) => logSoloGame(playerId, game.meta, message, type, meta || {})
     });
@@ -8176,6 +8185,7 @@ io.sockets.on('connection', function(socket) {
             const wasPlaying = roomManager.isRoomGameInProgress(room);
             const endedMode = room.settings.gameMode;
             const endedName = room.name;
+            const endedRound = roundMarks(room); // ต้องอ่านก่อนล้างเกม
             const { room: refreshedRoom, removedPlayers } = roomManager.endTableSession(roomId, playerId);
             refundStalePokerEscrows('หัวห้องจบโต๊ะ');
             {
@@ -8183,7 +8193,7 @@ io.sockets.on('connection', function(socket) {
                 addServerLog(io, 'game', roomId, `${style.emoji} ${style.label} หัวห้องจบโต๊ะ${wasPlaying ? ' ระหว่างเกม (จบกลางคัน)' : ''}${refreshedRoom ? '' : ' — ห้องปิด'}`, 'warning', {
                     roomName: endedName,
                     gameMode: endedMode,
-                    meta: { event: wasPlaying ? 'game_abort' : 'table_end', reason: 'host_end_table', playerId, removedOffline: removedPlayers.length }
+                    meta: { event: wasPlaying ? 'game_abort' : 'table_end', reason: 'host_end_table', playerId, ...endedRound, removedOffline: removedPlayers.length }
                 });
             }
 
@@ -11216,7 +11226,7 @@ io.sockets.on('connection', function(socket) {
             if (!note) return;
             const requester = playerManager.getPlayer(playerId);
             const name = requester?.playerName || playerId;
-            addServerLog(io, 'admin', room.roomId, `${name} ${note} (/m เศรษฐี)`, 'warning', { gameMode: 'setthi', meta: { event: 'setthi_debug_' + label, playerId } });
+            addServerLog(io, 'admin', room.roomId, `${name} ${note} (/m เศรษฐี)`, 'warning', { gameMode: 'setthi', meta: { event: 'setthi_debug_' + label, playerId, ...roundMarks(room) } });
         });
     }
     safeOn(socket, 'setthi_debug_dice', function(data, callback) {
@@ -11713,7 +11723,7 @@ io.sockets.on('connection', function(socket) {
         const requester = playerManager.getPlayer(playerId);
         const label = diceRuntime.label(room.settings.gameMode);
         addServerLog(io, 'admin', room.roomId, `${requester?.playerName || playerId} ${note} (/m ${label})`, 'warning',
-            { gameMode: room.settings.gameMode, meta: { event: 'dice_debug_' + action, playerId } });
+            { gameMode: room.settings.gameMode, meta: { event: 'dice_debug_' + action, playerId, ...roundMarks(room) } });
         diceRuntime.emitRoomState(room);
         done({ success: true, note });
     }
@@ -11828,7 +11838,7 @@ io.sockets.on('connection', function(socket) {
         }
         const requester = playerManager.getPlayer(playerId);
         addServerLog(io, 'admin', room.roomId, `${requester?.playerName || playerId} ${note} (/m ${dummyRuntime.label()})`, 'warning',
-            { gameMode: room.settings.gameMode, meta: { event: 'dummy_debug_' + action, playerId } });
+            { gameMode: room.settings.gameMode, meta: { event: 'dummy_debug_' + action, playerId, ...roundMarks(room) } });
         dummyRuntime.emitRoomState(room);
         done({ success: true, note });
     }
@@ -11931,7 +11941,7 @@ io.sockets.on('connection', function(socket) {
         }
         const requester = playerManager.getPlayer(playerId);
         addServerLog(io, 'admin', room.roomId, `${requester?.playerName || playerId} ${note} (/m ${liarDiceRuntime.label()})`, 'warning',
-            { gameMode: room.settings.gameMode, meta: { event: 'liardice_debug_' + action, playerId } });
+            { gameMode: room.settings.gameMode, meta: { event: 'liardice_debug_' + action, playerId, ...roundMarks(room) } });
         liarDiceRuntime.emitRoomState(room);
         done({ success: true, note });
     }
@@ -12131,7 +12141,7 @@ io.sockets.on('connection', function(socket) {
             slaveDebug.run(room, socket.playerId, data?.action, data?.step);
             if (data?.action !== 'inspect' || !wasDebugUsed) {
                 slaveRuntime.emitRoomState(room);
-                addServerLog(io, 'admin', room.roomId, 'Slave /m: ' + data.action, 'warning', { gameMode: 'slave', meta: { event: 'slave_debug', playerId: socket.playerId, action: data.action } });
+                addServerLog(io, 'admin', room.roomId, 'Slave /m: ' + data.action, 'warning', { gameMode: 'slave', meta: { event: 'slave_debug', playerId: socket.playerId, action: data.action, ...roundMarks(room) } });
             }
             done({ success: true, ...slaveDebug.snapshot(room) });
         } catch (error) { done({ success: false, error: error.message }); }

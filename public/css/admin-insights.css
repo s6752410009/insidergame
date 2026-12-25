@@ -117,6 +117,7 @@
 .plays-now-line {display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-height:28px}
 .plays-now-line strong {font-size:1.25rem;font-variant-numeric:tabular-nums}
 .plays-now-dot {width:10px;height:10px;flex:0 0 auto;border-radius:50%;background:#66728b}
+.plays-now-dot.is-lost {border:2px solid var(--plays-stop);background:none}
 .is-live .plays-now-dot {background:var(--plays-live);box-shadow:0 0 0 4px #8bddb933}
 .plays-now-rooms {display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--space-sm);margin-top:12px!important}
 .plays-now-room {display:flex;align-items:center;gap:12px;min-width:0;padding:12px;border-radius:8px;background:var(--insight-bg)}
@@ -130,10 +131,19 @@
 
 /* เลือกวัน */
 .plays-filters {display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-md)}
-.plays-chips {display:flex;padding:3px;gap:4px;border:1px solid #515d76;border-radius:10px;background:var(--insight-bg)}
-.plays-chips button {min-height:36px;padding:0 14px;border:0;border-radius:7px;background:none;color:#d4dbea;font-size:.95rem;font-weight:600;white-space:nowrap;cursor:pointer}
-.plays-chips button:hover {background:#2b3247}
-.plays-chips button[aria-pressed=true] {background:var(--insight-accent);color:#1b1f2e}
+/* ปุ่มเลือกหนึ่งอย่าง: นิ้วกดได้เต็มความสูง 44px แต่แถบสีเล็กกว่ากรอบ */
+.plays-pick {display:flex;border-radius:10px;box-shadow:inset 0 0 0 1px #515d76}
+.plays-pick button {position:relative;z-index:0;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:none;color:#d4dbea;font:inherit;font-size:.95rem;font-weight:600;white-space:nowrap;cursor:pointer}
+.plays-pick button::before {content:'';position:absolute;inset:4px 2px;z-index:-1;border-radius:7px}
+.plays-pick button:first-child::before {left:4px}
+.plays-pick button:last-child::before {right:4px}
+.plays-pick button:hover::before {background:#2b3247}
+.plays-pick button[aria-pressed=true] {color:#fff}
+.plays-pick button[aria-pressed=true]::before {background:#39435c}
+.plays-chips button[aria-pressed=true],.lg-views button[aria-pressed=true] {color:#1b1f2e}
+.plays-chips button[aria-pressed=true]::before {background:var(--insight-accent)}
+.lg-views button[aria-pressed=true]::before {background:#edf0f6}
+.lg-views button:focus-visible {outline:3px solid #f3cb70;outline-offset:2px}
 .plays-dates {display:flex;gap:var(--space-sm)}
 .plays-dates label {position:relative}
 .plays-dates label>span {position:absolute;top:-9px;left:10px;padding:0 4px;background:var(--insight-bg);color:var(--insight-muted);font-size:.8rem;line-height:1.2}
@@ -144,6 +154,7 @@
 .plays-date-error {flex-basis:100%;color:#f3aa9a;font-size:.875rem}
 .plays-scope {display:flex;align-items:center;gap:var(--space-sm);margin:var(--space-md) 0}
 .plays-scope p {font-size:1.125rem;font-weight:600;text-align:center}
+.plays-waiting {margin-bottom:var(--space-md)!important;padding:12px var(--space-md);border:1px solid #515d76;border-radius:8px;background:var(--insight-panel)}
 .plays-problem {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:var(--space-md);padding:12px var(--space-md);border:1px solid #d78d7e;border-radius:8px;background:#3e2931}
 
 /* ยอด */
@@ -165,9 +176,6 @@
 
 /* กราฟ */
 .plays-chart-tools {display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px}
-.plays-switch {display:flex;padding:3px;border:1px solid #515d76;border-radius:8px}
-.plays-switch button {min-height:36px;min-width:48px;border:0;border-radius:6px;background:none;color:#d4dbea;font-size:.9rem;font-weight:600;cursor:pointer}
-.plays-switch button[aria-pressed=true] {background:#39435c;color:#fff}
 .plays-chart {display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:220px 24px;column-gap:10px;padding-top:var(--space-md)}
 .plays-chart.is-compact {grid-template-rows:120px 24px}
 .plays-axis {position:relative;min-width:26px;color:var(--insight-muted);font-size:.8rem;font-variant-numeric:tabular-nums}
@@ -195,13 +203,15 @@ button.plays-col {cursor:pointer}
 .plays-tip li span:last-child {white-space:nowrap;color:#cfd7e6}
 .plays-tip-hint {margin-top:8px!important;color:var(--insight-muted);font-size:.8rem}
 .plays-tip .insights-button {width:100%;margin-top:10px}
-.plays-table {max-height:360px;overflow:auto;overscroll-behavior:contain}
+.plays-table {position:relative;max-height:360px;overflow:auto;overscroll-behavior:contain}
 .insights .plays-table table {width:100%;margin:0;border-collapse:collapse;font-size:.95rem;background:none}
 .insights .plays-table :is(th,td) {width:auto;padding:4px 12px 4px 0;border:0;border-bottom:1px solid var(--insight-line);background:none;color:inherit;font-size:inherit;font-weight:400;line-height:1.5;text-align:left;text-transform:none;vertical-align:middle}
 .insights .plays-table thead th {position:sticky;top:0;z-index:1;padding-block:8px;background:var(--insight-bg);color:var(--insight-muted)}
 .insights .plays-table tbody tr:hover :is(th,td) {background:#ffffff0a}
 .insights .plays-table .is-number {width:72px;text-align:right;font-variant-numeric:tabular-nums}
 .insights .plays-table .is-games {padding-left:var(--space-md)}
+.plays-table .is-games>span {display:inline-block;margin-right:16px;white-space:nowrap}
+.insights .plays-table tbody th {white-space:nowrap}
 
 /* เกมกับคน */
 .plays-columns {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:var(--space-lg);align-items:start}
@@ -242,8 +252,10 @@ button.plays-col {cursor:pointer}
 .plays-raw[open]>summary {margin-bottom:var(--space-md)}
 
 /* ทีละรอบ */
-.plays-sum {display:flex;flex-wrap:wrap;gap:4px 24px;margin-bottom:12px!important;color:#d4dbea}
-.plays-sum:empty {display:none}
+.plays-sum-row {display:flex;align-items:center;flex-wrap:wrap;gap:4px var(--space-md);margin-bottom:12px}
+.plays-sum-row .insights-header-actions {margin-left:auto}
+:is(.plays-problem,.plays-waiting):not([hidden])~.plays-sum-row {display:none}
+.plays-sum {display:flex;flex-wrap:wrap;gap:4px 24px;color:#d4dbea}
 .plays-sum strong {font-size:1.5rem;color:#fff}
 .plays-game-chips {display:flex;flex-wrap:wrap;gap:var(--space-sm);margin-bottom:var(--space-md)}
 .plays-game-chip {display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid #515d76;border-radius:22px;background:var(--insight-panel);color:#d4dbea;font-size:.95rem;white-space:nowrap;cursor:pointer}
@@ -254,19 +266,21 @@ button.plays-col {cursor:pointer}
 .plays-day {margin-bottom:var(--space-lg)}
 .is-one-day .plays-day>h3 {display:none}
 .plays-day>h3 {position:sticky;top:0;z-index:2;padding:10px 0;background:var(--plays-ground,var(--insight-bg));color:#d4dbea}
-.plays-day>ul {border:1px solid var(--insight-line);border-radius:12px;background:var(--insight-bg);overflow:hidden}
+.plays-day>ul {isolation:isolate;border:1px solid var(--insight-line);border-radius:12px;background:var(--insight-bg);overflow:hidden}
 .plays-round+.plays-round {border-top:1px solid var(--insight-line)}
-.plays-round-head {display:grid;grid-template-columns:76px 32px minmax(110px,1fr) minmax(140px,1.5fr) minmax(120px,1.4fr) 18px;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px var(--space-md);border:0;background:none;color:inherit;text-align:left;cursor:pointer}
+.plays-round-head {display:grid;grid-template-columns:104px 32px minmax(110px,1fr) minmax(140px,1.5fr) minmax(120px,1.4fr) 18px;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px var(--space-md);border:0;background:none;color:inherit;text-align:left;cursor:pointer}
 .plays-round-time,.plays-round-game {display:grid;min-width:0}
-.plays-round-time b {font-variant-numeric:tabular-nums}
+.plays-round-time b {font-variant-numeric:tabular-nums;white-space:nowrap}
 .plays-round-game :is(b,small) {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.plays-round-who {display:flex;align-items:center;gap:var(--space-sm);min-width:0}
+.plays-round-who {display:flex;align-items:center;gap:12px;min-width:0}
+.plays-head {display:grid;min-width:0;line-height:1.45}
+.plays-head>span {overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;font-size:.875rem;color:#d4dbea}
 .plays-round-end {display:flex;align-items:center;gap:var(--space-sm);min-width:0}
 .plays-round-result {overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:.9rem;color:#d4dbea}
 .plays-state {flex:0 0 auto;padding:2px 10px;border-radius:12px;background:#333b50;color:#d4dbea;font-size:.85rem;white-space:nowrap}
 .plays-state[data-state=playing] {background:#8bddb926;color:var(--plays-live);font-weight:600}
 .plays-state:not([data-state=playing]) {background:#edc28e24;color:var(--plays-stop)}
-.plays-round-body {padding:4px var(--space-md) 12px 136px}
+.plays-round-body {padding:4px var(--space-md) 12px 164px}
 .plays-facts {display:grid;gap:6px;margin-top:8px!important;font-size:.95rem}
 .plays-facts>div {display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px}
 .plays-facts dt {color:var(--insight-muted)}
@@ -281,7 +295,7 @@ button.plays-col {cursor:pointer}
 
 @media(max-width:1100px) {
     .plays-columns {grid-template-columns:minmax(0,1fr)}
-    .plays-round-head {grid-template-columns:76px 32px minmax(0,1fr) minmax(0,1.4fr) 18px}
+    .plays-round-head {grid-template-columns:104px 32px minmax(0,1fr) minmax(0,1.4fr) 18px}
     .plays-round-end {grid-column:3/5;grid-row:2}
     .plays-round-end:has(.plays-round-result:empty):not(:has(.plays-state)) {display:none}
 }
@@ -289,8 +303,8 @@ button.plays-col {cursor:pointer}
     .insights-section+.insights-section,.plays-columns,.plays-body+.insights-section {margin-top:var(--space-md)}
     .plays-columns,.plays-side {gap:var(--space-md)}
     .plays-filters {gap:var(--space-md) var(--space-sm)}
-    .plays-chips {width:100%;gap:2px}
-    .plays-chips button {flex:1 1 auto;min-height:40px;padding:0 4px;font-size:.9rem}
+    .plays-chips {width:100%}
+    .plays-chips button {flex:1 1 auto;padding:0 4px;font-size:.9rem}
     .plays-dates {width:100%;flex-wrap:wrap;row-gap:14px}
     .plays-dates label {flex:1 1 145px}
     .plays-dates input {width:100%;padding-inline:10px 6px}
@@ -301,13 +315,11 @@ button.plays-col {cursor:pointer}
     .plays-totals {gap:var(--space-sm);margin-bottom:var(--space-md)!important}
     .plays-totals>div:not(.plays-skeleton) {padding:10px 12px}
     .plays-totals dt {font-size:.875rem;line-height:1.3}
-    .plays-totals dd {flex-wrap:nowrap;align-items:center}
-    .plays-totals strong {font-size:1.75rem}
-    .plays-totals .plays-link {min-height:0;padding:0}
-    .plays-totals .plays-link span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-    .plays-game .plays-names {display:block;line-height:1.45;max-height:2.9em;overflow:hidden}
-    .plays-game .plays-names>span {white-space:normal}
-    .plays-game .plays-names>small {margin-left:6px}
+    .plays-totals strong {font-size:clamp(1.2rem,6.4vw,1.75rem)}
+    .plays-totals .plays-link {min-width:1px;min-height:1px;padding:0} /* กดได้ทั้งการ์ด (::after) */
+    .plays-totals .plays-link svg {position:absolute;top:12px;right:8px}
+    :is(.plays-totals .plays-link,.plays-table .is-games>span) span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+    .plays-game .plays-names {display:grid;line-height:1.45}
     .plays-game .plays-who {align-items:start}
     .plays-game .plays-avatar:nth-child(n+4) {display:none}
     .plays-game-chips {flex-wrap:nowrap;margin-inline:-12px;padding-inline:12px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
@@ -328,6 +340,14 @@ button.plays-col {cursor:pointer}
     .plays-round-body {padding:0 12px 12px}
     .plays-facts>div {grid-template-columns:88px minmax(0,1fr)}
     .insights .plays-table .is-number {width:52px}
+    .insights .plays-table :is(.is-games,th:first-child) {padding-inline:0}
+    .plays-table .is-games>span {margin-right:8px}
+    .plays-table .is-games>span:nth-child(n+3) {display:none} /* แถวละบรรทัดเดียว */
+}
+@media(max-width:360px) {
+    .plays-totals>div:not(.plays-skeleton) {padding-inline:8px}
+    .plays-totals strong {font-size:1.15rem}
+    .plays-totals .plays-link svg,.plays-round-time b>span,.plays-table .is-games>span+span {display:none}
 }
 @media(prefers-reduced-motion:reduce) {
     .plays-skeleton {animation:none}

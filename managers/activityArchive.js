@@ -111,9 +111,11 @@ function createActivityArchive(options = {}) {
     const dailyFlags = new Map();
     let daily = null,
         dailyTask = null,
+        dailyQueued = null, // ต่อคิวไว้แล้วแต่ยังไม่เริ่ม ใครขอเพิ่มใช้งานเดียวกัน
         dailyTimer = null,
         unsummed = true, // มีแถวที่ยังไม่ถูกบวกเข้ายอดรายวันไหม
-        summedOnce = false; // ตั้งแต่เปิดเซิร์ฟเวอร์ เคยบวกยอดครบสักรอบหรือยัง
+        summedOnce = false, // ตั้งแต่เปิดเซิร์ฟเวอร์ เคยบวกยอดครบสักรอบหรือยัง
+        behind = false; // บวกยอดครั้งล่าสุดไม่สำเร็จ ยอดที่มีอยู่จึงเก่ากว่าความจริง
     const envelope = (key, entry) => ({
         _id: key,
         at: new Date(entry.timestamp),
@@ -276,19 +278,22 @@ function createActivityArchive(options = {}) {
             );
     }
     function dailyJob() {
+        if (dailyQueued) return dailyQueued;
         const job = (dailyTask || Promise.resolve())
             .catch(() => {})
             .then(async () => {
+                dailyQueued = null;
                 unsummed = false;
                 try {
                     await daily.refresh(now());
                     summedOnce = true;
+                    behind = false;
                 } catch (error) {
-                    unsummed = true;
+                    unsummed = behind = true;
                     throw error;
                 }
             });
-        dailyTask = job;
+        dailyTask = dailyQueued = job;
         return job.finally(() => {
             if (dailyTask === job) dailyTask = null;
         });
@@ -537,19 +542,21 @@ function createActivityArchive(options = {}) {
             }
         } else yield* stored(range, filter);
     }
-    // fresh = รอให้ทุกอย่างที่เพิ่งเกิดถูกนับก่อน (ปุ่มรีเฟรช)
+    // fresh = รอให้ทุกอย่างที่เพิ่งเกิดถูกนับก่อน (ปุ่มรีเฟรช) รวมของที่เซิร์ฟเวอร์ตัวเก่าเพิ่งเขียนตอน deploy
     // ปกติไม่รอ: ยอดรายวันถูกบวกเพิ่มเบื้องหลังภายใน 2-3 วินาทีอยู่แล้ว
+    // บวกไม่สำเร็จ = ไม่ตอบ ดีกว่าให้ยอดเก่าดูเหมือนยอดปัจจุบัน
     async function settle(fresh) {
         if (!ready || importing)
             throw new Error('Activity archive is not ready');
-        if (fresh || !summedOnce || options.dailyRefreshMs === 0) {
+        if (fresh || behind || !summedOnce || options.dailyRefreshMs === 0) {
             await flush();
-            if (unsummed) await dailyJob();
+            if (fresh || unsummed) await dailyJob();
             else if (dailyTask) await dailyTask;
         } else if (pending.size) flush().catch(() => {});
         else if (unsummed) scheduleDaily();
         if (unavailable) throw new Error(unavailable);
-        daily.syncRecent(now());
+        const synced = daily.syncRecent(now(), fresh);
+        if (fresh) await synced;
     }
     // รูป/ชื่อปัจจุบันของผู้เล่น — ใส่ตอนส่งออกทุกครั้ง ไม่เก็บลงประวัติ
     function hydrator(context) {
@@ -639,8 +646,10 @@ function createActivityArchive(options = {}) {
             firstAt,
         );
     }
-    const totalsOf = (range) =>
-        plays.summarizePlays(daily.buckets(range.from, range.to), range);
+    // รวมวันก่อนหน้ามาด้วยหนึ่งวัน ไว้แยกคนที่เล่นค้างข้ามเที่ยงคืน
+    const bucketsOf = (range) =>
+        daily.buckets(range.from - plays.DAY, range.to);
+    const totalsOf = (range) => plays.summarizePlays(bucketsOf(range), range);
     async function getPlays(raw = {}, context = {}) {
         await settle(raw.fresh === '1');
         const range = scope(raw),
@@ -727,10 +736,58 @@ function createActivityArchive(options = {}) {
                 .map(({ modes, ...person }) => hydrate(person)),
         };
     }
+    // แถวเริ่ม/จบ/หยุดของวันที่เลือก เก่า → ใหม่ · รอบที่คร่อมเที่ยงคืนต้องเห็นทั้งเริ่มและจบ
+    // วันที่อยู่ห่างกันถามแยกกัน ไม่ลากทั้งปีออกมาเพื่อสองวัน
+    async function playRows(days, filter) {
+        const spans = [];
+        for (const day of days) {
+            const from = plays.startOfDay(day) - plays.FORGET_AFTER,
+                to = plays.startOfDay(day) + plays.DAY + plays.FORGET_AFTER,
+                later = spans.at(-1); // days เรียงใหม่ → เก่า
+            if (later && to >= later.from) later.from = from;
+            else spans.push({ from, to });
+        }
+        const wanted = { ...filter, events: plays.PLAY_EVENTS };
+        const parts = await Promise.all(
+            spans.map(async (span) =>
+                usingDatabase
+                    ? (
+                          await Model.find(within(span, wanted), {
+                              entry: 1,
+                              _id: 0,
+                          })
+                              .sort({ at: 1 })
+                              .limit(20000)
+                              .batchSize(20000)
+                              .lean()
+                      ).map((record) => record.entry)
+                    : stored(span, wanted),
+            ),
+        );
+        // เวลาเดียวกันเป๊ะ (จบตา + ปิดโต๊ะ) ให้เรียงตามลำดับที่จด
+        const order = (entry) => entry.timestamp + entry.id;
+        return parts
+            .flat()
+            .sort((a, b) => (order(a) < order(b) ? -1 : 1));
+    }
+    // ดูคนเดียว: คนที่ออกก่อนไม่มีชื่อในบรรทัดจบ และบรรทัดหยุดไม่บอกว่าใครอยู่ จึงต้องอ่านทุกแถวของห้องที่เขาเล่น
+    async function playRowsOf(playerId, days, mode) {
+        const own = await playRows(days, { mode, playerId }),
+            rooms = [...new Set(own.map((entry) => entry.roomId))].filter(
+                Boolean,
+            ),
+            alone = own.filter((entry) => !entry.roomId);
+        if (!rooms.length) return alone;
+        // โต๊ะไพ่นับเฉพาะตาที่เขานั่งอยู่
+        const sat = matcher({ playerId });
+        const shared = (await playRows(days, { mode, rooms })).filter(
+            (entry) => !plays.isHand(entry) || sat(entry),
+        );
+        return alone.concat(shared);
+    }
     // ทีละรอบ ใหม่ → เก่า ครั้งละหนึ่งวันขึ้นไปจนได้ราว 40 รอบ · next = วันที่ให้ขอต่อ
     const ROUNDS_WANTED = 40,
-        DAYS_AT_ONCE = 14,
-        SPILL = 3 * plays.HOUR; // รอบที่คร่อมเที่ยงคืนต้องเห็นทั้งเริ่มและจบ
+        DAYS_AT_ONCE = 14;
     async function getRounds(raw = {}, context = {}) {
         await settle(raw.fresh === '1');
         const range = scope(raw),
@@ -739,7 +796,7 @@ function createActivityArchive(options = {}) {
                 ? raw.before
                 : null;
         const days = plays
-            .playDays(daily.buckets(range.from, range.to), range.query)
+            .playDays(bucketsOf(range), range)
             .filter(({ day }) => !before || day < before);
         const picked = [];
         let expected = 0;
@@ -752,25 +809,9 @@ function createActivityArchive(options = {}) {
         const answer = { query: range.query, rounds: [], people: {}, next: null };
         if (!picked.length) return answer;
         if (days.length > picked.length) answer.next = picked.at(-1);
-        const span = {
-                from: plays.startOfDay(picked.at(-1)) - SPILL,
-                to: plays.startOfDay(picked[0]) + plays.DAY + SPILL,
-            },
-            filter = {
-                mode,
-                events: plays.PLAY_EVENTS,
-                playerId,
-                orEvents: plays.STOP_EVENTS,
-            };
-        const entries = usingDatabase
-            ? (
-                  await Model.find(within(span, filter), { entry: 1, _id: 0 })
-                      .sort({ at: 1 })
-                      .limit(20000)
-                      .batchSize(20000)
-                      .lean()
-              ).map((record) => record.entry)
-            : stored(span, filter).reverse();
+        const entries = playerId
+            ? await playRowsOf(playerId, picked, mode)
+            : await playRows(picked, { mode });
         const wanted = new Set(picked),
             tests = daily.debugGames(),
             isTest = (entry) => debugEntry(entry) || tests.has(gameKey(entry)),
@@ -780,7 +821,7 @@ function createActivityArchive(options = {}) {
             .buildRounds(entries, isTest)
             .filter(
                 (round) =>
-                    wanted.has(plays.dayOf(round.at)) &&
+                    wanted.has(round.day) &&
                     (!playerId || round.people.has(playerId)),
             )
             .sort((a, b) => b.at - a.at || b.id.localeCompare(a.id))
@@ -794,6 +835,7 @@ function createActivityArchive(options = {}) {
                 const playing =
                     round.latest &&
                     !round.stopped &&
+                    now() - round.lastAt < plays.FORGET_AFTER &&
                     live.get(round.roomId) === round.mode &&
                     (round.state === 'open' || plays.manyHands(round.mode));
                 return {
@@ -804,7 +846,7 @@ function createActivityArchive(options = {}) {
                     room: round.roomId ? round.roomName : null,
                     startAt: round.startAt && new Date(round.startAt).toISOString(),
                     endAt: round.endAt && new Date(round.endAt).toISOString(),
-                    day: plays.dayOf(round.at),
+                    day: round.day,
                     rounds: round.rounds,
                     state: playing ? 'playing' : round.state,
                     carried: round.carried,

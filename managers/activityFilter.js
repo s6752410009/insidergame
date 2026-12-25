@@ -54,14 +54,9 @@ function toMongo(filter = {}) {
     if (filter.mode && filter.mode !== 'all')
         all.push({ 'entry.gameMode': filter.mode });
     if (filter.events) all.push({ [EVENT]: { $in: filter.events } });
+    if (filter.rooms) all.push({ 'entry.roomId': { $in: filter.rooms } });
     all.push(...kindParts(filter.kind));
-    if (filter.playerId) {
-        const mine = whoIs([filter.playerId]);
-        // บรรทัด "เลิกกลางเกม" ไม่ได้จดว่าใครอยู่ — ขอมาด้วยแล้วจับคู่ตามห้องทีหลัง
-        if (filter.orEvents)
-            mine.$or.push({ [EVENT]: { $in: filter.orEvents } });
-        all.push(mine);
-    }
+    if (filter.playerId) all.push(whoIs([filter.playerId]));
     if (filter.search) {
         const like = { $regex: literal(filter.search), $options: 'i' };
         const any = TEXT.map((field) => ({ [field]: like }));

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * แท็บบันทึกกิจกรรม: เปิดมาเจอ "เกมที่เล่น" (รวมเริ่มกับจบเป็นแถวเดียว) · กด "บันทึกดิบ" แล้วใช้ได้เหมือนเดิม
- * บันทึกดิบ: กรองประเภท/เกม, ค้นหา, หยุดรายการสดระหว่างอ่าน, แสดงเพิ่ม, ล้าง, ดาวน์โหลด, ดูทั้งห้อง
+ * แท็บบันทึกกิจกรรม: เปิดมาเจอ "เกมที่เล่น" (รวมเริ่มกับจบเป็นแถวเดียว) · กด "บันทึกทุกอย่าง" แล้วใช้ได้เหมือนเดิม
+ * บันทึกทุกอย่าง: กรองประเภท/เกม, ค้นหา, หยุดรายการสดระหว่างอ่าน, แสดงเพิ่ม, ล้าง, ดาวน์โหลด, ดูทั้งห้อง
  * log ตัวอย่างเขียนลงที่เก็บ (serverLogs.ndjson ใน GAME_DATA_DIR) ก่อนบูต → หน้าเว็บต้องดึงจาก server ทีละหน้า
  * log สดฉีดผ่าน listener 'adminLog' ของหน้าเอง (ทางเดียวกับที่ server ส่งมา)
  */
@@ -103,21 +103,28 @@ async function run() {
             await page.locator('.tab-btn[data-tab="logs"]').click();
             await page.waitForFunction(() => window.appSocket && window.appSocket.connected);
 
-            // เปิดมาเจอเกมที่เล่นก่อน · บันทึกดิบไม่ถูกโหลดจนกว่าจะกดดู
+            // เปิดมาเจอเกมที่เล่นก่อน · บันทึกทุกอย่างไม่ถูกโหลดจนกว่าจะกดดู
             await page.locator('#lgPlays [data-range="7"]').click();
             await page.waitForSelector('#lgPlays .plays-round');
-            assert(await page.locator('#lgRaw').isHidden(), `${tag} เปิดแท็บมาไม่เจอบันทึกดิบ`);
-            assert(await page.locator('#lgCats .lg-cat').count() === 0, `${tag} บันทึกดิบยังไม่ถูกโหลด`);
+            assert(await page.locator('#lgRaw').isHidden(), `${tag} เปิดแท็บมาไม่เจอบันทึกทุกอย่าง`);
+            assert(await page.locator('#lgCats .lg-cat').count() === 0, `${tag} บันทึกทุกอย่างยังไม่ถูกโหลด`);
             assert(await page.locator('#lgPlays .plays-round').count() === 1, `${tag} เกมที่เล่นมี 1 แถว (คนเข้าห้อง ข้อผิดพลาด และรายการซื้อของไม่ปน)`);
-            // จากรอบหนึ่งไปดูบันทึกดิบของห้องนั้นได้เลย แล้วกลับมาได้
+            // จากรอบหนึ่งไปดูบันทึกทุกอย่างของห้องนั้นได้เลย แล้วกลับมาได้
+            await page.setViewportSize({ width: viewport.width, height: 460 });
             await page.locator('#lgPlays .plays-round-head').click();
+            await page.locator('#lgPlays .plays-round-body [data-room]').scrollIntoViewIfNeeded();
+            await page.waitForFunction(() => new Promise(done => { const at = scrollY; setTimeout(() => done(at === scrollY && at > 0), 150); }));
+            const place = await page.evaluate(() => Math.round(scrollY));
             await page.locator('#lgPlays .plays-round-body [data-room]').click();
             await page.waitForSelector('#logsContainer .lg-row');
-            assert(await page.locator('#lgPlays').isHidden() && await page.locator('#lgRoomChip').isVisible(), `${tag} ไปที่บันทึกดิบของห้องที่กด`);
+            assert(await page.locator('#lgPlays').isHidden() && await page.locator('#lgRoomChip').isVisible(), `${tag} ไปที่บันทึกทุกอย่างของห้องที่กด`);
             await page.waitForFunction(() => document.querySelectorAll('#logsContainer .lg-row').length === 2, null, { timeout: TIMEOUT_MS });
             await page.locator('#lgRoomChip').click();
             await page.locator('[data-lg-view="plays"]').click();
             assert(await page.locator('#lgPlays').isVisible() && await page.locator('#lgRaw').isHidden(), `${tag} กลับมาดูเกมที่เล่นได้`);
+            const back = await page.evaluate(() => [Math.round(scrollY), document.querySelectorAll('#lgPlays .plays-round-body:not([hidden])').length]);
+            assert(Math.abs(back[0] - place) <= 2 && back[1] === 1, `${tag} กลับมาอยู่ที่เดิม รอบที่เปิดไว้ยังเปิดอยู่ (${place} → ${back})`);
+            await page.setViewportSize(viewport);
             await page.locator('[data-lg-view="raw"]').click();
             await page.waitForSelector('#lgCats .lg-cat');
 

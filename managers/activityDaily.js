@@ -121,17 +121,20 @@ function createActivityDaily(options) {
                 });
     }
     // ตอน deploy เซิร์ฟเวอร์เก่ากับใหม่ทำงานซ้อนกันครู่หนึ่ง ตัวเก่ายังเขียนยอดของวันนี้ได้
-    // จึงอ่านสองวันล่าสุดซ้ำเป็นระยะ โดยไม่ให้หน้าเว็บรอ
-    function syncRecent(at) {
-        if (!Model || syncing || Math.abs(at - recentAt) < RECENT_MS) return;
+    // จึงอ่านสองวันล่าสุดซ้ำเป็นระยะ โดยไม่ให้หน้าเว็บรอ (นอกจากกดรีเฟรชเอง = must)
+    function syncRecent(at, must) {
+        if (!Model) return;
+        if (syncing) return syncing.done;
+        if (!must && Math.abs(at - recentAt) < RECENT_MS) return;
         recentAt = at;
         const written = new Set();
         syncing = { written };
-        load({ day: { $gte: dayOf(at - 86400000) } }, written)
+        syncing.done = load({ day: { $gte: dayOf(at - 86400000) } }, written)
             .catch(() => {})
             .finally(() => {
                 syncing = null;
             });
+        return syncing.done;
     }
     async function init(at) {
         if (Model) {
