@@ -1,16 +1,13 @@
 // Service Worker สำหรับ Insider Game PWA
-const CACHE_NAME = 'insider-game-v2';
+const CACHE_NAME = 'insider-game-v3';
 
 // ไฟล์ที่จะ cache เก็บไว้ (เล่นได้แม้เน็ตช้า)
 const STATIC_ASSETS = [
   '/static/css/style.css',
   '/static/css/mobile.css',
   '/static/css/form.css',
-  '/static/image/favicon-96x96.png',
-  '/static/image/favicon-32x32.png',
-  '/static/image/favicon.ico',
-  '/static/image/title.jpg',
-  '/static/image/insider.jpg',
+  '/static/image/icon-96.png',
+  '/static/image/icon-32.png',
   '/static/sound/ding.mp3',
   '/static/sound/dong.mp3',
   '/static/sound/message.mp3',

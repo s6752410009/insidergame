@@ -67,7 +67,7 @@ function publicFileExists(publicPath) {
 function shareImageFor(game) {
     if (publicFileExists(game.ogImage)) return { url: game.ogImage, width: 1200, height: 630 };
     if (/\.jpe?g$/i.test(game.cover)) return { url: game.cover, ...imageSize(game.cover) };
-    return { url: '/static/image/title.jpg', width: null, height: null };
+    return { url: '/static/og/home.jpg', width: 1200, height: 630 };
 }
 
 // ---------- JSON-LD ----------

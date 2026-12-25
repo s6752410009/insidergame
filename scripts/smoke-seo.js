@@ -7,6 +7,7 @@
  *  - ลิงก์ภายในทุกอันในหน้าเกมตอบ 200 · ลิงก์ "หน้าเกมนี้ →" ในหน้าวิธีเล่นตอบ 200 ทุกอัน
  *  - CTA ของเกมหลายคนชี้ /rooms?mode=<id> · เกมเล่นคนเดียวชี้ /solo/<id>
  *  - sitemap.xml มีทุกหน้า · id ที่ไม่รู้จัก = 404
+ *  - โลโก้อยู่ในหน้าแรกและหน้าเกม · ไฟล์ไอคอนที่หน้าเว็บ/manifest/service worker อ้างถึงมีครบและขนาดตรง
  *  - หน้าแรก (มุมบอทค้นหา) มี H1 เดียว ปุ่มเริ่มเกม/เล่นคนเดียว และไม่มีรายการเกม
  * เบราว์เซอร์ (390×844):
  *  - กด CTA ของหน้าเกม → หน้าห้องเปิดขั้นตั้งค่าห้องโดยเลือกเกมนั้นไว้แล้ว
@@ -205,7 +206,34 @@ async function checkHttp(baseUrl) {
     check(!/home-(game-grid|picker|catalog)/.test(home), 'home: unwanted game catalog');
     check(meta(home, 'property', 'og:image') === `${PUBLIC_BASE}/static/og/home.jpg`, 'home: og:image is not /static/og/home.jpg');
 
+    await checkBrand(baseUrl, { '/': home, '/how-to-play': howto, [games[0].path]: (await get(baseUrl + games[0].path)).body.toString('utf8') });
+
     console.log(`http: ${games.length} game pages, ${internalLinks.size} internal links, ${howtoLinks.length} how-to links, ${locs.size} sitemap URLs`);
+}
+
+// ไฟล์หายไฟล์เดียว service worker จะไม่เก็บไฟล์ไหนไว้เลย (cache.addAll ล้มทั้งชุด) และไอคอนแอปจะกลายเป็นตัวอักษรย่อ
+async function checkBrand(baseUrl, pages) {
+    const files = new Map(); // ที่อยู่ไฟล์ → ขนาดที่ประกาศไว้ (ถ้ามี)
+    for (const [where, html] of Object.entries(pages)) {
+        check(html.includes('class="site-logo"'), `${where}: no site logo`);
+        const links = [...html.matchAll(/<link rel="(icon|apple-touch-icon)"[^>]*>/g)];
+        check(links.some(m => m[1] === 'icon') && links.some(m => m[1] === 'apple-touch-icon'), `${where}: icon links missing`);
+        for (const [tag] of links) files.set(tag.match(/href="([^"]+)"/)[1], (tag.match(/sizes="([^"]+)"/) || [])[1]);
+    }
+    const manifest = JSON.parse((await get(baseUrl + '/static/manifest.json')).body.toString('utf8'));
+    check(manifest.icons.some(icon => icon.purpose === 'maskable'), 'manifest: no maskable icon');
+    for (const icon of manifest.icons) files.set(icon.src, icon.sizes);
+    const worker = (await get(baseUrl + '/static/service-worker.js')).body.toString('utf8');
+    const cached = [...worker.split('];')[0].matchAll(/'(\/static\/[^']+)'/g)].map(m => m[1]);
+    check(cached.length > 0, 'service worker: no STATIC_ASSETS found');
+    for (const file of cached) if (!files.has(file)) files.set(file);
+
+    for (const [file, sizes] of files) {
+        const res = await get(baseUrl + file);
+        if (!check(res.status === 200, `${file}: status ${res.status}`) || !sizes) continue;
+        const actual = `${res.body.readUInt32BE(16)}x${res.body.readUInt32BE(20)}`; // หัวไฟล์ PNG
+        check(actual === sizes, `${file}: ${actual} (declared ${sizes})`);
+    }
 }
 
 async function checkBrowser(baseUrl, shotDir) {

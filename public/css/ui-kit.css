@@ -124,8 +124,11 @@ body:has(.ui-footer-bar) {
 }
 
 /* แถบแบรนด์ไม่กินพื้นที่เล่นบนมือถือ และใช้กลับหน้าแรกได้ */
-header.app-header { height:64px !important; min-height:0; padding:8px 16px !important; background:none !important; }
-header.app-header img { width:144px !important; max-width:100% !important; height:40px !important; max-height:40px !important; object-fit:cover; }
+header.app-header { height:64px !important; min-height:0; padding:8px 16px !important; background:none !important; justify-content:center !important; }
+.site-logo { display:block; width:auto; height:36px; color:#fff; }
+html.theme-red .site-logo-tail { fill:#ff8a7a; }
+html.theme-white .site-logo { color:#1a1a2e; }
+html.theme-white .site-logo-tail { fill:#c0392b; }
 header.app-header a:focus-visible { outline:2px solid #f5c86b; outline-offset:4px; }
 
 /* Secondary game controls use the same visible icon at every screen size. */

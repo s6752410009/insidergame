@@ -47,7 +47,9 @@ a:focus-visible { outline: 2px solid var(--gp-gold); outline-offset: 2px; border
     margin: 0 auto;
     padding: 14px 16px 6px;
 }
-.gp-brand { color: var(--gp-ink); font-family: var(--gp-display); font-weight: 700; text-decoration: none; }
+.gp-brand { color: var(--gp-ink); }
+/* 24px = เมนูอยู่แถวเดียวกันได้ถึงจอ 360px */
+.gp-brand .site-logo { display: block; width: auto; height: 24px; }
 .gp-topnav { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.92rem; }
 .gp-topnav a { color: var(--gp-soft); text-decoration: none; }
 .gp-topnav a:hover { color: var(--gp-ink); text-decoration: underline; }

@@ -37,8 +37,8 @@
   <script type="application/ld+json"><%- JSON.stringify(s.structuredData).replace(/</g, '\\u003c') %></script>
   <% } %>
   <meta name="theme-color" content="#1a1730">
-  <link rel="icon" type="image/png" sizes="32x32" href="/static/image/favicon-32x32.png">
-  <link rel="apple-touch-icon" href="/static/image/favicon-96x96.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/image/icon-32.png">
+  <link rel="apple-touch-icon" href="/static/image/icon-180.png">
   <link rel="manifest" href="/static/manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -47,7 +47,7 @@
 </head>
 <body>
   <header class="gp-top">
-    <a class="gp-brand" href="/">🎲 insider-th.me</a>
+    <a class="gp-brand" href="/" aria-label="insider-th.me หน้าแรก"><%- include('partials/logo') %></a>
     <nav class="gp-topnav" aria-label="เมนูหลัก">
       <a href="/rooms">ห้องเกม</a>
       <a href="/how-to-play">วิธีเล่น</a>

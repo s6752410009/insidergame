@@ -37,21 +37,11 @@ a.remove:active, #countdown a:active, #startGame a:active {
 }
 
 header {
-  background-image: url("/static/image/frise.jpg");
-  background-repeat: repeat-x;
-  background-position: bottom center;
   background: linear-gradient(135deg, #0f0c29 0%, #302b63 100%); 
   height: 100px;
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-header img {
-  max-width: 100%;
-  height: auto;
-  max-height: 90px;
-  display: block;
 }
 
 footer.footer {
@@ -280,12 +270,6 @@ button.btn-vote2-player.vote2-player-card.selected {
     header {
         height: auto;
         padding: 10px 0;
-    }
-    
-    header img {
-        max-width: 100%;
-        height: auto;
-        max-height: 80px;
     }
     
     .container-fluid {

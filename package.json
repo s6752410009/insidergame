@@ -73,6 +73,7 @@
     "build:dice:symbols": "node scripts/build-fishprawncrab-symbols.js",
     "build:dice:covers": "node scripts/build-dice-covers.js",
     "build:mystery:cover": "node scripts/build-mystery-cover.js",
+    "build:logo": "node scripts/build-logo.js",
     "smoke:party:play": "node scripts/browser-party-play.js",
     "smoke:undercover:audit": "node scripts/smoke-undercover-audit.js",
     "smoke:undercover:rules": "node scripts/smoke-undercover-rules.js",
