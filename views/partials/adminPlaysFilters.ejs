@@ -1,0 +1,25 @@
+<%# แถบ "ตอนนี้" + ตัวกรองวัน/เกม/คน — ใช้ทั้งหน้าภาพรวมและแท็บบันทึกกิจกรรม ค่าเดียวกันทั้งสองที่ (adminPlays.js)
+    chips: true = ที่นั่นมีปุ่มเลือกเกมของตัวเองแล้ว ไม่ต้องมีช่องเลือกเกม %>
+<section class="plays-now" data-plays-now aria-label="ตอนนี้" aria-live="off"><p class="plays-now-line"><span class="plays-now-dot" aria-hidden="true"></span>ตอนนี้…</p></section>
+<form class="plays-filters" data-plays-filters>
+    <div class="plays-chips" role="group" aria-label="ช่วงวัน">
+        <button type="button" data-range="today" aria-pressed="false">วันนี้</button>
+        <button type="button" data-range="yesterday" aria-pressed="false">เมื่อวาน</button>
+        <button type="button" data-range="7" aria-pressed="false">7 วัน</button>
+        <button type="button" data-range="30" aria-pressed="false">30 วัน</button>
+        <button type="button" data-range="all" aria-pressed="false">ทั้งหมด</button>
+    </div>
+    <div class="plays-dates" role="group" aria-label="เลือกวันเอง">
+        <label><span>ตั้งแต่</span><input type="date" data-date="from" required></label>
+        <label><span>ถึง</span><input type="date" data-date="to" required></label>
+    </div>
+    <% if (typeof chips === 'undefined' || !chips) { %><label class="plays-mode"><span class="insights-sr-only">เกม</span><select data-plays-mode><option value="all">ทุกเกม</option></select></label><% } %>
+    <button type="button" class="plays-person-chip" data-plays-person hidden></button>
+    <p class="plays-date-error" data-plays-date-error role="alert" hidden></p>
+</form>
+<div class="plays-scope">
+    <button type="button" class="insights-button insights-icon-button" data-step="-1" aria-label="ช่วงก่อนหน้า" title="ช่วงก่อนหน้า">‹</button>
+    <p data-plays-scope aria-live="polite"></p>
+    <button type="button" class="insights-button insights-icon-button" data-step="1" aria-label="ช่วงถัดไป" title="ช่วงถัดไป">›</button>
+</div>
+<div class="plays-problem" data-plays-problem role="alert" hidden><span></span><button type="button" class="insights-button" data-plays-retry>ลองอีกครั้ง</button></div>

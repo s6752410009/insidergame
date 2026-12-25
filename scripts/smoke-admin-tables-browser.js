@@ -124,8 +124,12 @@ async function run() {
             const sentEvents = [];
             let receivedBytes = 0;
             let receivedHistory = false;
-            let insightsRequests = 0;
-            page.on('request', request => { if (new URL(request.url()).pathname === '/admin/api/insights') insightsRequests += 1; });
+            let overviewRequests = 0, rawRequests = 0;
+            page.on('request', request => {
+                const { pathname } = new URL(request.url());
+                if (pathname === '/admin/api/plays') overviewRequests += 1;
+                if (pathname === '/admin/api/insights') rawRequests += 1;
+            });
             const navigations = [];
             let adminDocumentLoads = 0;
             page.on('request', request => { if (request.isNavigationRequest() && request.resourceType() === 'document' && new URL(request.url()).pathname === '/admin') adminDocumentLoads += 1; });
@@ -142,13 +146,16 @@ async function run() {
                 page.locator('input[name="password"]').press('Enter')
             ]);
             await page.waitForFunction(() => Number(document.querySelector('#totalPlayers')?.textContent) > 0, null, { timeout: TIMEOUT_MS });
-            await page.waitForFunction(() => document.querySelector('#adminInsights')?.getAttribute('aria-busy') === 'false'
-                && !document.querySelector('#insightContent')?.hidden && document.querySelector('#insightError')?.hidden, null, { timeout: TIMEOUT_MS });
+            await page.waitForFunction(() => {
+                const body = document.querySelector('[data-plays="body"]');
+                return body && !body.hidden && body.getAttribute('aria-busy') === 'false';
+            });
             await page.evaluate(() => document.fonts.ready);
             assert(await page.locator('.tab-btn.active').getAttribute('data-tab') === 'overview', `${tag} ภาพรวมเป็นแท็บเริ่มต้น`);
             assert(await page.locator('#adminInsights').count() === 1 && await page.locator('#tab-overview h1').innerText() === 'ภาพรวม', `${tag} ฝังภาพรวมเพียงครั้งเดียว`);
             assert(await page.locator('.tab-btn[href*="insights"]').count() === 0, `${tag} เมนูภาพรวมไม่มีลิงก์ซ้ำ`);
-            assert(insightsRequests === 1, `${tag} ภาพรวมโหลดครั้งแรกครั้งเดียว (${insightsRequests})`);
+            assert(overviewRequests === 1, `${tag} ภาพรวมโหลดครั้งแรกครั้งเดียว (${overviewRequests})`);
+            assert(rawRequests === 0, `${tag} บันทึกทุกอย่างยังไม่ถูกโหลดจนกว่าจะเปิดดู (${rawRequests})`);
             assert(!sentEvents.includes('admin_getPlayers') && !sentEvents.includes('admin_getPlayerStat'), `${tag} ยังไม่โหลดผู้เล่นหรือรายละเอียด`);
             assert(!receivedHistory, `${tag} payload ตอนเปิดไม่มี gameHistory`);
             assert(await page.locator('header.app-header').isHidden(), `${tag} ซ่อนโลโก้แอพเดิม`);

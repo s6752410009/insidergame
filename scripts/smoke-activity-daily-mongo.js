@@ -68,6 +68,57 @@ const timer = setTimeout(() => {
     if (JSON.stringify(plan.queryPlanner.winningPlan).includes('COLLSCAN'))
         throw new Error('History page did not use an index');
     console.log('Indexed Mongo history pagination passed');
+
+    // ตัวกรองกับรายงาน "เกมที่เล่น" ต้องได้ผลเดียวกันบนฐานข้อมูลจริง
+    const played = require('./smoke-admin-plays');
+    const clear = () =>
+        Promise.all([root.deleteMany({}), daily.deleteMany({})]);
+    await clear();
+    await played.filterCases('MongoDB', async (rows) => {
+        await root.collection.insertMany(
+            rows.map((row) => ({
+                _id: row.id,
+                at: new Date(row.timestamp),
+                entry: row,
+            })),
+        );
+        return root;
+    });
+    await clear();
+    await played.archiveCases('MongoDB', async () => {
+        const archive =
+            require('../managers/activityArchive').createActivityArchive({
+                useDatabase: true,
+                model: root,
+                dailyModel: daily,
+                now: () => played.now,
+                dailyRefreshMs: 0,
+            });
+        await played.importInto(archive);
+        return { archive, scans: () => scans };
+    });
+    // ตัวช่วยของ "ทีละรอบ" ต้องสร้างได้จริง และฐานข้อมูลต้องเลือกใช้ index
+    for (let i = 0; i < 50; i++) {
+        if ((await root.collection.indexExists('plays_at').catch(() => false)))
+            break;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (!(await root.collection.indexExists('plays_at')))
+        throw new Error('The plays index was not created');
+    const { toMongo } = require('../managers/activityFilter');
+    const { PLAY_EVENTS } = require('../managers/activityPlays');
+    const roundsPlan = await root
+        .find({
+            at: { $gte: new Date('2026-12-01') },
+            ...toMongo({ events: PLAY_EVENTS }),
+        })
+        .sort({ at: 1 })
+        .explain('executionStats');
+    if (
+        JSON.stringify(roundsPlan.queryPlanner.winningPlan).includes('COLLSCAN')
+    )
+        throw new Error('The rounds list did not use an index');
+    console.log(`MongoDB plays reports: ${played.checked()} checks passed`);
 })()
     .catch((error) => {
         console.error(error);

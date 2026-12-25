@@ -15,11 +15,15 @@ const browserOptions = require('./browserOptions');
 const ROOT = path.join(__dirname, '..');
 const TIMEOUT_MS = Number(process.env.SMOKE_TIMEOUT_MS || 30000);
 const API_PATH = '/admin/api/insights';
+const PLAYS_PATH = '/admin/api/plays';
+const HOSTILE = '<img src=x onerror="window.__hacked=1">';
 const PRIVATE = 'INSIGHTS_PRIVATE_METADATA_MUST_NOT_LEAK';
 const NAME = 'ชื่อเดียวกัน';
 const EXPECTED = { starts: 6, ends: 2, uniqueHumans: 2, joins: 60, leaves: 0,
     errors: 1, botStarts: 1, testStarts: 0, soloEnds: 0 };
 let passed = 0;
+// วันแบบไทย n วันก่อน
+const thaiDay = (ago) => new Date(Date.now() + 7 * 36e5 - ago * 864e5).toISOString().slice(0, 10);
 
 function assert(condition, message) {
     if (!condition) throw new Error('FAIL: ' + message);
@@ -80,6 +84,18 @@ function seed(dataDir) {
         {id:'archived-join',category:'join',meta:{},message:NAME+' เข้าห้อง'},
         {id:'archived-action',meta:{event:'liar_history'},message:'🃏 🂠 '+NAME+' ลง 1 ใบ บอกว่าเป็น เอซ'}
     ].map((entry,index)=>({category:'game',type:'info',gameMode:'liar',gameModeLabel:'ไพ่โกหก',roomId:'old-room',roomName:'ห้องเก่า',timestamp:new Date(old.getTime()+index*1000).toISOString(),...entry}));
+    // สองวันที่มีคนเล่นจริง (9 กับ 10 วันก่อน) เริ่มและจบเรียงเวลาถูกต้อง ใช้ตรวจช่วงวัน กราฟ และทีละรอบ
+    const played = (ago, time, id, mode, label, roomName, message, meta) => historical.push({ id, category:'game', type:'info', gameMode:mode, gameModeLabel:label,
+        roomId:'room-' + id.split('-')[0], roomName, timestamp:new Date(`${thaiDay(ago)}T${time}+07:00`).toISOString(), message, meta });
+    const pair = { participantIds:['p1','p2'], humans:2, bots:0 };
+    played(10, '20:00:00', 'a-start', 'insider', '🎯 Insider', 'ห้องเย็นวันศุกร์', '🎯 Insider เริ่มเกม (2 คน)', { event:'game_start', ...pair });
+    played(10, '20:12:00', 'a-end', 'insider', '🎯 Insider', 'ห้องเย็นวันศุกร์', '🎯 Insider จบ — คนทายชนะ! · 2 คน', { event:'game_end', ...pair });
+    played(10, '21:00:00', 'b-start', 'coup', '👑 Coup', 'ห้องรีบกลับ', '👑 Coup เริ่มเกม', { event:'game_start', participantIds:['p1'], humans:1, bots:1 });
+    played(10, '21:03:00', 'b-stop', 'coup', '👑 Coup', 'ห้องรีบกลับ', '👑 Coup หัวห้องจบโต๊ะ ระหว่างเกม (จบกลางคัน)', { event:'game_abort' });
+    const guests = Array.from({ length:14 }, (_, index) => `g${String(index + 1).padStart(2, '0')}`);
+    const crowd = { participantIds:guests, humans:14, bots:0, participantNames:Object.fromEntries(guests.map((id, index) => [id, index === 13 ? HOSTILE : `แขกคนที่ ${index + 1}`])) };
+    played(9, '20:00:00', 'c-start', 'undercover', '🫥 คำใครไม่เหมือน', 'ห้องใหญ่', '🫥 คำใครไม่เหมือน เริ่มเกม', { event:'game_start', ...crowd });
+    played(9, '20:20:00', 'c-end', 'undercover', '🫥 คำใครไม่เหมือน', 'ห้องใหญ่', '🫥 คำใครไม่เหมือน จบ — คนส่วนใหญ่ชนะ! · 14 คน', { event:'game_end', ...crowd });
     fs.writeFileSync(path.join(dataDir,'activityArchive.ndjson'),historical.map(entry=>JSON.stringify({key:'log:'+entry.id,entry})).join('\n')+'\n');
     rows.oldMonth=oldMonth;
     return rows;
@@ -208,90 +224,100 @@ async function apiChecks(context, base, fixture) {
     assert(messages.every(message => message.includes('insights-page')), 'search filters server results');
 }
 
-async function rendered(page, data, tag) {
-    await page.waitForFunction(() => document.querySelector('#adminInsights')?.getAttribute('aria-busy') === 'false'
-        && !document.querySelector('#insightContent')?.hidden && document.querySelector('#insightError')?.hidden);
-    await page.waitForFunction(count => document.querySelectorAll('#insightActivity .insights-event').length === count, data.activity.rows.length);
-    equal(await page.locator('#insightActivity .insights-event-message').allTextContents(), data.activity.rows.map(row => row.message), `${tag} UI feed matches server rows`);
-    const expectedTotals = ['starts', 'ends', 'uniqueHumans', 'joins', 'errors', 'testStarts'].map(key => String(data.summary[key]));
-    equal((await page.locator('#insightTotals dd').allTextContents()).map(text => text.replace(/,/g, '')), expectedTotals, `${tag} UI summary matches API`);
-    equal(await page.locator('#insightPeople [data-player]').count(), data.people.length, `${tag} UI people match API`);
-    equal(await page.locator('#insightGames [data-mode]').evaluateAll(elements => elements.map(element => element.dataset.mode)), data.games.map(game => game.mode), `${tag} UI ranking order matches API`);
-    equal(await page.locator('#insightDaily .insights-daily-row').count(), data.daily.length, `${tag} daily chart renders`);
-    equal(await page.locator('#insightHours .insights-hour').count(), 24, `${tag} hourly chart renders`);
-    assert(!(await page.locator('#adminInsights').innerText()).includes(PRIVATE), `${tag} UI hides private metadata`);
+const number = value => Number(value).toLocaleString('th-TH');
+const BODY = '[data-plays="body"]';
+const settled = page => page.waitForFunction(selector => {
+    const body = document.querySelector(selector);
+    return body && !body.hidden && body.getAttribute('aria-busy') === 'false' && !body.querySelector('.plays-skeleton');
+}, BODY);
+// สิ่งที่หน้าเว็บโชว์ต้องตรงกับคำตอบของเซิร์ฟเวอร์
+async function matches(page, data, tag) {
+    await settled(page);
+    const { totals } = data, person = Boolean(data.query.playerId);
+    equal(await page.locator('[data-plays="totals"] strong').allTextContents(),
+        (person ? [totals.rounds, totals.games, totals.days] : [totals.people, totals.rounds, totals.games]).map(number), `${tag} big numbers match the server`);
+    equal(await page.locator('[data-plays="games"] .plays-game-head').evaluateAll(items => items.map(item => item.dataset.game)),
+        data.games.slice(0, 8).map(game => game.mode), `${tag} games are listed by how many people came`);
+    if (!person) equal(await page.locator('[data-plays="games"] .plays-game-nums strong').allTextContents(),
+        data.games.slice(0, 8).map(game => `${number(game.people)} คน`), `${tag} every game says how many people came`);
+    if (totals.rounds && !(person && data.unit === 'hour')) equal(await page.locator('[data-plays="chart"] .plays-col').count(),
+        data.unit === 'hour' ? 24 : data.points.length, `${tag} the chart has one bar per ${data.unit}`);
+    const html = await page.locator('#adminInsights').innerHTML();
+    assert(!html.includes(PRIVATE), `${tag} private metadata never reaches the page`);
+    assert(!/จบ\s*(?:มือ|โต๊ะ)/.test(await page.locator('#adminInsights').innerText()), `${tag} plain game and round wording`);
+    equal(await page.evaluate(() => window.__hacked), undefined, `${tag} a player name is never run as code`);
 }
-// A page navigation discards CDP response bodies from the departing document.
-// Wait for the new document to finish rendering, then independently compare its
-// controls and DOM against the authenticated API. In-page actions still assert
-// their actual network response through load().
-async function visit(page, url, expected = {}) {
-    await page.goto(url, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => document.querySelector('#adminInsights')?.getAttribute('aria-busy') === 'false'
-        && !document.querySelector('#insightContent')?.hidden && document.querySelector('#insightError')?.hidden);
-    const query = await page.evaluate(() => ({
-        days: document.querySelector('#insightDays').value,
-        mode: document.querySelector('#insightMode').value,
-        playerId: document.querySelector('#insightPlayer').value,
-        kind: document.querySelector('#insightKind').value,
-        search: document.querySelector('#insightSearch').value,
-        page: Number(document.querySelector('#insightPage').textContent.split('/')[0].trim()),
-        ...(['all','month'].includes(document.querySelector('#insightDays').value)?{period:document.querySelector('#insightDays').value}:{}),
-        ...(document.querySelector('#insightDays').value==='month'?{month:document.querySelector('#insightMonth').value}:{})
-    }));
-    for (const [key, value] of Object.entries(expected)) equal(String(query[key]), String(value), `navigation ${key} filter`);
-    const data = await api(page.context(), new URL(url).origin, query);
-    await rendered(page, data, 'navigation');
-    return data;
-}
-
-async function load(page, action, query = {}) {
+// กดอะไรสักอย่าง → รอคำตอบของคำขอที่ตรงกับที่กด
+async function ask(page, action, query = {}, tag = '') {
     const [response] = await Promise.all([
         page.waitForResponse(response => {
             const url = new URL(response.url());
-            return url.pathname === API_PATH && Object.entries(query).every(([key, value]) => url.searchParams.get(key) === String(value));
+            return url.pathname === PLAYS_PATH && Object.entries(query).every(([key, value]) => (url.searchParams.get(key) || '') === String(value));
         }),
         action()
     ]);
-    equal(response.status(), 200, 'UI requests succeed');
-    assert(/\bno-store\b/.test(response.headers()['cache-control'] || ''), 'UI receives no-store data');
+    equal(response.status(), 200, `${tag} the page gets its answer`);
+    assert(/\bno-store\b/.test(response.headers()['cache-control'] || ''), `${tag} answers are never stored`);
     const data = await response.json();
-    noSecrets(data, 'UI response');
-    await rendered(page, data, 'loaded');
+    await matches(page, data, tag);
     return data;
 }
+// เปลี่ยนหน้าแล้วเนื้อคำตอบของหน้าเก่าหายไปจากเบราว์เซอร์ จึงถามเซิร์ฟเวอร์ซ้ำด้วยตัวกรองที่หน้าใหม่ใช้จริง
+async function open(page, url, query = {}, tag = '') {
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    await settled(page);
+    const params = new URLSearchParams(await page.evaluate(() => window.AdminPlays.query().toString()));
+    for (const [key, value] of Object.entries(query)) equal(params.get(key) || '', String(value), `${tag} opens with the right ${key}`);
+    const response = await page.context().request.get(`${new URL(url).origin}${PLAYS_PATH}?${params}`);
+    equal(response.status(), 200, `${tag} the server answers`);
+    const data = await response.json();
+    await matches(page, data, tag);
+    return data;
+}
+const pressed = page => page.locator('#adminInsights [data-range][aria-pressed="true"]').evaluateAll(items => items.map(item => item.dataset.range).join());
+const scopeLine = page => page.locator('#adminInsights [data-plays-scope]').innerText();
+// playerId ในที่อยู่เป็นของระบบจำผู้เล่นทั้งเว็บ ไม่ใช่ตัวกรองของหน้านี้
+const addressOf = page => Object.fromEntries([...new URL(page.url()).searchParams].filter(([key]) => key !== 'playerId'));
+
 async function layout(page, tag) {
     await page.evaluate(() => document.fonts.ready);
     const problems = await page.evaluate(() => {
         const issues = [];
-        const day = document.querySelector('#insightDays').getBoundingClientRect();
-        const game = document.querySelector('#insightMode').getBoundingClientRect();
-        if (Math.min(day.right, game.right) - Math.max(day.left, game.left) > 1
-            && Math.min(day.bottom, game.bottom) - Math.max(day.top, game.top) > 1) issues.push('day and game selects overlap');
-        if (document.documentElement.scrollWidth > innerWidth + 1 || document.body.scrollWidth > innerWidth + 1) issues.push('page horizontal overflow');
-        document.querySelectorAll('#adminInsights input, #adminInsights select, #adminInsights button, #insightActivity .insights-event-line, #insightActivity .insights-detail-body').forEach(element => {
+        if (document.documentElement.scrollWidth > innerWidth + 1 || document.body.scrollWidth > innerWidth + 1) issues.push('page scrolls sideways');
+        document.querySelectorAll('.insights input, .insights select, .insights button, .insights h2, .plays-totals > div, .plays-names').forEach(element => {
             const rect = element.getBoundingClientRect();
-            if (!rect.width || !rect.height) return;
-            if (rect.left < -1 || rect.right > innerWidth + 1) issues.push(element.id || element.className);
+            if (!rect.width || !rect.height || element.closest('[data-plays-gamechips]')) return;
+            if (rect.left < -1 || rect.right > innerWidth + 1) issues.push('cut off: ' + (element.id || element.className || element.textContent.slice(0, 30)));
         });
+        document.querySelectorAll('.insights .plays-chips button, .insights .plays-dates input, .insights [data-step], .insights .plays-game-head, .insights .plays-person').forEach(element => {
+            const rect = element.getBoundingClientRect();
+            if (rect.width && rect.height && rect.height < 36) issues.push('too small to press: ' + element.textContent.trim().slice(0, 20) + ' ' + Math.round(rect.height));
+        });
+        const bars = [...document.querySelectorAll('[data-plays="chart"] .plays-bar')].map(bar => bar.getBoundingClientRect()).filter(bar => bar.width);
+        if (bars.length && !bars.some(bar => bar.height > 40)) issues.push('no visible bar');
+        if (bars.some(bar => bar.width > 24.5)) issues.push('bar too thick');
         return issues;
     });
-    equal(problems, [], `${tag} controls and content fit viewport`);
-    equal(await page.locator('.insights-header').evaluate(element => getComputedStyle(element).backgroundImage), 'none', `${tag} insights header does not inherit the global branding background`);
-    equal(await page.locator('.insights-header').evaluate(element => element.tagName === 'HEADER'), false, `${tag} insights heading avoids global header styles`);
-    if (await page.locator('#insightDaily .insights-trend').count()) {
-        const paths=await page.locator('#insightDaily .insights-trend > path').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('d')));
-        assert(paths.length===2 && paths.every(value=>value && !/NaN|Infinity/.test(value)),`${tag} both monthly trend paths are finite`);
-    } else {
-        const dailyBars = await page.locator('#insightDaily .insights-day-plot > span').evaluateAll(elements => elements.map(element => {
-            const rect = element.getBoundingClientRect(); return { width: rect.width, height: rect.height };
-        }));
-        assert(dailyBars.filter(bar => bar.width > 0 && bar.height > 0).length >= 2, `${tag} start and end bars are visible`);
-    }
-    const track = await page.locator('#insightGames [data-mode] .insights-track').first().boundingBox();
-    assert(track && track.width > 0 && track.height > 0, `${tag} ranking track has positive dimensions`);
-    const fill = await page.locator('#insightGames [data-mode] .insights-track > span').first().boundingBox();
-    assert(fill && fill.width > 0 && fill.height > 0 && fill.width <= track.width + 1 && fill.height <= track.height + 1, `${tag} ranking bar is visible within its track`);
+    equal(problems, [], `${tag} everything fits the screen`);
+}
+const shot = (page, artifacts, name, fullPage = true) => page.screenshot({ path: path.join(artifacts, `${name}.png`), fullPage, animations: 'disabled' });
+
+// ---------- บันทึกทุกอย่าง (ของเดิม ย้ายไปอยู่ท้ายหน้าและโหลดเมื่อเปิด) ----------
+async function raw(page, action, query = {}) {
+    const [response] = await Promise.all([
+        page.waitForResponse(response => {
+            const url = new URL(response.url());
+            return url.pathname === API_PATH && Object.entries(query).every(([key, value]) => (url.searchParams.get(key) || '') === String(value));
+        }),
+        action()
+    ]);
+    equal(response.status(), 200, 'raw list requests succeed');
+    const data = await response.json();
+    noSecrets(data, 'raw list');
+    await page.waitForFunction(count => document.querySelector('#insightActivity')?.getAttribute('aria-busy') === 'false'
+        && document.querySelectorAll('#insightActivity .insights-event').length === count, data.activity.rows.length);
+    equal(await page.locator('#insightActivity .insights-event-message').allTextContents(), data.activity.rows.map(row => row.message), 'raw list matches the server');
+    return data;
 }
 async function exportPage(page, expected) {
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#insightExport').click()]);
@@ -301,160 +327,236 @@ async function exportPage(page, expected) {
     assert(!text.includes(PRIVATE), 'CSV omits private metadata');
     equal(download.suggestedFilename(), `insider-activity-page-${expected.activity.page}.csv`, 'CSV filename identifies current page');
 }
+async function rawChecks(page) {
+    const first = await raw(page, () => page.locator('#insightRaw summary').click(), { period: 'range' });
+    assert(first.activity.rows.length === 50 && await page.locator('#insightPrev').isDisabled(), 'the raw list opens on its first page');
+    equal(await page.locator('#insightActivity .insights-event-message:visible').count(), 0, 'raw messages start hidden');
+    const row = page.locator('#insightActivity .insights-event').first(), toggle = row.locator('.insights-expand');
+    await toggle.click();
+    equal(await toggle.getAttribute('aria-expanded'), 'true', 'expanding a raw row says so');
+    equal(await page.locator('#insightActivity .insights-detail-body:visible').count(), 1, 'expanding one raw row opens only that row');
+    await toggle.click();
+    equal(await page.locator('#insightActivity .insights-event-message:visible').count(), 0, 'collapsing hides it again');
 
-async function collapsedActivity(page, tag) {
-    const rows = page.locator('#insightActivity .insights-event');
-    assert(await rows.count() > 0, `${tag} compact activity has rows`);
-    equal(await page.locator('#insightActivity .insights-event-message:visible').count(), 0, `${tag} raw messages start hidden`);
-    equal(await page.locator('#insightActivity .insights-detail-body:visible').count(), 0, `${tag} all activity details start collapsed`);
-    const first = rows.first();
-    const toggle = first.locator('.insights-expand');
-    equal(await toggle.getAttribute('aria-expanded'), 'false', `${tag} collapsed activity exposes its state`);
-    equal(await toggle.getAttribute('aria-controls'), await first.locator('.insights-detail-body').getAttribute('id'), `${tag} expand control identifies its detail body`);
-    await toggle.click();
-    equal(await toggle.getAttribute('aria-expanded'), 'true', `${tag} expanding activity updates aria state`);
-    assert(await first.locator('.insights-event-message').isVisible(), `${tag} expanding activity reveals its message`);
-    equal(await page.locator('#insightActivity .insights-detail-body:visible').count(), 1, `${tag} expanding one activity opens only its body`);
-    await toggle.click();
-    equal(await toggle.getAttribute('aria-expanded'), 'false', `${tag} collapsing activity restores aria state`);
-    equal(await page.locator('#insightActivity .insights-event-message:visible').count(), 0, `${tag} collapsing hides raw messages again`);
+    const errors = await raw(page, () => page.locator('#insightKind').selectOption('error'), { kind: 'error' });
+    equal(errors.activity.total, 1, 'one error in the raw list');
+    await raw(page, () => page.locator('#insightClear').click(), { kind: '' });
+    const found = await raw(page, () => page.locator('#insightSearch').fill('insights-page'), { search: 'insights-page', page: 1 });
+    equal([found.activity.total, found.activity.rows.length], [60, 50], 'search finds sixty rows');
+    await exportPage(page, found);
+    const next = await raw(page, () => page.locator('#insightNext').click(), { page: 2, search: 'insights-page' });
+    equal([next.activity.rows.length, new Set([...found.activity.rows, ...next.activity.rows].map(item => item.id)).size], [10, 60], 'pages do not overlap');
+    assert(await page.locator('#insightNext').isDisabled() && await page.locator('#insightPrev').isEnabled(), 'last page controls');
+    await exportPage(page, next);
+    await raw(page, () => page.locator('#insightPrev').click(), { page: 1 });
+    const joins = await raw(page, () => page.locator('#insightKind').selectOption('join'), { kind: 'join', search: 'insights-page' });
+    equal(joins.activity.total, 60, 'search and kind combine');
+    const none = await raw(page, () => page.locator('#insightSearch').fill('insights-no-such-event'), { search: 'insights-no-such-event' });
+    equal(none.activity.total, 0, 'no match is an empty list');
+    assert(await page.locator('#insightActivity .insights-empty').isVisible() && await page.locator('#insightExport').isDisabled(), 'an empty raw list says so');
+    await raw(page, () => page.locator('#insightClear').click(), { search: '', kind: '' });
 }
 
+// ---------- จอคอม: ทุกอย่างที่กดได้ ----------
+async function fullChecks(page, base, artifacts) {
+    const calls = [];
+    page.on('request', request => { const url = new URL(request.url()); if (url.pathname.startsWith('/admin/api/')) calls.push(url); });
+    const D10 = thaiDay(10), D9 = thaiDay(9), today = thaiDay(0), yesterday = thaiDay(1);
+
+    // เปิดมา = วันนี้ ทุกเกม ทุกคน · รหัสผู้เล่นของเครื่องที่เปิดดูไม่ใช่ตัวกรอง
+    const first = await open(page, `${base}/admin/insights`, { period: 'range', from: today, to: today, playerId: '' }, 'first load');
+    equal(first.totals, { people: 2, rounds: 5, games: 3, days: 1 }, 'today counts games people played, not the bot-only one');
+    equal([await pressed(page), addressOf(page)], ['today', {}], 'the page opens on today with a clean address');
+    assert((await scopeLine(page)).startsWith('วันนี้ · '), 'the chosen day is written out');
+    equal(await page.locator('[data-plays-now] .plays-now-line').innerText().then(text => /ยังไม่มีใครเล่น/.test(text)), true, 'the strip says nobody is playing right now');
+    const identity = await page.evaluate(() => localStorage.getItem('insiderGamePlayerId'));
+    assert(Boolean(identity), 'the browser has its own player identity');
+    await open(page, `${base}/admin/insights?playerId=${encodeURIComponent(identity)}`, { playerId: '' }, 'own identity in the address');
+    assert(await page.locator('#adminInsights [data-plays-person]').isHidden(), 'a playerId in the address is never a filter');
+    equal(await page.evaluate(() => localStorage.getItem('insiderGamePlayerId')), identity, 'opening the page keeps the browser identity');
+    assert(!calls.some(url => url.pathname === API_PATH), 'the raw list is not loaded until it is opened');
+    await layout(page, '[1280 today]');
+    await shot(page, artifacts, 'insights-1280');
+
+    // เมื่อวานวันเดียว: ไม่มีคนเล่น → บอกตรงๆ และมีทางไปต่อ
+    const quiet = await ask(page, () => page.locator('#adminInsights [data-range="yesterday"]').click(), { from: yesterday, to: yesterday }, 'yesterday');
+    equal([quiet.totals.rounds, addressOf(page)], [0, { range: 'yesterday' }], 'yesterday alone is one press');
+    assert((await scopeLine(page)).startsWith('เมื่อวาน · '), 'yesterday is written out');
+    assert((await page.locator('[data-plays="chart"] .plays-empty').innerText()).includes('ไม่มีใครเล่น'), 'a quiet day says so');
+    await shot(page, artifacts, 'insights-1280-empty');
+    const whole = await ask(page, () => page.locator('[data-plays="chart"] .plays-empty button').click(), { period: 'all' }, 'everything');
+    equal([whole.totals.people, whole.totals.rounds], [16, 10], 'all time includes the archive');
+    const week = await ask(page, () => page.locator('#adminInsights [data-range="7"]').click(), { from: thaiDay(6), to: today }, 'seven days');
+    equal([week.totals.rounds, week.points.length], [6, 7], 'seven days is seven bars');
+
+    // จากวันไหนถึงวันไหนก็ได้ · พิมพ์กลับหัวไม่ได้
+    const dateBox = side => page.locator(`#adminInsights [data-date="${side}"]`);
+    const range = await ask(page, () => dateBox('from').fill(D10).then(() => dateBox('to').fill(D9)), { from: D10, to: D9 }, 'chosen days');
+    equal(range.totals, { people: 16, rounds: 3, games: 3, days: 2 }, 'the chosen days only');
+    equal([await pressed(page), addressOf(page)], ['', { from: D10, to: D9 }], 'chosen days are kept in the address');
+    equal(range.games.map(game => [game.name, game.people, game.rounds]), [['คำใครไม่เหมือน', 14, 1], ['Insider', 2, 1], ['Coup', 1, 1]], 'each game says who came');
+    const swapped = await ask(page, () => dateBox('from').fill(today), { from: today, to: today }, 'start after end');
+    equal([swapped.query.from, await dateBox('to').inputValue()], [today, today], 'a start after the end moves the end along');
+    await ask(page, () => dateBox('from').fill(D10), { from: D10 }, 'back to the chosen start');
+    await ask(page, () => dateBox('to').fill(D9), { from: D10, to: D9 }, 'back to the chosen end');
+    const before = await ask(page, () => page.locator('#adminInsights [data-step="-1"]').click(), { from: thaiDay(12), to: thaiDay(11) }, 'step back');
+    equal(before.totals.rounds, 0, 'the arrow shows the two days before');
+    await ask(page, () => page.locator('#adminInsights [data-step="1"]').click(), { from: D10, to: D9 }, 'step forward');
+    await open(page, page.url(), { from: D10, to: D9 }, 'reloaded address');
+
+    // กราฟ: ชี้แล้วบอกวัน จำนวนคน จำนวนรอบ เกม
+    const plot = page.locator('[data-plays="chart"] .plays-plot'), tip = plot.locator('.plays-tip'), column = index => plot.locator('.plays-col').nth(index);
+    const at = async index => { await plot.scrollIntoViewIfNeeded(); const box = await column(index).boundingBox(); await page.mouse.move(box.x + box.width / 2, box.y + 12); };
+    await at(1);
+    const said = (await tip.innerText()).replace(/\s+/g, ' ');
+    assert(/14 คน/.test(said) && /1 รอบ/.test(said) && said.includes('คำใครไม่เหมือน'), `pointing at a bar tells the numbers: ${said}`);
+    equal(await tip.locator('.plays-tip-day').innerText(), new Date(`${D9}T12:00:00+07:00`).toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' }), 'the tip names the day');
+    await shot(page, artifacts, 'insights-1280-hover', false);
+    await at(0);
+    assert(/2 คน/.test(await tip.innerText()) && /2 รอบ/.test((await tip.innerText()).replace(/\s+/g, ' ')), 'moving to the next bar changes the numbers');
+    const tipBox = await tip.boundingBox(), plotBox = await plot.boundingBox();
+    assert(tipBox.x >= plotBox.x - 1 && tipBox.x + tipBox.width <= plotBox.x + plotBox.width + 1, 'the tip stays inside the chart');
+    await page.mouse.move(5, 5);
+    assert(await tip.isHidden(), 'the tip leaves with the pointer');
+    await plot.locator('.plays-col[tabindex="0"]').focus();
+    assert(await tip.isVisible(), 'the keyboard shows the same numbers');
+    await page.keyboard.press('ArrowLeft');
+    assert(/2 คน/.test(await tip.innerText()), 'arrow keys walk through the bars');
+    assert(/2 คน · 2 รอบ/.test(await column(0).getAttribute('aria-label')), 'screen readers hear the numbers');
+    await ask(page, () => page.locator('[data-metric="rounds"]').click().then(() => page.locator('#adminInsights [data-plays-refresh]').click()), { fresh: 1, from: D10 }, 'rounds instead of people');
+    assert((await page.locator('#playsChartTitle').innerText()).includes('กี่รอบ'), 'the heading follows the switch');
+    await page.locator('[data-metric="people"]').click();
+    await page.locator('[data-plays-table]').click();
+    equal(await page.locator('[data-plays="chart"] tbody tr').count(), 2, 'the same numbers are available as a table');
+    assert((await page.locator('[data-plays="chart"] tbody tr').first().innerText()).includes('14'), 'the table starts with the newest day');
+    await page.locator('[data-plays-table]').click();
+    // กดแท่ง = เข้าไปดูวันนั้น แล้วกลับได้
+    const day = await ask(page, () => column(1).click(), { from: D9, to: D9 }, 'press a bar');
+    equal([day.unit, day.hours[20].people, addressOf(page)], ['hour', 14, { from: D9, to: D9 }], 'one day is shown by the hour');
+    assert(await page.locator('[data-plays-back]').isVisible(), 'there is a way back');
+    await ask(page, () => page.locator('[data-plays-back]').click(), { from: D10, to: D9 }, 'back from one day');
+
+    // เกมไหน ใครเล่นบ้าง
+    const undercover = page.locator('.plays-game', { has: page.locator('[data-game="undercover"]') });
+    await undercover.locator('.plays-game-head').click();
+    await page.waitForFunction(() => document.querySelectorAll('#playsGame-undercover [data-player]').length === 14);
+    equal(await undercover.locator('.plays-game-head').getAttribute('aria-expanded'), 'true', 'opening a game says so');
+    assert((await undercover.locator('.plays-name-grid').innerText()).includes(HOSTILE), 'a hostile name is shown as plain text');
+    equal(await page.locator('#adminInsights img[src="x"]').count(), 0, 'a hostile name never becomes a picture');
+    const only = await ask(page, () => undercover.locator('[data-only]').click(), { mode: 'undercover' }, 'one game');
+    equal([only.totals.people, addressOf(page).mode, await page.locator('#adminInsights [data-plays-mode]').inputValue()], [14, 'undercover', 'undercover'], 'one game at a time');
+    await ask(page, () => page.locator('#adminInsights [data-plays-mode]').selectOption('all'), { mode: '' }, 'all games again');
+
+    // คน: รูป กรอบ และคนชื่อซ้ำไม่ปนกัน
+    await page.locator('[data-plays="people"] [data-more="people"]').click();
+    await page.waitForFunction(() => document.querySelectorAll('[data-plays="people"] [data-player]').length === 16);
+    assert((await page.locator('#playsPeopleTitle').innerText()).includes('16'), 'everyone is listed on request');
+    const one = page.locator('[data-plays="people"] [data-player="p1"]'), two = page.locator('[data-plays="people"] [data-player="p2"]');
+    equal([await one.locator('.pa-img').count(), await one.locator('.pa-img').getAttribute('referrerpolicy')], [1, 'no-referrer'], 'a profile photo does not send where it is shown');
+    equal([await one.locator('.player-avatar').getAttribute('data-frame'), await two.locator('.pa-art').getAttribute('alt')], ['rainbow', '🐼'], 'frames and chosen pictures are kept');
+    const mine = await ask(page, () => one.click(), { playerId: 'p1' }, 'one person');
+    equal([mine.totals.rounds, mine.games.map(game => game.mode).sort(), addressOf(page).focusPlayer], [2, ['coup', 'insider'], 'p1'], 'one person, without the one who has the same name');
+    assert((await page.locator('#adminInsights [data-plays-person]').innerText()).includes(NAME), 'the page says whose games these are');
+    await open(page, page.url(), { playerId: 'p1', from: D10 }, 'copied address of one person');
+    equal(await page.evaluate(() => localStorage.getItem('insiderGamePlayerId')), identity, 'looking at a person keeps the browser identity');
+    const twin = await open(page, page.url().replace('focusPlayer=p1', 'focusPlayer=p2'), { playerId: 'p2' }, 'the other person with that name');
+    equal(twin.totals.rounds, 1, 'the namesake has their own games');
+    await ask(page, () => page.locator('#adminInsights [data-plays-person]').click(), { playerId: '' }, 'everyone again');
+
+    // ทีละรอบ: เริ่มกับจบอยู่แถวเดียว
+    const lines = page.locator('[data-plays-rounds] .plays-round');
+    await page.waitForFunction(() => document.querySelector('[data-plays-rounds]')?.getAttribute('aria-busy') === 'false' && document.querySelectorAll('.plays-round').length === 3);
+    equal(await lines.locator('.plays-round-game b').allTextContents(), ['คำใครไม่เหมือน', 'Coup', 'Insider'], 'one line per round, newest first');
+    equal(await lines.locator('.plays-round-time b').allTextContents(), ['20:00', '21:00', '20:00'], 'each line starts with the time it began');
+    equal(await lines.locator('.plays-state').allTextContents(), ['เล่นไม่จบ'], 'only the unfinished game is marked');
+    assert((await lines.nth(1).innerText()).includes('หัวห้องสั่งจบเกม') && (await lines.nth(2).innerText()).includes('คนทายชนะ!'), 'each line says how it ended');
+    await lines.nth(0).locator('.plays-round-head').click();
+    equal(await lines.nth(0).locator('.plays-round-body [data-player]').count(), 14, 'opening a line lists everyone in it');
+    await shot(page, artifacts, 'insights-1280-days');
+
+    // ลิงก์รุ่นก่อนยังเปิดได้
+    await open(page, `${base}/admin/insights?period=month&month=${D9.slice(0, 7)}`, { from: `${D9.slice(0, 7)}-01` }, 'an old month link');
+    await open(page, `${base}/admin/insights?from=${D9}&to=2099-01-01`, { from: D9, to: today }, 'a date in the future');
+    equal(await dateBox('to').inputValue(), today, 'the future is brought back to today');
+    await open(page, `${base}/admin/insights`, { from: today }, 'today again');
+    await rawChecks(page);
+
+    // โหลดไม่สำเร็จ: บอกตรงที่เกิด กดลองใหม่ได้ · เซิร์ฟเวอร์เพิ่งเปิด: รอแล้วลองเอง
+    const broken = url => url.pathname === PLAYS_PATH;
+    let answer = { success: false, starting: false, error: 'โหลดข้อมูลไม่สำเร็จ' };
+    await page.route(broken, route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify(answer) }));
+    await page.locator('#adminInsights [data-range="7"]').click();
+    const problem = page.locator('#adminInsights [data-plays-problem]');
+    await problem.waitFor({ state: 'visible' });
+    assert((await problem.innerText()).includes('โหลดข้อมูลไม่สำเร็จ') && await page.locator(BODY).isHidden(), 'a failure hides the old numbers and says so');
+    await shot(page, artifacts, 'insights-1280-error');
+    await page.unroute(broken);
+    const recovered = await ask(page, () => problem.locator('button').click(), { from: thaiDay(6) }, 'try again');
+    assert(recovered.totals.rounds === 6 && await problem.isHidden(), 'trying again brings the page back');
+    answer = { success: false, starting: true, error: 'x' };
+    await page.route(broken, route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify(answer) }));
+    await page.locator('#adminInsights [data-range="today"]').click();
+    await page.waitForFunction(() => /เพิ่งเปิด/.test(document.querySelector('[data-plays="status"]').textContent));
+    assert(await problem.isHidden(), 'a server that just started is not an error');
+    await ask(page, () => page.unroute(broken), { from: today }, 'the page retries by itself');
+}
+
+// ---------- มือถือ: แตะกราฟ และทุกอย่างอยู่ในจอ ----------
+async function phoneChecks(page, base, width, artifacts) {
+    const tag = `[${width}]`, D10 = thaiDay(10), D9 = thaiDay(9), today = thaiDay(0);
+    await open(page, `${base}/admin/insights`, { from: today, to: today }, `${tag} today`);
+    await layout(page, `${tag} today`);
+    await shot(page, artifacts, `insights-${width}`);
+    await open(page, `${base}/admin/insights?from=${D10}&to=${D9}`, { from: D10, to: D9 }, `${tag} chosen days`);
+    await page.locator('.plays-game-head[data-game="undercover"]').click();
+    await page.waitForFunction(() => document.querySelectorAll('#playsGame-undercover [data-player]').length === 14);
+    await page.waitForFunction(() => document.querySelectorAll('.plays-round').length === 3);
+    await page.locator('.plays-round-head').first().click();
+    await layout(page, `${tag} chosen days`);
+    if (width === 390) {
+        // นิ้วไม่มี hover: แตะแล้วตัวเลขค้างให้อ่าน มีปุ่มไปดูวันนั้น
+        const plot = page.locator('[data-plays="chart"] .plays-plot'), tip = plot.locator('.plays-tip');
+        await plot.scrollIntoViewIfNeeded();
+        const box = await plot.locator('.plays-col').nth(1).boundingBox();
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+        assert(await tip.isVisible() && /14/.test(await tip.innerText()), `${tag} a tap shows the numbers and keeps them`);
+        equal(addressOf(page), { from: D10, to: D9 }, `${tag} a tap alone does not jump away`);
+        const seen = await tip.boundingBox();
+        assert(seen.x >= -1 && seen.x + seen.width <= width + 1, `${tag} the numbers fit the screen`);
+        await shot(page, artifacts, `insights-${width}-tap`, false);
+        const day = await ask(page, () => tip.locator('button').tap(), { from: D9, to: D9 }, `${tag} open that day`);
+        equal(day.totals.people, 14, `${tag} the button opens the day`);
+    }
+    await shot(page, artifacts, `insights-${width}-days`);
+}
+
+// ---------- ในหน้าแอดมิน: ภาพรวม ↔ บันทึกกิจกรรม ใช้ตัวกรองชุดเดียวกัน ----------
 async function adminOverviewChecks(page, base, width, artifacts) {
-    const tag = `[admin ${width}]`;
-    await page.goto(`${base}/admin`, { waitUntil: 'domcontentloaded' });
+    const tag = `[admin ${width}]`, D10 = thaiDay(10), D9 = thaiDay(9);
+    const data = await open(page, `${base}/admin`, { period: 'range' }, tag);
     const tab = page.locator('[data-tab="overview"]');
-    await tab.waitFor({ state: 'attached' });
     equal(await tab.count(), 1, `${tag} admin navigation includes overview`);
     assert(await tab.evaluate(element => element.classList.contains('active')), `${tag} overview is the default tab`);
-    await page.locator('#tab-overview #adminInsights').waitFor({ state: 'visible' });
-    await page.waitForFunction(() => document.querySelector('#adminInsights')?.getAttribute('aria-busy') === 'false'
-        && !document.querySelector('#insightContent')?.hidden && document.querySelector('#insightError')?.hidden);
-    equal((await page.locator('#insightTotals dd').allTextContents()).map(text => text.replace(/,/g, '')),
-        ['6', '2', '2', '60', '1', '0'], `${tag} embedded overview shows fixture counts`);
-    equal(await page.locator('#insightPlayer').inputValue(), '', `${tag} default overview is not scoped to browser identity`);
-    await collapsedActivity(page, tag);
-    assert(!/จบ\s*(?:มือ|โต๊ะ)/.test(await page.locator('#adminInsights').innerText()), `${tag} embedded overview avoids rejected wording`);
+    equal(data.query.playerId, '', `${tag} default overview is not scoped to the browser identity`);
     await layout(page, tag);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({ path: path.join(artifacts, `admin-overview-${width}-viewport.png`), animations: 'disabled' });
-    await page.screenshot({ path: path.join(artifacts, `admin-overview-${width}.png`), fullPage: true, animations: 'disabled' });
-}
-
-async function browserChecks(page, base, width, artifacts) {
-    const tag = `[${width}]`;
-    const initial = await visit(page, `${base}/admin/insights`);
-    await page.waitForURL(url => url.pathname === '/admin/insights');
-    equal(initial.query.playerId, '', `${tag} admin navigation starts without an unintended player filter`);
-    summary(initial, EXPECTED, `${tag} initial`);
-    equal(await page.locator('#insightPlayer').inputValue(), '', `${tag} navigation ignores browser identity as a filter`);
-    const browserIdentity = await page.evaluate(() => localStorage.getItem('insiderGamePlayerId'));
-    assert(Boolean(browserIdentity), `${tag} browser has its own identity`);
-    const identityQuery = await visit(page, `${base}/admin/insights?playerId=${encodeURIComponent(browserIdentity)}`, { playerId: '' });
-    summary(identityQuery, EXPECTED, `${tag} page playerId query does not scope analytics`);
-    equal(await page.locator('#insightPlayer').inputValue(), '', `${tag} explicit browser identity query leaves filter empty`);
-    equal(await page.evaluate(() => localStorage.getItem('insiderGamePlayerId')), browserIdentity, `${tag} loading insights preserves browser identity`);
-    assert(await page.locator('#insightPrev').isDisabled(), `${tag} previous disabled on first page`);
-    equal(await page.locator('#insightGames [data-mode]').first().getAttribute('data-mode'), 'coup', `${tag} top ranked game displayed`);
-    equal((await page.locator('#insightGames [data-mode="coup"] .insights-game-count').innerText()).split(/\s/)[0], '3', `${tag} top game's start count`);
-    await collapsedActivity(page, tag);
-    assert(!/จบ\s*(?:มือ|โต๊ะ)/.test(await page.locator('#adminInsights').innerText()), `${tag} visible dashboard uses plain game and round wording`);
-    await layout(page, tag);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({ path: path.join(artifacts, `insights-${width}-viewport.png`), animations: 'disabled' });
-    await page.screenshot({ path: path.join(artifacts, `insights-${width}.png`), fullPage: true, animations: 'disabled' });
-    await page.locator('#insightActivitySection').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: path.join(artifacts, `insights-${width}-activity.png`), animations: 'disabled' });
-    await page.evaluate(() => window.scrollTo(0, 0));
-
-    const photo=page.locator('#insightPeople [data-player="p1"] .pa-img');
-    equal(await photo.count(),1,`${tag} profile photo is rendered`);
-    equal(await photo.getAttribute('referrerpolicy'),'no-referrer',`${tag} photo does not send referrer`);
-    equal(await page.locator('#insightPeople [data-player="p1"] .player-avatar').getAttribute('data-frame'),'rainbow',`${tag} actual profile frame rendered`);
-    equal(await page.locator('#insightPeople [data-player="p2"] .pa-art').getAttribute('alt'),'🐼',`${tag} chosen avatar rendered`);
-    const allTime=await load(page,()=>page.locator('#insightDays').selectOption('all'),{period:'all'});
-    summary(allTime,{starts:7,ends:3,joins:61},`${tag} all time includes older archive`);
-    const historical=await load(page,()=>page.locator('#insightDays').selectOption('month'),{period:'month'});
-    const oldMonth=await page.evaluate(()=>{const date=new Date();date.setUTCMonth(date.getUTCMonth()-2);date.setUTCDate(3);return new Date(date.getTime()+7*3600000).toISOString().slice(0,7);});
-    const old=await load(page,()=>page.locator('#insightMonth').fill(oldMonth),{period:'month',month:oldMonth});
-    summary(old,{starts:1,ends:1,uniqueHumans:1,joins:1},`${tag} selected old month`);
-    equal(old.activity.total,4,`${tag} old activities retained`);
-    equal(await page.locator('.insights-recorded-name').count(),2,`${tag} old join/action names shown without guessed IDs`);
-    assert((await page.locator('.insights-recorded-name').allTextContents()).every(value=>value===NAME),`${tag} recorded names display as names`);
-    assert(await page.locator('#insightDaily .insights-trend').isVisible(),`${tag} monthly chart fits without 31 cramped columns`);
-    await layout(page,`${tag} month`);
-    await page.screenshot({path:path.join(artifacts,`insights-month-${width}.png`),animations:'disabled'});
-    const restoredPeriod=await visit(page,page.url(),{mode:'all'});
-    equal(restoredPeriod.query.month,oldMonth,`${tag} month is preserved on reload`);
-    await load(page,()=>page.locator('#insightDays').selectOption('7'),{days:'7'});
-
-    const filteredMode = await load(page, () => page.locator('#insightMode').selectOption('insider'), { mode: 'insider' });
-    summary(filteredMode, { starts: 2, ends: 1, uniqueHumans: 1, joins: 0 }, `${tag} mode`);
-    assert(filteredMode.activity.rows.every(row => row.mode === 'insider'), `${tag} mode filters timeline`);
-    await load(page, () => page.locator('#insightMode').selectOption('all'), { mode: 'all' });
-    const oneDay = await load(page, () => page.locator('#insightDays').selectOption('1'), { days: 1 });
-    summary(oneDay, { starts: 5, ends: 2 }, `${tag} day filter`);
-    await load(page, () => page.locator('#insightDays').selectOption('7'), { days: 7 });
-    const errors = await load(page, () => page.locator('#insightKind').selectOption('error'), { kind: 'error' });
-    equal(errors.activity.total, 1, `${tag} error kind yields one event`);
-    summary(errors, EXPECTED, `${tag} kind leaves stats unchanged`);
-    await load(page, () => page.locator('#insightClear').click(), { kind: 'all', playerId: '', search: '' });
-    const exact = await load(page, () => page.locator('#insightPeople [data-player="p1"]').click(), { playerId: 'p1' });
-    equal(await page.locator('#insightPlayer').inputValue(), 'p1', `${tag} person link fills exact ID`);
-    equal(exact.activity.total, 47, `${tag} namesake does not contaminate player history`);
-    assert(exact.activity.rows.every(row => row.players.some(player => player.playerId === 'p1') && !row.message.includes('p2-only') && !row.message.includes('legacy-noidentity')), `${tag} player link preserves identity boundary`);
-    equal(new URL(page.url()).searchParams.get('focusPlayer'), 'p1', `${tag} scoped history uses focusPlayer in copied page URL`);
-    const restored = await visit(page, page.url(), { playerId: 'p1' });
-    equal(restored.activity.total, 47, `${tag} copied focusPlayer URL restores exact history`);
-    equal(await page.locator('#insightPlayer').inputValue(), 'p1', `${tag} copied URL restores player input`);
-    equal(await page.evaluate(() => localStorage.getItem('insiderGamePlayerId')), browserIdentity, `${tag} copied focusPlayer URL preserves browser identity`);
-    const twin = await load(page, () => page.locator('#insightPlayer').fill('p2'), { playerId: 'p2' });
-    equal(twin.activity.total, 25, `${tag} typed player ID selects second namesake`);
-    summary(twin, { starts: 3, ends: 1, uniqueHumans: 1, joins: 20 }, `${tag} typed player changes stats`);
-    await load(page, () => page.locator('#insightClear').click(), { playerId: '' });
-    const first = await load(page, () => page.locator('#insightSearch').fill('insights-page'), { search: 'insights-page', page: 1 });
-    summary(first, EXPECTED, `${tag} search leaves stats unchanged`);
-    equal([first.activity.total, first.activity.rows.length], [60, 50], `${tag} first search page`);
-    assert(await page.locator('#insightPrev').isDisabled() && await page.locator('#insightNext').isEnabled(), `${tag} first page controls`);
-    if (width === 1280) await exportPage(page, first);
-    const second = await load(page, () => page.locator('#insightNext').click(), { page: 2, search: 'insights-page' });
-    equal(second.activity.rows.length, 10, `${tag} second page has ten entries`);
-    equal(new Set([...first.activity.rows, ...second.activity.rows].map(row => row.id)).size, 60, `${tag} UI pages do not overlap`);
-    assert(await page.locator('#insightNext').isDisabled() && await page.locator('#insightPrev').isEnabled(), `${tag} last page controls`);
-    if (width === 1280) await exportPage(page, second);
-    const previous = await load(page, () => page.locator('#insightPrev').click(), { page: 1 });
-    equal(previous.activity.rows.map(row => row.id), first.activity.rows.map(row => row.id), `${tag} previous restores first page`);
-    const combined = await load(page, () => page.locator('#insightKind').selectOption('join'), { kind: 'join', search: 'insights-page', page: 1 });
-    equal(combined.activity.total, 60, `${tag} search and kind combine`);
-    const empty = await load(page, () => page.locator('#insightSearch').fill('insights-no-such-event'), { search: 'insights-no-such-event', page: 1 });
-    equal(empty.activity.total, 0, `${tag} unmatched search returns empty feed`);
-    summary(empty, EXPECTED, `${tag} empty search preserves stats`);
-    assert(await page.locator('#insightActivity .insights-empty').isVisible(), `${tag} empty state is visible`);
-    assert(await page.locator('#insightPrev').isDisabled() && await page.locator('#insightNext').isDisabled() && await page.locator('#insightExport').isDisabled(), `${tag} empty feed disables pagination and export`);
-    await page.screenshot({ path: path.join(artifacts, `insights-${width}-empty.png`), fullPage: true, animations: 'disabled' });
-    await load(page, () => page.locator('#insightClear').click(), { search: '', kind: 'all' });
-    const noPlayer = await load(page, () => page.locator('#insightPlayer').fill('insights-unknown-player'), { playerId: 'insights-unknown-player' });
-    summary(noPlayer, { starts: 0, ends: 0, uniqueHumans: 0, joins: 0, errors: 0 }, `${tag} unknown player has zero activity`);
-    equal(noPlayer.activity.total, 0, `${tag} unknown player empty history`);
-    await load(page, () => page.locator('#insightClear').click(), { playerId: '' });
-
-    const failureRoute = '**/admin/api/insights*';
-    await page.route(failureRoute, route => route.fulfill({ status: 503, contentType: 'application/json',
-        headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify({ success: false, error: 'โหลดข้อมูลไม่สำเร็จ ลองอีกครั้ง' }) }));
-    try {
-        const [failure] = await Promise.all([page.waitForResponse(response => new URL(response.url()).pathname === API_PATH && response.status() === 503), page.locator('#insightRefresh').click()]);
-        equal(failure.status(), 503, `${tag} simulated API failure`);
-        await page.locator('#insightError').waitFor({ state: 'visible' });
-        assert((await page.locator('#insightError').innerText()).includes('โหลดข้อมูลไม่สำเร็จ'), `${tag} useful error shown`);
-        assert(await page.locator('#insightContent').isHidden(), `${tag} stale statistics hidden after failure`);
-        await page.screenshot({ path: path.join(artifacts, `insights-${width}-error.png`), fullPage: true, animations: 'disabled' });
-    } finally {
-        await page.unroute(failureRoute);
-    }
-    const recovered = await load(page, () => page.locator('#insightRefresh').click());
-    summary(recovered, EXPECTED, `${tag} refresh recovers after error`);
-    assert(await page.locator('#insightError').isHidden(), `${tag} error clears after successful retry`);
-    await layout(page, `${tag} recovered`);
+    await shot(page, artifacts, `admin-overview-${width}`);
+    await open(page, `${base}/admin?from=${D10}&to=${D9}`, { from: D10, to: D9 }, `${tag} chosen days`);
+    await page.locator('#adminInsights [data-go="rounds"]').click();
+    const plays = page.locator('#lgPlays');
+    await plays.waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.querySelectorAll('#lgPlays .plays-round').length === 3);
+    equal(await plays.locator('[data-date="from"]').inputValue(), D10, `${tag} the log tab keeps the chosen days`);
+    equal((await plays.locator('[data-plays-sum]').innerText()).replace(/\s+/g, ' ').trim(), '16 คนเล่น 3 รอบ 3 เกม', `${tag} the log tab sums it up`);
+    equal((await plays.locator('[data-plays-gamechips] button').allInnerTexts()).map(text => text.replace(/\s+/g, ' ').trim()),
+        ['ทุกเกม', '🫥 คำใครไม่เหมือน 14 คน', '🎯 Insider 2 คน', '👑 Coup 1 คน'], `${tag} each game button says how many people came`);
+    await layout(page, `${tag} log tab`);
+    await shot(page, artifacts, `admin-logs-${width}`);
+    await plays.locator('[data-only="insider"]').click();
+    await page.waitForFunction(() => document.querySelectorAll('#lgPlays .plays-round').length === 1);
+    equal(await plays.locator('[data-plays-gamechips] button').count(), 4, `${tag} the other games stay one press away`);
+    await tab.click();
+    await settled(page);
+    equal(await page.locator('#adminInsights [data-plays-mode]').inputValue(), 'insider', `${tag} the overview follows the same choice`);
 }
 
 async function run() {
@@ -487,10 +589,17 @@ async function run() {
             const denied = await stranger.request.get(`${base}${API_PATH}`);
             assert([401, 403].includes(denied.status()), 'unauthenticated insights API is denied');
             equal((await denied.json()).success, false, 'unauthenticated API returns no insights');
+            for (const path of ['', '/people', '/rounds', '/live']) {
+                const refused = await stranger.request.get(`${base}${PLAYS_PATH}${path}`);
+                assert([401, 403].includes(refused.status()), `unauthenticated plays${path} is denied`);
+                equal((await refused.json()).success, false, `unauthenticated plays${path} returns nothing`);
+            }
         } finally { await stranger.close(); }
         const viewports = [{ width: 1280, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 780 }];
         for (const viewport of viewports) {
-            const context = await browser.newContext({ viewport, locale: 'th-TH', acceptDownloads: true });
+            // วันของหน้าเว็บเป็นเวลาไทยเสมอ แม้เปิดจากเครื่องที่ตั้งเขตเวลาอื่น · 390 = จอสัมผัส
+            const context = await browser.newContext({ viewport, locale: 'th-TH', acceptDownloads: true, hasTouch: viewport.width === 390,
+                timezoneId: viewport.width === 320 ? 'America/Los_Angeles' : 'Asia/Bangkok' });
             await context.route('https://lh3.googleusercontent.com/**',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9X8AAAAASUVORK5CYII=','base64')}));
             context.setDefaultTimeout(TIMEOUT_MS);
             const errors = [];
@@ -502,7 +611,8 @@ async function run() {
                 await Promise.all([currentPage.waitForURL(url => url.pathname === '/admin'),
                     currentPage.locator('input[name="password"]').press('Enter')]);
                 if (viewport.width === 1280) await apiChecks(context, base, fixture);
-                await browserChecks(currentPage, base, viewport.width, artifacts);
+                if (viewport.width === 1280) await fullChecks(currentPage, base, artifacts);
+                else await phoneChecks(currentPage, base, viewport.width, artifacts);
                 if (!adminStorageState) adminStorageState = await context.storageState();
                 equal(errors, [], `[${viewport.width}] no browser errors or failed local assets`);
                 console.log(`admin-insights-browser: ${viewport.width}px passed`);
@@ -533,4 +643,4 @@ async function run() {
         finally { await stopServer(child); fs.rmSync(dataDir, { recursive: true, force: true }); }
     }
 }
-run().catch(error => { console.error(error.message); process.exitCode = 1; });
+run().catch(error => { console.error(error.stack); process.exitCode = 1; });

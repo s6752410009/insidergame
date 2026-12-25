@@ -184,7 +184,10 @@
                 // Global socket listener สำหรับ playerDeleted event
                 // จะทำงานเมื่อ socket เชื่อมต่อแล้ว
                 if (typeof io !== 'undefined') {
+                    // เกมเดี่ยวไม่มีห้อง: บอกเซิร์ฟเวอร์ว่าเปิดเกมไหนอยู่ หน้าแอดมินจะได้เห็นว่า "ตอนนี้" ใครเล่นอะไร
+                    var soloPage = /^\/solo\/([\w-]+)/.exec(location.pathname);
                     window.appSocket = window.appSocket || io({
+                        query: soloPage ? { solo: soloPage[1] } : {},
                         reconnection: true,
                         reconnectionAttempts: Infinity,
                         reconnectionDelay: 500,

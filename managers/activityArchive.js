@@ -3,6 +3,9 @@ const fs = require('node:fs'),
     path = require('node:path'),
     crypto = require('node:crypto');
 const { buildReport, period } = require('./activityReport');
+const { profileFields } = require('./activityIdentity');
+const { toMongo, matcher } = require('./activityFilter');
+const plays = require('./activityPlays');
 const {
     createActivityDaily,
     VERSION,
@@ -108,7 +111,9 @@ function createActivityArchive(options = {}) {
     const dailyFlags = new Map();
     let daily = null,
         dailyTask = null,
-        dailyTimer = null;
+        dailyTimer = null,
+        unsummed = true, // มีแถวที่ยังไม่ถูกบวกเข้ายอดรายวันไหม
+        summedOnce = false; // ตั้งแต่เปิดเซิร์ฟเวอร์ เคยบวกยอดครบสักรอบหรือยัง
     const envelope = (key, entry) => ({
         _id: key,
         at: new Date(entry.timestamp),
@@ -233,45 +238,55 @@ function createActivityArchive(options = {}) {
                     ))
                     yield record;
         },
-        async page(range, mode, offset, limit) {
+        async page(range, filter, offset, limit) {
             if (range.to < range.from) return [];
             if (usingDatabase)
-                return Model.find(
-                    {
-                        at: {
-                            $gte: new Date(range.from),
-                            $lte: new Date(range.to),
-                        },
-                        ...(mode !== 'all' ? { 'entry.gameMode': mode } : {}),
-                    },
-                    { entry: 1, _id: 0 },
-                )
+                return Model.find(within(range, filter), { entry: 1, _id: 0 })
                     .sort({ at: -1, 'entry.id': -1 })
                     .skip(offset)
                     .limit(limit)
                     .lean();
-            return records()
-                .filter(
-                    (record) =>
-                        record.at >= range.from &&
-                        record.at <= range.to &&
-                        (mode === 'all' || record.entry.gameMode === mode),
-                )
-                .sort(
-                    (a, b) =>
-                        b.entry.timestamp.localeCompare(a.entry.timestamp) ||
-                        b.entry.id.localeCompare(a.entry.id),
-                )
-                .slice(offset, offset + limit);
+            return stored(range, filter)
+                .slice(offset, offset + limit)
+                .map((entry) => ({ entry }));
+        },
+        async count(range, filter) {
+            if (range.to < range.from) return 0;
+            return usingDatabase
+                ? Model.countDocuments(within(range, filter))
+                : stored(range, filter).length;
         },
     };
-    function dailyJob(work) {
+    const within = (range, filter) => ({
+        at: { $gte: new Date(range.from), $lte: new Date(range.to) },
+        ...toMongo(filter),
+    });
+    // ไม่มีฐานข้อมูล: คัดจากไฟล์ที่โหลดไว้ในหน่วยความจำ ใหม่ → เก่า
+    function stored(range, filter) {
+        const wanted = matcher(filter);
+        return [...memory.values()]
+            .filter((entry) => {
+                const at = Date.parse(entry.timestamp);
+                return at >= range.from && at <= range.to && wanted(entry);
+            })
+            .sort(
+                (a, b) =>
+                    b.timestamp.localeCompare(a.timestamp) ||
+                    b.id.localeCompare(a.id),
+            );
+    }
+    function dailyJob() {
         const job = (dailyTask || Promise.resolve())
             .catch(() => {})
             .then(async () => {
-                const at = now();
-                const debugGames = await daily.refresh(at);
-                return work ? work(at, debugGames) : undefined;
+                unsummed = false;
+                try {
+                    await daily.refresh(now());
+                    summedOnce = true;
+                } catch (error) {
+                    unsummed = true;
+                    throw error;
+                }
             });
         dailyTask = job;
         return job.finally(() => {
@@ -350,6 +365,7 @@ function createActivityArchive(options = {}) {
         try {
             await flushing;
             unavailable = null;
+            unsummed = true;
             scheduleDaily();
         } catch (error) {
             for (const [key, entry] of batch)
@@ -434,17 +450,45 @@ function createActivityArchive(options = {}) {
                 : null,
             file: options.dailyFile || file + '.daily.json',
         });
-        await daily.init();
+        await daily.init(now());
         if (!usingDatabase && daily.loadedCount() !== memory.size) {
             await daily.resetFile();
             for (const key of memory.keys()) dailyFlags.set(key, false);
         }
         ready = true;
         await flush();
+        // ให้ "ทีละรอบ" เร็วคงที่แม้ประวัติยาวเป็นปี (แถวเริ่ม/จบมีราว 7% ของทั้งหมด)
+        // สร้างไม่สำเร็จก็ยังใช้งานได้ตามปกติ แค่ไม่ได้ตัวช่วย
+        if (usingDatabase)
+            Model.collection
+                ?.createIndex(
+                    { at: -1 },
+                    {
+                        name: 'plays_at',
+                        partialFilterExpression: {
+                            'entry.meta.event': { $in: plays.PLAY_EVENTS },
+                        },
+                    },
+                )
+                .catch((error) =>
+                    console.warn('[activity archive] plays index:', error.message),
+                );
         return {
             source: usingDatabase ? 'mongo-archive' : 'file-archive',
             firstAt,
         };
+    }
+    // เปิดเซิร์ฟเวอร์ใหม่ทุกครั้ง log 7 วันเกือบทั้งหมดอยู่ในประวัติแล้ว
+    // ถามก่อนว่ามีอะไรอยู่ เขียนเฉพาะที่ขาด (เดิมเขียนซ้ำทั้งหมื่นกว่าแถว หน้าแอดมินรอราว 1 นาที)
+    async function importBatch() {
+        if (usingDatabase && pending.size) {
+            const known = await Model.find(
+                { _id: { $in: [...pending.keys()] } },
+                { _id: 1 },
+            ).lean();
+            for (const record of known) pending.delete(record._id);
+        }
+        await flush();
     }
     async function importLogs(store) {
         importing = true;
@@ -464,29 +508,25 @@ function createActivityArchive(options = {}) {
             Number.MAX_SAFE_INTEGER,
         )) {
             add(entry);
-            if (++count % 500 === 0) await flush();
+            if (++count % 500 === 0) await importBatch();
         }
         const after = await probe();
         if (before && after && before !== after)
             throw new Error('Activity source changed during import');
-        await flush();
+        await importBatch();
         await dailyJob();
         cache.clear();
         importing = false;
         return count;
     }
-    async function* stream(raw) {
-        const range = period(raw, now(), firstAt);
+    // รายการของคนเดียว — ฐานข้อมูลคัดมาให้แล้ว ไม่ต้องลากของทุกคนออกมา
+    async function* streamPlayer(range) {
+        const filter = { playerId: range.query.playerId };
         if (usingDatabase) {
-            const cursor = Model.find(
-                {
-                    at: {
-                        $gte: new Date(range.from),
-                        $lte: new Date(range.to),
-                    },
-                },
-                { entry: 1, _id: 0 },
-            )
+            const cursor = Model.find(within(range, filter), {
+                entry: 1,
+                _id: 0,
+            })
                 .sort({ at: -1, 'entry.id': -1 })
                 .lean()
                 .cursor({ batchSize: 500 });
@@ -495,26 +535,41 @@ function createActivityArchive(options = {}) {
             } finally {
                 await cursor.close();
             }
-        } else {
-            const values = [...memory.values()]
-                .filter(
-                    (e) =>
-                        Date.parse(e.timestamp) >= range.from &&
-                        Date.parse(e.timestamp) <= range.to,
-                )
-                .sort(
-                    (a, b) =>
-                        b.timestamp.localeCompare(a.timestamp) ||
-                        b.id.localeCompare(a.id),
-                );
-            for (const entry of values) yield entry;
-        }
+        } else yield* stored(range, filter);
     }
-    async function getReport(raw = {}, context = {}) {
+    // fresh = รอให้ทุกอย่างที่เพิ่งเกิดถูกนับก่อน (ปุ่มรีเฟรช)
+    // ปกติไม่รอ: ยอดรายวันถูกบวกเพิ่มเบื้องหลังภายใน 2-3 วินาทีอยู่แล้ว
+    async function settle(fresh) {
         if (!ready || importing)
             throw new Error('Activity archive is not ready');
-        await flush();
+        if (fresh || !summedOnce || options.dailyRefreshMs === 0) {
+            await flush();
+            if (unsummed) await dailyJob();
+            else if (dailyTask) await dailyTask;
+        } else if (pending.size) flush().catch(() => {});
+        else if (unsummed) scheduleDaily();
         if (unavailable) throw new Error(unavailable);
+        daily.syncRecent(now());
+    }
+    // รูป/ชื่อปัจจุบันของผู้เล่น — ใส่ตอนส่งออกทุกครั้ง ไม่เก็บลงประวัติ
+    function hydrator(context) {
+        const profiles = new Map(
+            (context.players || []).map((p) => [p.playerId, p]),
+        );
+        return (person) => {
+            const profile = profiles.get(person.playerId);
+            const { avatar, avatarFrame, color, avatarImage, ...rest } = person;
+            return profile
+                ? {
+                      ...rest,
+                      playerName: profile.playerName || person.playerName,
+                      ...profileFields(profile),
+                  }
+                : rest;
+        };
+    }
+    async function getReport(raw = {}, context = {}) {
+        await settle(raw.fresh === '1');
         const range = period(raw, now(), firstAt),
             key = JSON.stringify(range.query),
             cached = cache.get(key);
@@ -531,22 +586,26 @@ function createActivityArchive(options = {}) {
             if (!inflight.has(key))
                 inflight.set(
                     key,
-                    dailyJob((at, debugGames) => {
+                    (async () => {
                         const reportContext = {
-                            now: at,
+                            now: now(),
                             firstAt,
                             source: usingDatabase
                                 ? 'mongo-archive'
                                 : 'file-archive',
                             players: context.players || [],
-                            debugGames,
+                            debugGames: daily.debugGames(),
                         };
-                        return !range.query.playerId &&
-                            !range.query.search &&
-                            range.query.kind === 'all'
-                            ? daily.report(raw, reportContext, debugGames)
-                            : buildReport(stream(raw), raw, reportContext);
-                    })
+                        if (!range.query.playerId)
+                            return daily.report(raw, reportContext);
+                        const report = await buildReport(
+                            streamPlayer(range),
+                            raw,
+                            reportContext,
+                        );
+                        report.modes = daily.modes(range);
+                        return report;
+                    })()
                         .then((value) => {
                             cache.set(key, { at: now(), result: value });
                             while (cache.size > 16)
@@ -559,26 +618,204 @@ function createActivityArchive(options = {}) {
         }
         // Return independent DTOs and apply current profile preferences on every read.
         const copy = JSON.parse(JSON.stringify(result)),
-            profiles = new Map(
-                (context.players || []).map((p) => [p.playerId, p]),
-            );
-        const { profileFields } = require('./activityIdentity');
-        function hydrate(person) {
-            const profile = profiles.get(person.playerId);
-            const { avatar, avatarFrame, color, avatarImage, ...rest } = person;
-            return profile
-                ? {
-                      ...rest,
-                      playerName: profile.playerName || person.playerName,
-                      ...profileFields(profile),
-                  }
-                : rest;
-        }
+            hydrate = hydrator(context);
         copy.people = copy.people.map(hydrate);
         copy.activity.rows.forEach((row) => {
             row.players = row.players.map(hydrate);
         });
         return copy;
+    }
+
+    // ===== "เกมที่เล่น" — ตอบจากยอดรายวันในหน่วยความจำ ไม่แตะฐานข้อมูล =====
+    const FACES = 6, // รูปที่โชว์บนแถวเกมก่อนกดเปิด
+        TOP_PEOPLE = 12,
+        PEOPLE_PAGE = 300;
+    function scope(raw) {
+        // คนละชุดกับตัวกรองรายการบันทึก: ใช้แค่ช่วงวัน เกม และคน
+        const { period: name, from, to, month, days, mode, playerId } = raw;
+        return period(
+            { period: name, from, to, month, days, mode, playerId },
+            now(),
+            firstAt,
+        );
+    }
+    const totalsOf = (range) =>
+        plays.summarizePlays(daily.buckets(range.from, range.to), range);
+    async function getPlays(raw = {}, context = {}) {
+        await settle(raw.fresh === '1');
+        const range = scope(raw),
+            hydrate = hydrator(context),
+            sum = totalsOf(range),
+            bare = ({ modes, ...person }) => hydrate(person);
+        const { playerId: me, mode } = range.query;
+        // เกมที่เลือกค้างไว้แต่ช่วงนี้ไม่มีคนเล่น ยังต้องมีชื่อให้เห็น
+        if (mode !== 'all' && !sum.modes.some((item) => item.mode === mode)) {
+            const seen = daily
+                .modes({ from: 0, to: now() })
+                .find((item) => item.mode === mode);
+            if (seen)
+                sum.modes.push({
+                    mode,
+                    ...plays.splitLabel(seen.label, mode),
+                    people: 0,
+                    rounds: 0,
+                });
+        }
+        return {
+            generatedAt: new Date(now()).toISOString(),
+            query: range.query,
+            range: {
+                from: plays.dayOf(range.from),
+                to: plays.dayOf(Math.max(range.from, range.to)),
+                today: plays.dayOf(now()),
+                recordedSince: firstAt ? plays.dayOf(Date.parse(firstAt)) : null,
+                days: sum.span,
+            },
+            totals: sum.totals,
+            unit: sum.unit,
+            points: sum.points,
+            hours: sum.hours,
+            modes: sum.modes,
+            games: sum.games.map((game) => ({
+                mode: game.mode,
+                ...plays.splitLabel(game.label, game.mode),
+                rounds: game.rounds,
+                people: game.people.size,
+                faces: me
+                    ? []
+                    : [...game.people.values()]
+                          .sort(
+                              (a, b) =>
+                                  b.rounds - a.rounds ||
+                                  b.lastAt.localeCompare(a.lastAt),
+                          )
+                          .slice(0, FACES)
+                          .map(bare),
+            })),
+            people: sum.people.slice(0, TOP_PEOPLE).map((person) => ({
+                ...bare(person),
+                games: [...person.modes]
+                    .sort((a, b) => b[1] - a[1])
+                    .map(([mode]) => mode),
+            })),
+            person: me
+                ? hydrate(
+                      sum.people[0]
+                          ? {
+                                playerId: me,
+                                playerName: sum.people[0].playerName,
+                                lastAt: sum.people[0].lastAt,
+                            }
+                          : { playerId: me, playerName: '' },
+                  )
+                : null,
+        };
+    }
+    // รายชื่อเต็มของเกมหนึ่ง (หรือทุกเกม) ในช่วงที่เลือก
+    async function getPlayers(raw = {}, context = {}) {
+        await settle(false);
+        const range = scope({ ...raw, playerId: '' }),
+            sum = totalsOf(range),
+            hydrate = hydrator(context),
+            offset = Math.max(0, Math.floor(Number(raw.offset) || 0));
+        return {
+            query: range.query,
+            total: sum.people.length,
+            offset,
+            people: sum.people
+                .slice(offset, offset + PEOPLE_PAGE)
+                .map(({ modes, ...person }) => hydrate(person)),
+        };
+    }
+    // ทีละรอบ ใหม่ → เก่า ครั้งละหนึ่งวันขึ้นไปจนได้ราว 40 รอบ · next = วันที่ให้ขอต่อ
+    const ROUNDS_WANTED = 40,
+        DAYS_AT_ONCE = 14,
+        SPILL = 3 * plays.HOUR; // รอบที่คร่อมเที่ยงคืนต้องเห็นทั้งเริ่มและจบ
+    async function getRounds(raw = {}, context = {}) {
+        await settle(raw.fresh === '1');
+        const range = scope(raw),
+            { mode, playerId } = range.query,
+            before = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.before || ''))
+                ? raw.before
+                : null;
+        const days = plays
+            .playDays(daily.buckets(range.from, range.to), range.query)
+            .filter(({ day }) => !before || day < before);
+        const picked = [];
+        let expected = 0;
+        for (const { day, rounds } of days) {
+            picked.push(day);
+            expected += rounds;
+            if (expected >= ROUNDS_WANTED || picked.length >= DAYS_AT_ONCE)
+                break;
+        }
+        const answer = { query: range.query, rounds: [], people: {}, next: null };
+        if (!picked.length) return answer;
+        if (days.length > picked.length) answer.next = picked.at(-1);
+        const span = {
+                from: plays.startOfDay(picked.at(-1)) - SPILL,
+                to: plays.startOfDay(picked[0]) + plays.DAY + SPILL,
+            },
+            filter = {
+                mode,
+                events: plays.PLAY_EVENTS,
+                playerId,
+                orEvents: plays.STOP_EVENTS,
+            };
+        const entries = usingDatabase
+            ? (
+                  await Model.find(within(span, filter), { entry: 1, _id: 0 })
+                      .sort({ at: 1 })
+                      .limit(20000)
+                      .batchSize(20000)
+                      .lean()
+              ).map((record) => record.entry)
+            : stored(span, filter).reverse();
+        const wanted = new Set(picked),
+            tests = daily.debugGames(),
+            isTest = (entry) => debugEntry(entry) || tests.has(gameKey(entry)),
+            hydrate = hydrator(context),
+            live = context.liveRooms || new Map();
+        answer.rounds = plays
+            .buildRounds(entries, isTest)
+            .filter(
+                (round) =>
+                    wanted.has(plays.dayOf(round.at)) &&
+                    (!playerId || round.people.has(playerId)),
+            )
+            .sort((a, b) => b.at - a.at || b.id.localeCompare(a.id))
+            .map((round) => {
+                for (const [id, playerName] of round.people)
+                    if (!answer.people[id]?.playerName)
+                        answer.people[id] = hydrate({
+                            playerId: id,
+                            playerName,
+                        });
+                const playing =
+                    round.latest &&
+                    !round.stopped &&
+                    live.get(round.roomId) === round.mode &&
+                    (round.state === 'open' || plays.manyHands(round.mode));
+                return {
+                    id: round.id,
+                    mode: round.mode,
+                    ...plays.splitLabel(round.label, round.mode),
+                    roomId: round.roomId,
+                    room: round.roomId ? round.roomName : null,
+                    startAt: round.startAt && new Date(round.startAt).toISOString(),
+                    endAt: round.endAt && new Date(round.endAt).toISOString(),
+                    day: plays.dayOf(round.at),
+                    rounds: round.rounds,
+                    state: playing ? 'playing' : round.state,
+                    carried: round.carried,
+                    players: [...round.people.keys()],
+                    bots: round.bots,
+                    names: round.people.size ? '' : round.recorded.slice(0, 380),
+                    result: round.result,
+                    test: round.debug,
+                };
+            });
+        return answer;
     }
     function flushSyncOnExit() {
         if (usingDatabase || !ready || !pending.size) return;
@@ -598,7 +835,11 @@ function createActivityArchive(options = {}) {
         flushSyncOnExit,
         importLogs,
         getReport,
-        isReady: () => ready && !unavailable,
+        getPlays,
+        getPlayers,
+        getRounds,
+        // เพิ่งเปิดเซิร์ฟเวอร์ ยังตรวจประวัติไม่เสร็จ (หน้าเว็บรอแล้วลองใหม่เอง)
+        isStarting: () => !ready || importing,
         source: () => (usingDatabase ? 'mongo-archive' : 'file-archive'),
     };
 }

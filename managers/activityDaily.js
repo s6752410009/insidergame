@@ -93,13 +93,51 @@ async function summarize(entries, day, mode, now, debugGames) {
         oldestAt: report.coverage.oldestEventAt,
     };
 }
+// ยอดรายวันทั้งหมดอยู่ในหน่วยความจำ หน้าแอดมินจึงตอบได้ทันทีไม่ว่าจะเลือกช่วงไหน
+// (ราว 1 MB ต่อ 2 เดือน) · ฐานข้อมูลยังเป็นตัวจริงตอนบวกยอดเพิ่ม
+const RECENT_MS = 60000;
 function createActivityDaily(options) {
     const { source, model: Model, file } = options;
     let documents = new Map(),
-        loadedCount = 0;
-    async function init() {
+        loadedCount = 0,
+        debugGames = new Set(),
+        recentAt = 0,
+        syncing = null;
+    async function load(filter, skip) {
+        // ก้อนเดียวจบ — แบ่งทีละ 100 ต้องไป-กลับฐานข้อมูลหลายรอบ ช้ากว่าราว 4 เท่า
+        const docs = await Model.find(
+            { version: VERSION, ...filter },
+            { day: 1, mode: 1, data: 1 },
+        )
+            .limit(100000)
+            .lean();
+        for (const doc of docs)
+            if (!skip?.has(doc._id))
+                documents.set(doc._id, {
+                    _id: doc._id,
+                    day: doc.day,
+                    mode: doc.mode,
+                    data: doc.data,
+                });
+    }
+    // ตอน deploy เซิร์ฟเวอร์เก่ากับใหม่ทำงานซ้อนกันครู่หนึ่ง ตัวเก่ายังเขียนยอดของวันนี้ได้
+    // จึงอ่านสองวันล่าสุดซ้ำเป็นระยะ โดยไม่ให้หน้าเว็บรอ
+    function syncRecent(at) {
+        if (!Model || syncing || Math.abs(at - recentAt) < RECENT_MS) return;
+        recentAt = at;
+        const written = new Set();
+        syncing = { written };
+        load({ day: { $gte: dayOf(at - 86400000) } }, written)
+            .catch(() => {})
+            .finally(() => {
+                syncing = null;
+            });
+    }
+    async function init(at) {
         if (Model) {
             await Model.init();
+            await load({});
+            recentAt = at;
             return;
         }
         if (!fs.existsSync(file)) return;
@@ -157,9 +195,11 @@ function createActivityDaily(options) {
             data,
             checkpointIds,
         };
-        if (Model)
+        if (Model) {
             await Model.replaceOne({ _id: doc._id }, doc, { upsert: true });
-        else {
+            documents.set(doc._id, { _id: doc._id, day, mode, data });
+            syncing?.written.add(doc._id);
+        } else {
             const previous = documents.get(doc._id);
             documents.set(doc._id, doc);
             try {
@@ -172,7 +212,7 @@ function createActivityDaily(options) {
         }
     }
     async function refresh(now) {
-        let debugGames = await source.prepareDebug();
+        debugGames = await source.prepareDebug();
         // The checkpoint is written with the counters, before source acknowledgement.
         // A crash at either step can replay acknowledgements without double counting.
         for (;;) {
@@ -249,28 +289,16 @@ function createActivityDaily(options) {
                 await source.ack(ids);
             }
         }
-        return debugGames;
     }
-    async function* query(from, to) {
+    function buckets(from, to) {
         const lower = dayOf(from),
-            upper = dayOf(Math.max(from, to));
-        if (Model) {
-            const cursor = Model.find(
-                { version: VERSION, day: { $gte: lower, $lte: upper } },
-                { data: 1, _id: 0 },
-            )
-                .lean()
-                .cursor({ batchSize: 100 });
-            try {
-                for await (const doc of cursor) yield doc.data;
-            } finally {
-                await cursor.close();
-            }
-        } else
-            for (const doc of documents.values())
-                if (doc.day >= lower && doc.day <= upper) yield doc.data;
+            upper = dayOf(Math.max(from, to)),
+            found = [];
+        for (const doc of documents.values())
+            if (doc.day >= lower && doc.day <= upper) found.push(doc.data);
+        return found;
     }
-    async function report(raw, context, debugGames) {
+    async function report(raw, context) {
         const window = period(raw, context.now, context.firstAt),
             q = window.query;
         const result = await buildReport([], raw, context),
@@ -280,7 +308,7 @@ function createActivityDaily(options) {
         const days = new Map(result.daily.map((item) => [item.date, item]));
         let total = 0,
             oldest = null;
-        for await (const bucket of query(window.from, window.to)) {
+        for (const bucket of buckets(window.from, window.to)) {
             if (window.to < window.from) continue;
             if (bucket.oldestAt && (!oldest || bucket.oldestAt < oldest))
                 oldest = bucket.oldestAt;
@@ -363,13 +391,34 @@ function createActivityDaily(options) {
         result.modes = [...modes]
             .map(([mode, label]) => ({ mode, label }))
             .sort((a, b) => a.mode.localeCompare(b.mode));
-        const pages = Math.max(1, Math.ceil(total / 50)),
-            page = Math.min(q.page, pages);
-        result.query.page = page;
         const profiles = new Map(
             (context.players || []).map((person) => [person.playerId, person]),
         );
-        const records = await source.page(window, q.mode, (page - 1) * 50, 50);
+        // ยอดรวมไม่ขึ้นกับประเภท/คำค้น — ตัวกรองสองอย่างนี้ให้ฐานข้อมูลคัดเฉพาะรายการมาให้
+        const feed = {
+            mode: q.mode,
+            kind: q.kind,
+            search: q.search,
+            ids: q.search ? namesLike(q.search, context.players) : [],
+        };
+        let page = q.page,
+            records;
+        if (q.kind === 'all' && !q.search) {
+            page = Math.min(page, Math.max(1, Math.ceil(total / 50)));
+            records = await source.page(window, feed, (page - 1) * 50, 50);
+        } else {
+            [total, records] = await Promise.all([
+                source.count(window, feed),
+                source.page(window, feed, (page - 1) * 50, 50),
+            ]);
+            const last = Math.max(1, Math.ceil(total / 50));
+            if (page > last) {
+                page = last;
+                records = await source.page(window, feed, (page - 1) * 50, 50);
+            }
+        }
+        const pages = Math.max(1, Math.ceil(total / 50));
+        result.query.page = page;
         const rows = records.map((record) => {
             const row = publicRow(record.entry, profiles);
             if (debugGames.has(gameKey(record.entry))) row.debug = true;
@@ -380,6 +429,37 @@ function createActivityDaily(options) {
         result.coverage.summarySource = 'daily';
         return result;
     }
-    return { init, refresh, report, resetFile, loadedCount: () => loadedCount };
+    // เกมที่มีในช่วงนั้น (ใช้เติมตัวเลือก แม้กำลังดูคนเดียว)
+    function modes(range) {
+        const found = new Map();
+        for (const bucket of buckets(range.from, range.to))
+            if (bucket.mode) found.set(bucket.mode, bucket.label);
+        return [...found]
+            .map(([mode, label]) => ({ mode, label }))
+            .sort((a, b) => a.mode.localeCompare(b.mode));
+    }
+    // ค้นด้วยชื่อ: หารหัสจากชื่อปัจจุบันและชื่อที่เคยบันทึกไว้ แล้วให้ฐานข้อมูลหาจากรหัส
+    function namesLike(search, players) {
+        const wanted = search.toLowerCase(),
+            ids = new Set();
+        const look = (person) => {
+            if (String(person.playerName || '').toLowerCase().includes(wanted))
+                ids.add(person.playerId);
+        };
+        (players || []).forEach(look);
+        for (const doc of documents.values()) doc.data.people.forEach(look);
+        return [...ids].slice(0, 2000);
+    }
+    return {
+        init,
+        refresh,
+        report,
+        modes,
+        buckets,
+        syncRecent,
+        resetFile,
+        debugGames: () => debugGames,
+        loadedCount: () => loadedCount,
+    };
 }
 module.exports = { createActivityDaily, VERSION, dayOf, gameKey, debugEntry };

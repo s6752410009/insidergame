@@ -200,7 +200,7 @@ async function main() {
             ),
         );
     await store.flush();
-    const last = await store.getReport({ period: 'all', page: 999 });
+    const last = await store.getReport({ period: 'all', page: 999, fresh: '1' });
     check(
         last.activity.page === 3 &&
             last.activity.rows.length === 19 &&

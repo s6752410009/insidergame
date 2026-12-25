@@ -181,15 +181,11 @@ body:has(.admin-container) > .footer:empty { display: none; }
 .admin-container .quick-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .admin-container .quick-action-btn .icon { font-size: 18px; margin: 0; }
 /* Keep the embedded dashboard's own visual hierarchy, with readable data text. */
-.admin-container #tab-overview .insights { max-width: none; padding: 0; margin: 0; font-family: inherit; font-size: 16px; }
-.admin-container #tab-overview .insights :is(.insights-muted, .insights-status, .insights-scope, .insights-live, .insights-totals dt, .insights-legend, .insights-person-name, .insights-person small, .insights-event time, .insights-event-kind, .insights-event-mode, .insights-player-link, .insights-table-heading, .insights-event-message) { font-size: 14px; }
-.admin-container #tab-overview .insights :is(.insights-section, .insights-header) { box-shadow: none; backdrop-filter: none; background-image: none; }
-.admin-container #tab-overview .insights-header { height: auto; }
-.admin-container #tab-overview .insights :is(.insights-game-name, .insights-event-message) { word-break: normal; overflow-wrap: normal; }
+.admin-container .insights :is(.insights-muted, .insights-status, .insights-event time, .insights-event-kind, .insights-event-mode, .insights-player-link, .insights-table-heading, .insights-event-message) { font-size: 14px; }
+.admin-container .insights .insights-header { height: auto; background-image: none; }
+.admin-container .insights .insights-event-message { word-break: normal; overflow-wrap: normal; }
 @media (max-width: 1000px) {
     .admin-container { grid-template-columns: 180px minmax(0, 1fr); gap: 20px; padding: 16px; }
-    .admin-container #tab-overview .insights-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .admin-container #tab-overview :is(.insights-main-grid, .insights-secondary-grid) { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
     .admin-container { display: block; padding: 12px; margin: 0; }
@@ -208,17 +204,10 @@ body:has(.admin-container) > .footer:empty { display: none; }
     .admin-container .table-scroll-hint { display: block; margin: 0 0 12px; }
     .admin-container .admin-inbox-layout { grid-template-columns: minmax(0, 1fr); }
     .admin-container .admin-reply-form { flex-direction: column; }
-    .admin-container #tab-overview .insights-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .admin-container #tab-overview .insights-activity-filters label { min-width: 0; flex-basis: 100%; }
-    .admin-container #tab-overview .insights :is(.insights-filters, .insights-filters label) { max-width: 100%; }
-    .admin-container #tab-overview .insights-section { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
     .admin-container *, .admin-container *::before, .admin-container *::after { scroll-behavior: auto !important; transition: none !important; }
-}
-
-@media (max-width: 359px) {
-    .admin-container #tab-overview .insights-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .admin-container .table-container tbody th { background: transparent; text-transform: none; }

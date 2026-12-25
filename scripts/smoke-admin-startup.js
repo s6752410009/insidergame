@@ -63,12 +63,19 @@ adapter.createActivityArchive = options => {
     const cookie = login.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
     const insights = () => fetch(base + '/admin/api/insights?period=all', { headers: { cookie, 'x-forwarded-proto': 'https' } });
     ok((await insights()).status === 503, 'insights refuses partial history before initialization');
+    // หน้าแอดมินแยกออกว่า "เพิ่งเปิดเซิร์ฟเวอร์" กับ "โหลดไม่สำเร็จ" · แถบตอนนี้ใช้ได้เลยไม่ต้องรอประวัติ
+    const plays = async (route = '') => { const answer = await fetch(base + '/admin/api/plays' + route + '?period=all', { headers: { cookie, 'x-forwarded-proto': 'https' } }); return { status: answer.status, ...await answer.json() }; };
+    const early = await plays();
+    ok(early.status === 503 && early.starting === true && early.success === false, 'the overview is told that the server has just started');
+    ok((await plays('/live')).success, 'the playing-now strip does not wait for the history');
     await wait(() => logs.includes('[activity archive] importing retained logs'), 'import starts');
     ok((await insights()).status === 503, 'insights still refuses partial history during import');
     ok((await fetch(base + '/ping')).status === 200, 'backfill does not block healthcheck');
     await wait(() => logs.includes('[activity archive] ready ('), 'archive becomes ready');
     const response = await insights(), data = await response.json();
     ok(response.status === 200 && data.success && data.coverage.persistent, 'complete insights becomes available after import');
+    const later = await plays();
+    ok(later.status === 200 && later.success && later.totals.rounds === 0, 'the overview answers once the history is complete');
     console.log('Admin archive startup: ' + checks + ' checks passed');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
     socket?.disconnect();

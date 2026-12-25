@@ -252,6 +252,8 @@
     "smoke:admin:archive": "node scripts/smoke-activity-archive.js",
     "smoke:admin:analytics": "node scripts/smoke-admin-analytics.js",
     "smoke:admin:insights:browser": "node scripts/smoke-admin-insights-browser.js",
+    "smoke:admin:plays": "node scripts/smoke-admin-plays.js",
+    "smoke:admin:live": "node scripts/smoke-admin-live.js",
     "smoke:screenlock": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/smoke-screen-lock.js"
   },
   "devDependencies": {

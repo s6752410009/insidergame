@@ -6,24 +6,41 @@ module.exports = function createTestModel(
 ) {
     const value = (row, key) =>
         key.split('.').reduce((part, name) => part?.[name], row);
+    // ค่าที่เป็นรายการ: มีสักตัวตรงก็พอ ยกเว้น $ne/$nin ที่ต้องไม่มีเลย (เหมือน MongoDB)
+    const compare = (got, want) => {
+        if (Array.isArray(got)) {
+            const negative =
+                want && typeof want === 'object' && ('$ne' in want || '$nin' in want);
+            return negative
+                ? got.every((item) => compare(item, want))
+                : got.some((item) => compare(item, want));
+        }
+        if (want && typeof want === 'object' && !(want instanceof Date))
+            return Object.entries(want).every(([operator, expected]) => {
+                if (operator === '$exists')
+                    return (got !== undefined) === expected;
+                if (operator === '$ne')
+                    return expected === null ? got != null : got !== expected;
+                if (operator === '$in') return expected.includes(got);
+                if (operator === '$nin') return !expected.includes(got);
+                if (operator === '$gte') return got >= expected;
+                if (operator === '$lte') return got <= expected;
+                if (operator === '$lt') return got < expected;
+                if (operator === '$regex')
+                    return (
+                        typeof got === 'string' &&
+                        new RegExp(expected, want.$options).test(got)
+                    );
+                if (operator === '$options') return true;
+                throw new Error('Unsupported test operator: ' + operator);
+            });
+        return want === null ? got == null : got === want;
+    };
     const matches = (row, filter) =>
         Object.entries(filter).every(([key, want]) => {
-            const got = value(row, key);
-            if (want && typeof want === 'object' && !(want instanceof Date))
-                return Object.entries(want).every(([operator, expected]) => {
-                    if (operator === '$exists')
-                        return (got !== undefined) === expected;
-                    if (operator === '$ne')
-                        return expected === null
-                            ? got != null
-                            : got !== expected;
-                    if (operator === '$in') return expected.includes(got);
-                    if (operator === '$gte') return got >= expected;
-                    if (operator === '$lte') return got <= expected;
-                    if (operator === '$lt') return got < expected;
-                    throw new Error('Unsupported test operator: ' + operator);
-                });
-            return want === null ? got == null : got === want;
+            if (key === '$and') return want.every((part) => matches(row, part));
+            if (key === '$or') return want.some((part) => matches(row, part));
+            return compare(value(row, key), want);
         });
     function query(filter, single = false) {
         let order = {},
@@ -64,6 +81,9 @@ module.exports = function createTestModel(
             lean() {
                 return this;
             },
+            batchSize() {
+                return this;
+            },
             then(resolve, reject) {
                 const rows = values();
                 return Promise.resolve(single ? rows[0] || null : rows).then(
@@ -90,6 +110,11 @@ module.exports = function createTestModel(
         find: (filter) => query(filter || {}),
         findOne: (filter) => query(filter || {}, true),
         findById: (id) => query({ _id: id }, true),
+        async countDocuments(filter) {
+            return [...database.values()].filter((row) =>
+                matches(row, filter || {}),
+            ).length;
+        },
         async distinct(key, filter) {
             return [
                 ...new Set(

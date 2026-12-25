@@ -19,6 +19,18 @@ const string = (v, max = 160) => (typeof v === 'string' ? v.slice(0, max) : '');
 const isHuman = (id) => !/^bot_/i.test(String(id));
 const day = (ms) => new Date(ms + BKK).toISOString().slice(0, 10);
 const month = (ms) => day(ms).slice(0, 7);
+// "2026-12-25" → เที่ยงคืนไทยของวันนั้น · วันที่ไม่มีจริง (31 ก.พ.) = NaN
+function dayStart(value) {
+    if (typeof value !== 'string' || !/^20\d{2}-\d{2}-\d{2}$/.test(value))
+        return NaN;
+    const at = Date.parse(value + 'T00:00:00Z');
+    return Number.isFinite(at) &&
+        new Date(at).toISOString().slice(0, 10) === value
+        ? at - BKK
+        : NaN;
+}
+// ช่วงยาวกว่านี้กราฟรายวันแท่งเล็กจนกดไม่โดน → รวมเป็นรายเดือน
+const DAILY_CHART_DAYS = 62;
 function period(raw = {}, now = Date.now(), firstAt = null) {
     const today = Math.floor((now + BKK) / DAY) * DAY - BKK;
     let from,
@@ -47,6 +59,21 @@ function period(raw = {}, now = Date.now(), firstAt = null) {
         const [y, m] = selected.split('-').map(Number);
         from = Date.UTC(y, m - 1, 1) - BKK;
         to = Math.min(now, Date.UTC(y, m, 1) - BKK - 1);
+    } else if (raw.period === 'range') {
+        // ใส่วันเดียว = ดูวันนั้นวันเดียว · สลับวันมาก็ยังได้ช่วงเดิม · ไม่ใส่เลย = วันนี้
+        let first = dayStart(raw.from),
+            last = dayStart(raw.to);
+        if (!Number.isFinite(first)) first = Number.isFinite(last) ? last : today;
+        if (!Number.isFinite(last)) last = first;
+        if (first > last) [first, last] = [last, first];
+        first = Math.min(first, today);
+        last = Math.min(last, today);
+        query.period = 'range';
+        query.from = day(first);
+        query.to = day(last);
+        from = first;
+        to = Math.min(now, last + DAY - 1);
+        monthly = (last - first) / DAY + 1 > DAILY_CHART_DAYS;
     } else from = today - (query.days - 1) * DAY;
     return { query, from, to, monthly, today };
 }
@@ -262,7 +289,7 @@ async function buildReport(entries, raw, context) {
             Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth(), 1),
         );
         let count = 0;
-        while (cursor.getTime() - BKK <= now && count++ < 2400) {
+        while (cursor.getTime() - BKK <= window.to && count++ < 2400) {
             const key = cursor.toISOString().slice(0, 7);
             daily.push({
                 date: key + '-01',
@@ -352,4 +379,4 @@ async function buildReport(entries, raw, context) {
         }));
     return result;
 }
-module.exports = { buildReport, period, publicRow };
+module.exports = { buildReport, period, publicRow, DAILY_CHART_DAYS };

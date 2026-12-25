@@ -175,6 +175,7 @@ const adminQueries = require('./managers/adminQueries');
 const activityArchive = require('./managers/activityArchive').createActivityArchive({ resolvePlayer:id=>playerManager.getPlayer(id) });
 serverLogStore.setEntrySink(entry=>activityArchive.add(entry));
 const adminAnalytics = require('./managers/adminAnalytics').createAdminAnalytics(activityArchive);
+const { profileFields } = require('./managers/activityIdentity');
 // แชทโลก — ที่เก็บ + กติกา + socket (ดู managers/worldChat*.js)
 const worldChatStore = require('./managers/worldChatManager');
 const { createWorldChatService } = require('./managers/worldChatService');
@@ -7296,6 +7297,50 @@ app.get('/admin/api/insights', requireAdminSession, async function(req, res) {
         res.status(503).json({ success:false, error:'โหลดข้อมูลไม่สำเร็จ ลองอีกครั้ง' });
     }
 });
+
+// ===== "เกมที่เล่น": วันไหนก็ได้ · เกมไหนกี่คน · มีใครบ้าง · ทีละรอบ · ตอนนี้ =====
+function adminPlaysRoute(answer) {
+    return async function(req, res) {
+        res.set('Cache-Control', 'no-store');
+        try {
+            res.json({ success:true, ...await answer(req.query, { players:playerManager.getAllPlayers() }) });
+        } catch (error) {
+            console.error('[admin plays]', error.message);
+            res.status(503).json({ success:false, starting:activityArchive.isStarting(), error:'โหลดข้อมูลไม่สำเร็จ' });
+        }
+    };
+}
+app.get('/admin/api/plays', requireAdminSession, adminPlaysRoute((query, context) => activityArchive.getPlays(query, context)));
+app.get('/admin/api/plays/people', requireAdminSession, adminPlaysRoute((query, context) => activityArchive.getPlayers(query, context)));
+app.get('/admin/api/plays/rounds', requireAdminSession, adminPlaysRoute((query, context) => activityArchive.getRounds(query, {
+    ...context,
+    liveRooms: new Map(roomManager.getAllRooms().filter(room => room.gameStatus === 'playing').map(room => [room.roomId, room.gameMode]))
+})));
+app.get('/admin/api/plays/live', requireAdminSession, adminPlaysRoute(() => adminPlayingNow()));
+
+// ใครเล่นอะไรอยู่ตอนนี้: ห้องที่มีคนต่ออยู่ + หน้าเกมเดี่ยวที่เปิดอยู่ (ดู query.solo ใน layout.ejs) · Ghost admin ไม่นับ
+function adminPlayingNow() {
+    const online = new Set(), solo = new Map();
+    for (const socket of io.of('/').sockets.values()) {
+        if (!socket.connected || !socket.playerId || socket.observerRoomId) continue;
+        online.add(socket.playerId);
+        const game = soloGames.getSoloGame(socket.handshake.query?.solo);
+        if (!game) continue;
+        if (!solo.has(game.meta.id)) solo.set(game.meta.id, { meta:game.meta, ids:new Set() });
+        solo.get(game.meta.id).ids.add(socket.playerId);
+    }
+    const person = playerId => ({ playerId, playerName:resolveDisplayPlayerName(playerId, 'ผู้เล่นใหม่'), ...profileFields(playerManager.getPlayer(playerId)) });
+    const rooms = roomManager.getAllRooms().map(info => {
+        const seats = roomManager.getRoom(info.roomId)?.players || [], style = getGameModeLogStyle(info.gameMode);
+        return { roomId:info.roomId, room:info.name, mode:info.gameMode, icon:style.emoji, name:style.label, status:info.gameStatus,
+            bots:seats.filter(seat => playerManager.isBotPlayerId(seat.playerId)).length,
+            people:seats.filter(seat => seat.socketId && !playerManager.isBotPlayerId(seat.playerId)).map(seat => person(seat.playerId)) };
+    }).concat([...solo.values()].map(({ meta, ids }) => ({ roomId:null, room:null, mode:`solo_${meta.id}`, icon:meta.emoji || '🎮', name:meta.title,
+        status:'playing', bots:0, people:[...ids].map(person) }))).filter(room => room.people.length);
+    rooms.sort((a, b) => (b.status === 'playing') - (a.status === 'playing') || b.people.length - a.people.length);
+    return { at:new Date().toISOString(), online:online.size, rooms,
+        playing:new Set(rooms.filter(room => room.status === 'playing').flatMap(room => room.people.map(p => p.playerId))).size };
+}
 
 // ดาวน์โหลดข้อมูลหลังบ้านทั้งก้อน — ดึงเฉพาะตอนกดปุ่ม ไม่ได้โหลดมาค้างไว้บนหน้า
 app.get('/admin/api/export/:kind', requireAdminSession, function(req, res) {
