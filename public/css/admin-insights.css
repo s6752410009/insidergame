@@ -203,7 +203,7 @@ button.plays-col {cursor:pointer}
 .plays-tip li span:last-child {white-space:nowrap;color:#cfd7e6}
 .plays-tip-hint {margin-top:8px!important;color:var(--insight-muted);font-size:.8rem}
 .plays-tip .insights-button {width:100%;margin-top:10px}
-.plays-table {position:relative;max-height:360px;overflow:auto;overscroll-behavior:contain}
+.plays-table {position:relative;max-height:440px;overflow:auto;overscroll-behavior:contain}
 .insights .plays-table table {width:100%;margin:0;border-collapse:collapse;font-size:.95rem;background:none}
 .insights .plays-table :is(th,td) {width:auto;padding:4px 12px 4px 0;border:0;border-bottom:1px solid var(--insight-line);background:none;color:inherit;font-size:inherit;font-weight:400;line-height:1.5;text-align:left;text-transform:none;vertical-align:middle}
 .insights .plays-table thead th {position:sticky;top:0;z-index:1;padding-block:8px;background:var(--insight-bg);color:var(--insight-muted)}
@@ -252,6 +252,7 @@ button.plays-col {cursor:pointer}
 .plays-raw[open]>summary {margin-bottom:var(--space-md)}
 
 /* ทีละรอบ */
+body:has(.insights)>.container-fluid {overflow:clip} /* hidden ทำให้หัวข้อวันที่ (position: sticky) ไม่ติดขอบบน */
 .plays-sum-row {display:flex;align-items:center;flex-wrap:wrap;gap:4px var(--space-md);margin-bottom:12px}
 .plays-sum-row .insights-header-actions {margin-left:auto}
 :is(.plays-problem,.plays-waiting):not([hidden])~.plays-sum-row {display:none}

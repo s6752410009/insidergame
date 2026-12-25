@@ -646,9 +646,8 @@ function createActivityArchive(options = {}) {
             firstAt,
         );
     }
-    // รวมวันก่อนหน้ามาด้วยหนึ่งวัน ไว้แยกคนที่เล่นค้างข้ามเที่ยงคืน
-    const bucketsOf = (range) =>
-        daily.buckets(range.from - plays.DAY, range.to);
+    // รวมทุกวันก่อนหน้ามาด้วย ไว้แยกคนที่เล่นค้างข้ามเที่ยงคืน (อยู่ในหน่วยความจำอยู่แล้ว)
+    const bucketsOf = (range) => daily.buckets(0, range.to);
     const totalsOf = (range) => plays.summarizePlays(bucketsOf(range), range);
     async function getPlays(raw = {}, context = {}) {
         await settle(raw.fresh === '1');

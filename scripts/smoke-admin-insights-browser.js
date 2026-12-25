@@ -304,6 +304,20 @@ async function layout(page, tag) {
     });
     equal(problems, [], `${tag} everything fits the screen`);
 }
+// เลื่อนอ่านยาวๆ แล้วยังเห็นว่าเป็นของวันไหน → [ระยะจากขอบบน, ไม่มีอะไรทับ]
+async function stuckDay(page) {
+    const size = page.viewportSize();
+    await page.setViewportSize({ ...size, height: 420 });
+    const found = await page.evaluate(async () => {
+        const day = [...document.querySelectorAll('.plays-day')].find(item => item.getClientRects().length), head = day.querySelector('h3');
+        window.scrollTo({ top: scrollY + day.getBoundingClientRect().top + 30, behavior: 'instant' });
+        await new Promise(requestAnimationFrame);
+        const box = head.getBoundingClientRect();
+        return [Math.round(box.top), document.elementFromPoint(box.left + 20, box.top + box.height / 2) === head];
+    });
+    await page.setViewportSize(size);
+    return found;
+}
 const shot = (page, artifacts, name, fullPage = true) => page.screenshot({ path: path.join(artifacts, `${name}.png`), fullPage, animations: 'disabled' });
 
 // ---------- บันทึกทุกอย่าง (ของเดิม ย้ายไปอยู่ท้ายหน้าและโหลดเมื่อเปิด) ----------
@@ -432,6 +446,7 @@ async function fullChecks(page, base, artifacts) {
     await page.locator('[data-metric="people"]').click();
     await page.locator('[data-plays-table]').click();
     equal(await page.locator('[data-plays="chart"] tbody tr').count(), 2, 'the same numbers are available as a table');
+    assert(await page.locator('.plays-table').evaluate(box => parseFloat(getComputedStyle(box).maxHeight) >= box.querySelector('thead').offsetHeight + 7 * box.querySelector('tbody tr').offsetHeight), 'a week fits in the table without scrolling');
     assert((await page.locator('[data-plays="chart"] tbody tr').first().innerText()).includes('14'), 'the table starts with the newest day');
     await page.locator('[data-plays-table]').click();
     // กดแท่ง = เข้าไปดูวันนั้น แล้วกลับได้
@@ -477,6 +492,8 @@ async function fullChecks(page, base, artifacts) {
     equal(await lines.locator('.plays-head b').allTextContents(), ['14 คน', '1 คน + บอท 1', '2 คน'], 'each line says how many people played');
     equal(await lines.locator('.plays-state').allTextContents(), ['เล่นไม่จบ'], 'only the unfinished game is marked');
     assert((await lines.nth(1).innerText()).includes('หัวห้องสั่งจบเกม') && (await lines.nth(2).innerText()).includes('คนทายชนะ!'), 'each line says how it ended');
+    equal((await lines.nth(0).locator('.plays-head > span').textContent()).split(', ').length, 14, 'no name is dropped without a sign');
+    equal(await stuckDay(page), [0, true], 'the date stays on top while its rounds are read');
     await lines.nth(0).locator('.plays-round-head').click();
     equal(await lines.nth(0).locator('.plays-round-body [data-player]').count(), 14, 'opening a line lists everyone in it');
     await shot(page, artifacts, 'insights-1280-days');
@@ -497,6 +514,13 @@ async function fullChecks(page, base, artifacts) {
     await problem.waitFor({ state: 'visible' });
     assert((await problem.innerText()).includes('โหลดข้อมูลไม่สำเร็จ') && await page.locator(BODY).isHidden(), 'a failure hides the old numbers and says so');
     await shot(page, artifacts, 'insights-1280-error');
+    // ลองใหม่เองทุก 15 วินาทีโดยหน้าไม่กระโดด
+    await page.evaluate(() => {
+        window.__flashes = 0;
+        new MutationObserver(() => { window.__flashes += [...document.querySelectorAll('.plays-skeleton')].filter(bar => bar.getClientRects().length).length; }).observe(document.body, { childList: true, subtree: true, attributes: true });
+    });
+    for (let turn = 0; turn < 2; turn++) await Promise.all([page.waitForResponse(response => new URL(response.url()).pathname === PLAYS_PATH), look(page)]);
+    equal([await page.evaluate(() => window.__flashes), await problem.isVisible()], [0, true], 'retrying by itself leaves the message in place');
     await page.unroute(broken);
     const recovered = await ask(page, () => problem.locator('button').click(), { from: thaiDay(6) }, 'try again');
     assert(recovered.totals.rounds === 6 && await problem.isHidden(), 'trying again brings the page back');
@@ -525,6 +549,30 @@ async function typedDates(page, today) {
         equal([asked, await box.inputValue()], [['2026-12-12'], '2026-12-12'], `typing a date with the year ${year} asks once, for that day`);
         await page.locator('#playsChartTitle').click();
     }
+    // กรอกสองช่องต่อกันเร็วๆ: คลิกช่องถัดไป หรือกด Tab ไป
+    const other = page.locator('#adminInsights [data-date="to"]');
+    for (const by of ['click', 'Tab']) for (let turn = 0; turn < 3; turn++) {
+        await ask(page, () => page.locator('#adminInsights [data-range="yesterday"]').click(), { from: thaiDay(1) }, `before filling both, by ${by}`);
+        await ask(page, async () => {
+            await box.focus();
+            await page.keyboard.type('11112569', { delay: 60 });
+            if (by === 'click') await other.click({ position: { x: 14, y: 22 } });
+            else while (await box.evaluate(input => document.activeElement === input)) await page.keyboard.press('Tab');
+            await page.keyboard.type('12122569', { delay: 60 + 70 * turn });
+        }, { from: '2026-11-11', to: '2026-12-12' }, `both dates in a row, by ${by}`);
+        equal([await box.inputValue(), await other.inputValue()], ['2026-11-11', '2026-12-12'], `both typed dates are kept, by ${by}`);
+        await page.locator('#playsChartTitle').click();
+    }
+    // พิมพ์ช้า: "1" เว้นไปพักหนึ่งแล้ว "2" คือ 12 ไม่ใช่ 02 และอีกช่องไม่ขยับ
+    await ask(page, () => box.fill('2026-12-10').then(() => other.fill('2026-12-20')), { from: '2026-12-10', to: '2026-12-20' }, 'before slow typing');
+    await ask(page, async () => {
+        await other.focus();
+        for (const key of '1212') { await page.keyboard.press(key); await page.waitForTimeout(850); }
+    }, { from: '2026-12-10', to: '2026-12-12' }, 'slow typing');
+    equal([await box.inputValue(), await other.inputValue(), await page.locator('#adminInsights [data-plays-date-error]').isHidden()], ['2026-12-10', '2026-12-12', true], 'a pause while typing changes nothing else');
+    // ถึง ก่อน ตั้งแต่: กด Enter แล้วอีกช่องตามมาทันที
+    await page.locator('#playsChartTitle').click(); // ออกจากช่องก่อน ไม่งั้นพิมพ์ต่อในช่องปี
+    await ask(page, async () => { await other.focus(); await page.keyboard.type('11112026'); await page.keyboard.press('Enter'); }, { from: '2026-11-11', to: '2026-11-11' }, 'Enter settles it');
     await ask(page, () => page.locator('#adminInsights [data-range="today"]').click(), { from: today, to: today }, 'after typing');
 }
 // ตอนนี้: ห้องเยอะไม่ดันปุ่มเลือกวันหนี · เชื่อมต่อไม่ได้ต้องบอก ไม่ค้างชื่อเดิม
@@ -620,17 +668,7 @@ async function adminOverviewChecks(page, base, width, artifacts) {
     assert(/^อัปเดต \d{2}:\d{2} น\.$/.test((await plays.locator('[data-plays-status]').innerText()).trim()), `${tag} the log tab says how fresh it is`);
     await Promise.all([page.waitForResponse(response => /\/plays\/rounds\?.*fresh=1/.test(response.url())), plays.locator('[data-plays-refresh]').click()]);
     await page.waitForFunction(() => document.querySelector('[data-plays-rounds]').getAttribute('aria-busy') === 'false' && document.querySelectorAll('#lgPlays .plays-round').length === 3);
-    // เลื่อนอ่านยาวๆ แล้วยังเห็นว่าเป็นของวันไหน
-    await page.setViewportSize({ width, height: 420 });
-    const stuck = await page.evaluate(async () => {
-        const day = document.querySelector('#lgPlays .plays-day');
-        window.scrollTo({ top: scrollY + day.getBoundingClientRect().top + 30, behavior: 'instant' });
-        await new Promise(requestAnimationFrame);
-        const head = day.querySelector('h3').getBoundingClientRect(), seen = document.elementFromPoint(head.left + 20, head.top + head.height / 2);
-        return [Math.round(head.top), seen === day.querySelector('h3')];
-    });
-    equal(stuck, [0, true], `${tag} the date stays on top while its rounds are read`);
-    await page.setViewportSize({ width, height: 900 });
+    equal(await stuckDay(page), [0, true], `${tag} the date stays on top while its rounds are read`);
     // โหลดไม่ได้: บอกที่เดียว และไม่เหลือตัวเลขของช่วงก่อน
     const broken = url => url.pathname.startsWith(PLAYS_PATH) && !url.pathname.endsWith('/live');
     let starting = false;

@@ -152,16 +152,19 @@
         for (const bar of filterBars) {
             bar.querySelectorAll('[data-range]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.range === state.range)));
             bar.querySelectorAll('[data-date]').forEach((input) => {
-                input.min = firstDay;
-                input.max = now;
-                // ช่องที่กำลังพิมพ์อยู่ห้ามแตะ ไม่งั้นเลขที่พิมพ์ค้างไว้หาย (พิมพ์ 1 แล้ว 5 กลายเป็น 05)
-                if (input !== editing) input.value = days[input.dataset.date === 'from' ? 0 : 1];
+                // เขียนทับแม้เป็นค่าเดิม เลขที่พิมพ์ค้างไว้ก็หาย (พิมพ์ 1 แล้ว 5 กลายเป็น 05) จึงแตะเฉพาะตอนค่าเปลี่ยน
+                const set = (name, value) => { if (input[name] !== value) input[name] = value; };
+                set('min', firstDay);
+                set('max', now);
+                if (input !== editing) set('value', days[input.dataset.date === 'from' ? 0 : 1]);
             });
             const select = bar.querySelector('[data-plays-mode]');
             if (select) {
                 const modes = choices.slice().sort((a, b) => a.name.localeCompare(b.name, 'th'));
                 if (state.mode !== 'all' && !modes.some((item) => item.mode === state.mode)) modes.push(gameInfo(state.mode));
-                select.replaceChildren(new Option('ทุกเกม', 'all'), ...modes.map((item) => new Option(`${item.icon} ${item.name}`, item.mode)));
+                const list = [['ทุกเกม', 'all'], ...modes.map((item) => [`${item.icon} ${item.name}`, item.mode])], key = JSON.stringify(list);
+                // รายการเดิมไม่ต้องสร้างใหม่ ไม่งั้นรายการที่กำลังเปิดเลือกอยู่ปิดไปเอง
+                if (select.dataset.list !== key) { select.dataset.list = key; select.replaceChildren(...list.map((item) => new Option(...item))); }
                 select.value = state.mode;
             }
             const chip = bar.querySelector('[data-plays-person]');
@@ -205,7 +208,8 @@
     const show = (selector, visible) => all(selector).forEach((box) => { box.hidden = !visible; });
     const STARTING_LIMIT = 180000; // เตรียมประวัตินานกว่านี้ถือว่ามีปัญหา บอกตรงๆ แทนที่จะให้รอไปเรื่อยๆ
     let request = null, waiting = null, loadedAt = 0, loading = false, failed = false, startingSince = 0;
-    async function load({ fresh = false, quiet = false } = {}) {
+    // again = ลองใหม่เองระหว่างที่กล่องข้อผิดพลาดขึ้นอยู่ ไม่ต้องกะพริบแถบโหลดให้หน้ากระโดด
+    async function load({ fresh = false, quiet = false, again = false } = {}) {
         if (quiet && loading) return;
         loading = true;
         clearTimeout(waiting);
@@ -214,10 +218,12 @@
         if (!quiet) {
             body?.setAttribute('aria-busy', 'true');
             all('[data-plays-gamechips]').forEach((box) => box.setAttribute('aria-busy', 'true'));
-            if (!data) skeleton();
-            failed = false;
+            if (!again) {
+                if (!data) skeleton();
+                failed = false;
+            }
         }
-        if (roundsShown()) loadRounds({ reset: true, fresh, quiet });
+        if (roundsShown()) loadRounds({ reset: true, fresh, quiet: quiet || again });
         else if (!quiet || leftAt === null) roundsStale = true;
         try {
             const answer = await get('', query({ fresh: fresh && '1' }), mine.signal);
@@ -226,6 +232,7 @@
             choices = answer.modes;
             loadedAt = Date.now();
             startingSince = 0;
+            failed = false;
             if (answer.range.recordedSince) firstDay = answer.range.recordedSince;
             answer.modes.forEach((item) => known.set(item.mode, item));
             show('[data-plays-problem], [data-plays-waiting]', false);
@@ -604,7 +611,7 @@
         roundsStale = false;
         const list = roundsHost.querySelector('.plays-rounds');
         if (!quiet) roundsHost.setAttribute('aria-busy', 'true');
-        if (reset && !list) roundsHost.replaceChildren(...[0, 1, 2, 3, 4].map(() => h('div.plays-skeleton.is-row')));
+        if (reset && !list && !failed) roundsHost.replaceChildren(...[0, 1, 2, 3, 4].map(() => h('div.plays-skeleton.is-row')));
         try {
             const answer = await get('/rounds', query({ before: reset ? '' : roundsNext, fresh: fresh && '1' }), mine.signal);
             if (mine !== roundsRequest) return;
@@ -653,7 +660,7 @@
         const from = round.startAt || round.endAt, playing = round.state === 'playing', ended = !playing && round.startAt && round.endAt;
         const until = playing ? 'ตอนนี้' : ended ? clock(round.endAt) : '';
         const alone = round.mode.startsWith('solo_'), id = `playsRound-${++serial}`;
-        const who = people.length ? [faces(people, 4, 28), h('span.plays-head', null, alone ? null : h('b', null, headCount(people.length, round.bots)), h('span', null, people.slice(0, 8).map(nameOf).join(', ')))]
+        const who = people.length ? [faces(people, 4, 28), h('span.plays-head', null, alone ? null : h('b', null, headCount(people.length, round.bots)), h('span', null, people.map(nameOf).join(', ')))]
             : h('span.plays-names', null, h('span', null, round.names || 'ไม่ได้บันทึกชื่อ'));
         const row = h('li.plays-round', { data: { state: round.state } },
             h('button.plays-round-head', { type: 'button', 'aria-expanded': 'false', 'aria-controls': id, data: { round: '1' } },
@@ -709,7 +716,7 @@
     /** ดึงยอดใหม่เงียบๆ เมื่อมีรอบเริ่ม/จบ หรือยอดเก่าเกิน 1 นาที — ไม่กวนถ้ากำลังอ่านอะไรอยู่บนจอ */
     function keepFresh(changed) {
         if (loading) return;
-        if (failed) return void load(); // ต่อเซิร์ฟเวอร์ได้แล้ว ไม่ต้องรอให้กดลองใหม่
+        if (failed) return void load({ again: true }); // ต่อเซิร์ฟเวอร์ได้แล้ว ไม่ต้องรอให้กดลองใหม่
         if (!data) return;
         const age = Date.now() - loadedAt, due = age > 60000 || (age > 5000 && changed);
         // "วันนี้/เมื่อวาน/7 วัน" ที่เปิดค้างข้ามเที่ยงคืนต้องขยับไปวันใหม่
@@ -720,7 +727,7 @@
     function reading() {
         const visible = (selector) => all(selector).some((element) => element.getClientRects().length);
         return (roundsShown() && roundsPages > 1)
-            || visible('.plays-tip:not([hidden]), .plays-round-body:not([hidden]), .plays-people.is-all, .plays-game-head[data-chosen] + .plays-game-body:not([hidden]), .insights :focus-visible');
+            || visible('.plays-tip:not([hidden]), .plays-round-body:not([hidden]), .plays-people.is-all, .plays-game-head[data-chosen] + .plays-game-body:not([hidden]), .insights :focus-visible:not(input, select)');
     }
     function liveLost(reason) {
         all('[data-plays-now]').forEach((box) => {
@@ -833,17 +840,22 @@
             // พิมพ์ปี พ.ศ. ก็ได้
             const day = input.value.replace(/^2[45]\d{2}/, (year) => year - 543);
             if (!isDay(day)) return done ? showFilters() : undefined; // ยังพิมพ์ไม่ครบ
-            const bad = day < firstDay || day > today();
+            const bad = day < firstDay || day > today(), crossed = (input === from ? day : from.value) > (input === to ? day : to.value);
+            // พิมพ์ "1" ค้างไว้ก่อนพิมพ์ "5" ยังไม่ใช่วันที่ 1 — จะเตือนหรือขยับอีกช่องต้องรอให้พิมพ์จบแน่ๆ ก่อน
+            if ((bad || crossed) && input === editing && !done) { typing = setTimeout(apply, 2000, input, true); return; }
             problem.hidden = !bad;
             if (bad) { problem.textContent = `เลือกได้ตั้งแต่ ${mediumDay(firstDay)} ถึงวันนี้`; return; }
             if (day !== input.value) input.value = day;
-            // อีกช่องขยับตาม ช่วงจึงไม่มีทางกลับหัว
-            if (from.value > to.value) (input === from ? to : from).value = day;
+            if (crossed) (input === from ? to : from).value = day; // อีกช่องขยับตาม ช่วงจึงไม่มีทางกลับหัว
             const days = [from.value, to.value];
             if (days.join() === [state.from, state.to].join()) return;
             change(() => setRange(presetOf(...days), ...days));
         };
-        bar.addEventListener('keydown', (event) => { if (event.target.matches('[data-date]')) editing = event.target; });
+        bar.addEventListener('keydown', (event) => {
+            if (!event.target.matches('[data-date]')) return;
+            editing = event.target;
+            if (event.key === 'Enter') apply(event.target, true);
+        });
         bar.addEventListener('change', (event) => {
             const input = event.target.closest('[data-date]');
             if (!input) return;

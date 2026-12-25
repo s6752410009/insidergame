@@ -24,7 +24,7 @@ const manyHands = (mode) => MANY_HANDS.has(mode);
 const isHand = (entry) =>
     MANY_HANDS.has(entry.gameMode) && END.has(entry.meta?.event);
 const isSolo = (mode) => String(mode || '').startsWith('solo_');
-const FORGET_AFTER = 6 * HOUR; // จบที่มาช้ากว่านี้ไม่ใช่ของรอบที่เปิดค้างไว้
+const FORGET_AFTER = 6 * HOUR; // ข้ามวันมาช้ากว่านี้ไม่ใช่ของรอบที่เปิดค้างไว้
 
 function roundsOf(mode, { starts = 0, ends = 0, events = 0 } = {}) {
     if (MANY_HANDS.has(mode)) return ends;
@@ -71,23 +71,36 @@ const isTail = (bucket) =>
     !MANY_HANDS.has(bucket.mode) &&
     !isSolo(bucket.mode) &&
     !bucket.counts.starts;
-const placeOf = (day, mode) => day + ' ' + mode;
-/** buckets ต้องมีของวันก่อนวันแรกมาด้วย ไว้ดูว่าใครเล่นค้างข้ามเที่ยงคืน */
+const placeOf = (day, mode) => day + ' ' + mode,
+    dayBefore = (day) => dayOf(startOfDay(day) - DAY);
+/** buckets ต้องมีของทุกวันก่อนวันแรกมาด้วย ไว้ดูว่าใครเล่นค้างข้ามเที่ยงคืน */
 function reader(buckets, { from, query }) {
     const firstDay = dayOf(from),
         places = new Map(
             buckets.map((bucket) => [placeOf(bucket.day, bucket.mode), bucket]),
         );
-    // เริ่มเมื่อคืนมาจบหลังเที่ยงคืน = เล่นของเมื่อวาน ไม่ใช่คนของวันนี้
-    const finishedLastNight = (bucket, person) => {
-        if (person.starts || !person.ends || MANY_HANDS.has(bucket.mode))
-            return false;
-        if (!(person.hourMask & EARLY_HOURS)) return false;
-        const then = places
-            .get(placeOf(dayOf(startOfDay(bucket.day) - DAY), bucket.mode))
-            ?.people.find((item) => item.playerId === person.playerId);
-        return Boolean(then) && then.starts - then.ends >= person.ends;
+    // สิ้นวันนั้นเขายังเล่นค้างอยู่ไหม · เล่นข้ามเที่ยงคืนติดกันหลายคืนได้
+    // รอบแรกที่จบในวันจึงอาจเป็นของคืนก่อนหน้านั้นอีกที ต้องไล่ย้อนไปจนถึงคืนที่ไม่ได้ข้าม
+    const upAtMidnight = (day, mode, playerId) => {
+        const person = places
+            .get(placeOf(day, mode))
+            ?.people.find((item) => item.playerId === playerId);
+        if (!person) return false;
+        const carried =
+            person.ends &&
+            person.hourMask & EARLY_HOURS &&
+            upAtMidnight(dayBefore(day), mode, playerId)
+                ? 1
+                : 0;
+        return person.starts > person.ends - carried;
     };
+    // เริ่มเมื่อคืนมาจบหลังเที่ยงคืน = เล่นของเมื่อวาน ไม่ใช่คนของวันนี้
+    const finishedLastNight = (bucket, person) =>
+        !MANY_HANDS.has(bucket.mode) &&
+        !person.starts &&
+        person.ends === 1 &&
+        Boolean(person.hourMask & EARLY_HOURS) &&
+        upAtMidnight(dayBefore(bucket.day), bucket.mode, person.playerId);
     return {
         days: buckets.filter((bucket) => bucket.mode && bucket.day >= firstDay),
         // ใครเล่นในวันนั้นของเกมนั้น (ไม่นับคนที่แค่เข้าห้องหรือแวะร้านค้าในเกม)
@@ -347,18 +360,16 @@ function buildRounds(entries, isTest = markedTest) {
             entry.gameMode || '',
         ]);
         let round = open.get(key);
-        // เกมที่เริ่มแล้วยังไม่จบรอได้หลายชั่วโมง · เกมเดี่ยวที่จบไปแล้ว เว้นนานหรือขึ้นวันใหม่ถือว่ากลับมาใหม่
-        const ending = END.has(event) && round?.starts > round?.hands,
-            gap = isVisit(entry.gameMode)
-                ? DAY
-                : solo && !ending
-                  ? SOLO_GAP
+        // เกมเดี่ยวที่จบไปแล้ว เว้นนานหรือขึ้นวันใหม่ถือว่ากลับมาใหม่
+        // นอกนั้นจบช้าแค่ไหนก็เป็นของรอบที่เปิดอยู่ในวันเดียวกัน (ทายคำตอนเช้า มาจบตอนเย็น) ข้ามวันรอได้หกชั่วโมง
+        const sameDay = round?.day === dayOf(at),
+            again = solo && !(END.has(event) && round?.starts > round?.hands),
+            gap = again && !isVisit(entry.gameMode)
+                ? SOLO_GAP
+                : sameDay
+                  ? DAY
                   : FORGET_AFTER;
-        if (
-            round &&
-            (at - round.lastAt > gap ||
-                (solo && !ending && round.day !== dayOf(at)))
-        )
+        if (round && (at - round.lastAt > gap || (again && !sameDay)))
             round = null;
         if (START.has(event)) {
             if (!solo || !round) round = create(entry, at);

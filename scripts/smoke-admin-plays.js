@@ -201,11 +201,14 @@ function pureCases() {
     const puzzle = (rows) => plays.buildRounds(rows.map(([at, event]) => entry(at, 'solo_memory', event, { playerId: 'nun' }))).map((round) => [round.rounds, round.state]);
     same(puzzle([['2026-12-26 10:00:00', 'game_start'], ['2026-12-26 10:50:00', 'game_end']]), [[1, 'done']], 'a slow solo game is one round, not two');
     same(puzzle([['2026-12-26 10:00:00', 'game_end'], ['2026-12-26 10:50:00', 'game_end']]), [[1, 'done'], [1, 'done']], 'coming back to a solo game later is a new line');
-    const late = plays.buildRounds([
-        start('2026-12-26 01:00:00', 'insider', ['fah']),
-        end('2026-12-26 12:00:00', 'insider', ['mark'], 'x'),
-    ]);
-    same(late.map((round) => round.state), ['open', 'done'], 'an end eleven hours later belongs to another round');
+    same(puzzle([['2026-12-26 08:00:00', 'game_start'], ['2026-12-26 20:00:00', 'game_end']]), [[1, 'done']], 'a word puzzle begun at breakfast and solved in the evening is one round');
+    same(puzzle([['2026-12-25 22:00:00', 'game_start'], ['2026-12-26 09:00:00', 'game_end']]), [[1, 'open'], [1, 'done']], 'solved the next morning it is that day\'s own round');
+    const late = (from, to) => plays.buildRounds([
+        start(from, 'insider', ['fah']),
+        end(to, 'insider', ['mark'], 'x'),
+    ]).map((round) => round.state);
+    same(late('2026-12-26 12:00:00', '2026-12-26 19:00:00'), ['done'], 'a room that takes all afternoon is one round');
+    same(late('2026-12-25 23:00:00', '2026-12-26 12:00:00'), ['open', 'done'], 'an end thirteen hours later, on another day, belongs to another round');
 }
 
 async function archiveCases(name, make) {
@@ -332,6 +335,16 @@ const edges = [
     solo('2026-11-23 09:20:00', 'solo_market', 'solo_market_race', 'oat'),
     // รอบเก่าที่จดแค่จำนวนคน ไม่มีรหัสว่าใครเล่น และเป็นรอบเดียวของวัน
     entry('2026-11-25 20:00:00', 'coup', 'game_start', { playerCount: 5 }),
+    // ฟ้ากับมาร์คเล่นข้ามเที่ยงคืนสามคืนติด · คืนสุดท้ายแล้วคนอื่นมาเล่นเกมเดียวกัน
+    ...['27', '28', '29'].flatMap((day, index) => [
+        start(`2026-11-${day} 23:50:00`, 'avalon', ['fah', 'mark']),
+        end(`2026-11-${28 + index} 00:10:00`, 'avalon', ['fah', 'mark'], 'ฝ่ายดีชนะ'),
+    ]),
+    start('2026-11-30 14:00:00', 'avalon', ['oat', 'nun']),
+    end('2026-11-30 14:20:00', 'avalon', ['oat', 'nun'], 'ฝ่ายร้ายชนะ'),
+    // ทายคำตอนเช้า คิดออกตอนเย็น
+    solo('2026-12-02 08:00:00', 'solo_wordle', 'game_start', 'fah'),
+    solo('2026-12-02 20:00:00', 'solo_wordle', 'game_end', 'fah'),
 ];
 async function edgeCases(name, open) {
     const { archive, spans } = await open(edges);
@@ -358,6 +371,11 @@ async function edgeCases(name, open) {
     same(await day('2026-11-20', '2026-11-20', { playerId: 'mark' }), { totals: [1, 1], lines: [['11-20', 'done', 1]] }, `${name}: one person is credited with the hands they sat in`);
     same(await day('2026-11-23'), { totals: [1, 1], lines: [['11-23', 'open', 1]] }, `${name}: a shop left open overnight is one visit a day`);
     same(await day('2026-11-25'), { totals: [0, 1], lines: [['11-25', 'open', 1]] }, `${name}: a round without player ids is still a round with a line`);
+    same(await day('2026-11-28'), { totals: [2, 1], lines: [['11-28', 'done', 1]] }, `${name}: playing past midnight every night is one round a night`);
+    same(await day('2026-11-30'), { totals: [2, 1], lines: [['11-30', 'done', 1]] }, `${name}: after three such nights the last one still belongs to the evening it began`);
+    same(await day('2026-11-30', '2026-11-30', { playerId: 'fah' }), { totals: [0, 0], lines: [] }, `${name}: also for one of them alone`);
+    same(await day('2026-11-27', '2026-11-30', { playerId: 'fah' }), { totals: [1, 3], lines: [['11-29', 'done', 1], ['11-28', 'done', 1], ['11-27', 'done', 1]] }, `${name}: three nights are three rounds`);
+    same(await day('2026-12-02'), { totals: [1, 1], lines: [['12-02', 'done', 1]] }, `${name}: a puzzle solved twelve hours later is one round`);
     const mine = await on('2026-11-11', '2026-11-11', { playerId: 'oat' });
     same(mine.rounds.map((round) => [round.state, round.result]), [['stopped', 'หัวห้องสั่งจบเกม'], ['done', 'คนส่วนใหญ่ชนะ!']], `${name}: someone who left early still sees how the round ended`);
     // ยอดด้านบน = ผลรวมของแถว ไม่ว่าจะดูทุกคนหรือทีละคน
