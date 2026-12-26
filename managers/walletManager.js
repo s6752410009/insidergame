@@ -22,6 +22,7 @@ const wallets = new Map();
 const escrowHolders = new Set();
 let saveTimer = null;
 let useDatabase = false;
+let fromFile = true; // ในหน่วยความจำยังเป็นของจากไฟล์ · false = อ่านจากฐานข้อมูลแล้ว ห้ามเอากลับไปเติมให้ฐานข้อมูล
 let Wallet = null;
 // โหลดไฟล์ไม่สำเร็จ = ห้ามเซฟทับเด็ดขาด ไม่งั้น map ว่างจะเขียนทับยอดของทุกคนหายหมด
 let persistBlocked = false;
@@ -147,13 +148,14 @@ async function initWalletManager() {
     const docs = await readAll(Wallet);
     useDatabase = true;
     walletSaves.reset();
-    if (docs.length === 0 && wallets.size > 0) {
+    if (docs.length === 0 && fromFile && wallets.size > 0) {
         // ย้ายยอดจากไฟล์เดิมขึ้น Mongo ครั้งแรก
         wallets.forEach((row, id) => markDirty(id));
         await persistNow();
         console.log(`✅ WalletManager migrated ${wallets.size} wallet(s) from file to MongoDB`);
         return;
     }
+    fromFile = false;
     wallets.clear();
     escrowHolders.clear();
     docs.forEach(doc => {

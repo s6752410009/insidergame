@@ -48,7 +48,7 @@ const CRAWLER_USER_AGENT_REGEX = /(googlebot|bingbot|duckduckbot|slurp|baiduspid
 // Import managers
 const { connectDB } = require('./managers/database');
 const serverLease = require('./managers/serverLease');
-const { unsavedRows, within } = require('./managers/saveQueue');
+const { setRehearsing, unsavedRows, within } = require('./managers/saveQueue');
 const playerManager = require('./managers/playerManager');
 const roomManager = require('./managers/roomManager');
 const statsManager = require('./managers/statsManager');
@@ -13917,6 +13917,7 @@ async function loadData({ rehearsal = false } = {}) {
 /** มีเซิร์ฟเวอร์เดิมทำงานอยู่ (ช่วง deploy): ซ้อมอ่านข้อมูล บอกระบบ deploy ว่าพร้อม แล้วรอจนตัวเดิมเซฟครบและส่งต่อ */
 async function waitAsStandby() {
     console.log(`[insider] another server is in charge: ${await serverLease.holder()} — rehearsing the load`);
+    setRehearsing(true);
     await loadData({ rehearsal: true });
     startup.setPhase('standby');
     console.log('[insider] standby: ready to take over');
@@ -13925,6 +13926,7 @@ async function waitAsStandby() {
     }, startup.STANDBY_PING_MS);
     await serverLease.waitForTurn();
     clearTimeout(tooLong);
+    setRehearsing(false);
     startup.setPhase('takeover');
     gameSettingsManager.loadSettings(); // ไฟล์ที่ใช้ร่วมกัน แอดมินอาจเพิ่งแก้บนตัวเดิม
 }

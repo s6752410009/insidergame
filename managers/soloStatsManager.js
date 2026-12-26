@@ -10,7 +10,7 @@ const path = require('path');
 const { isDeepStrictEqual } = require('util');
 const { dataFile } = require('./dataPaths');
 const { readAll } = require('./readAll');
-const { reportSave, WRITE_LIMIT_MS } = require('./saveQueue');
+const { isRehearsing, reportSave, WRITE_LIMIT_MS } = require('./saveQueue');
 
 const SOLO_FILE = process.env.SOLO_STATS_FILE || dataFile('soloStats.json');
 
@@ -31,6 +31,7 @@ const READ_TIMEOUT_MS = 5000; // อ่านแถวซ้ำ: ไม่ตอ
 const OUTAGE_MS = 30000;
 const clock = () => performance.now(); // นาฬิกาที่ไม่ถอยหลังเมื่อเครื่องปรับเวลา
 let useDatabase = false;
+let fromFile = true; // ในหน่วยความจำยังเป็นของจากไฟล์ · false = อ่านจากฐานข้อมูลแล้ว ห้ามเอากลับไปเติมให้ฐานข้อมูล
 let SoloStat = null;
 let persistBlocked = false;
 
@@ -234,6 +235,7 @@ function schedule() {
 
 /** delay: เกมที่เขียนถี่ (idle) ขอรวมการเขียนให้ห่างขึ้นได้ ไม่กระทบกำหนดของแถวอื่น */
 function markDirty(key, delay = SAVE_MS) {
+    if (isRehearsing()) return;
     const at = clock() + delay;
     if (!(dirty.get(key) <= at)) dirty.set(key, at);
     schedule();
@@ -256,13 +258,14 @@ async function initSoloStatsManager() {
     }
     const docs = await readAll(SoloStat, { _id: 0, __v: 0, createdAt: 0 }); // ใช้ updatedAt
     useDatabase = true;
-    if (docs.length === 0 && rows.size > 0) {
+    if (docs.length === 0 && fromFile && rows.size > 0) {
         rows.forEach((row, key) => markDirty(key, 0));
         await persistNow();
         if (dirty.size) console.error(`[solo] ${dirty.size} of ${rows.size} row(s) not copied to MongoDB yet, retrying`);
         else console.log(`✅ SoloStatsManager migrated ${rows.size} row(s) to MongoDB`);
         return;
     }
+    fromFile = false;
     rows.clear();
     docs.forEach(doc => rows.set(keyOf(doc.playerId, doc.gameId), {
         playerId: doc.playerId,

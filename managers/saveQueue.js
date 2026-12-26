@@ -23,6 +23,16 @@ const RETRY_LATER_MS = 5000; // ตัวที่มีคิวของตั
 const clock = () => performance.now(); // ไม่กระโดดเมื่อเครื่องปรับเวลา
 const listeners = new Set();
 const queues = new Set();
+let rehearsing = false;
+
+/**
+ * ซ้อมอ่านข้อมูลอยู่ (เซิร์ฟเวอร์อื่นเป็นตัวหลัก): ของในหน่วยความจำไม่ใช่ของจริง ไม่มีอะไรต้องบันทึก
+ * ไม่งั้นแถวที่ซ่อมตอนอ่านจะค้างในคิว แล้วลงทับของที่ตัวเก่าเซฟทีหลัง ตอนที่เราเพิ่งรับช่วง
+ */
+function setRehearsing(on) {
+    rehearsing = on;
+}
+const isRehearsing = () => rehearsing;
 
 /** ตัวเก็บข้อมูลบอกผลการบันทึก: error = ยังไม่ลง · null = ลงแล้ว */
 function reportSave(name, error) {
@@ -246,6 +256,7 @@ function createSaveQueue({ name, model, row, soon = SOON_MS, key = 'playerId', a
     return {
         /** แถวนี้เปลี่ยนแล้ว (หรือถูกลบ) · delay = รอได้นานแค่ไหนก่อนเขียน */
         mark(id, delay = soon) {
+            if (rehearsing) return;
             unsaved.add(id);
             let at = clock() + delay;
             const last = refused.get(id);
@@ -297,4 +308,4 @@ function createSaveQueue({ name, model, row, soon = SOON_MS, key = 'playerId', a
     };
 }
 
-module.exports = { createSaveQueue, unsavedRows, reportSave, onSaveResult, within, RETRY_LATER_MS, WRITE_LIMIT_MS };
+module.exports = { createSaveQueue, setRehearsing, isRehearsing, unsavedRows, reportSave, onSaveResult, within, RETRY_LATER_MS, WRITE_LIMIT_MS };
