@@ -300,7 +300,7 @@
 
 <%# layout.ejs ไม่มี defineContent('style') — เดิม CSS ก้อนนี้อยู่ใต้ contentFor('style') เลยไม่เคยถูกส่งออกไปเลย
     (timer bar, วงนับถอยหลัง, การ์ดโหวต, เครื่องหมายถูก) ย้ายมาอยู่ section footer ให้ render จริง %>
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+<%- include('partials/fonts', { fonts: { 'Orbitron': [400, 700, 900], 'Rajdhani': [400, 600, 700] } }) %>
 <style>
     /* ==================== AUTO TIMER STYLES ==================== */
     /* Word Timer for GM */

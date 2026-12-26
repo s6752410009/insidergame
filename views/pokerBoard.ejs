@@ -1,6 +1,6 @@
 <%- contentFor('content') %>
 <%- include('partials/endGame') %>
-<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;700;800;900&display=swap" rel="stylesheet">
+<%- include('partials/fonts', { fonts: { 'Kanit': [500, 700, 800, 900] } }) %>
 <link rel="stylesheet" href="/static/css/chatPanel.css">
 <link rel="stylesheet" href="/static/css/pokerHands.css">
 <link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">

@@ -4,7 +4,7 @@
     การทำงานอยู่ /js/diceTableBoard.js · state มาทาง socket 'dice_state' %>
 <% const diceMode = room.settings && room.settings.gameMode === 'fishprawncrab' ? 'fishprawncrab' : 'hilo'; %>
 <% const diceLabel = diceMode === 'fishprawncrab' ? 'น้ำเต้าปูปลา' : 'ไฮโล'; %>
-<link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<%- include('partials/fonts') %>
 <link rel="stylesheet" href="/static/css/chatPanel.css">
 <link rel="stylesheet" href="/static/css/diceTableBoard.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 

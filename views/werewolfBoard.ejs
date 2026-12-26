@@ -1,7 +1,7 @@
 <%- contentFor('content') %>
 <link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 <%- include('partials/endGame') %>
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+<%- include('partials/fonts', { fonts: { 'Orbitron': [500, 700, 900], 'Rajdhani': [400, 600, 700] } }) %>
 <style>
   * { box-sizing: border-box; }
 
