@@ -77,9 +77,10 @@ async function main() {
         for (const s of [host, friend]) {
             assert(s.room.roomId === roomId && s.room.gameMode === 'insider', 'everyone is told about the new game in the same room');
             assert(s.room.players.length === 2 && s.room.admin === host.pid, 'players and host stay');
-            assert(s.room.locked && s.room.settings.password === '1234', 'lock stays');
+            assert(s.room.locked && !('password' in s.room.settings), 'lock stays, and the password is not sent around');
             assert(s.room.roomName === 'เกมจับคนแอบรู้คำ', 'automatic room name follows the game: ' + s.room.roomName);
         }
+        assert((await host.ask('getRoomSecrets')).password === '1234', 'the password stays the same');
         await host.timeout(15000).emitWithAck('getRoomList'); // เดิมจุดนี้ "ซ่อม" โหมดตามชื่อห้อง
         host.emit('requestRoomUpdate', { roomId });
         await delay(200);
