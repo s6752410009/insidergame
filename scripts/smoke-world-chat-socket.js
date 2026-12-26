@@ -306,8 +306,9 @@ async function run() {
         const ban = await emit(admin, 'admin_banPlayer', { playerId: ids.second, reason: 'ด่า', durationHours: 1 });
         assert(ban.success, 'แบน (ระบบเดิม)');
         await waitFor(() => second.statusUpdates.some(s => s.reason === 'banned'), 'คนที่โดนแบนรู้ทันที');
-        const bannedSend = await emit(second, 'worldChat:send', { text: 'ยังอยู่ไหม' });
-        assert(!bannedSend.success && bannedSend.code === 'banned', 'โดนแบน ส่งไม่ได้');
+        await waitFor(() => !second.connected, 'หน้าที่เปิดค้างไว้หลุด');
+        const bannedSend = await emit(await client(base, ids.second), 'worldChat:send', { text: 'ยังอยู่ไหม' });
+        assert(!bannedSend.success && bannedSend.code === 'banned', 'โดนแบน ต่อใหม่ก็ส่งไม่ได้');
 
         const addWord = await emit(admin, 'admin_worldChatWord', { list: 'block', op: 'add', word: 'ตอแหล' });
         assert(addWord.success && addWord.words.block.some(w => w.word === 'ตอแหล' && !w.builtin), 'เพิ่มคำต้องห้าม');

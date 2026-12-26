@@ -556,6 +556,38 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    min-width: 0;
+  }
+
+  .lobby-player-item.is-kicked .lobby-player-name {
+    color: #9aa4b2;
+    text-align: left;
+    text-decoration: line-through;
+    overflow-wrap: anywhere;
+  }
+
+  .lobby-kicked-icon {
+    flex: none;
+    width: 30px;
+    margin-right: 6px;
+    text-align: center;
+  }
+
+  .allow-back-btn {
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .allow-back-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
   }
 
   .lobby-player-dot {
@@ -3013,12 +3045,10 @@
       });
     }
 
-    let drawGuessCustomWords = [];
     function buildDrawGuessLobbyHtml(settings) {
       const rounds = Number(settings && settings.drawguessRounds) || 3;
       const hints = !(settings && settings.drawguessHints === false);
-      drawGuessCustomWords = Array.isArray(settings && settings.drawguessCustomWords) ? settings.drawguessCustomWords.slice() : [];
-      const customCount = drawGuessCustomWords.length;
+      const customCount = Number(settings && settings.drawguessCustomCount) || 0;
       const customOnly = !!(settings && settings.drawguessCustomOnly) && customCount >= 10;
       const seconds = Number(settings && settings.drawguessSeconds) || 80;
       const category = (settings && settings.drawguessCategory) || 'mixed';
@@ -3049,17 +3079,16 @@
       ].join('');
     }
 
-    function openDrawGuessCustomWords() {
-      if (!isAdmin) return;
+    function openDrawGuessCustomWords(words) {
       Swal.fire({
         title: '📝 คำของห้อง',
         html: '<p style="margin:0 0 6px; font-size:0.9em; color:#cbd5e1;">คั่นด้วย , หรือขึ้นบรรทัดใหม่ · สูงสุด 200 คำ · คำละไม่เกิน 20 ตัว</p>',
         input: 'textarea',
-        inputValue: drawGuessCustomWords.join(', '),
+        inputValue: words.join(', '),
         inputPlaceholder: 'เช่น ครูสมศรี, ร้านป้าแดง, หมาบ้านเรา',
         inputAttributes: { 'aria-label': 'คำของห้อง', maxlength: '6000' },
         showCancelButton: true,
-        showDenyButton: drawGuessCustomWords.length > 0,
+        showDenyButton: words.length > 0,
         confirmButtonText: 'บันทึก',
         denyButtonText: 'ล้างทั้งหมด',
         cancelButtonText: 'ยกเลิก',
@@ -3558,6 +3587,21 @@
         $list.append($row);
       });
 
+      // คนที่เตะไว้กลับเข้าเองไม่ได้ — หัวห้องให้กลับได้จากแถวนี้
+      if (isAdmin) (payload.kicked || []).forEach(p => {
+        $list.append($(`
+          <div class="lobby-player-item is-kicked">
+            <div class="lobby-player-main">
+              <span class="lobby-kicked-icon" role="img" aria-label="เตะออกแล้ว" title="เตะออกแล้ว">🚫</span>
+              <span class="lobby-player-name">${escapeHtml(p.playerName)}</span>
+            </div>
+            <div class="player-action-icons">
+              <button type="button" class="allow-back-btn" data-player-id="${escapeHtml(p.playerId)}">↩ ให้กลับ</button>
+            </div>
+          </div>
+        `));
+      });
+
       updateStartButtonState(players);
     }
 
@@ -3927,22 +3971,6 @@
       });
     });
 
-    // ถูกแบน
-    socket.on('banned', function(data) {
-      allowNavigation = true; // ไม่ต้องถามยืนยัน
-      Swal.fire({
-        icon: 'error',
-        title: '🚫 คุณถูกแบน!',
-        html: `<p><strong>เหตุผล:</strong> ${escapeHtml(data.reason)}</p><p><strong>ระยะเวลา:</strong> ${data.durationHours === null ? 'ถาวร' : data.durationHours + ' ชั่วโมง'}</p>`,
-        confirmButtonText: 'ตกลง',
-        background: '#1e1e1e',
-        color: '#fff',
-        allowOutsideClick: false
-      }).then(() => {
-        window.location.href = '/banned?playerId=' + playerId;
-      });
-    });
-
     // วิธีเล่น — ทุกคนในห้องกดได้ (ไม่จำกัดแค่ admin)
     $('#btnBlackMarketHowTo').on('click', function() {
       showBlackMarketLobbyGuide();
@@ -3979,7 +4007,13 @@
     $(document).on('change', '#dgLobbyCategory', function() {
       saveDrawGuessSetting('drawguessCategory', this.value);
     });
-    $(document).on('click', '#dgLobbyCustom', openDrawGuessCustomWords);
+    // รหัสห้องและคำของห้องไม่ได้ส่งมากับหน้า — หัวห้องขอตอนจะแก้
+    function withRoomSecrets(open) {
+      socket.emit('getRoomSecrets', {}, function(secrets) { if (secrets && secrets.success) open(secrets); });
+    }
+    $(document).on('click', '#dgLobbyCustom', function() {
+      withRoomSecrets(function(secrets) { openDrawGuessCustomWords(secrets.drawguessCustomWords); });
+    });
 
     $(document).on('click', '#ucMrWhiteToggle', function() {
       if (!isAdmin) return;
@@ -4441,10 +4475,15 @@
         const target = $(this).data('player-id');
         const playerName = $(this).data('player-name');
         
+        const seat = ((latestRoomPayload && latestRoomPayload.players) || []).find(p => p.playerId === target);
+        const isAway = !!seat && seat.online === false;
+
         Swal.fire({
           icon: 'warning',
           title: 'เตะผู้เล่น',
-          text: `ต้องการเตะ ${playerName} ออกจากห้องหรือไม่?`,
+          text: isAway
+            ? `${playerName} หลุดอยู่ เก็บที่นั่งนี้ไหม? เขากลับเข้ามาใหม่ได้`
+            : `เตะ ${playerName}? เขาจะกลับเข้าห้องนี้ไม่ได้จนกว่าคุณจะกด "ให้กลับ"`,
           background: '#1e1e1e',
           color: '#fff',
           showCancelButton: true,
@@ -4467,6 +4506,10 @@
             });
           }
         });
+      });
+
+      $(document).on('click', '.allow-back-btn', function () {
+        socket.emit('allowKickedPlayer', { playerId: this.getAttribute('data-player-id') });
       });
 
       // Transfer admin via icon
@@ -4503,12 +4546,12 @@
         });
       });
 
-      $('#btnEditRoom').on('click', function () {
+      $('#btnEditRoom').on('click', function () { withRoomSecrets(openRoomEditor); });
+      function openRoomEditor(secrets) {
         const roomSettings = latestRoomPayload && latestRoomPayload.settings ? latestRoomPayload.settings : {
           maxPlayers: <%- safeJson(Number(room.maxPlayers) || 0) %>,
           roundTime: <%- safeJson(Number(room.roundTime) || 0) %>,
           locked: <%= room.locked ? 'true' : 'false' %>,
-          password: <%- safeJson(String(room.password ?? '')) %>,
           dualTraitorMode: <%= room.dualTraitorMode ? 'true' : 'false' %>,
           werewolfRoles: currentWerewolfRoles,
           wolfCount: null,
@@ -4522,7 +4565,7 @@
         const activeModeMeta = getModeMeta(activeMode);
         const currentMaxPlayers = Number(roomSettings.maxPlayers || <%- safeJson(Number(room.maxPlayers) || 0) %>);
         const currentLocked = !!roomSettings.locked;
-        const currentPassword = String(roomSettings.password || '');
+        const currentPassword = secrets.password;
         const currentWolfCount = Number(roomSettings.wolfCount) || 0; // 0 = อัตโนมัติตามตารางแนะนำ
         const isPokerLobby = activeMode === 'poker5' || activeMode === 'poker4';
         const isPoker4LobbyEdit = activeMode === 'poker4';
@@ -4763,7 +4806,7 @@
             });
           }
         });
-      });
+      }
 
       $('#btnStartGameLobby').on('click', function () {
         const btn = $(this);

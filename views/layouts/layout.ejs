@@ -218,13 +218,26 @@
                         localStorage.removeItem('insiderGamePlayerId');
                         localStorage.removeItem('insiderGameRecoveryCode');
                         alert(data.message || 'บัญชีของคุณถูกลบ กรุณาสร้างบัญชีใหม่');
-                        window.location.href = '/';
+                        leaveNow('/');
                     });
+                    // เซิร์ฟเวอร์พาออกจากหน้านี้: ไปเลย ไม่ต้องถาม "ออกจริงไหม" แบบตอนผู้เล่นกดเอง
+                    // (สคริปต์นี้มาก่อนสคริปต์ของหน้า ตัวดักนี้จึงทำงานก่อนตัวที่หน้าเกมใช้ถาม)
+                    var sentAway = false;
+                    window.addEventListener('beforeunload', function(event) { if (sentAway) event.stopImmediatePropagation(); });
+                    function leaveNow(url) {
+                        sentAway = true;
+                        window.location.href = url;
+                    }
+                    window.appSocket.on('banned', function() {
+                        if (window.location.pathname !== '/banned') leaveNow('/banned');
+                    });
+                    // ออกจากห้องนี้ไปแล้วจากแท็บอื่น
+                    window.appSocket.on('leftRoom', function() { leaveNow('/rooms?msg=left_room'); });
                     // บัญชีนี้ขอรหัสใหม่จากเครื่องอื่น (หรือแอดมินออกให้) → เครื่องนี้ต้องยืนยันตัวใหม่
                     // แท็บที่กดปุ่มเองโหลดหน้าใหม่เอง · แท็บอื่นบนเครื่องเดียวกันรอคุกกี้ใบใหม่มาถึงก่อน จะได้ไม่ต้องยืนยันซ้ำ
                     window.appSocket.on('signedOut', function() {
                         if (window.renewingLogin) return;
-                        setTimeout(function() { window.location.href = '/'; }, 1200);
+                        setTimeout(function() { leaveNow('/'); }, 1200);
                     });
                 }
             })();

@@ -1,0 +1,155 @@
+#!/usr/bin/env node
+/**
+ * ห้องรอบนมือถือกับคอม: เตะ / ให้กลับ / แบน / ออกจากอีกแท็บ / รหัสห้อง ด้วยเบราว์เซอร์จริง
+ *   node scripts/browser-room-doors.js        (ภาพหน้าจอ: ดูบรรทัด artifacts)
+ */
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { startSite } = require('./liveSite');
+const { chromium } = require('playwright');
+
+const TIMEOUT = Number(process.env.SMOKE_TIMEOUT_MS || 15000);
+const SHOTS = fs.mkdtempSync(path.join(os.tmpdir(), 'room-doors-'));
+let checks = 0;
+const ok = (value, label) => { assert.ok(value, label); checks++; };
+const same = (actual, expected, label) => { assert.deepEqual(actual, expected, label); checks++; };
+
+(async () => {
+    const site = await startSite();
+    const browser = await chromium.launch(require('./browserOptions')());
+    const errors = [], prompts = [];
+
+    /** เบราว์เซอร์ของคนหนึ่ง (หลายแท็บได้) */
+    async function person(size, name) {
+        const context = await browser.newContext({ viewport: size, locale: 'th-TH', isMobile: size.width < 700, hasTouch: size.width < 700 });
+        context.setDefaultTimeout(TIMEOUT);
+        await context.route(/fonts\.g|cdnjs|bgm/, route => route.abort());
+        await context.addInitScript(() => { try { sessionStorage.setItem('insiderPromoSeen', '1'); } catch (error) { /* หน้าว่าง */ } });
+        const { playerId } = await (await context.request.post(site.base + '/api/identity/start', { data: {} })).json();
+        ok((await (await context.request.post(site.base + '/profile/updateName', { data: { name } })).json()).success, 'ตั้งชื่อ ' + name);
+        const tab = async route => {
+            const page = await context.newPage();
+            page.on('pageerror', error => errors.push(error.message));
+            page.on('dialog', dialog => { prompts.push(dialog.type()); dialog.accept(); });
+            page.shot = async label => {
+                await page.waitForTimeout(400); // กล่องข้อความค่อยๆ ขึ้น
+                ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${label} ไม่ล้นจอ ${size.width}`);
+                await page.screenshot({ path: path.join(SHOTS, `${label}-${size.width}.png`) });
+            };
+            page.popup = async text => {
+                const shown = () => page.evaluate(() => document.querySelector('.swal2-popup')?.textContent.replace(/\s+/g, ' ') || '');
+                await page.waitForFunction(text => document.querySelector('.swal2-popup')?.textContent.includes(text), text)
+                    .catch(async () => { throw new Error(`${name} ${size.width}: รอ "${text}" ที่ ${page.url()} แต่เห็น "${await shown()}"`); });
+                return shown();
+            };
+            await page.goto(site.base + route);
+            await page.waitForFunction(() => window.appSocket?.connected);
+            return page;
+        };
+        return { context, playerId, name, tab };
+    }
+
+    try {
+        const admin = await site.admin();
+        await admin.ask('admin_authenticate', { token: /const adminToken = "([^"]+)"/.exec((await admin.request('/admin')).text)[1] });
+
+        await Promise.all([{ width: 390, height: 844 }, { width: 1280, height: 860 }].map(async size => {
+            const host = await person(size, 'หัวห้อง' + size.width), guest = await person(size, 'แขกประจำ' + size.width);
+            const { roomId } = await (await host.context.request.post(site.base + '/api/rooms', { data: { gameMode: 'drawguess', name: 'บ้านเรา', locked: true, password: '7391', drawguessCustomWords: 'หมาบ้านเรา,ครูสมศรี' } })).json();
+            const room = '/room/' + roomId;
+            const lobby = await host.tab(room);
+            await lobby.waitForSelector('.lobby-player-item');
+
+            // ---------- รหัสห้องและคำของห้อง ----------
+            same(/\b7391\b/.test(await lobby.content()), false, 'หน้าห้องไม่มีรหัสพิมพ์ติดมา');
+            await lobby.click('#btnEditRoom');
+            await lobby.waitForSelector('#editPassword');
+            same(await lobby.inputValue('#editPassword'), '7391', 'แก้ห้องแล้วเห็นรหัสเดิม');
+            await lobby.click('.swal2-cancel');
+            const words = lobby.locator('#dgLobbyCustom');
+            await words.evaluate(button => { for (let box = button.parentElement; box; box = box.parentElement) if (box.tagName === 'DETAILS') box.open = true; });
+            ok((await words.textContent()).includes('2 คำ'), 'เห็นจำนวนคำของห้อง');
+            await words.click();
+            await lobby.waitForSelector('.swal2-textarea', { state: 'visible' });
+            same(await lobby.inputValue('.swal2-textarea'), 'หมาบ้านเรา, ครูสมศรี', 'หัวห้องแก้คำเดิมต่อได้');
+            await lobby.click('.swal2-cancel');
+
+            // ---------- เข้าห้องล็อค ----------
+            const list = await guest.tab('/rooms');
+            const enter = async code => {
+                await list.click(`[data-room-id="${roomId}"]`);
+                if (code) { await list.fill('.swal2-input', code); await list.click('.swal2-confirm'); }
+            };
+            await enter('1111');
+            ok((await list.popup('รหัสห้องไม่ถูก')).includes('เข้าห้องไม่สำเร็จ'), 'รหัสผิดบอกเป็นภาษาไทย');
+            await list.click('.swal2-confirm');
+            await enter('7391');
+            await list.waitForURL(url => url.pathname === room);
+            const second = await guest.tab(room);
+            await lobby.waitForSelector(`.kick-btn[data-player-id="${guest.playerId}"]`);
+
+            // ---------- เตะ แล้วให้กลับ ----------
+            await lobby.click(`.kick-btn[data-player-id="${guest.playerId}"]`);
+            ok((await lobby.popup(guest.name)).includes('ให้กลับ'), 'ก่อนเตะบอกว่ากลับเข้าเองไม่ได้');
+            await lobby.shot('kick');
+            await lobby.click('.swal2-confirm');
+            for (const page of [list, second]) ok((await page.popup('หัวห้องเตะคุณ')).includes('กดให้กลับ'), 'ทุกแท็บบอกเหตุผล');
+            await list.shot('kicked');
+            await list.click('.swal2-confirm');
+            await list.waitForURL(url => url.pathname === '/rooms');
+            const row = lobby.locator('.lobby-player-item.is-kicked');
+            await row.waitFor();
+            ok((await row.textContent()).includes(guest.name), 'หัวห้องเห็นชื่อคนที่เตะไว้');
+            await lobby.waitForSelector('.swal2-container', { state: 'detached' });
+            await row.scrollIntoViewIfNeeded();
+            await lobby.shot('kicked-row');
+            await second.goto(site.base + room);
+            ok((await second.popup('กลับเข้าห้องนี้ไม่ได้')).includes('หัวห้อง'), 'เปิดลิงก์ห้องก็บอกว่าต้องให้หัวห้องกดให้กลับ');
+            await second.shot('refused');
+            const box = await row.locator('button').boundingBox();
+            ok(box.height >= 32 && box.width >= 44, 'ปุ่มให้กลับกดง่าย');
+            await row.locator('button').click();
+            await row.waitFor({ state: 'detached' });
+            await list.reload();
+            await list.waitForFunction(() => window.appSocket?.connected);
+            await enter('7391');
+            await list.waitForURL(url => url.pathname === room);
+            checks++;
+
+            // ---------- ออกจากอีกแท็บ ----------
+            await second.goto(site.base + room);
+            await second.waitForSelector('.lobby-player-item');
+            await second.mouse.click(5, 5);
+            await list.evaluate(() => new Promise(done => window.appSocket.emit('leaveRoom', {}, done)));
+            await second.waitForURL(url => url.pathname === '/rooms');
+            ok((await second.popup('ออกจากห้องแล้ว')).length, 'อีกแท็บกลับหน้ารวมห้องเอง');
+
+            // ---------- แบน: ทุกหน้าไปหน้าแจ้งการแบน ไม่ถามซ้ำ ----------
+            await second.goto(site.base + '/rooms');
+            await second.waitForFunction(() => window.appSocket?.connected);
+            await second.evaluate(([roomId, password]) => new Promise(done => window.appSocket.emit('joinRoom', { roomId, password }, done)), [roomId, '7391']);
+            await second.goto(site.base + room);
+            await second.waitForSelector('.lobby-player-item');
+            await second.mouse.click(5, 5);
+            const home = await guest.tab('/');
+            await admin.ask('admin_banPlayer', { playerId: guest.playerId, reason: 'ก่อกวน', durationHours: 1 });
+            for (const page of [second, home]) await page.waitForURL(url => url.pathname === '/banned');
+            ok((await home.textContent('body')).includes('ก่อกวน'), 'หน้าแจ้งการแบนบอกเหตุผล');
+            await home.evaluate(() => { window.sameLoad = true; });
+            await home.waitForTimeout(900);
+            ok(await home.evaluate(() => window.sameLoad && location.pathname === '/banned'), 'หน้าแจ้งการแบนไม่โหลดวน');
+            await lobby.waitForFunction(id => !document.querySelector(`[data-player-id="${id}"]`), guest.playerId);
+            checks++;
+            await Promise.all([host, guest].map(someone => someone.context.close()));
+        }));
+    } finally {
+        await browser.close();
+        await site.stop();
+    }
+    same(prompts, [], 'ไม่มีกล่องถามซ้อนตอนถูกพาออก');
+    same(errors, [], 'ไม่มี error ในหน้าเว็บ');
+    console.log('artifacts:', SHOTS);
+    console.log(`Room doors in the browser: OK (${checks} checks)`);
+})().catch(error => { console.error(error); console.log('artifacts:', SHOTS); process.exitCode = 1; });

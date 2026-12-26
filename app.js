@@ -667,6 +667,13 @@ function isPlayerApproved(playerId) {
     return player.approved !== false;
 }
 
+/** เหตุผลที่คนนี้ยังสร้างหรือเข้าห้องไม่ได้ (null = ได้) */
+function whyNoRooms(playerId) {
+    if (isPlayerBanEnforced(playerId)) return 'บัญชีนี้ถูกแบนอยู่';
+    if (!isPlayerApproved(playerId)) return 'บัญชีของคุณยังไม่ได้รับอนุมัติจาก Admin';
+    return null;
+}
+
 function emitInsiderRoleState(room, targetSocketId = null, targetPlayerId = null) {
     if (!targetSocketId) insiderBots.schedule(room);
     const numTraitors = room.gameState.players.filter(player => player.role === traitorRole).length;
@@ -1448,16 +1455,34 @@ function accountAtRisk(req, nextPlayerId) {
     return currentId && currentId !== nextPlayerId && accountHasProgress(currentId) ? currentId : null;
 }
 
-// กันเดารหัสกู้บัญชีรัวๆ — นับเฉพาะครั้งที่ผิด (เพื่อนทั้งวงบน Wi-Fi เดียวกันเข้าบัญชีตัวเองได้ครบ)
+// กันเดารหัส (กู้บัญชี / ห้องล็อค) รัวๆ — นับเฉพาะครั้งที่ผิด เพื่อนทั้งวงบน Wi-Fi เดียวกันจะได้เข้าได้ครบ
 const WRONG_TRIES_MAX = 10;
 const WRONG_TRIES_WINDOW_MS = 15 * 60 * 1000;
 const TOO_MANY_TRIES = 'ลองบ่อยเกินไป รอ 15 นาทีแล้วลองใหม่';
 const wrongTries = new Map();
 const recentWrongTries = key => (wrongTries.get(key) || []).filter(at => Date.now() - at < WRONG_TRIES_WINDOW_MS);
-const tooManyWrongTries = key => recentWrongTries(key).length >= WRONG_TRIES_MAX;
+const tooManyWrongTries = (key, max = WRONG_TRIES_MAX) => recentWrongTries(key).length >= max;
 function noteWrongTry(key) {
-    if (wrongTries.size > 5000) wrongTries.clear();
-    wrongTries.set(key, [...recentWrongTries(key), Date.now()]);
+    const tries = [...recentWrongTries(key), Date.now()];
+    wrongTries.delete(key);
+    wrongTries.set(key, tries);
+    if (wrongTries.size > 5000) wrongTries.delete(wrongTries.keys().next().value); // เก่าสุดก่อน
+}
+
+const WRONG_ROOM_TRIES_MAX = 5;
+/** เช็ครหัสห้องล็อคแบบนับครั้งที่ผิด ทั้งต่อคนและต่อที่อยู่ (เปลี่ยนบัญชีไปเรื่อยๆ ก็ไม่ช่วย) */
+function guardRoomPassword(room, password, playerId, address) {
+    if (!room.settings.locked) return;
+    const person = `room:${room.roomId}:${playerId}`, place = `room:${room.roomId}:${address}`;
+    if (tooManyWrongTries(person, WRONG_ROOM_TRIES_MAX) || tooManyWrongTries(place)) {
+        throw new Error('ใส่รหัสผิดหลายครั้ง รอ 15 นาที หรือให้หัวห้องปลดล็อคห้องให้');
+    }
+    if (!roomManager.passwordFits(room, password)) [person, place].forEach(noteWrongTry);
+}
+
+/** ที่อยู่ของเครื่องที่ต่อ socket มา — กติกาเดียวกับ req.ip (เชื่อพร็อกซีชั้นเดียว = ตัวขวาสุด) */
+function socketAddress(socket) {
+    return String(socket.handshake.headers['x-forwarded-for'] || '').split(',').pop().trim() || socket.handshake.address;
 }
 
 /** ออกรหัสใหม่ และให้ทุกเครื่องของบัญชีนี้ออกจากระบบ */
@@ -1467,11 +1492,23 @@ async function signOutEverywhere(playerId) {
     return recoveryCode;
 }
 
-/** ปิดทุกการเชื่อมต่อของคนนี้ พร้อมบอกหน้าเว็บที่เปิดค้างอยู่ว่าเพราะอะไร */
+/** ปิดทุกการเชื่อมต่อของคนนี้ พร้อมบอกหน้าเว็บที่เปิดค้างอยู่ว่าเพราะอะไร (หน้าแอดมินที่ล็อกอินไว้ไม่เกี่ยวกับบัญชีผู้เล่น) */
 function disconnectPlayer(playerId, event, data) {
-    Array.from(io.sockets.sockets.values()).filter(connected => connected.playerId === playerId).forEach(connected => {
+    socketsOf(playerId).filter(connected => !adminSockets.has(connected.id)).forEach(connected => {
         connected.emit(event, data);
         connected.disconnect(true);
+    });
+}
+
+const socketsOf = playerId => Array.from(io.sockets.sockets.values()).filter(connected => connected.playerId === playerId);
+
+/** คนนี้ออกจากห้องแล้ว: ทุกแท็บที่เปิดห้องค้างไว้ต้องไม่ได้ยินและไม่ได้คุยในห้องอีก (ยกเว้นแท็บที่กดเอง หน้าเว็บพาไปเองแล้ว) */
+function closeRoomTabs(roomId, playerId, { event = 'leftRoom', text = '', except = null } = {}) {
+    socketsOf(playerId).filter(tab => tab.roomId === roomId && tab !== except).forEach(tab => {
+        tab.leave(roomId);
+        tab.roomId = null;
+        socketRoomMap.delete(tab.id);
+        tab.emit(event, { message: text, reason: text });
     });
 }
 
@@ -1588,17 +1625,42 @@ function detachPlayerFromOtherRooms(socket, playerId, keepRoomId, reason = 'swit
     const result = roomManager.leavePlayerFromOtherRooms(playerId, keepRoomId);
     (result.closed || []).forEach(roomId => {
         if (socket) socket.leave(roomId);
+        closeRoomTabs(roomId, playerId, { except: socket });
         logPlayerRemoval(snapshots.get(roomId), null, playerId, reason);
         clearAllRoomTimers(roomId);
     });
     (result.updated || []).forEach(updatedRoom => {
         if (socket) socket.leave(updatedRoom.roomId);
+        closeRoomTabs(updatedRoom.roomId, playerId, { except: socket });
         logPlayerRemoval(snapshots.get(updatedRoom.roomId), updatedRoom, playerId, reason);
         handleMidGamePlayerRemoval(updatedRoom, playerId);
         io.to(updatedRoom.roomId).emit('roomUpdate', buildRoomUpdatePayload(updatedRoom));
         broadcastGameStateForRoom(updatedRoom);
     });
     return result;
+}
+
+/** บอกหน้าเว็บว่าไม่ได้อยู่ในห้องแล้ว เพราะอะไร */
+function sayNotInRoom(socket, text) {
+    socket.emit('kickedFromRoom', { message: text, reason: text });
+}
+
+/** เตะออกจากห้อง (สิทธิ์ของคนสั่งเช็คมาแล้ว) แล้วบอกทุกฝ่าย → คำตอบของปุ่มที่กด */
+function kickFromRoom(room, playerId, { by, reason, who }) {
+    const { roomId } = room;
+    const seat = room.players.find(player => player.playerId === playerId);
+    if (!seat) return { success: false, error: 'ไม่พบผู้เล่นในห้อง' };
+    const snapshot = snapshotRoomForLog(roomId);
+    const remaining = roomManager.kickPlayer(roomId, playerId);
+    logPlayerRemoval(snapshot, remaining, playerId, reason, { by });
+    closeRoomTabs(roomId, playerId, { event: 'kickedFromRoom', text: `${who}เตะคุณออกจากห้องนี้ จะกลับเข้าได้เมื่อหัวห้องกดให้กลับ` });
+    if (remaining) {
+        handleMidGamePlayerRemoval(remaining, playerId);
+        io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(remaining));
+        sendChatMessageToRoom(io, roomId, 'System', `${seat.playerName} ถูกเตะออกจากห้อง`, '#e74c3c');
+    }
+    io.emit('roomListUpdate', roomManager.getAllRooms());
+    return { success: true };
 }
 
 function isSiteAdminPlayer(playerId) {
@@ -2373,6 +2435,11 @@ function buildAdminObserverSnapshot(room) {
     };
 }
 
+/** การตั้งค่าห้องเท่าที่ทุกคนในห้องเห็นได้ — รหัสห้องกับคำที่ตั้งเอง หัวห้องขอดูผ่าน getRoomSecrets */
+function publicRoomSettings({ password, drawguessCustomWords, ...settings }) {
+    return { ...settings, drawguessCustomCount: drawguessCustomWords?.length || 0 };
+}
+
 function buildRoomUpdatePayload(room) {
     const gameEngine = getGameEngine(room.settings.gameMode);
     const gameStatus = roomManager.getRoomGameStatusLabel(room);
@@ -2400,7 +2467,8 @@ function buildRoomUpdatePayload(room) {
         gameMode: room.settings.gameMode,
         gameModeLabel: gameEngine.label,
         gameStatus,
-        settings: room.settings
+        kicked: room.kicked || [],
+        settings: publicRoomSettings(room.settings)
     };
 }
 
@@ -6054,6 +6122,7 @@ app.post('/api/leave-room', express.text({ type: '*/*' }), function(req, res) {
             const snapshot = roomManager.getRoom(roomId)?.players?.some(p => p.playerId === playerId) ? snapshotRoomForLog(roomId) : null;
             const updatedRoom = roomManager.leaveRoom(roomId, playerId);
             logPlayerRemoval(snapshot, updatedRoom, playerId, 'beacon');
+            closeRoomTabs(roomId, playerId);
             if (updatedRoom) {
                 handleMidGamePlayerRemoval(updatedRoom, playerId);
                 io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(updatedRoom));
@@ -6094,8 +6163,9 @@ app.post('/api/rooms', async function(req, res) {
 
         await ensurePersistedPlayer(playerId);
 
-        if (!isPlayerApproved(playerId)) {
-            return res.status(403).json({ success: false, error: 'บัญชีของคุณยังไม่ได้รับอนุมัติจาก Admin' });
+        const refusal = whyNoRooms(playerId);
+        if (refusal) {
+            return res.status(403).json({ success: false, error: refusal });
         }
 
         const room = roomManager.createRoom(body, playerId);
@@ -6964,13 +7034,16 @@ app.get('/room/:roomId', async function(req, res) {
         if (sinceLeave !== null && sinceLeave < EXPLICIT_LEAVE_AUTOJOIN_BLOCK_MS) {
             return res.redirect('/rooms?msg=left_room');
         }
+        const canBypassLock = isSiteAdminPlayer(playerId);
+        if (roomManager.isKicked(room, playerId) && !canBypassLock) {
+            return res.redirect('/rooms?msg=kicked');
+        }
         // เช็คว่าห้องเต็มหรือยัง
         if (room.players.length >= room.settings.maxPlayers) {
             return res.redirect('/rooms?msg=room_full');
         }
         
         // เช็คว่าห้องล็อคหรือไม่
-        const canBypassLock = isSiteAdminPlayer(playerId);
         if (room.settings.locked && !canBypassLock) {
             return res.redirect('/rooms?msg=room_locked');
         }
@@ -7014,7 +7087,6 @@ app.get('/room/:roomId', async function(req, res) {
             maxPlayers: room.settings.maxPlayers,
             roundTime: Math.floor(room.settings.roundTime / 60), // แปลงกลับเป็นนาที
             locked: room.settings.locked,
-            password: room.settings.password || '',
             gameMode: room.settings.gameMode,
             gameModeLabel: getGameEngine(room.settings.gameMode).label,
             dualTraitorMode: room.settings.dualTraitorMode || false, // โหมด 2 จอมบงการ
@@ -7773,10 +7845,9 @@ io.sockets.on('connection', function(socket) {
 
             await ensurePersistedPlayer(playerId);
 
-            if (!isPlayerApproved(playerId)) {
-                if (typeof callback === 'function') {
-                    callback({ success: false, error: 'บัญชีของคุณยังไม่ได้รับอนุมัติจาก Admin' });
-                }
+            const refusal = whyNoRooms(playerId);
+            if (refusal) {
+                if (typeof callback === 'function') callback({ success: false, error: refusal });
                 return;
             }
 
@@ -7824,10 +7895,9 @@ io.sockets.on('connection', function(socket) {
 
             await ensurePersistedPlayer(playerId);
 
-            if (!isPlayerApproved(playerId)) {
-                if (typeof callback === 'function') {
-                    callback({ success: false, error: 'บัญชีของคุณยังไม่ได้รับอนุมัติจาก Admin' });
-                }
+            const refusal = whyNoRooms(playerId);
+            if (refusal) {
+                if (typeof callback === 'function') callback({ success: false, error: refusal });
                 return;
             }
             
@@ -7840,13 +7910,9 @@ io.sockets.on('connection', function(socket) {
                 if (typeof callback === 'function') callback({ success:true, roomId, observer:true, url:'/admin/observe/' + encodeURIComponent(roomId) });
                 return;
             }
-            const room = roomManager.joinRoom(
-                roomId,
-                playerId,
-                socket.id,
-                password,
-                { bypassLock: isSiteAdminPlayer(playerId) }
-            );
+            const bypassLock = isSiteAdminPlayer(playerId);
+            if (roomBeforeJoin && !alreadyInRoom && !bypassLock) guardRoomPassword(roomBeforeJoin, password, playerId, socketAddress(socket));
+            const room = roomManager.joinRoom(roomId, playerId, socket.id, password, { bypassLock });
             // Always use canonical string roomId — clients may send numeric 6-digit IDs
             const joinedRoomId = room.roomId;
             clearExplicitLeave(joinedRoomId, playerId); // กดเข้าห้องเอง — กลับเข้าได้ตามปกติ
@@ -7874,7 +7940,7 @@ io.sockets.on('connection', function(socket) {
                         isSiteAdmin: isSiteAdminPlayer(p.playerId)
                     })),
                     admin: room.admin,
-                    settings: room.settings
+                    settings: publicRoomSettings(room.settings)
                 },
                 player: playerInRoom
             });
@@ -7934,7 +8000,7 @@ io.sockets.on('connection', function(socket) {
         const roomId = data?.roomId || socket.roomId;
         const playerId = socket.playerId || getTrustedPlayerId(socket.request);
         if (!roomId || !playerId || (data?.playerId && data.playerId !== playerId)) {
-            socket.emit('kickedFromRoom', { message: 'เซสชันผู้เล่นไม่ตรงกัน กรุณาเปิดห้องใหม่' });
+            sayNotInRoom(socket, 'เซสชันผู้เล่นไม่ตรงกัน กรุณาเปิดห้องใหม่');
             return;
         }
         const room = roomManager.getRoom(roomId);
@@ -7948,8 +8014,8 @@ io.sockets.on('connection', function(socket) {
         // ตรวจสอบว่า player ยังอยู่ในห้องไหม
         const playerInRoom = room.players.find(p => p.playerId === playerId);
         if (!playerInRoom) {
-            // ถูกเตะออกไปแล้ว → ส่งกลับไป roomList
-            socket.emit('kickedFromRoom', { message: 'คุณถูกเตะออกจากห้อง' });
+            // ไม่ได้อยู่ในห้องแล้ว → ส่งกลับไป roomList
+            sayNotInRoom(socket, 'คุณไม่ได้อยู่ในห้องนี้แล้ว');
             return;
         }
         
@@ -8174,70 +8240,31 @@ io.sockets.on('connection', function(socket) {
     });
 
     // Kick player
-    socket.on('kickPlayer', function(data, callback) {
-        try {
-            const { targetPlayerId } = data;
-            const roomId = socket.roomId;
-            const adminPlayerId = socket.playerId;
-            
-            if (!roomId || !adminPlayerId) {
-                if (typeof callback === 'function') callback({ success: false, error: 'Not in room' });
-                return;
-            }
+    safeOn(socket, 'kickPlayer', function(data, callback) {
+        const done = typeof callback === 'function' ? callback : function() {};
+        const room = getSocketRoom(socket);
+        if (!isAdminSocket(room, socket)) return done({ success: false, error: 'หัวห้องเท่านั้นที่เตะได้' });
+        if (data?.targetPlayerId === socket.playerId) return done({ success: false, error: 'เตะตัวเองไม่ได้' });
+        done(kickFromRoom(room, data?.targetPlayerId, { by: socket.playerId, reason: 'kick', who: 'หัวห้อง' }));
+    });
 
-            const room = roomManager.getRoom(roomId);
-            if (!isAdminSocket(room, socket)) {
-                if (typeof callback === 'function') callback({ success: false, error: 'Not authorized' });
-                return;
-            }
+    // หัวห้องให้คนที่เคยเตะกลับเข้าได้
+    safeOn(socket, 'allowKickedPlayer', function(data, callback) {
+        const done = typeof callback === 'function' ? callback : function() {};
+        const room = getSocketRoom(socket);
+        const player = isAdminSocket(room, socket) ? roomManager.allowKickedPlayer(room, data?.playerId) : null;
+        if (!player) return done({ success: false });
+        io.to(room.roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
+        sendChatMessageToRoom(io, room.roomId, 'System', `${player.playerName} กลับเข้าห้องได้แล้ว`, '#2ecc71');
+        done({ success: true });
+    });
 
-            const targetPlayer = playerManager.getPlayer(targetPlayerId);
-            
-            // Find target socket BEFORE kicking (important!)
-            const targetSocketId = room.players.find(p => p.playerId === targetPlayerId)?.socketId;
-            
-            // Emit kick event to target player BEFORE removing them
-            if (targetSocketId) {
-                io.to(targetSocketId).emit('kickedFromRoom', { message: 'คุณถูกเตะออกจากห้อง' });
-                
-                // Also make them leave the socket room
-                const targetSocket = io.sockets.sockets.get(targetSocketId);
-                if (targetSocket) {
-                    targetSocket.leave(roomId);
-                    targetSocket.roomId = null;
-                }
-            }
-
-            // Now kick player from room data
-            const kickSnapshot = snapshotRoomForLog(roomId);
-            roomManager.kickPlayer(roomId, adminPlayerId, targetPlayerId);
-
-            // Update remaining players
-            const updatedRoom = roomManager.getRoom(roomId);
-            logPlayerRemoval(kickSnapshot, updatedRoom, targetPlayerId, 'kick', { by: adminPlayerId });
-            if (updatedRoom) {
-                handleMidGamePlayerRemoval(updatedRoom, targetPlayerId);
-
-                io.to(roomId).emit('roomUpdate', {
-                    ...buildRoomUpdatePayload(updatedRoom)
-                });
-
-                // Send chat notification
-                sendChatMessageToRoom(io, roomId, 'System', `${targetPlayer.playerName} ถูกเตะออกจากห้อง`, '#e74c3c');
-            }
-
-            // Update room list
-            io.emit('roomListUpdate', roomManager.getAllRooms());
-            
-            if (typeof callback === 'function') {
-                callback({ success: true });
-            }
-        } catch (error) {
-            console.error('Error kicking player:', error);
-            if (typeof callback === 'function') {
-                callback({ success: false, error: error.message });
-            }
-        }
+    // รหัสห้องกับคำที่หัวห้องตั้งเอง — ไม่ส่งไปกับ roomUpdate หัวห้องขอตอนจะแก้
+    safeOn(socket, 'getRoomSecrets', function(data, callback) {
+        const room = getSocketRoom(socket);
+        if (typeof callback !== 'function') return;
+        if (!isAdminSocket(room, socket)) return callback({ success: false });
+        callback({ success: true, password: room.settings.password || '', drawguessCustomWords: room.settings.drawguessCustomWords || [] });
     });
 
     // Transfer admin
@@ -8671,27 +8698,10 @@ io.sockets.on('connection', function(socket) {
             const durationText = durationHours === null ? 'ถาวร' : `${durationHours} ชั่วโมง`;
             const banMessage = `คุณถูกแบนโดยผู้ดูแลระบบ\nเหตุผล: ${reason}\nระยะเวลา: ${durationText}`;
             
-            // Kick from all rooms และส่งไปหน้า banned
-            const allRooms = roomManager.getAllRooms();
-            allRooms.forEach(roomInfo => {
-                const room = roomManager.getRoom(roomInfo.roomId);
-                if (room) {
-                    const playerInRoom = room.players.find(p => p.playerId === playerId);
-                    if (playerInRoom && playerInRoom.socketId) {
-                        io.to(playerInRoom.socketId).emit('banned', { 
-                            reason: reason,
-                            durationHours: durationHours,
-                            message: banMessage
-                        });
-                    }
-                    const banSnapshot = playerInRoom ? snapshotRoomForLog(roomInfo.roomId) : null;
-                    const bannedRoom = roomManager.leaveRoom(roomInfo.roomId, playerId);
-                    logPlayerRemoval(banSnapshot, bannedRoom, playerId, 'ban');
-                    if (bannedRoom) {
-                        handleMidGamePlayerRemoval(bannedRoom, playerId);
-                    }
-                }
-            });
+            // ปิดทุกแท็บของเขา (หน้าเว็บพาไปหน้า /banned) แล้วเอาออกจากทุกห้อง
+            disconnectPlayer(playerId, 'banned', { reason, durationHours, message: banMessage });
+            detachPlayerFromOtherRooms(null, playerId, null, 'ban');
+            io.emit('roomListUpdate', roomManager.getAllRooms());
 
             callback({ success: true });
         } catch (error) {
@@ -9400,31 +9410,7 @@ io.sockets.on('connection', function(socket) {
                 return callback({ success: false, error: 'ไม่พบห้อง' });
             }
             
-            const player = room.players.find(p => p.playerId === playerId);
-            if (!player) {
-                return callback({ success: false, error: 'ไม่พบผู้เล่นในห้อง' });
-            }
-            
-            // Notify the player
-            if (player.socketId) {
-                io.to(player.socketId).emit('kickedFromRoom', { 
-                    reason: 'ถูกเตะออกโดย Admin' 
-                });
-            }
-            
-            // Remove from room
-            const adminKickSnapshot = snapshotRoomForLog(roomId);
-            const updatedRoom = roomManager.leaveRoom(roomId, playerId);
-            logPlayerRemoval(adminKickSnapshot, updatedRoom, playerId, 'admin_kick', { by: 'admin' });
-
-            // Update room for others
-            if (updatedRoom) {
-                handleMidGamePlayerRemoval(updatedRoom, playerId);
-                io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(updatedRoom));
-            }
-            io.emit('roomListUpdate', roomManager.getAllRooms());
-            
-            callback({ success: true });
+            callback(kickFromRoom(room, playerId, { by: 'admin', reason: 'admin_kick', who: 'แอดมิน' }));
         } catch (error) {
             console.error('Error kicking player:', error);
             callback({ success: false, error: error.message });
@@ -9605,7 +9591,7 @@ io.sockets.on('connection', function(socket) {
             const playerInRoom = room.players.find(p => p.playerId === playerId);
             if (!playerInRoom) {
                 console.warn(`[setRoom] Player ${playerId} is not a member of room ${roomId}`);
-                io.to(socket.id).emit('kickedFromRoom', { message: 'คุณไม่ได้อยู่ในห้องนี้แล้ว' });
+                sayNotInRoom(socket, 'คุณไม่ได้อยู่ในห้องนี้แล้ว');
                 socketRoomMap.delete(socket.id);
                 return;
             }
@@ -13417,20 +13403,14 @@ io.sockets.on('connection', function(socket) {
 
     // Send message
     safeOn(socket, 'sendMessage', function(data) {
-        const roomId = socket.roomId;
-        if (!roomId) return;
-
-        const playerId = socket.playerId;
-        if (!playerId) return;
-
-        const player = playerManager.getPlayer(playerId);
+        const room = getSocketRoom(socket);
+        const player = room && playerManager.getPlayer(socket.playerId);
         if (!player) return;
-        const room = roomManager.getRoom(roomId);
-        if (!room) return;
+        const { roomId } = room, { playerId } = player;
         roomManager.markPlayerActive(roomId, playerId);
 
         // XSS Protection: sanitize message (escape HTML special chars only, preserve Thai/Unicode)
-        let safeMessage = data.message;
+        let safeMessage = data?.message;
         if (typeof safeMessage !== 'string') return;
         safeMessage = safeMessage.trim();
         if (safeMessage.length === 0 || safeMessage.length > 500) return; // ป้องกัน spam
@@ -13503,14 +13483,9 @@ io.sockets.on('connection', function(socket) {
 
     // GM Quick Reaction (ผู้ดำเนินเกมตอบด่วน)
     safeOn(socket, 'gmReaction', function(data) {
-        const roomId = socket.roomId;
-        if (!roomId) return;
-
-        const playerId = socket.playerId;
-        if (!playerId) return;
-
-        const room = roomManager.getRoom(roomId);
+        const room = getSocketRoom(socket);
         if (!room) return;
+        const { roomId } = room, { playerId } = socket;
 
         // ตรวจสอบว่าเป็นผู้ดำเนินเกมจริงหรือไม่
         const gameStatePlayer = room.gameState.players.find(p => p.playerId === playerId);

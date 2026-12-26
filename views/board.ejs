@@ -4056,21 +4056,6 @@ $(function() {
         });
     });
 
-    // ถูกแบน - ส่งไปหน้า banned ทันที
-    socket.on('banned', function(data) {
-        Swal.fire({
-            icon: 'error',
-            title: '🚫 คุณถูกแบน!',
-            html: `<p><strong>เหตุผล:</strong> ${escapeHtml(data.reason)}</p><p><strong>ระยะเวลา:</strong> ${data.durationHours === null ? 'ถาวร' : data.durationHours + ' ชั่วโมง'}</p>`,
-            confirmButtonText: 'ตกลง',
-            background: '#1e1e1e',
-            color: '#fff',
-            allowOutsideClick: false
-        }).then(() => {
-            window.location.href = '/banned?playerId=' + playerId;
-        });
-    });
-
     // รับ broadcast จากระบบ
     socket.on('systemBroadcast', function(data) {
         Swal.fire({

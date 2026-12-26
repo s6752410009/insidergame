@@ -115,6 +115,7 @@ function serializeRoom(room, stamp = nowIso()) {
         undercoverScores: room.undercoverScores || undefined,
         undercoverUsedPairs: Array.isArray(room.undercoverUsedPairs) ? room.undercoverUsedPairs : undefined,
         partyUsed: room.partyUsed && typeof room.partyUsed === 'object' ? room.partyUsed : undefined,
+        kicked: room.kicked?.length ? room.kicked : undefined,
         // Insider: ประวัติรอบที่จบแล้ว (แผ่น 🕘) ต้องรอดรีสตาร์ต/deploy
         insiderRoundLog: Array.isArray(room.insiderRoundLog) ? room.insiderRoundLog : undefined,
         insiderRoundCount: room.insiderRoundCount || undefined
@@ -948,12 +949,7 @@ function joinRoom(roomId, playerId, socketId = null, password = null, options = 
     roomId = normalizeRoomId(roomId);
     const room = getMappedRoom(roomId);
     if (!room) {
-        throw new Error('Room not found');
-    }
-
-    // ตรวจสอบรหัสผ่าน
-    if (room.settings.locked && !options.bypassLock && room.settings.password !== password) {
-        throw new Error('Invalid password');
+        throw new Error('ไม่พบห้องนี้ ห้องอาจปิดไปแล้ว');
     }
 
     const player = playerManager.getPlayer(playerId);
@@ -969,11 +965,17 @@ function joinRoom(roomId, playerId, socketId = null, password = null, options = 
         ? room.rejoinableGamePlayers.get(playerId)
         : null;
     
-    // ตรวจสอบว่าห้องเต็มหรือยัง (ยกเว้นกรณี reconnect)
+    // คนที่นั่งอยู่แล้ว (reconnect) เข้าได้เลย นอกนั้นต้องผ่านทุกข้อ
     if (!isReconnecting) {
+        // แอดมินเว็บเข้าได้ทุกห้อง
+        if (!options.bypassLock) {
+            if (isKicked(room, playerId)) throw new Error('หัวห้องเตะคุณออกจากห้องนี้ จะกลับเข้าได้เมื่อหัวห้องกดให้กลับ');
+            if (!passwordFits(room, password)) throw new Error('รหัสห้องไม่ถูก');
+        }
+
         const currentPlayerCount = room.players.length;
         if (currentPlayerCount >= room.settings.maxPlayers) {
-            throw new Error('Room is full');
+            throw new Error('ห้องเต็มแล้ว');
         }
 
         // บางโหมด (คลื่นความคิด) รับคนเข้ากลางเกมได้ — engine เป็นคนพาเข้าร่วมรอบหน้า
@@ -1177,33 +1179,38 @@ function leaveRoom(roomId, playerId) {
     return room;
 }
 
+const KICKED_MAX = 50;
+const isKicked = (room, playerId) => (room.kicked || []).some(player => player.playerId === playerId);
+const passwordFits = (room, password) => !room.settings.locked || room.settings.password === password;
+
 /**
- * เตะผู้เล่น
+ * เตะผู้เล่น (สิทธิ์ของคนสั่งเช็คมาแล้ว) → ห้องที่เหลือ หรือ null ถ้าไม่มีคนจริงเหลือ
+ * คนที่ยังออนไลน์อยู่กลับเข้าเองไม่ได้จนกว่าหัวห้องจะให้กลับ · ที่นั่งของคนที่หลุดไปแล้ว = แค่เก็บที่ กลับมาเองได้
  */
-function kickPlayer(roomId, adminPlayerId, targetPlayerId) {
+function kickPlayer(roomId, targetPlayerId) {
     const room = getMappedRoom(roomId);
-    if (!room) {
-        throw new Error('Room not found');
+    const seat = room?.players.find(player => player.playerId === targetPlayerId);
+    if (!seat) {
+        throw new Error('ไม่พบผู้เล่นในห้อง');
     }
 
-    // ตรวจสอบสิทธิ admin
-    if (room.admin !== adminPlayerId) {
-        throw new Error('Only admin can kick players');
-    }
-
-    // ไม่ให้เตะตัวเอง
-    if (adminPlayerId === targetPlayerId) {
-        throw new Error('Cannot kick yourself');
-    }
-
-    // ลบผู้เล่น
-    leaveRoom(roomId, targetPlayerId);
-
+    const remaining = leaveRoom(roomId, targetPlayerId);
     if (room.rejoinableGamePlayers instanceof Map) {
         room.rejoinableGamePlayers.delete(targetPlayerId);
     }
-    
-    return room;
+    if (seat.socketId && !isBotPlayerId(targetPlayerId)) {
+        room.kicked = [...(room.kicked || []), { playerId: targetPlayerId, playerName: seat.playerName }].slice(-KICKED_MAX);
+    }
+    return remaining;
+}
+
+/** ให้คนที่เคยเตะกลับเข้าห้องได้ → คนนั้น หรือ null ถ้าไม่ได้ถูกเตะอยู่ */
+function allowKickedPlayer(room, playerId) {
+    const player = (room.kicked || []).find(entry => entry.playerId === playerId);
+    if (!player) return null;
+    room.kicked = room.kicked.filter(entry => entry !== player);
+    schedulePersistRooms();
+    return player;
 }
 
 /**
@@ -1969,6 +1976,9 @@ module.exports = {
     leavePlayerFromOtherRooms,
     disconnectPlayer,
     kickPlayer,
+    isKicked,
+    allowKickedPlayer,
+    passwordFits,
     transferAdmin,
     updateRoom,
     getRoom,
