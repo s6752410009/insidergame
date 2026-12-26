@@ -7,6 +7,7 @@
  *   ฐานข้อมูลเพิ่งกลับมา = ให้ผู้ถือต่ออายุก่อน เขามีของที่ยังไม่ได้เซฟ)
  * - ผู้ถือที่ต่ออายุไม่ได้ 6 วินาทีหยุดเขียนเอง + การเขียนหนึ่งครั้งใช้ไม่เกิน 6 วินาที → ของเก่าไม่มีทางลงหลังตัวใหม่รับช่วงแล้ว
  * - ไม่ได้ถือหน้าที่ = ทุกการเขียนผ่าน mongoose ถูกปฏิเสธที่ guardWrites
+ * - ฐานข้อมูลที่เว็บจริงเคยใช้ (NODE_ENV=production) เครื่องอื่นรับช่วงไม่ได้เลย: เปิดแล้วบอกเหตุผลและปิดตัว
  * โหมดไฟล์ สคริปต์ และเทส ไม่ใช้ระบบนี้ เขียนได้ตามปกติ (ดู docs/start-stop-and-saving.md)
  */
 
@@ -30,10 +31,12 @@ const LOG_EVERY_MS = 60000;
 const KEY = 'main';
 const ME = randomUUID();
 const HOST = process.env.SERVER_LEASE_HOST || os.hostname();
+const LIVE = process.env.NODE_ENV === 'production';
 
 // unused = ไม่ใช้ระบบนี้ · waiting = ยังไม่ได้รับหน้าที่ · held = ถืออยู่ · gone = ส่งต่อหรือเสียหน้าที่ไปแล้ว
 let state = 'unused';
 let build = '';
+let mayUseLive = LIVE;
 let whenLost = () => {};
 let confirmed = null; // เวลาที่ส่งคำขอต่ออายุครั้งล่าสุดที่สำเร็จ
 let asking = null;
@@ -65,10 +68,11 @@ function guardWrites() {
     });
 }
 
-/** ใช้ระบบนี้ (มี MONGO_URL): จากบรรทัดนี้ห้ามเขียนจนกว่าจะได้รับหน้าที่ */
+/** ใช้ระบบนี้ (มี MONGO_URL): จากบรรทัดนี้ห้ามเขียนจนกว่าจะได้รับหน้าที่ · script = คนสั่งเอง ทำกับฐานข้อมูลของเว็บจริงได้ */
 function begin(options = {}) {
     state = 'waiting';
     build = String(options.build || '');
+    mayUseLive = LIVE || Boolean(options.script);
     whenLost = options.whenLost || whenLost;
 }
 
@@ -76,15 +80,21 @@ async function ask() {
     const sentAt = moment();
     // มีแถวไว้ก่อนเสมอ (upsert ใช้ร่วมกับ $expr ไม่ได้)
     await leases().updateOne({ _id: KEY }, { $setOnInsert: { releasedAt: new Date(0) } }, { upsert: true, timeoutMS: ASK_MS });
+    if (!mayUseLive && (await leases().findOne({ _id: KEY }, { timeoutMS: ASK_MS })).live) {
+        state = 'gone';
+        console.error('[lease] ฐานข้อมูลนี้เป็นของเว็บจริง เครื่องที่ไม่ใช่ production ใช้ไม่ได้ — ตั้ง MONGO_URL เป็นฐานข้อมูลของตัวเอง (ถ้าเป็นสำเนาไว้ทดสอบ ลบแถวใน serverleases ก่อน)');
+        whenLost();
+        return false;
+    }
     const age = { $subtract: ['$$NOW', { $ifNull: ['$heartbeatAt', new Date(0)] }] };
     const silent = answersSince && since(answersSince) > WATCH_MS ? LEASE_MS : Infinity;
     const before = await leases().findOneAndUpdate(
-        { _id: KEY, $expr: { $or: [
+        { _id: KEY, ...(mayUseLive ? {} : { live: { $ne: true } }), $expr: { $or: [
             { $eq: ['$ownerId', ME] }, // ได้ไปแล้วแต่ไม่ได้รับคำตอบ
             { $ne: [{ $ifNull: ['$releasedAt', null] }, null] },
             { $gt: [age, { $cond: [{ $eq: ['$host', { $literal: HOST }] }, SAME_HOST_MS, silent] }] }
         ] } },
-        [{ $set: { ownerId: ME, host: { $literal: HOST }, build: { $literal: build }, takenAt: '$$NOW', heartbeatAt: '$$NOW', releasedAt: null } }],
+        [{ $set: { ownerId: ME, host: { $literal: HOST }, build: { $literal: build }, live: { $or: [LIVE, '$live'] }, takenAt: '$$NOW', heartbeatAt: '$$NOW', releasedAt: null } }],
         { returnDocument: 'before', timeoutMS: ASK_MS }
     );
     if (!before) {

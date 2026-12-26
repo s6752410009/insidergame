@@ -13797,7 +13797,7 @@ async function saveEverything(ms) {
     // ไม่ครบก็ไม่กระทบผู้เล่น: ลองครั้งเดียว ไม่รอนาน
     const extras = Promise.allSettled([contentMemory.persistNow(), mysteryCaseManager.persistNow(), worldChatStore.persistNow(), serverLogStore.flush(), activityArchive.flush()]);
     for (let force = true; ; force = false) { // รอบแรกเขียนทุกห้อง (เวลาที่หลุดของทุกคน = ตอนนี้)
-        await Promise.all([playerManager.persistNow(left()), statsManager.saveStats(left()), seasonManager.persistNow(left()), adminMessageManager.persistNow(left()), walletManager.persistNow(left()), setthiGold.persistNow(left()), roomManager.flushPersistRooms({ force, ms: left() }), soloStats.persistNow({ final: true })]);
+        await Promise.all([playerManager.persistNow(left()), statsManager.saveStats(left()), seasonManager.persistNow(left()), adminMessageManager.persistNow(left()), walletManager.persistNow(left()), setthiGold.persistNow(left()), roomManager.flushPersistRooms({ force, ms: left() }), within(soloStats.persistNow({ final: true }), left())]);
         await within(extras, Math.min(2000, left()));
         roomManager.noteRoomChanges();
         if (!unsavedRows() && !soloStats.unsaved()) return true;

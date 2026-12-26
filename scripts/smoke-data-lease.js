@@ -79,6 +79,22 @@ const cases = {
         check.ok(/เงียบไปโดยไม่ได้ส่งต่อ/.test(next.logs()), 'บันทึกบอกว่าตัวเก่าหายไป');
     },
 
+    // ฐานข้อมูลไม่ตอบตอนปิด: ปิดทันเวลา และไม่บอกว่าเซฟครบ ตัวใหม่จึงรอให้แน่ใจก่อนรับช่วง
+    async unsaved({ start, database }) {
+        await database.rows('roomsnapshots').deleteMany({}); // ไม่มีอย่างอื่นค้าง มีแค่เกมเล่นคนเดียว
+        const { server: old, proxy } = await start('old');
+        await old.ready();
+        const { server: next } = await start('next');
+        await next.standby();
+        proxy.silent(true);
+        await old.run((use, id) => { use('managers/soloStatsManager').setData(id, 'wordle', { played: 77 }); }, pid(1));
+        const stopped = await old.stop();
+        check.ok(stopped.code === 0 && stopped.ms < 8000, `ปิดทันเวลา (${JSON.stringify(stopped)})`);
+        check.ok(/เซฟไม่ครบก่อนปิด \(ค้าง 1 แถว\)/.test(old.logs()), 'บันทึกบอกว่าเซฟไม่ครบ');
+        await next.ready(14000);
+        check.ok(/เงียบไปโดยไม่ได้ส่งต่อ/.test(next.logs()), 'ตัวใหม่รู้ว่าไม่ได้รับของครบ');
+    },
+
     // container เดิมล้มแล้วเปิดใหม่: ไม่ต้องรอเต็มเวลา · แต่ถ้าตัวแรกยังอยู่ (ชื่อเครื่องซ้ำกัน) ห้ามแย่ง
     async sameHost({ start }) {
         const { server: first } = await start('box');
@@ -120,6 +136,25 @@ const cases = {
         check.equal([await next.phase(), await old.phase()], ['standby', 'active'], 'ตัวเก่ายังเป็นตัวหลัก');
         const [stopped] = await Promise.all([old.stop(), next.ready(9000)]);
         check.equal([stopped.code, await next.run(CHIPS, pid(1))], [0, 2051], 'แล้วส่งต่อได้ตามปกติ');
+    },
+
+    // เครื่องของคนทำเว็บต่อฐานข้อมูลของเว็บจริง: เปิดไม่ได้ ไม่งั้นอาจได้หน้าที่ไปแทนตอน deploy แล้วเว็บจริงหาย
+    async laptop({ start, database }) {
+        const LIVE = { ...FAST, NODE_ENV: 'production' };
+        const row = () => database.rows('serverleases').findOne({ _id: 'main' });
+        const { server: site } = await start('site', LIVE);
+        await site.ready();
+        const { ownerId } = await row();
+        const { server: laptop, proxy } = await start('laptop', FAST);
+        check.equal(await Promise.race([laptop.exited, delay(6000).then(() => 'ยังเปิดอยู่')]), { code: 1, signal: null }, 'เครื่องอื่นเปิดกับฐานข้อมูลของเว็บจริงไม่ได้');
+        check.ok(/ฐานข้อมูลนี้เป็นของเว็บจริง/.test(laptop.logs()), 'บอกเหตุผลและวิธีแก้');
+        await site.stop();
+        const { server: again } = await start('laptop', FAST);
+        check.equal(await Promise.race([again.exited, delay(6000).then(() => 'ยังเปิดอยู่')]), { code: 1, signal: null }, 'เว็บจริงปิดอยู่ก็ยังเปิดไม่ได้');
+        check.equal([proxy.written(), (await row()).ownerId === ownerId], [[], true], 'ไม่ได้แตะอะไรเลย');
+        const { server: next } = await start('next', LIVE);
+        await next.ready(5000);
+        check.equal(await next.phase(), 'active', 'เว็บจริงเปิดต่อได้ทันที');
     },
 
     // เครื่องของตัวเก่าค้างไปนาน แล้วกลับมา: ต้องไม่เขียนของเก่าทับ และปิดตัวเอง
@@ -198,7 +233,7 @@ async function runCases(names) {
 (async () => {
     // เกือบทั้งหมดคือการรอ จึงเดินคู่กันสองแถว
     if (process.argv[2]) await runCases([process.argv[2]]);
-    else await Promise.all([runCases(['guard', 'killed', 'asleep', 'cutOff']), runCases(['databaseGone', 'sameHost'])]);
+    else await Promise.all([runCases(['guard', 'killed', 'asleep', 'cutOff', 'unsaved']), runCases(['databaseGone', 'sameHost', 'laptop'])]);
     check.done();
     process.exit(0);
 })().catch(async error => {
