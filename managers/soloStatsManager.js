@@ -26,7 +26,7 @@ const unanswered = new Set(); // ชุดที่เลิกรอตอน�
 const SAVE_MS = 300;
 const RETRY_MS = 5000, RETRY_MAX_MS = 60000, RETRY_OUTAGE_MS = 15000;
 const WRITE_TIMEOUT_MS = WRITE_LIMIT_MS; // นานกว่านี้ไม่ได้: ของเก่าอาจลงหลังเซิร์ฟเวอร์ใหม่รับช่วงไปแล้ว (serverLease)
-const FINAL_WAIT_MS = 2000, FINAL_MS = 4500; // ปิดเครื่อง: app.js ให้เวลา 5 วินาที · รอชุดที่ค้างอยู่ไม่เกิน 2 วินาที
+const FINAL_WAIT_MS = 2000, FINAL_MS = 4500; // ปิดเครื่อง: app.js ให้เวลารวม 6.5 วินาที · รอชุดที่ค้างอยู่ไม่เกิน 2 วินาที
 const READ_TIMEOUT_MS = 5000; // อ่านแถวซ้ำ: ไม่ตอบก็เลิกรอ ไม่งั้นช่องเขียนเดียวค้างและทุกเกมหยุดเซฟ
 const OUTAGE_MS = 30000;
 const clock = () => performance.now(); // นาฬิกาที่ไม่ถอยหลังเมื่อเครื่องปรับเวลา
