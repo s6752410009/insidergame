@@ -119,6 +119,21 @@ const cases = {
         assert.equal(w.writes.length, before + 1);
     },
 
+    async 'มีคนรอผลอยู่ ลองเขียนเลย ไม่รอถึงรอบลองใหม่'() {
+        const w = setup();
+        w.answer = async () => { throw network(); };
+        w.rows.set('a', { n: 1 });
+        w.queue.mark('a');
+        await pass(20000); // เว้นช่วงห่างขึ้นถึง 10 วินาทีแล้ว
+        w.answer = async () => ({});
+        w.rows.set('b', { n: 2 });
+        w.queue.mark('b');
+        let saved;
+        w.queue.saved('b', 5000).then(result => { saved = result; });
+        await pass(100);
+        assert.equal(saved, true);
+    },
+
     async 'แถวที่ฐานข้อมูลไม่รับไม่กั้นแถวอื่น'() {
         for (const style of ['server', 'cast', 'batch']) {
             const w = setup();

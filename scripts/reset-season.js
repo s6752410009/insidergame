@@ -8,8 +8,8 @@
  * ทำงานอย่างเดียวกับปุ่ม "ปิด Season / รีแรงค์" ในหน้า admin
  * (ทั้งคู่เรียก seasonManager.runSeasonReset)
  *
- * หมายเหตุ: ต้องรันบนเครื่องที่เก็บข้อมูลจริง — ประวัติ season เขียนลง
- * data/seasons.json ของเครื่องที่รัน ไม่ได้อยู่ใน MongoDB
+ * มี MONGO_URL = ทำกับฐานข้อมูลนั้น · ไม่มี = ทำกับไฟล์ใน data/ ของเครื่องที่รัน
+ * ใช้ตอนปิดเซิร์ฟเวอร์อยู่เท่านั้น: เซิร์ฟเวอร์ที่เปิดอยู่ถือสถิติไว้ในหน่วยความจำ จะเขียนของเก่าทับกลับ
  */
 
 const statsManager = require('../managers/statsManager');
@@ -19,6 +19,8 @@ const confirmed = process.argv.includes('--confirm');
 
 async function main() {
     await statsManager.initStatsManager();
+    await seasonManager.initSeasonManager();
+    seasonManager.resumeSeasonReset();
 
     const preview = seasonManager.getSeasonResetPreview();
     const entries = statsManager.getLeaderboard();
@@ -49,8 +51,10 @@ async function main() {
 
     const result = await seasonManager.runSeasonReset({
         // --force = ยอมรีเซ็ตแม้เขียนไฟล์สำรองไม่ได้
-        allowWithoutBackup: process.argv.includes('--force')
+        allowWithoutBackup: process.argv.includes('--force'),
+        waitMs: Infinity
     });
+    await seasonManager.persistNow();
 
     if (result.backupFile) {
         console.log(`\n💾 สำรองสถิติดิบไว้ที่ ${result.backupFile}`);

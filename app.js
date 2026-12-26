@@ -9223,7 +9223,7 @@ io.sockets.on('connection', function(socket) {
 
     // Admin: ใส่ season ย้อนหลังด้วยมือ (กู้ Season 1 ที่ archive หายไปกับดิสก์ Render)
     // entries: [{playerName, wins, totalGames}] — เลขซ้ำ = ทับของเดิม แก้ซ้ำได้
-    socket.on('admin_importSeason', function(data, callback) {
+    socket.on('admin_importSeason', async function(data, callback) {
         if (typeof callback !== 'function') {
             return;
         }
@@ -9235,7 +9235,7 @@ io.sockets.on('connection', function(socket) {
             }
 
             const payload = typeof data === 'object' && data !== null ? data : {};
-            const result = seasonManager.importArchivedSeason({
+            const result = await seasonManager.importArchivedSeason({
                 number: payload.number,
                 name: payload.name,
                 endedAt: payload.endedAt,
@@ -13796,7 +13796,7 @@ async function flushAndExit(signal) {
     try {
         await Promise.race([
             // ห้องด้วย — เดิมเซฟแค่ตามรอบ sweep รีสตาร์ตกลางเกมแล้วกู้ state เก่า (เช่น Insider ยังอยู่ช่วงเปิดคำ)
-            Promise.all([playerManager.persistNow(), statsManager.saveStats(), adminMessageManager.persistNow(), walletManager.persistNow(), soloStats.persistNow({ final: true }), setthiGold.persistNow(), contentMemory.persistNow(), mysteryCaseManager.persistNow(), roomManager.flushPersistRooms(), serverLogStore.flush(), activityArchive.flush(), worldChatStore.persistNow()]),
+            Promise.all([playerManager.persistNow(), statsManager.saveStats(), seasonManager.persistNow(), adminMessageManager.persistNow(), walletManager.persistNow(), soloStats.persistNow({ final: true }), setthiGold.persistNow(), contentMemory.persistNow(), mysteryCaseManager.persistNow(), roomManager.flushPersistRooms(), serverLogStore.flush(), activityArchive.flush(), worldChatStore.persistNow()]),
             new Promise(resolve => setTimeout(resolve, 5000))
         ]);
     } catch (error) {
@@ -13872,6 +13872,7 @@ async function loadData() {
         extra('content memory', () => contentMemory.init()), // แค่กันโจทย์ซ้ำ
         extra('mystery cases', initMysteryCases)
     ]);
+    seasonManager.resumeSeasonReset();
 }
 
 async function startServer() {

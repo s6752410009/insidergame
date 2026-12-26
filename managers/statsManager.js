@@ -331,7 +331,9 @@ function loadStatsFromFile() {
 // Mongo: เขียนเฉพาะคนที่สถิติเปลี่ยน — เดิม bulkWrite สถิติ "ทุกคนในเว็บ" (รวม gameHistory) ทุกครั้งที่เกมจบ
 // เขียนไม่ลงไม่หาย: คิวลองใหม่เองจนกว่าจะลง
 const statSaves = createSaveQueue({ name: 'stats', model: () => PlayerStats, row: playerId => stats.get(playerId) || null });
+let changeCount = 0; // เพิ่มทุกครั้งที่สถิติใครเปลี่ยน
 function markStatDirty(playerId) {
+    changeCount += 1;
     if (useDatabase && playerId && !isBotPlayerId(playerId)) statSaves.mark(playerId);
 }
 
@@ -1856,22 +1858,26 @@ async function resetPlayerStats(playerId) {
  * รีเซ็ตสถิติทุกคนเพื่อเริ่ม season ใหม่
  * - เก็บ playerId/playerName ไว้ แต่ล้างตัวเลขทั้งหมดกลับเป็น 0 (รวม gameHistory)
  * - ผู้เล่นจะหายจาก leaderboard จนกว่าจะเล่นเกมแรกของ season ใหม่ (getLeaderboard กรอง totalGames > 0)
+ * - ล้างในหน่วยความจำทันที คิวค่อยเขียนลงฐานข้อมูล (รอให้ครบด้วย saveStats)
+ * @param {string} [notAfter] ล้างเฉพาะคนที่ไม่ได้เล่นหลังเวลานี้ (ล้างต่อจากที่ค้าง)
  * @returns {number} จำนวนผู้เล่นที่ถูกรีเซ็ต
  */
-async function resetAllStatsForNewSeason() {
+function resetAllStatsForNewSeason(notAfter = null) {
+    const limit = notAfter ? new Date(notAfter).getTime() : Infinity;
     let resetCount = 0;
 
     for (const [playerId, stat] of stats.entries()) {
+        if (new Date(stat.lastPlayedAt || 0).getTime() > limit) continue;
         stats.set(playerId, createDefaultStatsRecord(playerId, stat.playerName));
         markStatDirty(playerId);
         resetCount++;
     }
 
-    if (resetCount > 0) {
-        await saveStats();
-    }
-
     return resetCount;
+}
+
+function getChangeCount() {
+    return changeCount;
 }
 
 /**
@@ -2051,6 +2057,7 @@ module.exports = {
     getAllStats,
     resetPlayerStats,
     resetAllStatsForNewSeason,
+    getChangeCount,
     editPlayerStats,
     deletePlayerStats,
     clearAllStats,

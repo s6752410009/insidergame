@@ -69,6 +69,7 @@ function freePort() {
  *   silent(true)                ต่อสายได้แต่ไม่ตอบอะไรเลย · silent(false) = กลับมาปกติ
  *   slowOn('update', 'x', 900)  คำสั่งนั้นค้างกลางทางก่อนถึงฐานข้อมูล (หนึ่งครั้ง)
  *   cutOn('getMore', 'players') ตัดสายตอนมีคำสั่งนั้นกับคอลเลกชันนั้น (ค่าเริ่มหนึ่งครั้ง)
+ *   loseAnswer('update', 'x')   คำสั่งไปถึงฐานข้อมูลและทำแล้ว แต่สายหลุดก่อนได้คำตอบ (หนึ่งครั้ง)
  *   refuse('find', 'x')         ตัดทุกครั้งจนกว่าจะสั่ง clear()
  *   seen('update', 'players')   จำนวนครั้งที่เห็นคำสั่งนั้น
  *   far({ rate, lag })          ฐานข้อมูลอยู่ไกล: ไบต์ต่อวินาที + มิลลิวินาทีต่อเที่ยว
@@ -111,6 +112,7 @@ function createMongoProxy(target) {
                 if (cut) {
                     cut.left -= 1;
                     cut.hits += 1;
+                    if (cut.deaf) { upstream.removeAllListeners('data'); upstream.write(chunk); setTimeout(drop, 150); return; }
                     if (!cut.wait) { drop(); return; }
                     client.pause();
                     setTimeout(() => { if (!upstream.destroyed) upstream.write(chunk); client.resume(); }, cut.wait);
@@ -148,8 +150,8 @@ function createMongoProxy(target) {
         await closed;
     }
 
-    const cutOn = (command, collection, times = 1, wait = 0) => {
-        const rule = { key: `${command} ${collection}`, left: times, hits: 0, wait };
+    const cutOn = (command, collection, times = 1, wait = 0, deaf = false) => {
+        const rule = { key: `${command} ${collection}`, left: times, hits: 0, wait, deaf };
         cuts.push(rule);
         return rule;
     };
@@ -159,6 +161,7 @@ function createMongoProxy(target) {
         cutOn,
         refuse: (command, collection) => cutOn(command, collection, Infinity),
         slowOn: (command, collection, ms) => cutOn(command, collection, 1, ms),
+        loseAnswer: (command, collection) => cutOn(command, collection, 1, 0, true),
         silent(on) {
             mute = on;
             // กลับมาแล้ว สายเก่าที่ค้างอยู่ใช้ต่อไม่ได้

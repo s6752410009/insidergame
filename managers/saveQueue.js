@@ -266,6 +266,7 @@ function createSaveQueue({ name, model, row, soon = SOON_MS, key = 'playerId', a
         /** รอจนค่าล่าสุดของแถวนี้ลงฐานข้อมูล · false = ยังไม่ลงใน ms (ยังอยู่ในคิว) */
         saved(id, ms) {
             if (!unsaved.has(id)) return Promise.resolve(true);
+            if (!running) start(false, clock() + ms); // มีคนรออยู่ ไม่ต้องรอถึงรอบลองใหม่
             return new Promise(resolve => {
                 const watcher = { id, done(result) { clearTimeout(limit); watchers.delete(watcher); resolve(result); } };
                 const limit = setTimeout(watcher.done, ms, false);
