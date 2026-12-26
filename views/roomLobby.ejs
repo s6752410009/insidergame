@@ -4,6 +4,7 @@
 <link rel="stylesheet" href="/static/css/coupGuide.css">
 <link rel="stylesheet" href="/static/css/pokerHands.css">
 <link rel="stylesheet" href="/static/css/gamePicker.css?v=1">
+<link rel="stylesheet" href="/static/css/chatPanel.css">
 <style>
   :root {
     --lobby-bg: #09090b;
@@ -438,10 +439,6 @@
     background: rgba(255, 255, 255, 0.11);
   }
 
-  .room-chat-area {
-    min-width: 0;
-  }
-
   .lobby-player-list {
     max-width: none;
   }
@@ -460,80 +457,16 @@
     border-color: rgba(245, 200, 107, 0.16);
   }
 
-  .room-chat-area.room-card-dark {
-    min-height: 460px;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-
   /* Mobile responsive for room lobby */
   @media (max-width: 768px) {
     .room-main-panel {
       grid-template-columns: 1fr;
     }
     
-    .room-chat-area {
-      min-width: 100%;
-      height: 280px !important;
-      max-height: 280px;
-    }
-    
     .lobby-player-list {
       flex: 1 1 100%;
       max-width: 100%;
     }
-  }
-
-  .room-chat-messages {
-    flex: 1;
-    overflow-y: auto;
-    overflow-x: hidden;
-    padding-right: 4px;
-    margin-bottom: 10px;
-    font-size: 0.95em;
-    min-height: 0;
-    max-height: calc(100% - 60px);
-    word-wrap: break-word;
-    word-break: break-word;
-  }
-
-  .room-chat-input-row {
-    display: flex;
-    gap: 8px;
-    margin-top: 4px;
-  }
-
-  #lobbyChatInput {
-    flex: 1;
-    padding: 10px 12px;
-    border-radius: 14px;
-    border: 1px solid rgba(255,255,255,0.12);
-    background: rgba(255,255,255,0.06);
-    color: var(--lobby-text);
-    resize: none;
-    min-height: 34px;
-    max-height: 90px;
-  }
-
-  #lobbyChatInput:focus {
-    outline: none;
-    border-color: rgba(245, 200, 107, 0.34);
-  }
-
-  .btn-send-chat {
-    padding: 10px 16px;
-    border-radius: 14px;
-    border: none;
-    background: linear-gradient(135deg, #9a3412, #7f1d1d);
-    color: #fff;
-    font-weight: 700;
-    cursor: pointer;
-    font-size: 0.9em;
-  }
-
-  .btn-send-chat:active {
-    transform: translateY(1px);
   }
 
   .lobby-player-list h3 {
@@ -1045,113 +978,6 @@
   }
   #btnMysteryBots.btn-add-bots:active { background: #23294a; }
 
-  .chat-msg {
-    margin-bottom: 12px;
-    display: flex;
-    flex-direction: row;
-    gap: 8px;
-    max-width: 90%;
-  }
-
-  .chat-msg.my-msg {
-    align-self: flex-end;
-    margin-left: auto;
-    flex-direction: row-reverse;
-  }
-
-  .chat-msg.other-msg {
-    align-self: flex-start;
-    margin-right: auto;
-  }
-
-  .chat-msg.system-msg {
-    align-self: center;
-    max-width: 100%;
-    text-align: center;
-    flex-direction: column;
-  }
-  
-  /* วง + เส้นขอบย้ายไปอยู่ใน .player-avatar (playerAvatar.css) แล้ว
-     ตรงนี้เหลือแค่กล่องที่กดได้ เพื่อให้กรอบผู้เล่นแสดงได้ครบ */
-  .chat-avatar {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    cursor: pointer;
-    transition: transform 0.2s, box-shadow 0.2s;
-  }
-  
-  .chat-avatar:hover {
-    transform: scale(1.15);
-    box-shadow: 0 0 10px rgba(255,255,255,0.3);
-  }
-  
-  .chat-content {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .chat-msg-bubble {
-    padding: 8px 12px;
-    border-radius: 12px;
-    word-wrap: break-word;
-  }
-
-  .chat-msg.my-msg .chat-msg-bubble {
-    background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
-    border-bottom-right-radius: 4px;
-  }
-
-  .chat-msg.other-msg .chat-msg-bubble {
-    background: rgba(255,255,255,0.08);
-    border-bottom-left-radius: 4px;
-  }
-
-  .chat-msg.system-msg .chat-msg-bubble {
-    background: rgba(243, 156, 18, 0.2);
-    border: 1px solid #f39c12;
-    font-style: italic;
-  }
-
-  .chat-msg-name {
-    font-weight: 700;
-    margin-bottom: 2px;
-    font-size: 0.85em;
-    cursor: pointer;
-    transition: color 0.2s;
-  }
-  
-  .chat-msg-name:hover {
-    text-decoration: underline;
-  }
-
-  .chat-msg-text {
-    font-size: 0.95em;
-  }
-
-  .chat-msg-meta {
-    font-size: 0.7em;
-    color: #888;
-    margin-top: 3px;
-  }
-
-  .chat-msg.my-msg .chat-msg-meta {
-    text-align: right;
-  }
-
-  .room-chat-messages {
-    display: flex;
-    flex-direction: column;
-    /* กล่องแชทสูงคงที่ เลื่อนดูในกล่อง — เดิมหน้าห้องรอยาวขึ้นเรื่อยๆ ตามจำนวนข้อความ (เข้า/ออกห้องก็นับ) */
-    height: min(56vh, 520px);
-    max-height: min(56vh, 520px);
-    overscroll-behavior: contain;
-  }
-  /* แจ้งเตือนระบบ (เข้า/ออกห้อง) ให้เล็ก ไม่กินที่เท่าข้อความคุยกัน */
-  .room-chat-messages .chat-msg.system-msg { margin: 2px 0; }
-  .room-chat-messages .chat-msg.system-msg .chat-msg-bubble { padding: 3px 10px; font-size: 0.82em; opacity: 0.85; }
-  .room-chat-messages .chat-msg.system-msg .chat-msg-meta { display: none; }
   
   /* Clickable Avatar */
   .clickable-avatar {
@@ -1563,8 +1389,6 @@
   #lobbyStatusText { margin-right:auto; font-weight:700; }
   .room-lobby-shell > .start-game-bar > button { min-height:44px; }
   .btn-copy-room { background:transparent !important; color:var(--lobby-text) !important; border:1px solid var(--lobby-line) !important; }
-  .room-main-panel { grid-template-columns:minmax(300px,1.1fr) minmax(0,.9fr); align-items:start; }
-  .room-chat-area.room-card-dark { min-height:280px; height:340px; }
   @media(max-width:768px) {
     .room-main-panel { grid-template-columns:1fr; gap:12px; }
     .room-lobby-shell > .start-game-bar { margin:0 14px; gap:8px; display:flex; flex-wrap:wrap; }
@@ -1578,6 +1402,89 @@
     .room-lobby-header { padding-bottom:8px; }
     .lobby-settings { margin:0 14px; }
   }
+
+  /* ห้องรอจบในจอเดียว: หัวห้องกับปุ่มอยู่กับที่ รายชื่อหรือตั้งค่าที่ยาวเลื่อนในกรอบของตัวเอง แชทลอยอยู่บนแถบล่าง */
+  body:has(.room-lobby-container) { height:100vh; height:100dvh; box-sizing:border-box; overflow-x:hidden; }
+  body:has(.room-lobby-container) > .container-fluid { display:flex; flex-direction:column; height:100%; padding-bottom:0 !important; }
+  body:has(.room-lobby-container) > .container-fluid > header { flex:none; }
+  .container-fluid > .row:has(.room-lobby-container),
+  .row:has(> * > .room-lobby-container) > *,
+  .room-lobby-container { flex:1; min-height:0; display:flex; flex-direction:column; }
+  .room-lobby-container { width:100%; box-sizing:border-box; margin:0 auto !important; padding:8px 20px 12px !important; overflow:visible; }
+  .room-lobby-shell { flex:1; min-height:440px; display:flex; flex-direction:column; }
+  .room-lobby-shell > * { flex:none; }
+  .room-lobby-header { padding:16px 26px !important; margin:0 !important; }
+  .room-lobby-shell > .start-game-bar { margin-top:0 !important; padding:12px 0 !important; min-height:0; }
+  .room-lobby-shell > .lobby-body { flex:1; min-height:0; display:flex; flex-direction:column; position:relative; z-index:1; }
+  .lobby-settings { flex:none; }
+  .room-main-panel { flex:1; min-height:0; display:flex; flex-direction:column; padding:0 22px 16px; }
+  .room-main-panel > .lobby-player-list { flex:1; min-height:0; display:flex; flex-direction:column; border-radius:20px; padding:12px 16px; }
+  .lobby-player-list > * { flex:none; }
+  #lobbyPlayers { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); column-gap:24px; align-content:start; }
+  .lobby-player-item { padding:4px 0; min-height:52px; box-sizing:border-box; min-width:0; }
+  .lobby-admin-controls { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; padding-top:10px; }
+  .lobby-admin-controls > .btn-admin-small { flex:1 1 28%; line-height:1.2; padding:6px 8px; width:auto; min-height:44px; margin:0 !important; }
+  .lobby-admin-controls > #dualTraitorQuickToggle { flex:1 1 100%; margin:0 !important; }
+  .lobby-settings[open] { flex:0 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+  .lobby-settings[open] > summary { position:sticky; top:0; z-index:2; background:#16161c; }
+  .lobby-settings .when-open { display:none; }
+  @media(min-width:769px) {
+    .lobby-body:has(.lobby-settings[open]) { flex-direction:row; }
+    .lobby-body > .lobby-settings[open] { flex:1; padding-bottom:16px; }
+    .room-meta { font-size:.88em; }
+    .lobby-admin-controls > .btn-admin-small { flex:0 1 240px; }
+    .chat-box { height:min(420px,calc(100dvh - 100px)) !important; }
+  }
+  @media(max-width:768px) {
+    body:has(.room-lobby-container) header.app-header { height:48px !important; padding:6px 12px !important; }
+    body:has(.room-lobby-container) .site-logo { height:28px; }
+    .room-lobby-container { padding:2px 8px 10px !important; }
+    .room-lobby-shell { border-radius:20px; min-height:400px; }
+    .room-lobby-header { padding:12px 14px 10px !important; }
+    .room-lobby-header::after, .room-kicker, .lobby-word { display:none; }
+    .room-lobby-hero { display:flex; flex-wrap:wrap; align-items:center; gap:6px; width:100%; }
+    .room-title { flex:1 1 0; min-width:0; text-align:left; font-size:1.15rem; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .room-meta { display:contents; }
+    .room-meta > span { order:2; padding:5px 9px; }
+    .btn-change-game { padding:6px 14px; }
+    #lobbyLockChip:not(.is-locked) { display:none; } /* จอเล็กบอกเฉพาะตอนล็อค */
+    #btnSlaveRules { white-space:nowrap; font-size:.82em; padding:4px !important; }
+    .lobby-line { order:1; flex:0 0 100%; height:0; }
+    .room-lobby-shell > .start-game-bar { margin:0 14px !important; padding:8px 0 !important; border-top:0 !important; }
+    .start-game-bar:has(#btnStartGameLobby:not(.is-hidden)) #lobbyStatusText { display:none; } /* หัวห้องอ่านจากปุ่มเริ่มได้แล้ว */
+    .room-main-panel { padding:0 8px 8px; }
+    .room-main-panel > .lobby-player-list { border-radius:16px; padding:8px 12px 10px; }
+    #lobbyPlayers { grid-template-columns:minmax(0,1fr); min-height:104px; }
+    #lobbyPlayers:has(.lobby-player-item:nth-child(5)):not(:has(.player-action-icons)) { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:12px; }
+    #lobbyPlayers:has(.lobby-player-item:nth-child(5)):not(:has(.player-action-icons)) .lobby-player-main { flex-wrap:wrap; }
+    #lobbyPlayers:has(.lobby-player-item:nth-child(5)):not(:has(.player-action-icons)) .lobby-player-name { flex:1 1 calc(100% - 44px); }
+    .lobby-settings { margin:0 14px 6px; }
+    .lobby-settings > summary { padding:9px 14px; border:1px solid var(--lobby-line); border-radius:12px; font-weight:700; }
+    /* เปิดตั้งค่า = ใช้ที่ของรายชื่อ ปุ่มเดิมพากลับไปดูผู้เล่น */
+    .lobby-body > .lobby-settings[open] { flex:1; }
+    .lobby-settings[open] .when-open { display:inline; }
+    .lobby-settings[open] .when-closed { display:none; }
+    .lobby-settings[open] + .room-main-panel { display:none; }
+  }
+
+  @media(max-width:768px) and (max-height:700px) {
+    body:has(.room-lobby-container) header.app-header { display:none !important; }
+    .room-lobby-container { padding:8px 8px 4px !important; }
+    #btnStartGameLobby { padding:8px !important; min-height:44px; }
+    #lobbyPlayers { min-height:98px; }
+  }
+
+  /* แชทลอย: ปุ่มอยู่บนแถบล่าง จึงไม่บังปุ่มหรือรายชื่อ · กล่องเป็นชุดเดียวกับบนโต๊ะ (chatPanel) */
+  .chat-toggle.lobby-chat-toggle { right:max(16px,env(safe-area-inset-right)); bottom:calc(14px + env(safe-area-inset-bottom)); min-width:48px; height:44px; padding:0 14px; border-radius:999px; background:#e2493b; font:700 1rem 'Bai Jamjuree','Kanit',sans-serif; letter-spacing:0; }
+  .chat-toggle.lobby-chat-toggle:focus-visible, .lobby-chat-peek:focus-visible { outline:2px solid #f3c969; outline-offset:2px; }
+  .lobby-chat-toggle .unread-dot { position:absolute; top:-2px; right:0; width:14px; height:14px; margin:0; background:#ffd166; border:2px solid #120f28; box-sizing:border-box; }
+  .chat-box { bottom:calc(84px + env(safe-area-inset-bottom)); height:min(450px,calc(100vh - 100px)); height:min(450px,calc(100dvh - 100px)); }
+  .chat-note { align-self:center; margin:0 0 8px; padding:3px 10px; border-radius:999px; background:rgba(255,255,255,.08); color:#c9ccda; font-size:.8rem; }
+  .lobby-chat-peek { position:fixed; right:max(16px,env(safe-area-inset-right)); bottom:calc(82px + env(safe-area-inset-bottom)); z-index:1040; max-width:min(300px,calc(100vw - 32px)); min-height:44px; padding:8px 14px; border:1px solid rgba(255,255,255,.16); border-radius:16px 16px 4px 16px; background:#2d3748; color:#fff; font:inherit; text-align:left; box-shadow:0 8px 22px rgba(0,0,0,.4); cursor:pointer; }
+  .lobby-chat-peek[hidden] { display:none; }
+  .lobby-chat-peek span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+  .lobby-chat-peek b { margin-right:6px; }
+  @media(max-width:359px) { .lobby-chat-toggle .word { display:none; } }
 </style>
 
 <%
@@ -1596,11 +1503,12 @@
         <div class="room-title">🎮 ห้อง: <span id="roomTitleText"><%= room.name %></span></div>
 
         <div class="room-meta">
-          <span>🆔 ID: <strong><%= room.roomId %></strong></span>
-          <span>👥 ผู้เล่น: <strong id="lobbyPlayerCount"><%= room.playerCount %></strong>/<span id="lobbyMaxPlayers"><%= room.maxPlayers %></span></span>
+          <i class="lobby-line" aria-hidden="true"></i>
+          <span>🆔 <span class="lobby-word">ID:</span> <strong><%= room.roomId %></strong></span>
+          <span>👥 <span class="lobby-word">ผู้เล่น:</span> <strong id="lobbyPlayerCount"><%= room.playerCount %></strong>/<span id="lobbyMaxPlayers"><%= room.maxPlayers %></span></span>
           <span id="roomGameModeBadge" data-game-mode="<%= room.gameMode %>"><%= room.gameModeLabel %></span>
           <button type="button" id="btnChangeGame" class="btn-change-game <%= room.isAdmin ? '' : 'is-hidden' %>">🔁 เปลี่ยนเกม</button>
-          <span>🚪 สถานะ: <strong id="lobbyRoomLock"><%= room.locked ? '🔒 ล็อค' : '🔓 เปิด' %></strong></span>
+          <span id="lobbyLockChip" class="<%= room.locked ? 'is-locked' : '' %>"><span class="lobby-word">🚪 สถานะ:</span> <strong id="lobbyRoomLock"><%= room.locked ? '🔒 ล็อค' : '🔓 เปิด' %></strong></span>
           <span id="dualTraitorBadge" class="<%= room.gameMode === 'insider' && room.dualTraitorMode ? '' : 'is-hidden' %>" style="background: linear-gradient(135deg, #e74c3c, #c0392b);">🔴🔴 2 คนแอบรู้คำ</span>
         </div>
 
@@ -1632,8 +1540,9 @@
         <button id="btnStartGameLobby" disabled class="<%= room.isAdmin ? '' : 'is-hidden' %>">เปิดเกม</button>
       </div>
 
+      <div class="lobby-body">
         <details class="lobby-settings" id="lobbySettings">
-          <summary>⚙️ ตั้งค่าเกม</summary>
+          <summary><span class="when-closed">⚙️ ตั้งค่าเกม</span><span class="when-open">👥 กลับไปดูผู้เล่น</span></summary>
           <div id="lobbySpotlight" class="lobby-spotlight" style="display:none;"></div>
           <div id="pokerRankPanel" class="is-hidden" hidden></div>
         </details>
@@ -1681,23 +1590,34 @@
       </div>
     </div>
 
-    <!-- Chat / status -->
-    <div class="room-card-dark room-chat-area">
-      <div style="margin-bottom: 8px; display:flex; justify-content:space-between; align-items:center;">
-        <div>💬 แชทในห้อง</div>
-        <div style="font-size:0.85em; color:#aaa;">คุณ: <span id="lobbySelfName" data-player-color="<%= playerInfo.color %>"><%= player.name %></span></div>
-      </div>
-      <div id="lobbyChatMessages" class="room-chat-messages"></div>
-      <div class="room-chat-input-row">
-        <textarea id="lobbyChatInput" rows="1" placeholder="พิมพ์ข้อความ..."></textarea>
-        <button id="btnSendLobbyChat" class="btn-send-chat">ส่ง</button>
-      </div>
-
     </div>
-
-    </div>
+      </div>
   </div>
 </div>
+
+<div id="chatBox" class="chat-box" aria-hidden="true" style="display:none;">
+  <div class="chat-header">
+    <div class="chat-title">💬 แชทในห้อง</div>
+    <button type="button" id="closeChat" class="chat-close" aria-label="ปิดแชท">✕</button>
+  </div>
+  <div id="replyPreview" class="chat-reply-preview-bar" style="display:none;">
+    <div class="reply-content">
+      <span class="reply-indicator">ตอบกลับ</span>
+      <span class="reply-player-name"></span>:
+      <span class="reply-message-content"></span>
+    </div>
+    <button type="button" class="reply-cancel-btn" aria-label="ยกเลิกการตอบกลับ">✕</button>
+  </div>
+  <div id="chatMessages" class="chat-messages" role="log" aria-live="polite"></div>
+  <div class="chat-input-wrap">
+    <textarea id="chatInput" rows="1" placeholder="พิมพ์ข้อความ..." aria-label="พิมพ์ข้อความ"></textarea>
+    <button type="button" id="sendChat" class="btn-chat-send" aria-label="ส่ง">ส่ง</button>
+  </div>
+</div>
+<button type="button" id="lobbyChatPeek" class="lobby-chat-peek" hidden><span></span></button>
+<button type="button" id="toggleChat" class="chat-toggle lobby-chat-toggle" aria-expanded="false" aria-controls="chatBox" aria-label="แชท">
+  💬 <span class="word">แชท</span><span id="chatUnreadDot" class="unread-dot" style="display:none;"></span>
+</button>
 <%- contentFor('footer') %>
 <%- include('partials/footerNav', { back: { label: 'รายชื่อห้อง', id: 'btnLeaveRoom', asButton: true } }) %>
 
@@ -1706,6 +1626,7 @@
 <script src="/js/pokerRankChart.js?v=20261007rules"></script>
 <script src="/js/coupGuide.js?v=3"></script>
 <script src="/static/js/gamePicker.js?v=1"></script>
+<script src="/js/chatPanel.js?v=4"></script>
 <script src="/js/codenamesLobby.js?v=4"></script>
 <script>
   // 🎒 สกิลติดตัวเศรษฐี (โหลดครั้งเดียว · วาดใหม่ทุกครั้งที่ห้องอัปเดต)
@@ -2488,7 +2409,7 @@
       if (settingsPanel && settingsPanel.dataset.mode !== resolvedMode) {
         settingsPanel.open = resolvedMode === 'codenames';
         settingsPanel.dataset.mode = resolvedMode;
-        settingsPanel.querySelector('summary').textContent = resolvedMode === 'codenames' ? 'เลือกทีม / ตั้งค่าเกม' : '⚙️ ตั้งค่าเกม';
+        settingsPanel.querySelector('.when-closed').textContent = resolvedMode === 'codenames' ? 'เลือกทีม / ตั้งค่าเกม' : '⚙️ ตั้งค่าเกม';
       }
 
       currentGameMode = resolvedMode;
@@ -3288,17 +3209,7 @@
       element.classList.toggle('is-hidden', !!hidden);
     }
 
-    function applyLobbySelfNameColor() {
-      const selfName = document.getElementById('lobbySelfName');
-      if (!selfName) {
-        return;
-      }
-
-      selfName.style.color = selfName.dataset.playerColor || '#fff';
-    }
-
     currentGameMode = normalizeLobbyGameMode(currentGameMode);
-    applyLobbySelfNameColor();
     updateLobbyModeUI({
       gameMode: currentGameMode,
       gameModeLabel: <%- safeJson(String(room.gameModeLabel ?? '')) %>,
@@ -3567,6 +3478,7 @@
       const adminId = payload.admin;
       $('#lobbyPlayerCount').text(payload.playerCount || payload.onlineCount || players.filter(p => p.online).length);
       $('#lobbyRoomLock').text(payload.locked ? '🔒 ล็อค' : '🔓 เปิด');
+      $('#lobbyLockChip').toggleClass('is-locked', !!payload.locked);
 
       const $list = $('#lobbyPlayers');
       $list.empty();
@@ -3883,105 +3795,30 @@
       audio.play().catch(e => { /* Browser may block autoplay */ });
     }
     
-    function appendChatMessage(data) {
-      const $area = $('#lobbyChatMessages');
-      const name = data.displayName || data.playerName;
-      const safeName = escapeHtml(name);
-      // เซิร์ฟเวอร์เก็บข้อความแบบแปลงแล้ว (&amp; &lt; …) — ถอดกลับก่อนแล้วแปลงครั้งเดียวตอนแสดง
-      const safeMsg = escapeHtml(window.decodeChatText(data.message));
-      const timestamp = escapeHtml(data.timestamp);
-      const playerColor = data.color || '#fff';
-      const safeColor = escapeHtml(playerColor);
-      const avatar = data.avatar || '👤';
-      const targetPlayerId = escapeHtml(data.playerId);
-      
-      // Determine message type
-      let msgClass = 'other-msg';
-      if (data.playerName === 'System' && !data.playerId) {
-        msgClass = 'system-msg';
-      } else if (data.playerId ? data.playerId === playerId : data.playerName === myPlayerName) {
-        msgClass = 'my-msg';
-      }
-      
-      let $msg;
-      if (msgClass === 'system-msg') {
-        // System message - centered
-        $msg = $(`
-          <div class="chat-msg ${msgClass}">
-            <div class="chat-msg-bubble">
-              <div class="chat-msg-text">🔔 ${safeMsg}</div>
-            </div>
-            <div class="chat-msg-meta">${timestamp}</div>
-          </div>
-        `);
-      } else {
-        // Player message - with avatar
-        $msg = $(`
-          <div class="chat-msg ${msgClass}">
-            <div class="chat-avatar clickable-avatar" data-player-id="${targetPlayerId}" title="ดูโปรไฟล์ ${safeName}">${window.renderPlayerAvatar({ playerId: data.playerId, avatar: avatar, avatarFrame: data.avatarFrame, avatarImage: data.avatarImage, color: playerColor, playerName: name }, { size: 34 })}</div>
-            <div class="chat-content">
-              <div class="chat-msg-bubble" style="border: 1px solid ${safeColor};">
-                <div class="chat-msg-name clickable-avatar" data-player-id="${targetPlayerId}" style="color:${safeColor};">${safeName}</div>
-                <div class="chat-msg-text">${safeMsg}</div>
-              </div>
-              <div class="chat-msg-meta">${timestamp}</div>
-            </div>
-          </div>
-        `);
-      }
-      
-      $area.append($msg);
-      trimLobbyChat($area[0]);
-      $area[0].scrollTop = $area[0].scrollHeight;
-    }
-
-    // แชทยาวๆ เคยสะสมใน DOM ไม่จำกัด (วัดได้ 1,000 ข้อความ = 9,000 element, scroll 90,000px)
-    // server เก็บย้อนหลังแค่ 100 ข้อความ เก็บบนจอ 200 จึงเกินพอ — ตรงกับ chatPanel.js ของกระดาน
-    const MAX_LOBBY_CHAT = 200;
-    function trimLobbyChat(area) {
-      if (!area || area.children.length <= MAX_LOBBY_CHAT) return;
-      const before = area.scrollHeight;
-      while (area.children.length > MAX_LOBBY_CHAT) {
-        area.removeChild(area.firstElementChild);
-      }
-      // ตัดจากด้านบนทำให้ความสูงหาย ถ้ามีคนกำลังอ่านย้อนอยู่ต้องเลื่อนชดเชยไม่ให้ข้อความกระโดด
-      const shrank = before - area.scrollHeight;
-      if (shrank > 0) area.scrollTop = Math.max(0, area.scrollTop - shrank);
-    }
-
-    const chatSent = window.watchChatRefusal(socket);
-    $('#btnSendLobbyChat').on('click', function () {
-      const $input = $('#lobbyChatInput');
-      const msg = $input.val().trim();
-      if (!msg || chatSent.offline($input[0])) return;
-      socket.emit('sendMessage', {
-        message: msg,
-        playerName: <%- safeJson(String(player.name ?? '')) %>
-      });
-      chatSent($input[0], msg);
-      $input.val('');
-    });
-
-    $('#lobbyChatInput').on('keydown', function (e) {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        $('#btnSendLobbyChat').click();
-      }
-    });
-
-    socket.on('newMessage', function (data) {
-      appendChatMessage(data);
-      // Play notification sound if message is not from me
-      if ((!data.playerId || data.playerId !== playerId) && data.playerName !== myPlayerName) {
+    // แชทลอย ชุดเดียวกับบนโต๊ะ · ปิดอยู่แล้วมีคนพิมพ์ = ข้อความโผล่เหนือปุ่มครู่หนึ่ง
+    const chatPeek = document.getElementById('lobbyChatPeek');
+    let peekTimer = null;
+    const lobbyChat = window.initChatPanel({
+      socket, playerId, playerName: myPlayerName, systemNotes: true,
+      onIncoming: function(data, isMyMessage) {
+        if (isMyMessage) return;
         soundNotify('popup');
+        if ((data.playerName === 'System' && !data.playerId) || $('#chatBox').is(':visible')) return;
+        const name = document.createElement('b');
+        name.textContent = data.displayName || data.playerName;
+        chatPeek.firstElementChild.replaceChildren(name, window.decodeChatText(data.message));
+        chatPeek.hidden = false;
+        clearTimeout(peekTimer);
+        peekTimer = setTimeout(function() { chatPeek.hidden = true; }, 6000);
       }
     });
+    chatPeek.addEventListener('click', function() { $('#toggleChat').trigger('click'); });
+    $('#toggleChat').on('click', function() { chatPeek.hidden = true; });
 
     socket.on('chatHistory', function (entries) {
-      const $area = $('#lobbyChatMessages');
-      $area.empty();
+      $('#chatMessages').empty();
       (entries || []).forEach(function (entry) {
-        appendChatMessage(entry);
+        lobbyChat.appendMessage(entry, { silent: true });
       });
     });
     socket.emit('requestChatHistory', { roomId: roomId });
@@ -3997,7 +3834,7 @@
         confirmButtonColor: '#e74c3c'
       });
       // Also show in chat
-      appendChatMessage({
+      lobbyChat.appendMessage({
         playerName: 'System',
         message: '📢 ' + data.message,
         timestamp: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
@@ -5113,10 +4950,10 @@
 <style>
   .floating-help-btn {
     position: fixed;
-    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px)); /* บนแถบล่าง ไม่บังเนื้อหา */
     left: 20px;
-    width: 48px;
-    height: 48px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
     border: none;
@@ -5143,10 +4980,7 @@
   
   @media (max-width: 768px) {
     .floating-help-btn {
-      bottom: calc(74px + env(safe-area-inset-bottom, 0px));
       left: 15px;
-      width: 44px;
-      height: 44px;
       font-size: 22px;
     }
   }

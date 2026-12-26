@@ -250,34 +250,6 @@ body {
         min-height: 220px !important;
     }
     
-    /* roomLobby chat area - ใช้ class ที่ถูกต้อง */
-    .room-chat-area {
-        height: auto !important;
-        max-height: none !important;
-        min-height: 300px !important;
-        display: flex !important;
-        flex-direction: column !important;
-    }
-    
-    /* แชทห้องรอสูงคงที่ตามความสูงจอ (เดิม 180px เล็กไป) — เลื่อนดูในกล่อง ไม่ยืดหน้า */
-    .room-chat-messages {
-        height: min(46vh, 380px) !important;
-        max-height: min(46vh, 380px) !important;
-        min-height: 200px !important;
-        overflow-y: auto !important;
-        flex-shrink: 0 !important;
-    }
-    
-    .room-card-dark.room-chat-area {
-        height: auto !important;
-        max-height: none !important;
-    }
-    
-    #lobbyChatMessages {
-        height: min(46vh, 380px) !important;
-        max-height: min(46vh, 380px) !important;
-    }
-    
     /* ปุ่มเริ่มเกม - ต้องแสดงเสมอ */
     .start-game-bar {
         flex-shrink: 0 !important;

@@ -42,12 +42,23 @@ function bootServer(port) {
 function ack(s, e, p) { return new Promise(r => { const t = setTimeout(() => r({ __timeout: true }), 15000); s.emit(e, p, x => { clearTimeout(t); r(x); }); }); }
 function conn(base) { return new Promise(r => { const s = io(base, { transports: ['websocket'], forceNew: true }); s.once('connect', () => r(s)); }); }
 
-async function spam(socket, count, tag) {
-    for (let i = 0; i < count; i++) {
-        socket.emit('sendMessage', { message: `${tag} บรรทัดที่ ${i}`, playerName: 'tester' });
-        if (i % 100 === 0) await delay(120);
-    }
-    await delay(2500);
+/** จำทุกสายที่หน้าเว็บเปิด (โต๊ะเกมใช้สายของตัวเอง ไม่ใช่ appSocket) */
+const rememberSockets = page => page.addInitScript(() => {
+    let connect;
+    window.__sockets = [];
+    Object.defineProperty(window, 'io', { configurable: true, get: () => connect, set(next) {
+        connect = connect ? next : Object.assign((...args) => { const socket = next(...args); window.__sockets.push(socket); return socket; }, next);
+    } });
+});
+
+/** ข้อความเข้าหน้านี้ทีละมากๆ (เซิร์ฟเวอร์จำกัดคนละ 20 ข้อความต่อ 10 วิ จึงป้อนที่ตัวรับของหน้าโดยตรง) */
+async function spam(page, count, tag) {
+    await page.evaluate(({ count, tag }) => {
+        const listeners = window.__sockets.flatMap(socket => socket.listeners('newMessage'));
+        if (!listeners.length) throw new Error('หน้านี้ไม่ได้รับข้อความแชท');
+        for (let i = 0; i < count; i++) listeners.forEach(listener => listener({ messageId: tag + i, playerId: 'someone', playerName: 'tester', message: `${tag} บรรทัดที่ ${i}`, timestamp: '12:00' }));
+    }, { count, tag });
+    await delay(300);
 }
 
 (async () => {
@@ -81,14 +92,15 @@ async function spam(socket, count, tag) {
 
         // ---------- 1. หน้ารอห้อง ----------
         const lobby = await browser.newPage();
+        await rememberSockets(lobby);
         lobby.on('pageerror', e => errors.push('lobby: ' + e.message));
         await lobby.goto(`${base}/room/${roomId}?playerId=${players[0].id}`, { waitUntil: 'networkidle' });
         await delay(1200);
 
-        await spam(players[1].socket, MESSAGES, 'ห้องรอ');
+        await spam(lobby, MESSAGES, 'ห้องรอ');
 
         const lobbyState = await lobby.evaluate(() => {
-            const area = document.querySelector('#lobbyChatMessages');
+            const area = document.querySelector('#chatMessages');
             return {
                 bubbles: area.children.length,
                 nodes: area.querySelectorAll('*').length,
@@ -108,6 +120,7 @@ async function spam(socket, count, tag) {
         await delay(4500);
 
         const board = await browser.newPage();
+        await rememberSockets(board);
         board.on('pageerror', e => errors.push('board: ' + e.message));
         await board.goto(`${base}/game/${roomId}?playerId=${players[0].id}`, { waitUntil: 'networkidle' });
         await delay(1200);
@@ -116,7 +129,7 @@ async function spam(socket, count, tag) {
         });
         await delay(300);
 
-        await spam(players[1].socket, MESSAGES, 'ในเกม');
+        await spam(board, MESSAGES, 'ในเกม');
 
         const boardState = await board.evaluate(() => {
             const area = document.querySelector('#chatMessages');
@@ -146,7 +159,7 @@ async function spam(socket, count, tag) {
             const row = el && el.closest('.chat-message-wrapper');
             return row ? row.textContent.trim().slice(0, 30) : null;
         });
-        await spam(players[1].socket, 60, 'เพิ่มระหว่างอ่าน');
+        await spam(board, 60, 'เพิ่มระหว่างอ่าน');
         const stillBounded = await board.evaluate(() =>
             document.querySelector('#chatMessages').children.length);
         assert(stillBounded <= MAX_ALLOWED, `ตัดไม่ทำงานตอนคนเลื่อนอ่านย้อน: ${stillBounded}`);

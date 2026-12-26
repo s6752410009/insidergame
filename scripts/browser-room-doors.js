@@ -75,6 +75,7 @@ const same = (actual, expected, label) => { assert.deepEqual(actual, expected, l
             await lobby.waitForSelector('.swal2-textarea', { state: 'visible' });
             same(await lobby.inputValue('.swal2-textarea'), 'หมาบ้านเรา, ครูสมศรี', 'หัวห้องแก้คำเดิมต่อได้');
             await lobby.click('.swal2-cancel');
+            await lobby.click('#lobbySettings > summary'); // จอเล็ก: ตั้งค่าใช้ที่เดียวกับรายชื่อ ปิดแล้วเห็นคนในห้อง
 
             // ---------- เข้าห้องล็อค ----------
             const list = await guest.tab('/rooms');
@@ -207,16 +208,17 @@ const same = (actual, expected, label) => { assert.deepEqual(actual, expected, l
             same(await next.locator('.lobby-player-item.is-kicked').count(), 0, 'บอทไม่ไปอยู่ในรายชื่อคนที่เตะไว้');
 
             // ---------- แชทถี่ไป: บอกเหตุผล และข้อความไม่หาย ----------
+            await next.click('#toggleChat');
             const lines = await next.evaluate(() => {
-                const input = document.getElementById('lobbyChatInput'), send = document.getElementById('btnSendLobbyChat');
+                const input = document.getElementById('chatInput'), send = document.getElementById('sendChat');
                 for (let line = 1; line <= 21; line++) { input.value = 'ประโยคที่ ' + line; send.click(); }
                 return input.value;
             });
             same(lines, '', 'ส่งแล้วช่องว่าง');
             await next.locator('.chat-refusal', { hasText: 'เร็วเกินไป' }).waitFor();
-            same(await next.inputValue('#lobbyChatInput'), 'ประโยคที่ 21', 'ข้อความที่ไม่ผ่านกลับมาอยู่ในช่อง');
-            await next.locator('#lobbyChatInput').scrollIntoViewIfNeeded();
+            same(await next.inputValue('#chatInput'), 'ประโยคที่ 21', 'ข้อความที่ไม่ผ่านกลับมาอยู่ในช่อง');
             await next.shot('chat-too-fast');
+            await next.click('#closeChat');
 
             // ---------- คนที่หลุดอยู่: เอาออกแล้วยังกลับเข้ามาเองได้ ----------
             await first.close();

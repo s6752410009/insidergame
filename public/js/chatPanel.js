@@ -8,6 +8,8 @@
  *   onIncoming  — optional callback(data, isMyMessage) e.g. to play a sound
  *   onCommand   — optional callback(text); return true to swallow the input
  *                 instead of sending it (used for slash commands like /m)
+ *   systemNotes — true = room notices (joined, left) are small centred lines that
+ *                 do not count as unread
  */
 (function attachChatPanel(global) {
     function initChatPanel(options) {
@@ -129,6 +131,12 @@
         function appendMessage(data, settings) {
             const renderSettings = settings || {};
             const $msgArea = $('#chatMessages');
+            if (opts.systemNotes && data.playerName === 'System' && !data.playerId) {
+                $msgArea.append($('<div class="chat-note"></div>').text(global.decodeChatText(data.message)));
+                trimOldMessages($msgArea[0]);
+                $msgArea[0].scrollTop = $msgArea[0].scrollHeight;
+                return;
+            }
             const isMyMessage = (data.playerId && data.playerId === playerId)
                 || (!data.playerId && data.playerName === playerName);
 

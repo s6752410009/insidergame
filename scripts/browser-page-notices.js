@@ -94,22 +94,23 @@ const GOOGLE = `window.google = { accounts: { id: { initialize() { window.google
         await host.context().setOffline(true);
         await host.waitForFunction(text => [...document.querySelectorAll('#connectionStatus')].some(item => item.getClientRects().length && item.textContent.includes(text)), OFFLINE, { timeout: 3000 })
             .catch(() => { throw new Error(`${at}: เน็ตหลุดแล้วไม่บอกอะไร`); });
-        await host.locator('#lobbyChatInput').scrollIntoViewIfNeeded();
-        await host.fill('#lobbyChatInput', 'รอแป๊บนะ');
-        await host.press('#lobbyChatInput', 'Enter');
-        await saysAbove(host, '#lobbyChatInput', OFFLINE, at);
-        same(await host.inputValue('#lobbyChatInput'), 'รอแป๊บนะ', `${at}: ข้อความยังอยู่ในช่อง`);
+        await host.click('#toggleChat');
+        await host.fill('#chatInput', 'รอแป๊บนะ');
+        await host.press('#chatInput', 'Enter');
+        await saysAbove(host, '#chatInput', OFFLINE, at);
+        same(await host.inputValue('#chatInput'), 'รอแป๊บนะ', `${at}: ข้อความยังอยู่ในช่อง`);
         await host.shot('lobby-offline');
         await host.context().setOffline(false);
         await host.waitForFunction(() => !document.querySelector('#connectionStatus').getClientRects().length);
-        await host.press('#lobbyChatInput', 'Enter');
-        await guest.waitForFunction(() => document.querySelector('#lobbyChatMessages').textContent.includes('รอแป๊บนะ'));
-        same(await host.inputValue('#lobbyChatInput'), '', `${at}: กลับมาแล้วส่งได้`);
+        await host.press('#chatInput', 'Enter');
+        await guest.waitForFunction(() => document.querySelector('#chatMessages').textContent.includes('รอแป๊บนะ'));
+        same(await host.inputValue('#chatInput'), '', `${at}: กลับมาแล้วส่งได้`);
 
         // ส่งถี่ไป: เหตุผลอยู่ตรงที่กำลังพิมพ์
-        for (let i = 0; i < 22; i++) { await host.fill('#lobbyChatInput', 'ข้อความ ' + i); await host.press('#lobbyChatInput', 'Enter'); }
-        await saysAbove(host, '#lobbyChatInput', 'เร็ว', at + ' ส่งถี่');
+        for (let i = 0; i < 22; i++) { await host.fill('#chatInput', 'ข้อความ ' + i); await host.press('#chatInput', 'Enter'); }
+        await saysAbove(host, '#chatInput', 'เร็ว', at + ' ส่งถี่');
         await host.shot('lobby-refused');
+        await host.click('#closeChat');
 
         // กล่องถาม และแถวของคนที่เตะไป
         await host.click(`.kick-btn[data-player-id="${guest.playerId}"]`);
