@@ -1,6 +1,6 @@
 /**
  * โหลดข้อมูลตอนเปิดเซิร์ฟเวอร์: ได้ค่าครบเหมือนที่เก็บไว้ และไม่ช้าเมื่อฐานข้อมูลอยู่ไกล
- * (ของจริงสายส่งได้ราว 0.9 MB ต่อวินาที สถิติ 13.8 MB จึงเคยใช้ 15 วินาที)
+ * (วัดจากของจริง 26 ธ.ค. 2026: สายหนึ่งส่งได้ราว 0.9 MB ต่อวินาที รวมกันราว 7 MB และไม่รับการบีบอัด สถิติ 13 MB สายเดียวจึงใช้ 15 วินาที)
  *
  * รัน: DATA_TEST_MONGO_URL=mongodb://127.0.0.1:<port> node scripts/smoke-data-load.js
  */
@@ -35,13 +35,13 @@ function realisticStats(count) {
         const stats = realisticStats(3600);
         await database.rows('playerstats').insertMany(stats, { ordered: false });
         await proxy.up();
-        proxy.far({ rate: 0.9e6, lag: 20 });
+        proxy.far({ each: 0.9e6, rate: 7e6, lag: 8 });
         const started = performance.now();
-        const server = await kit.startServer({ mongoUrl: proxy.url(database.name, { asInProduction: true }) });
+        const server = await kit.startServer({ mongoUrl: proxy.url(database.name) });
         await server.ready(40000);
         const took = performance.now() - started;
         console.log(`  เปิดเว็บใน ${(took / 1000).toFixed(1)} วินาที`);
-        check.ok(took < 8000, `สถิติ 3,600 คนผ่านสาย 0.9 MB/วินาที ต้องเปิดได้ใน 8 วินาที (ใช้ ${(took / 1000).toFixed(1)})`);
+        check.ok(took < 6000, `สถิติ 3,600 คนผ่านสายที่ส่งได้สายละ 0.9 MB/วินาที ต้องเปิดได้ใน 6 วินาที (ใช้ ${(took / 1000).toFixed(1)})`);
 
         // ค่าที่อ่านมาต้องเหมือนที่เก็บไว้ทุกช่องที่เว็บใช้
         const loaded = await server.run((use, id) => {
@@ -65,6 +65,21 @@ function realisticStats(count) {
         const extra = await server.run((use, id) => Object.keys(use('managers/statsManager').getAllStats().find(row => row.playerId === id)).filter(key => /^_|createdAt|updatedAt/.test(key)), pid(1));
         check.equal(extra, [], 'ไม่มีช่องที่ไม่ใช้ติดมาในหน่วยความจำ');
         await server.stop();
+
+        // สายหนึ่งขาดหลังอ่านไปได้บางส่วน: เริ่มใหม่จนครบ ไม่ใช่เปิดด้วยของครึ่งเดียว
+        proxy.far();
+        await database.rows('playerstats').insertOne({ ...stats[0], _id: 'รหัสแบบข้อความ', playerId: pid(9000) });
+        const pieces = proxy.seen('find', 'playerstats');
+        const cut = proxy.cutAfter('find', 'playerstats', 3);
+        const again = await kit.startServer({ mongoUrl: proxy.url(database.name) });
+        await again.ready();
+        check.equal(cut.hits, 1, 'สายขาดระหว่างอ่านสถิติจริง');
+        const wasted = proxy.seen('find', 'playerstats') - 2 * pieces;
+        check.ok(pieces > 30 && wasted < 25, `รอบที่สายขาดเลิกอ่านก้อนที่เหลือทันที (หนึ่งรอบมี ${pieces} ก้อน อ่านเกินมา ${wasted})`);
+        const ids = await again.run(use => use('managers/statsManager').getAllStats().map(row => row.playerId));
+        const stored = (await database.rows('playerstats').find({}, { projection: { playerId: 1 } }).sort({ _id: 1 }).toArray()).map(row => row.playerId);
+        check.equal(ids, stored, 'สถิติครบทุกแถว ไม่ซ้ำ เรียงตามที่เก็บ แม้รหัสแถวเป็นคนละชนิด');
+        await again.stop();
     } finally {
         await kit.stopAll();
         await proxy.down();

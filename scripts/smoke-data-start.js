@@ -37,11 +37,11 @@ const cases = {
         await server.stop();
     },
 
-    // สายหลุดระหว่างอ่านชุดถัดไปของแต่ละรายการ
+    // สายหลุดระหว่างอ่านแต่ละรายการ
     async cutMidway({ proxy, database }) {
         await proxy.up();
         const cuts = ['players', 'bannedplayers', 'playerstats', 'roomsnapshots', 'wallets', 'solostats', 'setthigolds']
-            .map(collection => [collection, proxy.cutOn('getMore', collection)]);
+            .map(collection => [collection, proxy.cutOn('find', collection)]);
         cuts.push(['seasonarchives', proxy.cutOn('find', 'seasonarchives')]);
         const server = await kit.startServer({ mongoUrl: proxy.url(database.name) });
         await server.ready();

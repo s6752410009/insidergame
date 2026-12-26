@@ -73,13 +73,15 @@ function freePort() {
  *   refuse('find', 'x')         ตัดทุกครั้งจนกว่าจะสั่ง clear()
  *   seen('update', 'players')   จำนวนครั้งที่เห็นคำสั่งนั้น
  *   written()                   คำสั่งเขียนทั้งหมดที่ผ่านไป เช่น ['update players'] (ไม่นับแถวบอกว่าใครเป็นเซิร์ฟเวอร์หลัก)
- *   far({ rate, lag })          ฐานข้อมูลอยู่ไกล: ไบต์ต่อวินาที + มิลลิวินาทีต่อเที่ยว
+ *   cutAfter('find', 'x', 3)    ปล่อยสามครั้งแรก แล้วตัดสายครั้งที่สี่
+ *   far({ rate, each, lag })    ฐานข้อมูลอยู่ไกล: ไบต์ต่อวินาทีรวมทุกสาย / ต่อหนึ่งสาย + มิลลิวินาทีต่อเที่ยว
  */
 function createMongoProxy(target) {
     const sockets = new Set();
     const cuts = [];
     const counts = new Map();
     let rate = 0;
+    let each = 0;
     let lag = 0;
     let mute = false;
     let server = null;
@@ -96,6 +98,7 @@ function createMongoProxy(target) {
 
     function onClient(client) {
         const upstream = net.connect(Number(target.port) || 27017, target.hostname);
+        let laneFreeAt = 0;
         const drop = () => { client.destroy(); upstream.destroy(); };
         [client, upstream].forEach(socket => {
             sockets.add(socket);
@@ -109,7 +112,7 @@ function createMongoProxy(target) {
             if (found) {
                 const key = `${found.command} ${found.collection}`;
                 counts.set(key, (counts.get(key) || 0) + 1);
-                const cut = cuts.find(rule => rule.key === key && rule.left > 0);
+                const cut = cuts.find(rule => rule.key === key && rule.left > 0 && --rule.skip < 0);
                 if (cut) {
                     cut.left -= 1;
                     cut.hits += 1;
@@ -125,13 +128,15 @@ function createMongoProxy(target) {
         });
         upstream.on('data', chunk => {
             if (mute) return;
-            if (!rate && !lag) { client.write(chunk); return; }
-            // ทุกสายใช้ท่อเดียวกัน: ก้อนนี้ส่งได้เมื่อก้อนก่อนหน้าส่งหมดแล้ว
+            if (!rate && !each && !lag) { client.write(chunk); return; }
+            // ก้อนนี้ส่งได้เมื่อก้อนก่อนหน้าส่งหมดแล้ว ทั้งของท่อรวมและของสายนี้เอง
             const now = performance.now();
             pipeFreeAt = Math.max(pipeFreeAt, now) + (rate ? chunk.length / rate * 1000 : 0);
+            laneFreeAt = Math.max(laneFreeAt, now) + (each ? chunk.length / each * 1000 : 0);
+            const wait = Math.max(pipeFreeAt, laneFreeAt) - now;
             upstream.pause();
-            setTimeout(() => upstream.resume(), pipeFreeAt - now);
-            setTimeout(() => { if (!client.destroyed) client.write(chunk); }, pipeFreeAt - now + lag);
+            setTimeout(() => upstream.resume(), wait);
+            setTimeout(() => { if (!client.destroyed) client.write(chunk); }, wait + lag);
         });
     }
 
@@ -152,7 +157,7 @@ function createMongoProxy(target) {
     }
 
     const cutOn = (command, collection, times = 1, wait = 0, deaf = false) => {
-        const rule = { key: `${command} ${collection}`, left: times, hits: 0, wait, deaf };
+        const rule = { key: `${command} ${collection}`, left: times, hits: 0, skip: 0, wait, deaf };
         cuts.push(rule);
         return rule;
     };
@@ -160,6 +165,7 @@ function createMongoProxy(target) {
         up,
         down,
         cutOn,
+        cutAfter: (command, collection, skip) => Object.assign(cutOn(command, collection), { skip }),
         refuse: (command, collection) => cutOn(command, collection, Infinity),
         slowOn: (command, collection, ms) => cutOn(command, collection, 1, ms),
         loseAnswer: (command, collection) => cutOn(command, collection, 1, 0, true),
@@ -171,10 +177,10 @@ function createMongoProxy(target) {
         clear: () => { cuts.length = 0; },
         seen: (command, collection) => counts.get(`${command} ${collection}`) || 0,
         written: () => Array.from(counts.keys()).filter(key => /^(update|insert|delete|findAndModify) /.test(key) && !key.endsWith(' serverleases')),
-        far: (options = {}) => { rate = options.rate || 0; lag = options.lag || 0; },
+        far: (options = {}) => { rate = options.rate || 0; each = options.each || 0; lag = options.lag || 0; },
         async reserve() { if (!port) { await up(); await down(); } return port; },
-        // ไม่บีบอัด: ตัวกลางต้องอ่านชื่อคำสั่งได้ · asInProduction = ให้แอปเลือกเองเหมือนของจริง (นับคำสั่ง/ตัดสายไม่ได้)
-        url: (database, { asInProduction = false } = {}) => `mongodb://127.0.0.1:${port}/${database}?directConnection=true${asInProduction ? '' : '&compressors=none'}`
+        // ไม่บีบอัด: ตัวกลางต้องอ่านชื่อคำสั่งได้ และฐานข้อมูลจริงก็ไม่รับการบีบอัด
+        url: database => `mongodb://127.0.0.1:${port}/${database}?directConnection=true&compressors=none`
     };
 }
 
