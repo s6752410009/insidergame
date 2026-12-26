@@ -160,8 +160,23 @@ const cases = {
         seats.forEach(seat => seat.socket.close());
     },
 
+    // การซ้อมอ่านซ่อมโหมดของห้องหนึ่ง จึงมีของรอบันทึกทั้งที่ยังไม่ใช่ตัวหลัก: ต้องไม่ไปทับของที่ตัวเก่าเซฟทีหลัง
+    async rehearsal({ start, database }) {
+        const { server: old } = await start('old');
+        await old.ready();
+        await database.rows('roomsnapshots').updateOne({ roomId: 'T1002' }, { $set: { 'payload.name': 'คืนล่าหมาป่า', 'payload.settings.gameMode': 'insider' } });
+        const { server: next, proxy } = await start('next');
+        await next.standby();
+        await delay(600);
+        await old.run(use => { use('managers/roomManager').getRoom('T1001').gameState.turnNumber = 7; });
+        proxy.slowOn('find', 'players', 6500); // อ่านรอบจริงช้า ของที่ค้างจากการซ้อมมีเวลาออกไปก่อน
+        await Promise.all([old.stop(), next.ready(15000)]);
+        const { payload } = await database.rows('roomsnapshots').findOne({ roomId: 'T1001' });
+        check.equal([payload.gameState.turnNumber, await next.run(use => use('managers/roomManager').getRoom('T1001').gameState.turnNumber)], [7, 7], 'ตาล่าสุดบนตัวเก่าอยู่ครบ');
+    },
+
     // ยกเลิก deploy กลางทาง: ตัวใหม่ถูกปิดตอนรอ ตัวเก่าทำงานต่อเหมือนไม่มีอะไรเกิดขึ้น แล้ว deploy ใหม่ได้
-    async cancelled({ start }) {
+    async cancelled({ start, database }) {
         const { server: old } = await start('old');
         await old.ready();
         const { server: next, proxy } = await start('next');
@@ -178,8 +193,12 @@ const cases = {
         // ไม่มีใครปิดตัวเก่าสักที: ตัวสำรองบอกว่าไม่พร้อม ผู้เล่นจะได้ไปหาตัวหลักทุกคน แต่ยังรอรับช่วงอยู่
         await until(async () => await again.ping() === 503, 4000, 'เป็นตัวสำรองนานเกินไป /ping ต้องบอกว่าไม่พร้อม');
         check.equal([await again.phase(), /รอมานานแล้ว.*old/.test(again.logs())], ['standby', true], 'บันทึกบอกว่าตัวไหนถือหน้าที่อยู่');
+        // ลบไปหมดระหว่างที่รอ: ของที่อ่านไว้ตอนซ้อมต้องไม่กลับมา
+        await Promise.all(['setthigolds', 'solostats'].map(name => database.rows(name).deleteMany({})));
         await Promise.all([old.stop(), again.ready(12000)]);
         check.equal(await again.run((use, id) => use('managers/walletManager').publicWallet(id).balance, pid(1)), 2051, 'รอบใหม่รับช่วงต่อได้ครบ');
+        await delay(500);
+        check.equal(await Promise.all(['setthigolds', 'solostats'].map(name => database.rows(name).countDocuments())), [0, 0], 'ของที่ถูกลบไม่กลับมา');
     }
 };
 

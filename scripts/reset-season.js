@@ -23,7 +23,7 @@ const confirmed = process.argv.includes('--confirm');
 
 async function main() {
     if (process.env.MONGO_URL) {
-        serverLease.begin({ build: 'reset-season' }); // dry run = เขียนฐานข้อมูลไม่ได้เลย
+        serverLease.begin({ build: 'reset-season', script: true }); // dry run = เขียนฐานข้อมูลไม่ได้เลย
         if (!(await connectDB())) throw new Error('ต่อฐานข้อมูลไม่ได้');
         if (confirmed && !(await within(serverLease.waitForTurn(), 15000))) {
             throw new Error('เซิร์ฟเวอร์เปิดอยู่ — กดปิด season ในหน้าแอดมินแทน หรือปิดเซิร์ฟเวอร์ก่อน');

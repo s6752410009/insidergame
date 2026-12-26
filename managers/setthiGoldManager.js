@@ -28,6 +28,7 @@ const AWARDED_LIMIT = 80;
 const rows = new Map();
 let saveTimer = null;
 let useDatabase = false;
+let fromFile = true; // ในหน่วยความจำยังเป็นของจากไฟล์ · false = อ่านจากฐานข้อมูลแล้ว ห้ามเอากลับไปเติมให้ฐานข้อมูล
 let Model = null;
 let persistBlocked = false;
 let ready = false;
@@ -161,11 +162,12 @@ async function initSetthiGoldManager() {
         const docs = await readAll(Model);
         useDatabase = true;
         goldSaves.reset();
-        if (docs.length === 0 && rows.size > 0) {
+        if (docs.length === 0 && fromFile && rows.size > 0) {
             rows.forEach((row, id) => markDirty(id));
             await persistNow();
             console.log(`✅ SetthiGold migrated ${rows.size} row(s) to MongoDB`);
         } else {
+            fromFile = false;
             rows.clear();
             docs.forEach(doc => { if (validId(doc.playerId)) rows.set(doc.playerId, normalizeRow(doc.playerId, doc)); });
             console.log(`✅ SetthiGold using MongoDB (${rows.size} row(s))`);

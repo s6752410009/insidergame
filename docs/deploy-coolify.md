@@ -4,6 +4,8 @@ Coolify: http://212.85.24.89:8000 · repo: `s6752410009/insidergame` (branch `ma
 
 > ⚠️ รันได้ **1 container เท่านั้น** — ห้องเกมอยู่ในหน่วยความจำ ห้ามตั้ง replicas > 1 / ห้ามเปิด Render กับ Coolify ให้คนเล่นพร้อมกันนานๆ (สองเครื่องเขียน Mongo ก้อนเดียวกัน)
 
+ตอน deploy ตัวเก่ากับตัวใหม่เปิดซ้อนกันครู่หนึ่งได้ ระบบสลับหน้าที่ให้เอง → [เปิดเว็บ สลับเครื่อง และการบันทึกข้อมูล](start-stop-and-saving.md)
+
 ## 1. สร้างแอปใน Coolify
 1. **Projects → + New → Production → + New Resource → Private Repository (with GitHub App)**
    - ยังไม่เคยต่อ GitHub: ทำ **Sources → + Add → GitHub App** ก่อน แล้วให้สิทธิ์เฉพาะ repo `insidergame`

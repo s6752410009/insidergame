@@ -14,6 +14,9 @@ Run the app with your MongoDB connection string:
 MONGO_URL="your-mongo-url" npm start
 ```
 
+Use a database of your own. A server without `NODE_ENV=production` refuses to run on the database of the live site
+(see [docs/start-stop-and-saving.md](docs/start-stop-and-saving.md)).
+
 Check that the app can reach MongoDB before starting:
 
 ```bash

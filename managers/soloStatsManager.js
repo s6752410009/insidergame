@@ -11,7 +11,7 @@ const { isDeepStrictEqual } = require('util');
 const { dataFile } = require('./dataPaths');
 const { isDeleted } = require('./deletedPlayers');
 const { readAll } = require('./readAll');
-const { WRITE_LIMIT_MS } = require('./saveQueue');
+const { isRehearsing, reportSave, WRITE_LIMIT_MS } = require('./saveQueue');
 
 const SOLO_FILE = process.env.SOLO_STATS_FILE || dataFile('soloStats.json');
 
@@ -27,11 +27,12 @@ const unanswered = new Set(); // ชุดที่เลิกรอตอน�
 const SAVE_MS = 300;
 const RETRY_MS = 5000, RETRY_MAX_MS = 60000, RETRY_OUTAGE_MS = 15000;
 const WRITE_TIMEOUT_MS = WRITE_LIMIT_MS; // นานกว่านี้ไม่ได้: ของเก่าอาจลงหลังเซิร์ฟเวอร์ใหม่รับช่วงไปแล้ว (serverLease)
-const FINAL_WAIT_MS = 2000, FINAL_MS = 4500; // ปิดเครื่อง: app.js ให้เวลา 5 วินาที · รอชุดที่ค้างอยู่ไม่เกิน 2 วินาที
+const FINAL_WAIT_MS = 2000, FINAL_MS = 4500; // ปิดเครื่อง: app.js ให้เวลารวม 6.5 วินาที · รอชุดที่ค้างอยู่ไม่เกิน 2 วินาที
 const READ_TIMEOUT_MS = 5000; // อ่านแถวซ้ำ: ไม่ตอบก็เลิกรอ ไม่งั้นช่องเขียนเดียวค้างและทุกเกมหยุดเซฟ
 const OUTAGE_MS = 30000;
 const clock = () => performance.now(); // นาฬิกาที่ไม่ถอยหลังเมื่อเครื่องปรับเวลา
 let useDatabase = false;
+let fromFile = true; // ในหน่วยความจำยังเป็นของจากไฟล์ · false = อ่านจากฐานข้อมูลแล้ว ห้ามเอากลับไปเติมให้ฐานข้อมูล
 let SoloStat = null;
 let persistBlocked = false;
 
@@ -145,12 +146,14 @@ async function writeBatch(keys, timeoutMS) {
     try {
         const r = await SoloStat.bulkWrite(ops, { ordered: false, timeoutMS });
         outageSince = 0;
+        reportSave('solo', null);
         owner.forEach(key => failed.delete(key));
         if (guarded.length && (r.matchedCount || 0) + (r.upsertedCount || 0) < ops.length) {
             await adoptNewer(guarded).catch(error => console.error('[solo] re-read failed:', error.message));
         }
     } catch (error) {
         console.error('[solo] db save failed:', error.message);
+        reportSave('solo', error);
         const bad = [].concat(error.writeErrors || []).map(e => owner[e.index !== undefined ? e.index : (e.err || {}).index]).filter(Boolean);
         if (bad.length) { // ฐานข้อมูลตอบ แต่บางแถวไม่ผ่าน
             outageSince = 0;
@@ -234,6 +237,7 @@ function schedule() {
 
 /** delay: เกมที่เขียนถี่ (idle) ขอรวมการเขียนให้ห่างขึ้นได้ ไม่กระทบกำหนดของแถวอื่น */
 function markDirty(key, delay = SAVE_MS) {
+    if (isRehearsing()) return;
     const at = clock() + delay;
     if (!(dirty.get(key) <= at)) dirty.set(key, at);
     schedule();
@@ -256,13 +260,14 @@ async function initSoloStatsManager() {
     }
     const docs = await readAll(SoloStat, { _id: 0, __v: 0, createdAt: 0 }); // ใช้ updatedAt
     useDatabase = true;
-    if (docs.length === 0 && rows.size > 0) {
+    if (docs.length === 0 && fromFile && rows.size > 0) {
         rows.forEach((row, key) => markDirty(key, 0));
         await persistNow();
         if (dirty.size) console.error(`[solo] ${dirty.size} of ${rows.size} row(s) not copied to MongoDB yet, retrying`);
         else console.log(`✅ SoloStatsManager migrated ${rows.size} row(s) to MongoDB`);
         return;
     }
+    fromFile = false;
     rows.clear();
     docs.forEach(doc => rows.set(keyOf(doc.playerId, doc.gameId), {
         playerId: doc.playerId,
