@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { dataFile } = require('./dataPaths');
 const { readAll } = require('./readAll');
-const { reportSave, RETRY_LATER_MS } = require('./saveQueue');
+const { reportSave, RETRY_LATER_MS, WRITE_LIMIT_MS } = require('./saveQueue');
 
 const FILE = process.env.CONTENT_MEMORY_FILE || dataFile('contentMemory.json');
 const MAX_PER_MODE = 2000;
@@ -83,7 +83,7 @@ async function persistDbNow() {
     })).concat(gone.filter(id => !rows.has(id)).map(id => ({ deleteOne: { filter: { playerId: id } } })));
     if (!ops.length) return;
     try {
-        await Model.bulkWrite(ops, { ordered: false });
+        await Model.bulkWrite(ops, { ordered: false, timeoutMS: WRITE_LIMIT_MS });
         reportSave('content-memory', null);
     } catch (error) {
         ids.forEach(id => dirty.add(id));

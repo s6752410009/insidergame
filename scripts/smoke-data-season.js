@@ -5,6 +5,8 @@
  */
 'use strict';
 
+const path = require('node:path');
+const { execFile } = require('node:child_process');
 const kit = require('./dataSafetyKit');
 const { delay, until, pid } = kit;
 const url = kit.testMongoUrl('smoke-data-season');
@@ -100,6 +102,27 @@ const cases = {
         // เปิดใหม่อีกครั้งต้องไม่ล้างซ้ำ
         await next.run(PLAY, [pid(5), pid(6)]);
         check.equal(await (await restart(next, proxy, database)).run(LOOK), { ...AFTER, games: 3 }, 'เปิดครั้งต่อไปไม่ล้างซ้ำ');
+    },
+
+    // สั่งปิด season จากบรรทัดคำสั่ง: เซิร์ฟเวอร์เปิดอยู่ = ไม่ทำ (เซิร์ฟเวอร์จะเขียนของเก่าทับ) · ดูอย่างเดียว = ไม่แตะข้อมูล
+    async script({ server, proxy, database }) {
+        const run = (...args) => new Promise(resolve => {
+            execFile(process.execPath, [path.join(__dirname, 'reset-season.js'), ...args], {
+                cwd: kit.ROOT, env: { ...process.env, MONGO_URL: proxy.url(database.name), GAME_DATA_DIR: kit.DATA_DIR, SERVER_LEASE_HOST: 'script' }
+            }, (error, stdout, stderr) => resolve({ code: error ? error.code : 0, output: stdout + stderr }));
+        });
+        const refused = await run('--confirm');
+        check.ok(refused.code === 1 && /เซิร์ฟเวอร์เปิดอยู่/.test(refused.output), `เซิร์ฟเวอร์เปิดอยู่ ไม่ทำ: ${refused.output}`);
+        check.equal(await server.run(LOOK), BEFORE, 'ไม่มีอะไรเปลี่ยน');
+        await server.stop();
+        const dry = await run();
+        check.ok(dry.code === 0 && /dry run/.test(dry.output), `ดูอย่างเดียวได้: ${dry.output}`);
+        check.equal(await database.rows('playerstats').countDocuments({ totalGames: { $gt: 0 } }), 12, 'ดูอย่างเดียวไม่แตะข้อมูล');
+        const done = await run('--confirm');
+        check.ok(done.code === 0 && /เริ่ม Season 4 แล้ว/.test(done.output), `ปิดเซิร์ฟเวอร์แล้วทำได้: ${done.output}`);
+        const next = await kit.startServer({ mongoUrl: proxy.url(database.name) });
+        await next.ready();
+        check.equal(await next.run(LOOK), AFTER, 'เปิดเซิร์ฟเวอร์แล้วเป็น season ใหม่');
     },
 
     // มีเกมจบระหว่างรอฐานข้อมูล: เกมนั้นอยู่ในตารางของ season ที่ปิด ไม่หายไป

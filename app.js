@@ -20,8 +20,8 @@ const { Server } = require('socket.io');
 // เปิดเว็บเมื่อข้อมูลครบเท่านั้น (ดู docs/start-stop-and-saving.md)
 const startup = require('./managers/startup');
 const io = new Server(server, {
-    // ยังโหลดไม่เสร็จ/กำลังปิด = ยังไม่รับสาย หน้าเว็บจะต่อใหม่เอง
-    allowRequest: (req, callback) => callback(null, startup.isActive()),
+    // ยังไม่ใช่ตัวหลัก/กำลังปิด = ยังไม่รับสาย หน้าเว็บจะต่อใหม่เอง
+    allowRequest: startup.socketGate,
     pingTimeout: 60000,        // 60 seconds ping timeout (default 20s)
     pingInterval: 25000,       // 25 seconds ping interval (default 25s)
     connectTimeout: 45000,     // 45 seconds connect timeout
@@ -47,6 +47,8 @@ const SEO_PREVIEW_PLAYER_ID = '00000000-0000-4000-8000-000000000001';
 const CRAWLER_USER_AGENT_REGEX = /(googlebot|bingbot|duckduckbot|slurp|baiduspider|yandexbot|facebookexternalhit|twitterbot|linkedinbot|applebot|petalbot|bytespider|gptbot|chatgpt-user|claudebot|anthropic-ai|ccbot|perplexitybot|amazonbot)/i;
 // Import managers
 const { connectDB } = require('./managers/database');
+const serverLease = require('./managers/serverLease');
+const { unsavedRows, within } = require('./managers/saveQueue');
 const playerManager = require('./managers/playerManager');
 const roomManager = require('./managers/roomManager');
 const statsManager = require('./managers/statsManager');
@@ -5224,6 +5226,7 @@ function recoverGamePhaseTimers() {
 }
 
 function runRoomCleanupSweep() {
+    if (startup.getPhase() === 'stopping') return; // ตัดสายทุกคนแล้ว อย่าเข้าใจผิดว่าห้องร้าง
     // เกม engine แก้ room.gameState ตรงๆ โดยไม่ผ่าน roomManager จึงไม่มีใครสั่งเซฟ
     // ถ้าเซิร์ฟเวอร์รีสตาร์ตกลางเกม (Render รีบ่อย) ห้องจะถูกกู้คืนด้วย state เก่า
     // ยิงเซฟตามรอบ sweep เพื่อจำกัดความเก่าไว้ไม่เกิน 1 รอบ
@@ -11179,6 +11182,7 @@ io.sockets.on('connection', function(socket) {
         handleSetthiCommand(socket, callback, (room, playerId) => setthiRuntime.engine.cancelRollHold(room, playerId));
     });
     socket.on('disconnect', function() {
+        if (startup.getPhase() === 'stopping') return;
         // หลุดระหว่างกดค้าง = ยกเลิกการกดค้าง (ตาหมดเวลาก็ทอยปกติให้)
         try {
             const room = socket.roomId ? roomManager.getRoom(socket.roomId) : null;
@@ -13657,6 +13661,8 @@ io.sockets.on('connection', function(socket) {
 
     // Disconnect
     socket.on('disconnect', function() {
+        // เซิร์ฟเวอร์ตัดสายเองตอนปิด: ไม่มีใครออกจากห้อง ทุกคนกำลังต่อไปตัวใหม่
+        if (startup.getPhase() === 'stopping') return;
         // ลบออกจาก adminSockets ถ้าเป็น admin
         adminSockets.delete(socket.id);
         werewolfStaticSentBySocket.delete(socket.id);
@@ -13782,25 +13788,53 @@ function onServerListening() {
     recoverGamePhaseTimers();
 }
 
-// Render ส่ง SIGTERM ก่อนปิดเครื่องตอน deploy — เซฟกระเป๋าชิปที่ยังค้างคิวก่อนออก
+const STOP_SAVE_MS = 6500; // docker ให้เวลา 10 วินาทีก่อนตัดไฟ เหลือไว้ให้ส่งต่อหน้าที่
+
+/** เซฟทุกอย่างจนไม่มีอะไรค้าง (เกมยังเดินระหว่างเซฟ จึงวนจนนิ่ง) · true = ลงครบ และยังไม่มีอะไรเปลี่ยนหลังจากนั้น */
+async function saveEverything(ms) {
+    const endsAt = performance.now() + ms;
+    const left = () => Math.max(0, endsAt - performance.now());
+    // ไม่ครบก็ไม่กระทบผู้เล่น: ลองครั้งเดียว ไม่รอนาน
+    const extras = Promise.allSettled([contentMemory.persistNow(), mysteryCaseManager.persistNow(), worldChatStore.persistNow(), serverLogStore.flush(), activityArchive.flush()]);
+    for (let force = true; ; force = false) { // รอบแรกเขียนทุกห้อง (เวลาที่หลุดของทุกคน = ตอนนี้)
+        await Promise.all([playerManager.persistNow(left()), statsManager.saveStats(left()), seasonManager.persistNow(left()), adminMessageManager.persistNow(left()), walletManager.persistNow(left()), setthiGold.persistNow(left()), roomManager.flushPersistRooms({ force, ms: left() }), soloStats.persistNow({ final: true })]);
+        await within(extras, Math.min(2000, left()));
+        roomManager.noteRoomChanges();
+        if (!unsavedRows() && !soloStats.unsaved()) return true;
+        if (!left()) return false;
+        await new Promise(resolve => setTimeout(resolve, 100));
+    }
+}
+
+// ระบบ deploy ส่ง SIGTERM ก่อนปิดเครื่อง: หยุดรับงานใหม่ → เซฟให้ครบ → ส่งต่อหน้าที่ให้ตัวใหม่ → ปิด
 let shuttingDown = false;
 async function flushAndExit(signal) {
     if (shuttingDown) return;
     shuttingDown = true;
-    // ยังโหลดไม่เสร็จ = ไม่มีใครเล่นอยู่ และข้อมูลในหน่วยความจำยังไม่ครบ ห้ามเขียนอะไรทั้งนั้น
-    if (!startup.isActive()) {
-        console.log(`[insider] ${signal} received before the data was loaded — nothing to save`);
+    const wasActive = startup.isActive();
+    const started = performance.now();
+    startup.setPhase('stopping');
+    if (!wasActive) {
+        // ยังไม่เคยเปิดให้เล่น = ไม่มีอะไรใหม่ ห้ามเขียนอะไรทั้งนั้น
+        console.log(`[insider] ${signal} received before the site was open here — nothing to save`);
+        await serverLease.release();
         process.exit(0);
     }
-    console.log(`[insider] ${signal} received — flushing wallets`);
+    console.log(`[insider] ${signal} received — saving everything`);
+    let saved = false;
     try {
-        await Promise.race([
-            // ห้องด้วย — เดิมเซฟแค่ตามรอบ sweep รีสตาร์ตกลางเกมแล้วกู้ state เก่า (เช่น Insider ยังอยู่ช่วงเปิดคำ)
-            Promise.all([playerManager.persistNow(), statsManager.saveStats(), seasonManager.persistNow(), adminMessageManager.persistNow(), walletManager.persistNow(), soloStats.persistNow({ final: true }), setthiGold.persistNow(), contentMemory.persistNow(), mysteryCaseManager.persistNow(), roomManager.flushPersistRooms(), serverLogStore.flush(), activityArchive.flush(), worldChatStore.persistNow()]),
-            new Promise(resolve => setTimeout(resolve, 5000))
-        ]);
+        io.engine.close(); // หน้าเว็บต่อใหม่เอง (io.close/disconnect จะทำให้ไม่ต่อ)
+        await startup.requestsDone(1000);
+        saved = await saveEverything(STOP_SAVE_MS - (performance.now() - started));
     } catch (error) {
         console.error('[insider] flush on shutdown failed:', error.message);
+    }
+    if (saved) {
+        console.log(`[insider] everything saved in ${Math.round(performance.now() - started)} ms`);
+        await serverLease.release();
+    } else {
+        // ไม่ส่งต่อ: คำสั่งที่ค้างอยู่อาจยังลงได้ ตัวใหม่รออีกครู่แล้วค่อยรับช่วงเอง
+        console.error(`[insider] เซฟไม่ครบก่อนปิด (ค้าง ${unsavedRows() + soloStats.unsaved()} แถว)`);
     }
     process.exit(0);
 }
@@ -13850,8 +13884,11 @@ async function initializeActivityArchive() {
 // ตั้ง MONGO_URL ไว้ = ข้อมูลอยู่ในฐานข้อมูลเท่านั้น ห้ามเปิดเว็บด้วยไฟล์หรือหน่วยความจำว่าง
 const USE_DATABASE = Boolean(process.env.MONGO_URL);
 
-/** อ่านทุกรายการพร้อมกัน (เร็วกว่าต่อคิว) จบเมื่อครบ */
-async function loadData() {
+/**
+ * อ่านทุกรายการพร้อมกัน (เร็วกว่าต่อคิว) จบเมื่อครบ
+ * rehearsal = เซิร์ฟเวอร์เดิมยังทำงานอยู่ อ่านให้รู้ว่าเวอร์ชันนี้อ่านข้อมูลได้ครบ ไม่เขียนและไม่เริ่มงานอะไร
+ */
+async function loadData({ rehearsal = false } = {}) {
     const fromFile = (name, read) => read().catch(error => console.error(`[startup] ${name}:`, error.message));
     // ต้องครบก่อนเปิดเว็บ
     const required = USE_DATABASE ? startup.untilDone : fromFile;
@@ -13866,13 +13903,30 @@ async function loadData() {
         required('wallets', () => walletManager.initWalletManager()),
         required('solo', () => soloStats.initSoloStatsManager()),
         required('gold', () => setthiGold.initSetthiGoldManager()),
-        extra('support inbox', () => adminMessageManager.initAdminMessageManager()),
-        extra('server logs', () => serverLogStore.init()),
-        extra('world chat', () => worldChatStore.init()),
-        extra('content memory', () => contentMemory.init()), // แค่กันโจทย์ซ้ำ
-        extra('mystery cases', initMysteryCases)
+        ...(rehearsal ? [] : [
+            extra('support inbox', () => adminMessageManager.initAdminMessageManager()),
+            extra('server logs', () => serverLogStore.init()),
+            extra('world chat', () => worldChatStore.init()),
+            extra('content memory', () => contentMemory.init()), // แค่กันโจทย์ซ้ำ
+            extra('mystery cases', initMysteryCases)
+        ])
     ]);
-    seasonManager.resumeSeasonReset();
+    if (!rehearsal) seasonManager.resumeSeasonReset();
+}
+
+/** มีเซิร์ฟเวอร์เดิมทำงานอยู่ (ช่วง deploy): ซ้อมอ่านข้อมูล บอกระบบ deploy ว่าพร้อม แล้วรอจนตัวเดิมเซฟครบและส่งต่อ */
+async function waitAsStandby() {
+    console.log(`[insider] another server is in charge: ${await serverLease.holder()} — rehearsing the load`);
+    await loadData({ rehearsal: true });
+    startup.setPhase('standby');
+    console.log('[insider] standby: ready to take over');
+    const tooLong = setTimeout(async () => {
+        console.error(`[insider] รอมานานแล้ว ตัวที่ยังถือหน้าที่อยู่คือ ${await serverLease.holder()} — ปิดตัวนั้น หรือปิดตัวนี้ถ้าไม่ได้ใช้`);
+    }, startup.STANDBY_PING_MS);
+    await serverLease.waitForTurn();
+    clearTimeout(tooLong);
+    startup.setPhase('takeover');
+    gameSettingsManager.loadSettings(); // ไฟล์ที่ใช้ร่วมกัน แอดมินอาจเพิ่งแก้บนตัวเดิม
 }
 
 async function startServer() {
@@ -13894,9 +13948,11 @@ async function startServer() {
     }
 
     if (USE_DATABASE) {
+        serverLease.begin({ build: BUILD_ID, whenLost: () => process.exit(1) });
         await startup.untilDone('database', async () => {
             if (!(await connectDB())) throw new Error('ยังต่อฐานข้อมูลไม่ได้');
         });
+        if (!(await startup.untilDone('lease', () => serverLease.take()))) await waitAsStandby();
     }
     await loadData();
 

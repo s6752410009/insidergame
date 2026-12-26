@@ -2,7 +2,7 @@
  * ตัวช่วยของเทส smoke-data-*: MongoDB จริง + ตัวกลางที่ทำให้เน็ตหลุดตรงจุดที่ต้องการ + เซิร์ฟเวอร์จริง
  *
  * ต้องตั้ง DATA_TEST_MONGO_URL (เครื่องนี้เท่านั้น) เช่น mongodb://127.0.0.1:37917 — ไม่ตั้ง = ข้าม
- * แต่ละเทสใช้ฐานข้อมูลของตัวเอง ลบทิ้งตอนจบ
+ * แต่ละเทสใช้ฐานข้อมูลของตัวเอง ลบทิ้งตอนจบ · DATA_TEST_LOGS=1 = พิมพ์บันทึกของเซิร์ฟเวอร์ทุกตัวตอนจบ
  */
 'use strict';
 
@@ -72,6 +72,7 @@ function freePort() {
  *   loseAnswer('update', 'x')   คำสั่งไปถึงฐานข้อมูลและทำแล้ว แต่สายหลุดก่อนได้คำตอบ (หนึ่งครั้ง)
  *   refuse('find', 'x')         ตัดทุกครั้งจนกว่าจะสั่ง clear()
  *   seen('update', 'players')   จำนวนครั้งที่เห็นคำสั่งนั้น
+ *   written()                   คำสั่งเขียนทั้งหมดที่ผ่านไป เช่น ['update players'] (ไม่นับแถวบอกว่าใครเป็นเซิร์ฟเวอร์หลัก)
  *   far({ rate, lag })          ฐานข้อมูลอยู่ไกล: ไบต์ต่อวินาที + มิลลิวินาทีต่อเที่ยว
  */
 function createMongoProxy(target) {
@@ -169,6 +170,7 @@ function createMongoProxy(target) {
         },
         clear: () => { cuts.length = 0; },
         seen: (command, collection) => counts.get(`${command} ${collection}`) || 0,
+        written: () => Array.from(counts.keys()).filter(key => /^(update|insert|delete|findAndModify) /.test(key) && !key.endsWith(' serverleases')),
         far: (options = {}) => { rate = options.rate || 0; lag = options.lag || 0; },
         async reserve() { if (!port) { await up(); await down(); } return port; },
         // ไม่บีบอัด: ตัวกลางต้องอ่านชื่อคำสั่งได้ · asInProduction = ให้แอปเลือกเองเหมือนของจริง (นับคำสั่ง/ตัดสายไม่ได้)
@@ -176,8 +178,8 @@ function createMongoProxy(target) {
     };
 }
 
-/** เปิด app.js จริงพร้อมช่องสั่งงาน managers ในโปรเซสนั้น */
-async function startServer({ mongoUrl = '', env = {}, port = 0, dataDir } = {}) {
+/** เปิด app.js จริงพร้อมช่องสั่งงาน managers ในโปรเซสนั้น · host = ชื่อ container สมมติ (คนละชื่อ = คนละเครื่อง) */
+async function startServer({ mongoUrl = '', env = {}, port = 0, dataDir, host } = {}) {
     const listen = port || await freePort();
     const child = spawn(process.execPath, ['-r', path.join(__dirname, 'dataSafetyHooks.js'), 'app.js'], {
         cwd: ROOT,
@@ -191,6 +193,7 @@ async function startServer({ mongoUrl = '', env = {}, port = 0, dataDir } = {}) 
             SESSION_SECRET: 'data-safety-test',
             ALLOW_LEGACY_SOCKET_IDENTITY: '1',
             GROQ_API_KEY: '',
+            ...(host ? { SERVER_LEASE_HOST: host } : {}),
             ...env
         },
         stdio: ['ignore', 'pipe', 'pipe', 'ipc']
@@ -231,6 +234,12 @@ async function startServer({ mongoUrl = '', env = {}, port = 0, dataDir } = {}) 
         async ping() {
             try { return (await running.get('/ping', { timeout: 2000 })).status; } catch (error) { return 0; }
         },
+        phase: () => running.run(use => use('managers/startup').getPhase()),
+        /** ตัวสำรอง: ผ่านการตรวจสุขภาพแล้ว แต่ยังไม่รับผู้เล่น */
+        standby: (ms = 15000) => until(async () => {
+            if (child.exitCode !== null || child.signalCode) throw new Error('เซิร์ฟเวอร์ปิดไปก่อน');
+            return await running.ping() === 200 && await running.phase();
+        }, ms, 'ตัวสำรองพร้อม'),
         ready: (ms = 25000) => until(async () => {
             if (child.exitCode !== null || child.signalCode) throw new Error('เซิร์ฟเวอร์ปิดไปก่อน');
             return output.includes(`Server started on port ${listen}`) && await running.ping() === 200;
@@ -246,13 +255,51 @@ async function startServer({ mongoUrl = '', env = {}, port = 0, dataDir } = {}) 
         }
     };
     children.add(running);
+    started.push(running);
     exited.then(() => children.delete(running));
     return running;
 }
 
+/**
+ * ประตูหน้าแบบเดียวกับของจริง: สลับส่งทีละสายไปเซิร์ฟเวอร์ที่ /ping ตอบ 200 (ช่วง deploy มีสองตัว)
+ */
+async function createFrontDoor() {
+    const servers = new Set();
+    const sockets = new Set();
+    let healthy = [];
+    let turn = 0;
+    const door = net.createServer(client => {
+        const target = healthy[turn++ % (healthy.length || 1)];
+        if (!target) { client.destroy(); return; }
+        const upstream = net.connect(target.port, '127.0.0.1');
+        [client, upstream].forEach(socket => {
+            sockets.add(socket);
+            socket.on('error', () => {});
+            socket.on('close', () => { sockets.delete(socket); client.destroy(); upstream.destroy(); });
+        });
+        client.pipe(upstream);
+        upstream.pipe(client);
+    });
+    await new Promise(resolve => door.listen(0, '127.0.0.1', resolve));
+    const check = async () => {
+        const list = Array.from(servers);
+        const pings = await Promise.all(list.map(server => server.ping()));
+        healthy = list.filter((_, i) => pings[i] === 200);
+    };
+    const timer = setInterval(() => { void check(); }, 250);
+    return {
+        base: `http://127.0.0.1:${door.address().port}`,
+        async add(server) { servers.add(server); await check(); },
+        close() { clearInterval(timer); sockets.forEach(socket => socket.destroy()); door.close(); }
+    };
+}
+
 const children = new Set();
+const started = [];
 /** ปิดทุกตัวที่เทสนี้เปิดไว้ */
 async function stopAll() {
+    if (process.env.DATA_TEST_LOGS) started.forEach((server, i) => console.log(`--- เซิร์ฟเวอร์ ${i + 1}\n${server.logs()}`));
+    started.length = 0;
     await Promise.all(Array.from(children, server => server.stop('SIGKILL')));
 }
 
@@ -329,4 +376,4 @@ const COUNT_IN_SERVER = use => ({
     gold: [0, 150, 199].map(i => use('managers/setthiGoldManager').publicProfile(`10000000-0000-4000-8000-${String(i).padStart(12, '0')}`).gold)
 });
 
-module.exports = { ROOT, DATA_DIR, delay, until, freePort, testMongoUrl, createChecks, createMongoProxy, startServer, stopAll, openDatabase, pid, seed, COUNT_IN_SERVER };
+module.exports = { ROOT, DATA_DIR, delay, until, freePort, testMongoUrl, createChecks, createMongoProxy, createFrontDoor, startServer, stopAll, openDatabase, pid, seed, COUNT_IN_SERVER };

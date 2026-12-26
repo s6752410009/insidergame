@@ -15,7 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const chatFilter = require('./worldChatFilter');
-const { reportSave, RETRY_LATER_MS } = require('./saveQueue');
+const { reportSave, RETRY_LATER_MS, WRITE_LIMIT_MS } = require('./saveQueue');
 
 const MESSAGE_LIMIT = 200;
 const DEFAULT_REPORT_THRESHOLD = 3;
@@ -179,7 +179,7 @@ function createWorldChatStore(options = {}) {
             await model.findOneAndUpdate(
                 { key: 'main' },
                 { $set: { payload: snapshot(), updatedAt: new Date() } },
-                { upsert: true }
+                { upsert: true, timeoutMS: WRITE_LIMIT_MS }
             );
             reportSave('world-chat', null);
             return;

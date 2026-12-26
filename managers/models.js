@@ -4,6 +4,8 @@
  */
 
 const mongoose = require('mongoose');
+// ต้องมาก่อน model ตัวแรก: เซิร์ฟเวอร์ที่ไม่ใช่ตัวหลักเขียนอะไรไม่ได้เลย
+require('./serverLease').guardWrites();
 
 function createDefaultWerewolfRoleStats() {
     return {

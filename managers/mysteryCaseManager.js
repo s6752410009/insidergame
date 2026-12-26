@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { dataFile } = require('./dataPaths');
 const contentMemory = require('./contentMemory');
-const { reportSave, RETRY_LATER_MS } = require('./saveQueue');
+const { reportSave, RETRY_LATER_MS, WRITE_LIMIT_MS } = require('./saveQueue');
 const { validateCase, loadSeedCases } = require('../games/mystery/caseSchema');
 
 const MODE = 'mystery';
@@ -93,7 +93,7 @@ async function persistDbNow() {
     });
     if (!ops.length) return;
     try {
-        await Model.bulkWrite(ops, { ordered: false });
+        await Model.bulkWrite(ops, { ordered: false, timeoutMS: WRITE_LIMIT_MS });
         reportSave('mystery', null);
     } catch (error) {
         ids.forEach(id => dirty.add(id));

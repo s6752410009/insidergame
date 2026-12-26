@@ -187,9 +187,11 @@ const cases = {
         await server.run(PLAY, [pid(1), pid(2), pid(3)]);
         await delay(1000);
         await proxy.up();
+        // เกมเล่นคนเดียวที่เพิ่งขยับ ยังไม่ถึงรอบเขียน
+        await server.run((use, id) => { use('managers/soloStatsManager').setData(id, 'wordle', { played: 77 }); }, pid(1));
         const result = await server.stop();
-        const rows = await Promise.all(['playerstats', 'wallets', 'setthigolds'].map(name => database.rows(name).findOne({ playerId: pid(1) })));
-        check.equal([rows[0].totalGames, rows[1].balance, rows[2].gold], [12, 2051, 126], `ปิดเครื่องแล้วผลเกม ชิป เหรียญ อยู่ครบ (ปิดใน ${result.ms} ms)`);
+        const rows = await Promise.all(['playerstats', 'wallets', 'setthigolds', 'solostats'].map(name => database.rows(name).findOne({ playerId: pid(1) })));
+        check.equal([rows[0].totalGames, rows[1].balance, rows[2].gold, rows[3].data.played], [12, 2051, 126, 77], `ปิดเครื่องแล้วผลเกม ชิป เหรียญ เกมเล่นคนเดียว อยู่ครบ (ปิดใน ${result.ms} ms)`);
     },
 
     // ห้องหนึ่งใหญ่เกิน อีกห้องแปลงไม่ได้ อีกห้องมีชื่อช่องที่ฐานข้อมูลไม่รับ: ห้องอื่นยังถูกเก็บ ลบห้องได้ ปิดแล้วเปิดใหม่ห้องกลับมา

@@ -89,6 +89,11 @@ function schedulePersistRooms() {
     }, 250);
 }
 
+/** ใส่ห้องที่เกมแก้ตรงๆ โดยไม่ได้สั่งเซฟเข้าคิว (ไม่รอเขียน) */
+function noteRoomChanges() {
+    if (useDatabase) markChangedRooms(false);
+}
+
 /** เขียนที่ค้างอยู่เดี๋ยวนี้ (force = ทุกห้อง) · true = ลงครบทุกห้องที่เก็บได้ */
 async function flushPersistRooms(options = { force: true }) {
     if (persistTimer) {
@@ -2004,6 +2009,7 @@ function getActiveRooms() {
 module.exports = {
     initRoomManager,
     schedulePersistRooms,
+    noteRoomChanges,
     flushPersistRooms,
     createRoom,
     changeRoomGame,

@@ -13,7 +13,7 @@ const SOON_MS = 50; // รวมการแก้ที่มาติดๆ �
 const RETRY_MS = 3000; // ฐานข้อมูลไม่ตอบ: ลองใหม่ แล้วค่อยๆ ห่างขึ้น
 const RETRY_MAX_MS = 10000;
 const ROW_RETRY_MAX_MS = 5 * 60000; // แถวที่ฐานข้อมูลไม่รับ
-const WRITE_LIMIT_MS = 6000; // ไม่เสร็จในนี้ = ถือว่าไม่ลง
+const WRITE_LIMIT_MS = Number(process.env.SAVE_LIMIT_MS) || 6000; // ไม่เสร็จในนี้ = ถือว่าไม่ลง (serverLease นับเวลาจากค่านี้)
 const CHECK_AGAIN_MS = 60000;
 const TOGETHER_MS = 5000; // แถวที่ใกล้ถึงเวลาแล้ว ไปพร้อมรอบนี้เลย
 const LOG_EVERY_MS = 60000;
@@ -22,6 +22,7 @@ const RETRY_LATER_MS = 5000; // ตัวที่มีคิวของตั
 
 const clock = () => performance.now(); // ไม่กระโดดเมื่อเครื่องปรับเวลา
 const listeners = new Set();
+const queues = new Set();
 
 /** ตัวเก็บข้อมูลบอกผลการบันทึก: error = ยังไม่ลง · null = ลงแล้ว */
 function reportSave(name, error) {
@@ -42,6 +43,13 @@ function within(promise, ms) {
         promise.then(() => true),
         new Promise(resolve => { timer = setTimeout(resolve, Math.max(0, ms), false); })
     ]).finally(() => clearTimeout(timer));
+}
+
+/** กี่แถวในทุกคิวของเซิร์ฟเวอร์นี้ที่ค่าล่าสุดยังไม่ลง (ไม่นับแถวที่ฐานข้อมูลไม่รับ) · 0 = ปิดเครื่องได้ */
+function unsavedRows() {
+    let count = 0;
+    queues.forEach(missing => { count += missing(); });
+    return count;
 }
 
 // ทั้งชุดถูกปฏิเสธก่อนส่ง เพราะมีแถวที่แปลงไม่ได้หรือใหญ่เกิน (ต่างจากฐานข้อมูลไม่ตอบ)
@@ -233,6 +241,8 @@ function createSaveQueue({ name, model, row, soon = SOON_MS, key = 'playerId', a
         watchers.forEach(watcher => { if (!unsaved.has(watcher.id)) watcher.done(true); });
     }
 
+    queues.add(() => Array.from(unsaved).filter(id => !refused.has(id)).length);
+
     return {
         /** แถวนี้เปลี่ยนแล้ว (หรือถูกลบ) · delay = รอได้นานแค่ไหนก่อนเขียน */
         mark(id, delay = soon) {
@@ -287,4 +297,4 @@ function createSaveQueue({ name, model, row, soon = SOON_MS, key = 'playerId', a
     };
 }
 
-module.exports = { createSaveQueue, reportSave, onSaveResult, within, RETRY_LATER_MS };
+module.exports = { createSaveQueue, unsavedRows, reportSave, onSaveResult, within, RETRY_LATER_MS, WRITE_LIMIT_MS };

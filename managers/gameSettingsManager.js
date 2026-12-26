@@ -430,6 +430,7 @@ module.exports = {
     DEFAULT_PROFANITY,
     DEFAULT_SETTINGS,
     getSettings,
+    loadSettings,
     updateSettings,
     normalizeIncomingSettings,
     listWordFiles,

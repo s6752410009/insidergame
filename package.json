@@ -30,6 +30,8 @@
     "smoke:data:save": "node scripts/smoke-data-save.js",
     "smoke:data:queue": "node scripts/smoke-save-queue.js",
     "smoke:data:season": "node scripts/smoke-data-season.js",
+    "smoke:data:handover": "node scripts/smoke-data-handover.js",
+    "smoke:data:lease": "node scripts/smoke-data-lease.js",
     "smoke:season:change": "node scripts/smoke-season-change.js",
     "smoke:blackmarket": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/smoke-blackmarket-flow.js",
     "smoke:blackmarket:lobby:browser": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/browser-blackmarket-lobby.js",

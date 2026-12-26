@@ -10,6 +10,7 @@ const path = require('path');
 const { isDeepStrictEqual } = require('util');
 const { dataFile } = require('./dataPaths');
 const { readAll } = require('./readAll');
+const { WRITE_LIMIT_MS } = require('./saveQueue');
 
 const SOLO_FILE = process.env.SOLO_STATS_FILE || dataFile('soloStats.json');
 
@@ -21,9 +22,10 @@ let saveAt = 0;
 let writing = null;       // { since, keys, done } การเขียนที่กำลังวิ่งอยู่ (มีได้ครั้งละหนึ่ง กันของเก่าลงทับของใหม่)
 let outageSince = 0;      // ฐานข้อมูลไม่ตอบทั้งก้อนตั้งแต่เมื่อไร (0 = ปกติ)
 let closing = false;      // กำลังปิดเครื่อง: เขียนไม่ผ่านแล้วไม่ลองใหม่ (instance ใหม่อาจเขียนต่อไปแล้ว)
+const unanswered = new Set(); // ชุดที่เลิกรอตอนปิดเครื่อง ไม่รู้ว่าลงหรือไม่
 const SAVE_MS = 300;
 const RETRY_MS = 5000, RETRY_MAX_MS = 60000, RETRY_OUTAGE_MS = 15000;
-const WRITE_TIMEOUT_MS = 20000;
+const WRITE_TIMEOUT_MS = WRITE_LIMIT_MS; // นานกว่านี้ไม่ได้: ของเก่าอาจลงหลังเซิร์ฟเวอร์ใหม่รับช่วงไปแล้ว (serverLease)
 const FINAL_WAIT_MS = 2000, FINAL_MS = 4500; // ปิดเครื่อง: app.js ให้เวลา 5 วินาที · รอชุดที่ค้างอยู่ไม่เกิน 2 วินาที
 const READ_TIMEOUT_MS = 5000; // อ่านแถวซ้ำ: ไม่ตอบก็เลิกรอ ไม่งั้นช่องเขียนเดียวค้างและทุกเกมหยุดเซฟ
 const OUTAGE_MS = 30000;
@@ -181,16 +183,25 @@ async function flushDb(all, final) {
         console.error('[solo] a write did not answer, saving the rest without it');
         // แถวในชุดที่ค้าง: มี rev ส่งซ้ำได้ปลอดภัย · ไม่มี rev ไม่ส่งซ้ำ (อาจทับของที่ instance ใหม่เขียนไปแล้ว)
         job.keys.forEach(key => { if (hasRev(rows.get(key) || {}) && !dirty.has(key)) dirty.set(key, 0); });
+        unanswered.add(job);
+        job.done.finally(() => unanswered.delete(job));
         if (writing === job) writing = null;
     }
     const now = clock(), keys = [...dirty].filter(([, at]) => all || at <= now).map(([key]) => key);
     if (keys.length) {
         const job = { since: now, keys };
         writing = job;
-        job.done = writeBatch(keys, final ? Math.max(500, start + FINAL_MS - now) : WRITE_TIMEOUT_MS).finally(() => { if (writing === job) writing = null; });
+        // จำนวนเต็มเท่านั้น: เศษทศนิยม = ฐานข้อมูลปฏิเสธทั้งชุด
+        job.done = writeBatch(keys, final ? Math.round(Math.max(500, start + FINAL_MS - now)) : WRITE_TIMEOUT_MS).finally(() => { if (writing === job) writing = null; });
         await job.done;
     }
     schedule();
+}
+
+/** กี่แถวที่ค่าล่าสุดยังไม่ลงฐานข้อมูล · 0 = ปิดเครื่องได้ */
+function unsaved() {
+    if (!useDatabase) return 0;
+    return dirty.size + (writing ? writing.keys.length : 0) + unanswered.size;
 }
 
 /** เขียนทุกอย่างที่ค้างเดี๋ยวนี้ (รอชุดที่กำลังเขียนด้วย) · final = กำลังปิดเครื่อง เลิกลองใหม่ */
@@ -312,5 +323,6 @@ module.exports = {
     listGame,
     isReady,
     refresh,
+    unsaved,
     persistNow
 };

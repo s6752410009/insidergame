@@ -2,7 +2,11 @@
  * เปิดเว็บเมื่อข้อมูลครบแล้วเท่านั้น
  *
  * ช่วงของเซิร์ฟเวอร์: loading (กำลังอ่านข้อมูล) → active (เปิดให้เล่น) → stopping (กำลังเซฟก่อนปิด)
- * ก่อน active: /ping ตอบ 503 → ระบบ deploy ไม่ปิดตัวเก่า และไม่มีใครเข้ามาเจอเว็บที่ข้อมูลยังไม่ครบ
+ * มีเซิร์ฟเวอร์เดิมทำงานอยู่ (ตอน deploy): loading → standby (อ่านได้ครบแล้ว รอตัวเดิม) → takeover (ได้หน้าที่แล้ว อ่านรอบจริง) → active
+ *
+ * loading: /ping ตอบ 503 → ระบบ deploy ไม่ปิดตัวเก่า และไม่มีใครเข้ามาเจอเว็บที่ข้อมูลยังไม่ครบ
+ * standby/takeover: /ping ตอบ 200 (ระบบ deploy ปิดตัวเก่าได้) ไฟล์ส่งตามปกติ หน้าเว็บรอสลับตัวครู่หนึ่ง แล้วบอกว่ากำลังอัปเดต
+ *   เป็น standby นานเกินไป = /ping กลับไปตอบ 503 ผู้เล่นทุกคนจะไปหาตัวหลัก
  *
  * อ่านไม่สำเร็จ = ลองใหม่ (untilDone) ไม่ใช่เปิดด้วยของว่าง — เคยเปิดทั้งที่ผู้เล่น/ชิปโหลดไม่ขึ้น
  */
@@ -15,13 +19,19 @@ const FEW_TRIES = 3;
 const FEW_TRIES_MS = 8000;
 const LATER_MS = Number(process.env.STARTUP_LATER_RETRY_MS) || 30000;
 const RELOAD_SECONDS = 3;
+const SWITCH_WAIT_MS = 4000; // หน้าเว็บที่มาถึงตอนกำลังสลับตัว รอได้นานแค่ไหน
+// deploy สลับตัวในไม่กี่วินาที · นานกว่านี้ = มีตัวเก่าค้างอยู่ที่ไหนสักที่ ให้ผู้เล่นไปหาตัวนั้นทุกคน
+const STANDBY_PING_MS = Number(process.env.STANDBY_PING_MS) || 2 * 60000;
 
 let phase = 'loading';
+let phaseAt = performance.now();
 let holdRequests = false;
 const waiting = new Set();
 
 function setPhase(next) {
+    if (phase === 'stopping') return; // ปิดแล้วไม่กลับมาเปิดอีก
     phase = next;
+    phaseAt = performance.now();
     if (next === 'active') Array.from(waiting).forEach(done => done(true));
 }
 
@@ -73,23 +83,44 @@ function refuse(req, res) {
     res.json({ success: false, error: 'กำลังอัปเดตเกม ลองใหม่อีกสักครู่', retry: true });
 }
 
-/** ด่านแรกสุดของทุกคำขอ: ยังไม่พร้อม/กำลังปิด = ไม่เสิร์ฟอะไรเลย */
+/** ด่านแรกสุดของทุกคำขอ: /ping บอกระบบ deploy ว่าพร้อมไหม · ยังไม่เคยอ่านข้อมูลครบ = ไม่เสิร์ฟอะไรเลย */
 function frontGate(req, res, next) {
     if (isActive() || (phase === 'loading' && holdRequests)) return next();
     if (req.path === '/ping') {
-        return res.status(503).json({
-            status: phase === 'stopping' ? 'stopping' : 'starting',
+        const ready = phase === 'takeover' || (phase === 'standby' && performance.now() - phaseAt < STANDBY_PING_MS);
+        return res.status(ready ? 200 : 503).json({
+            status: ready ? 'alive' : (phase === 'loading' ? 'starting' : phase),
             timestamp: new Date().toISOString(),
             uptime: process.uptime()
         });
     }
-    return refuse(req, res);
+    return phase === 'loading' ? refuse(req, res) : next();
 }
 
-/** ด่านก่อนหน้าที่ต้องใช้ข้อมูลผู้เล่น */
-function pageGate(req, res, next) {
-    if (isActive()) return next();
-    return whenActive().then(() => next());
+let working = 0; // คำขอที่รับไว้แล้วยังทำไม่จบ
+function accept(res, next) {
+    working += 1;
+    res.once('close', () => { working -= 1; });
+    next();
+}
+
+/** ด่านก่อนหน้าที่ต้องใช้ข้อมูลผู้เล่น (ไฟล์ static ผ่านไปก่อนหน้านี้แล้ว) */
+async function pageGate(req, res, next) {
+    if (isActive()) return accept(res, next);
+    const ready = phase !== 'stopping' && await whenActive(phase === 'loading' ? Infinity : SWITCH_WAIT_MS);
+    return ready && isActive() ? accept(res, next) : refuse(req, res);
+}
+
+/** สายเกม: ยังไม่ใช่ตัวหลัก = ปฏิเสธเลย หน้าเว็บจะต่อใหม่เองและไปเจอตัวหลัก · กำลังรับช่วงอยู่ = ให้รอ จะได้กลับเข้าเกมทันทีที่เปิด */
+function socketGate(req, callback) {
+    if (phase !== 'takeover') return callback(null, isActive());
+    return whenActive(SWITCH_WAIT_MS).then(ready => callback(null, ready));
+}
+
+/** รอให้คำขอที่รับไว้แล้วทำจบ ไม่เกิน ms */
+async function requestsDone(ms) {
+    const endsAt = performance.now() + ms;
+    while (working && performance.now() < endsAt) await pause(20);
 }
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -138,6 +169,7 @@ function tryLater(name, task) {
 }
 
 module.exports = {
+    STANDBY_PING_MS,
     setPhase,
     getPhase,
     isActive,
@@ -145,6 +177,8 @@ module.exports = {
     holdUntilLoaded,
     frontGate,
     pageGate,
+    socketGate,
+    requestsDone,
     untilDone,
     fewTries
 };
