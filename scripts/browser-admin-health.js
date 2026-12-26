@@ -58,6 +58,19 @@ fs.writeFileSync(preload, `const fs = require('node:fs'), health = require(${JSO
         ok(await card.locator('.health-facts').isVisible(), 'and what was open stays open');
         same([await card.locator('img').count(), (await text(card.locator('.health-problems'))).includes('<img src=x'), await page.title() !== '1'], [0, true, true], 'the text of an error is only text');
 
+        // บันทึกทุกอย่าง: ช่วงที่ลบรายการย่อยไปแล้วต้องบอกว่าทำไมมีน้อย
+        const meta = page.locator('#insightActivityMeta'), listed = completeFrom => page.route('**/admin/api/insights?*', async route => {
+            const answer = await route.fetch(), data = await answer.json();
+            return route.fulfill({ response: answer, json: { ...data, coverage: { ...data.coverage, completeFrom } } });
+        });
+        await page.locator('#insightRaw summary').click();
+        await meta.getByText(/^[\d,]+ รายการ$/).waitFor();
+        await listed('2027-03-18');
+        await page.locator('#insightKind').selectOption('start');
+        await meta.getByText(/^[\d,]+ รายการ · ก่อน 18 มี\.ค\. 2570 เหลือเฉพาะเริ่ม\/จบเกม$/).waitFor();
+        ok(true, 'the list of rows says from which day it is complete');
+        await page.unroute('**/admin/api/insights?*');
+
         const phone = await visit(admin, session, { width: 320, height: 640 });
         await phone.goto(app.base + '/admin');
         await phone.locator('#adminHealth .health-problems').waitFor();

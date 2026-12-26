@@ -67,7 +67,7 @@ const contentMemory = require('./managers/contentMemory');
 const deletedPlayers = require('./managers/deletedPlayers');
 // สำรองข้อมูลทุกวันตอนตีห้า ลง <GAME_DATA_DIR>/backups (กู้คืน: scripts/restore-backup.js)
 const backupManager = require('./managers/backupManager').createBackupManager();
-const healthWatch = require('./managers/healthWatch').createHealthWatch({ backup: () => backupManager.status(), siteUrl: PUBLIC_BASE_URL });
+const healthWatch = require('./managers/healthWatch').createHealthWatch({ backup: () => backupManager.status(), activity: () => activityArchive.completeFrom(), siteUrl: PUBLIC_BASE_URL });
 const soloGames = require('./games/solo');
 const { registerSeoGameRoutes } = require('./games/seoPages');
 const { listSeoGames, getSeoGame, CATEGORIES: SEO_GAME_CATEGORIES } = require('./games/seoContent');
@@ -179,6 +179,7 @@ const serverLogStore = require('./managers/serverLogManager');
 const adminQueries = require('./managers/adminQueries');
 const activityArchive = require('./managers/activityArchive').createActivityArchive({ resolvePlayer:id=>playerManager.getPlayer(id) });
 serverLogStore.setEntrySink(entry=>activityArchive.add(entry));
+const activityTrim = require('./managers/activityTrim').createActivityTrim({ archive: activityArchive, onResult: error => healthWatch.report('trim', error) });
 const adminAnalytics = require('./managers/adminAnalytics').createAdminAnalytics(activityArchive);
 const { profileFields } = require('./managers/activityIdentity');
 // แชทโลก — ที่เก็บ + กติกา + socket (ดู managers/worldChat*.js)
@@ -13788,6 +13789,7 @@ function onServerListening() {
     recoverGamePhaseTimers();
     backupManager.start();
     healthWatch.start();
+    activityTrim.start();
     playerErasure.resume().catch(error => console.error('[erase] resume failed:', error.message));
 }
 

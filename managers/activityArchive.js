@@ -14,6 +14,15 @@ const {
     gameKey,
     debugEntry,
 } = require('./activityDaily');
+const TRIM_BATCH = 200;
+const RECOUNT_BATCH = 1000;
+const START_OR_END = ['game_start', 'game_end', 'round_end'];
+// รายการย่อยที่ลบได้: นับเข้ายอดแล้ว ไม่ใช่เริ่ม/จบเกม และไม่ใช่แถวที่บอกว่าเกมไหนเป็นเกมทดสอบ
+const SMALL = {
+    dailyVersion: VERSION,
+    'entry.meta.event': { $nin: plays.PLAY_EVENTS },
+    $and: [{ $or: [{ debug: { $ne: true } }, { gameKey: null }] }],
+};
 const fields = [
     'event',
     'kind',
@@ -130,6 +139,8 @@ function createActivityArchive(options = {}) {
         const start = Date.parse(day + 'T00:00:00+07:00');
         return { $gte: new Date(start), $lt: new Date(start + 86400000) };
     };
+    // วันก่อน completeFrom ลบรายการย่อยไปแล้ว ยอดไม่คิดใหม่อีก
+    const closedAt = () => new Date(plays.startOfDay(daily.completeFrom()));
     const records = () =>
         [...memory].map(([key, entry]) => ({
             ...envelope(key, entry),
@@ -146,7 +157,12 @@ function createActivityArchive(options = {}) {
                 });
                 if (dirty.length)
                     await Model.updateMany(
-                        { gameKey: { $in: dirty } },
+                        {
+                            gameKey: { $in: dirty },
+                            ...(daily.completeFrom() && {
+                                at: { $gte: closedAt() },
+                            }),
+                        },
                         { $set: { dailyVersion: 0, dailyRebuild: true } },
                     );
                 return new Set(
@@ -241,6 +257,25 @@ function createActivityArchive(options = {}) {
                     ))
                     yield record;
         },
+        /** จำนวนแถวที่มีอยู่จริงของวันนั้น แยกตามเกม */
+        async sizes(day) {
+            const sizes = new Map();
+            const cursor = Model.find(
+                { at: bounds(day) },
+                { 'entry.gameMode': 1 },
+            )
+                .lean()
+                .cursor({ batchSize: 500 });
+            try {
+                for await (const { entry } of cursor) {
+                    const mode = entry.gameMode || '';
+                    sizes.set(mode, (sizes.get(mode) || 0) + 1);
+                }
+            } finally {
+                await cursor.close();
+            }
+            return sizes;
+        },
         async page(range, filter, offset, limit) {
             if (range.to < range.from) return [];
             if (usingDatabase)
@@ -278,6 +313,28 @@ function createActivityArchive(options = {}) {
                     b.id.localeCompare(a.id),
             );
     }
+    // แก้หรือลบทุกแถวที่ตรงเงื่อนไข ทีละชุด: การเขียนแต่ละครั้งสั้น ไม่ว่าประวัติจะยาวแค่ไหน
+    // write ต้องทำให้แถวนั้นไม่ตรงเงื่อนไขอีก
+    async function inBatches(filter, size, write) {
+        for (;;) {
+            const rows = await Model.find(filter, { _id: 1 })
+                .limit(size)
+                .lean();
+            if (!rows.length) return;
+            await write({
+                ...filter,
+                _id: { $in: rows.map((row) => row._id) },
+            });
+        }
+    }
+    // ทุกอย่างที่เขียนยอดรายวันต้องต่อคิวเดียวกัน
+    function inDailyQueue(work) {
+        const job = (dailyTask || Promise.resolve()).catch(() => {}).then(work);
+        dailyTask = job;
+        return job.finally(() => {
+            if (dailyTask === job) dailyTask = null;
+        });
+    }
     function dailyJob() {
         if (dailyQueued) return dailyQueued;
         const job = (dailyTask || Promise.resolve())
@@ -312,6 +369,12 @@ function createActivityArchive(options = {}) {
     function add(raw) {
         const entry = project(raw, options.resolvePlayer);
         if (!entry) return;
+        // รายการย่อยของวันที่ลบไปแล้ว (เช่นอ่าน log เก่ากลับเข้ามา) อยู่ในยอดแล้ว ไม่รับซ้ำ
+        if (
+            daily?.isClosed(dayOf(entry.timestamp)) &&
+            !plays.PLAY_EVENTS.includes(entry.meta.event)
+        )
+            return;
         const key = keyOf(entry);
         if (!usingDatabase && memory.has(key)) return;
         if (!firstAt || entry.timestamp < firstAt) firstAt = entry.timestamp;
@@ -461,6 +524,20 @@ function createActivityArchive(options = {}) {
             await daily.resetFile();
             for (const key of memory.keys()) dailyFlags.set(key, false);
         }
+        if (usingDatabase) {
+            // VERSION ใหม่: นับทุกแถวใหม่ ยกเว้นวันที่ลบรายการย่อยไปแล้ว ใช้ยอดเดิมต่อ
+            const older = { dailyVersion: { $nin: [0, VERSION] } },
+                mark = (filter, dailyVersion) =>
+                    inBatches(filter, RECOUNT_BATCH, (rows) =>
+                        Model.updateMany(rows, { $set: { dailyVersion } }),
+                    );
+            if (daily.completeFrom())
+                await mark({ ...older, at: { $lt: closedAt() } }, VERSION);
+            await mark(older, 0);
+        }
+        // แถวแรกสุดอาจถูกลบไปแล้ว แต่ยอดของวันนั้นยังอยู่
+        const oldest = daily.oldestAt();
+        if (oldest && (!firstAt || oldest < firstAt)) firstAt = oldest;
         ready = true;
         await flush();
         // ให้ "ทีละรอบ" เร็วคงที่แม้ประวัติยาวเป็นปี (แถวเริ่ม/จบมีราว 7% ของทั้งหมด)
@@ -627,6 +704,9 @@ function createActivityArchive(options = {}) {
         // Return independent DTOs and apply current profile preferences on every read.
         const copy = JSON.parse(JSON.stringify(result)),
             hydrate = hydrator(context);
+        // รายการของช่วงนี้มีไม่ครบ: ก่อนวันนั้นเหลือแต่เริ่ม/จบเกม
+        if (daily.isClosed(dayOf(range.from)))
+            copy.coverage.completeFrom = daily.completeFrom();
         copy.people = copy.people.map(hydrate);
         copy.activity.rows.forEach((row) => {
             row.players = row.players.map(hydrate);
@@ -945,15 +1025,53 @@ function createActivityArchive(options = {}) {
             await pause();
         }
         if (changed && !usingDatabase) await rewriteFile();
-        const renamed = (dailyTask || Promise.resolve())
-            .catch(() => {})
-            .then(() => daily.renamePeople(tool, DELETED_NAME));
-        dailyTask = renamed;
-        changed += await renamed.finally(() => {
-            if (dailyTask === renamed) dailyTask = null;
-        });
+        changed += await inDailyQueue(() =>
+            daily.renamePeople(tool, DELETED_NAME),
+        );
         cache.clear();
         return changed;
+    }
+    // ===== พื้นที่ใกล้เต็ม: ลบรายการย่อยของวันเก่าทีละวัน (เมื่อไรและกี่วัน activityTrim.js ตัดสิน) =====
+    /** วันแรกที่ยังมีรายการย่อย ('' = ไม่มีฐานข้อมูล ยังไม่พร้อม หรือยังไม่มีประวัติ) */
+    function firstDayToThin() {
+        if (!usingDatabase || !ready || importing || !firstAt) return '';
+        // วันล่าสุดที่ลบอาจดับไปกลางทาง เริ่มที่วันนั้นซ้ำ
+        const from = daily.completeFrom();
+        return from
+            ? dayOf(plays.startOfDay(from) - plays.DAY)
+            : dayOf(firstAt);
+    }
+    /** คืนจำนวนแถวที่ลบ · ยอดทุกหน้ากับ "ทีละรอบ" ต้องเท่าเดิม */
+    async function thinDay(day, pause) {
+        await inDailyQueue(async () => {
+            await daily.refresh(now());
+            await daily.close(day, now());
+        });
+        // รอบเก่ามากมีแต่ชื่อ ไม่มีรหัส: แถวเข้าห้องเป็นที่เดียวที่บอกว่าชื่อนั้นคือใคร (ลบบัญชีทีหลังต้องหาเจอ)
+        const start = plays.startOfDay(day);
+        const nameless = await Model.distinct('entry.roomId', {
+            at: {
+                $gte: new Date(start - plays.DAY),
+                $lt: new Date(start + 2 * plays.DAY),
+            },
+            'entry.meta.event': { $in: START_OR_END },
+            'entry.meta.participantIds': { $exists: false },
+            'entry.meta.playerId': { $exists: false },
+        });
+        const small = {
+            ...SMALL,
+            at: bounds(day),
+            $or: [
+                { 'entry.category': { $ne: 'join' } },
+                { 'entry.roomId': { $nin: nameless } },
+            ],
+        };
+        let removed = 0;
+        await inBatches(small, TRIM_BATCH, async (rows) => {
+            removed += (await Model.deleteMany(rows)).deletedCount;
+            await pause();
+        });
+        return removed;
     }
     function flushSyncOnExit() {
         if (usingDatabase || !ready || !pending.size) return;
@@ -977,6 +1095,9 @@ function createActivityArchive(options = {}) {
         getPlayers,
         getRounds,
         anonymise,
+        firstDayToThin,
+        thinDay,
+        completeFrom: () => daily?.completeFrom() || '',
         namesOf: (playerIds) => daily?.namesOf(playerIds) || new Map(),
         // เพิ่งเปิดเซิร์ฟเวอร์ ยังตรวจประวัติไม่เสร็จ (หน้าเว็บรอแล้วลองใหม่เอง)
         isStarting: () => !ready || importing,

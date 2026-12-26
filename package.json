@@ -258,6 +258,7 @@
     "smoke:stats:counters": "node scripts/smoke-small-counters.js",
     "smoke:admin:health": "node scripts/smoke-health.js",
     "smoke:admin:archive": "node scripts/smoke-activity-archive.js",
+    "smoke:admin:trim": "node scripts/smoke-activity-trim.js",
     "smoke:admin:analytics": "node scripts/smoke-admin-analytics.js",
     "smoke:admin:insights:browser": "node scripts/smoke-admin-insights-browser.js",
     "smoke:admin:plays": "node scripts/smoke-admin-plays.js",

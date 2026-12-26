@@ -21,6 +21,8 @@ const { isDeepStrictEqual } = require('node:util');
 const { listBackups, verifyBackup, readRows, readFile, COLLECTIONS } = require('../managers/backupManager');
 const paths = require('../managers/dataPaths');
 const { hashOf } = require('../managers/deletedPlayers');
+const { THINNED } = require('../managers/activityDaily');
+const { DAY, dayOf, startOfDay } = require('../managers/activityPlays');
 
 const PRIVATE = ['recoveryCode', 'googleSub', 'googleEmail', 'googlePicture'];
 const BATCH = 200;
@@ -139,9 +141,41 @@ async function restorePlayer(db, backup, playerId, options) {
     if (options.write) await db.collection('deletedplayers').deleteOne(mark);
 }
 
+const latest = (...days) => days.sort().at(-1);
+
+/**
+ * ยอดรายวันนับจากบันทึกดิบ ซึ่งไม่ได้สำรองไว้ (managers/activityDaily.js)
+ * - วันที่บันทึกดิบไม่ครบแล้ว ยอดที่เก็บไว้คือชุดเดียวที่มี: จดไว้ไม่ให้เว็บคิดใหม่ วันที่จดเลื่อนไปข้างหน้าได้อย่างเดียว
+ * - ชุดสำรองทำตอนตีห้า ยอดของวันนั้นยังไม่ครบวัน: มีบันทึกดิบทั้งวัน = เว็บนับวันนั้นเป็นต้นไปใหม่ · บันทึกเพิ่งเริ่ม = บวกต่อจากยอดที่กู้
+ */
+async function settleTotals(db, backup, { write, missingOnly }) {
+    const totals = db.collection('activitydailies'), log = db.collection('activityarchives');
+    let first = '', inBackup = '';
+    for await (const row of readRows(backup.folder, 'activitydailies')) {
+        if (row._id === THINNED) inBackup = row.data.completeFrom;
+        else if (!first || row.day < first) first = row.day;
+    }
+    const oldest = await log.findOne({}, { sort: { at: 1 }, projection: { at: 1 } });
+    const logFrom = oldest ? dayOf(oldest.at.getTime()) : '', wholeDay = logFrom !== '' && logFrom < backup.day;
+    let lost = '';
+    if (first && !wholeDay) lost = backup.day;
+    else if (first && logFrom > first) lost = dayOf(startOfDay(logFrom) + DAY); // วันแรกของบันทึกอาจไม่ครบวัน
+
+    const now = (await totals.findOne({ _id: THINNED }))?.data.completeFrom || '', completeFrom = latest(inBackup, lost);
+    if (completeFrom > now) {
+        console.log(`  ก่อน ${completeFrom} ไม่มีบันทึกดิบครบแล้ว ใช้ยอดที่กู้มา`);
+        if (write) await totals.replaceOne({ _id: THINNED }, { data: { completeFrom } }, { upsert: true });
+    }
+    if (!write || (!wholeDay && missingOnly)) return;
+    const at = { $gte: new Date(startOfDay(latest(backup.day, now, inBackup))) };
+    if (!wholeDay) at.$lt = new Date(startOfDay(backup.day) + DAY);
+    await log.updateMany({ at }, { $set: { dailyVersion: 0, dailyRebuild: wholeDay } });
+}
+
 async function restoreCollection(db, backup, collection, deleted, options) {
     let skipped = 0;
     const isWanted = row => {
+        if (row._id === THINNED) return false; // settleTotals
         const gone = collection.person && deleted.has(row.playerId);
         if (gone) skipped += 1;
         return !gone;
@@ -159,6 +193,7 @@ async function restoreCollection(db, backup, collection, deleted, options) {
         ...(skipped ? [`  ของบัญชีที่ลบไปแล้ว (ไม่กู้)          ${number(skipped)}`] : []),
         ...(count.failed ? [`  เขียนไม่ผ่าน                      ${number(count.failed)}`] : [])
     ].join('\n'));
+    if (collection.name === 'activitydailies') await settleTotals(db, backup, options);
     if (count.failed) process.exitCode = 1;
 }
 

@@ -71,6 +71,8 @@ async function saves() {
     same([(await tick()).length, (await tick()).length], [1, 0], 'and it is over when everything is stored');
     watch.report('erase', new Error('no'));
     same([await tick(30), await tick(35)], [[], ['warning: ลบข้อมูลของบัญชีที่ลบแล้วยังไม่ครบ']], 'a clean-up that does not finish is told after an hour');
+    watch.report('erase', null); watch.report('trim', new Error('no'));
+    same([await tick(30), await tick(35)], [[], ['warning: ลบบันทึกกิจกรรมเก่าไม่สำเร็จ']], 'also the one that keeps the database small');
     ok(state.up, 'the database itself was fine');
 }
 
@@ -95,6 +97,11 @@ async function space() {
     same(await at(82), ['warning: พื้นที่ฐานข้อมูลใช้ไป 82%'], 'getting full');
     same([await at(77), await at(74)], [['warning: พื้นที่ฐานข้อมูลใช้ไป 77%'], []], 'does not flicker around the line');
     same([await at(91), await at(88), await at(85)], [['serious: พื้นที่ฐานข้อมูลใช้ไป 91%'], ['serious: พื้นที่ฐานข้อมูลใช้ไป 88%'], ['warning: พื้นที่ฐานข้อมูลใช้ไป 85%']], 'almost full is serious');
+    let from = '';
+    const log = site({ activity: () => from }), shown = () => { const { value, note } = fact(log.watch, 'activity'); return [value, note]; };
+    same(shown(), ['เก็บครบทุกรายการ', 'พื้นที่เกิน 70% จะลบรายการย่อยเก่ากว่า 90 วัน'], 'the card says what happens when room runs out');
+    from = '2027-03-18';
+    same(shown(), ['เก็บครบตั้งแต่ 18 มี.ค. 2570', 'ก่อนหน้านั้นลบรายการย่อยแล้ว ยอดรายวันกับเริ่ม/จบเกมยังอยู่'], 'and from which day every row is there');
     const bigger = site({ quotaMb: 2048 });
     bigger.state.size = 480 * MB;
     same([await bigger.tick(), fact(bigger.watch, 'database').value], [[], '480 MB จาก 2,048 MB (23%)'], 'the quota can be set');
@@ -208,7 +215,7 @@ async function throughTheSite() {
         const boss = await app.admin(), health = async () => (await boss.get('/admin/api/health')).json();
         const first = await boss.get('/admin/api/health'), calm = await first.json();
         same([calm.success, calm.problems, first.headers.get('cache-control')], [true, [], 'no-store'], 'the admin gets the state of the site');
-        same(calm.facts.map(item => item.id), ['saves', 'backup', 'database', 'errors', 'memory'], 'with all figures');
+        same(calm.facts.map(item => item.id), ['saves', 'backup', 'database', 'activity', 'errors', 'memory'], 'with all figures');
         ok(boss.page.indexOf('id="adminHealth"') > 0 && boss.page.indexOf('id="adminHealth"') < boss.page.indexOf('id="adminInsights"'), 'the card is at the top of the overview');
         ok(!(await page('/', admin)).includes('healthNotice'), 'no notice while all is well');
 

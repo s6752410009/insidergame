@@ -144,9 +144,11 @@ async function mongoMode(url) {
         await models.ContentMemory.create({ playerId: ids[0], seen: { insider: ['ก'] } });
         await models.WorldChatState.create({ key: 'main', payload: { messages: [{ id: 'a', text: 'หวัดดี' }] } });
         await models.ActivityDaily.create({ _id: '["2026-12-01","coup"]', version: 1, day: '2026-12-01', mode: 'coup', data: { total: 4 }, checkpointIds: [] });
+        await models.ActivityArchive.create({ _id: 'log:1', at: when, entry: { id: '1', timestamp: when.toISOString() }, dailyVersion: 1 });
         await models.MysteryCase.create({ caseId: 'c1', case: { title: 'คดี' }, plays: 2 });
         await models.ServerLog.create({ logId: 'l1', timestamp: when, category: 'system', bucket: 'system' });
         const collection = key => mongoose.connection.collection(key);
+        await collection('activitydailies').insertOne({ _id: 'thinned', data: { completeFrom: '2026-10-01' } });
         const dump = async () => Object.fromEntries(await Promise.all(backups.COLLECTIONS.map(async item => [item.name, await collection(item.name).find({}).sort({ _id: 1 }).toArray()])));
 
         const dir = path.join(DATA_DIR, 'mongo-backups');
@@ -210,10 +212,22 @@ async function mongoMode(url) {
         const returned = await collection('players').findOne({ playerId: ids[1] });
         ok(linked.code === 0 && returned && !returned.googleSub && !returned.googleEmail && returned.recoveryCode === 'CODE-1' && /Google/.test(linked.out), 'a Google sign-in that now belongs to another account is not taken over');
 
+        // ยอดรายวัน: วันแรกที่แถวดิบยังครบ ถอยหลังไม่ได้ (หลังสำรองไว้ เว็บลบรายการย่อยเก่าไปอีก)
+        const completeFrom = async () => (await collection('activitydailies').findOne({ _id: 'thinned' }))?.data.completeFrom;
+        await collection('activitydailies').updateOne({ _id: 'thinned' }, { $set: { data: { completeFrom: '2026-11-15' } } });
+        await collection('activitydailies').updateOne({ day: '2026-12-01' }, { $set: { data: { total: 0 } } });
+        ok((await restore('--date', made.day, '--collection', 'activitydailies', '--write')).code === 0, 'daily totals can be put back');
+        same([(await collection('activitydailies').findOne({ day: '2026-12-01' })).data.total, await completeFrom()], [4, '2026-11-15'], 'without forgetting which days have no small rows any more');
+
         // ทั้งฐานข้อมูลว่าง (ย้ายเครื่องใหม่): กู้ทีละชุดจนเหมือนเดิม
-        for (const item of backups.COLLECTIONS) await collection(item.name).deleteMany({});
+        for (const name of [...backups.COLLECTIONS.map(item => item.name), 'activityarchives']) await collection(name).deleteMany({});
+        const dry = await restore('--date', made.day, '--collection', 'all');
+        same([dry.code, await collection('activitydailies').countDocuments()], [0, 0], 'a dry run writes nothing into an empty database');
         ok((await restore('--date', made.day, '--collection', 'all', '--write')).code === 0, 'everything can be put back into an empty database');
+        same(await completeFrom(), made.day, 'and the daily totals are marked as all that is left');
+        await collection('activitydailies').updateOne({ _id: 'thinned' }, { $set: { data: { completeFrom: '2026-10-01' } } });
         same(await dump(), before, 'and is exactly the same as before');
+        await dailyTotals(collection, cli, env);
 
         // ชุดที่เสียต้องไม่ถูกเขียนลงฐานข้อมูล
         const file = path.join(folder, 'wallets.ndjson.gz');
@@ -230,6 +244,61 @@ async function mongoMode(url) {
     } finally {
         await mongoose.connection.dropDatabase();
         await mongoose.disconnect();
+    }
+}
+
+/**
+ * ตัวเลขในหน้าแอดมินหลังกู้ยอดรายวัน (บันทึกดิบไม่ได้สำรองไว้)
+ * บันทึกดิบยังอยู่ = ครบทุกวัน แม้ชุดสำรองทำตอนตีห้า · หายไปด้วย = เท่าที่สำรองไว้ แล้วนับต่อจากนั้น
+ */
+async function dailyTotals(collection, cli, env) {
+    const { createActivityArchive } = require('../managers/activityArchive');
+    const dir = path.join(DATA_DIR, 'totals'), player = randomUUID(), at = text => Date.parse(`2026-12-${text}:00+07:00`);
+    let clock = at('25T05:00');
+    const open = async () => { const archive = createActivityArchive({ useDatabase: true, now: () => clock, dailyRefreshMs: 0 }); await archive.init(); return archive; };
+    const line = (archive, text, event, meta, step = 0) => archive.add({ id: `${text}-${event}`, timestamp: new Date(at(text) + step * 1000).toISOString(), category: event === 'join' ? 'join' : 'game', type: 'info', roomId: 'R' + text, gameMode: 'coup', gameModeLabel: 'coup', message: event, meta: { event, gameId: 'g' + text, ...meta } });
+    const play = (archive, ...times) => times.forEach(text => { line(archive, text, 'join', { playerId: player }); line(archive, text, 'game_start', { participantIds: [player] }, 1); line(archive, text, 'game_end', { participantIds: [player] }, 2); });
+    const shown = async archive => {
+        const { summary, daily } = await archive.getReport({ period: 'month', month: '2026-12', fresh: '1' });
+        // เว็บจริงมีแถวมากกว่านี้ รายชื่อ "แถวที่เพิ่งบวก" จึงไม่ครอบทั้งวัน
+        await collection('activitydailies').updateMany({ day: { $exists: true } }, { $set: { checkpointIds: [] } });
+        return `${summary.joins} joins, ${daily.filter(day => day.starts).map(day => `${day.date.slice(8)}: ${day.starts}`).join(', ')}`;
+    };
+    const restore = async (...more) => {
+        const { code, out } = await cli(['--from', dir, '--date', '2026-12-25', '--collection', 'activitydailies', '--write', ...more], env);
+        ok(code === 0, 'the totals are put back: ' + out);
+        return open();
+    };
+    const empty = async () => { for (const name of ['activitydailies', 'activityarchives']) await collection(name).deleteMany({}); };
+    await empty();
+    let archive = await open();
+    play(archive, '22T12:00', '23T12:00', '24T12:00', '25T01:00');
+    same(await shown(archive), '4 joins, 22: 1, 23: 1, 24: 1, 25: 1', 'four games before the backup');
+    ok((await backups.createBackupManager({ dir, pauseMs: 0, now: () => clock, useDatabase: () => true }).run()).ok, 'a backup at five in the morning');
+    clock = at('26T12:00');
+    play(archive, '25T20:00', '26T10:00');
+    const right = '6 joins, 22: 1, 23: 1, 24: 1, 25: 2, 26: 1';
+    same(await shown(archive), right, 'and two games after it');
+
+    same(await shown(await restore()), right, 'the day of the backup and the days after it are counted again from the log');
+    await collection('activitydailies').deleteMany({});
+    same(await shown(await restore()), right, 'also when every total was lost');
+    // บันทึกดิบมีแค่ช่วงหลัง (อ่านบันทึกเซิร์ฟเวอร์ 7 วันกลับเข้ามา)
+    await collection('activitydailies').deleteMany({});
+    await collection('activityarchives').deleteMany({ at: { $lt: new Date(at('24T06:00')) } });
+    archive = await restore();
+    same([await shown(archive), archive.completeFrom()], [right, '2026-12-25'], 'also when the log begins later than the totals');
+
+    // ฐานข้อมูลใหม่ที่เว็บเปิดใช้ไปแล้วสองวันก่อนกู้: ยอดในชุดสำรอง + เกมที่เล่นบนฐานข้อมูลใหม่
+    for (const [more, sum] of [[[], '7 joins, 22: 1, 23: 1, 24: 1, 25: 2, 26: 2'], [['--missing-only'], '6 joins, 22: 1, 23: 1, 24: 1, 25: 1, 26: 2']]) {
+        await empty();
+        archive = await open();
+        play(archive, '25T10:00', '26T10:00');
+        await shown(archive);
+        archive = await restore(...more);
+        play(archive, '26T11:00');
+        same([await shown(archive), archive.completeFrom()], [sum, '2026-12-25'], 'a new log goes on from the totals of the backup ' + more);
+        same(await shown(await open()), sum, 'also after a restart');
     }
 }
 

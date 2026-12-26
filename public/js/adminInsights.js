@@ -43,7 +43,9 @@
         if (mine === controller) list.setAttribute('aria-busy','false');
     }
     function render(activity) {
-        $('insightActivityMeta').textContent = number(activity.total) + ' รายการ';
+        // พื้นที่ฐานข้อมูลเคยใกล้เต็ม: วันเก่าเหลือเฉพาะเริ่ม/จบเกม (managers/activityTrim.js)
+        const from = response.coverage?.completeFrom, since = from && new Date(from).toLocaleDateString('th-TH', { timeZone:'Asia/Bangkok', day:'numeric', month:'short', year:'numeric' });
+        $('insightActivityMeta').textContent = number(activity.total) + ' รายการ' + (since ? ' · ก่อน ' + since + ' เหลือเฉพาะเริ่ม/จบเกม' : '');
         list.innerHTML = activity.rows.length ? activity.rows.map((e,index) => {
             const person = e.players.find(p => !p.playerId.startsWith('bot_')) || e.players[0];
             const player = person ? avatar(person) + '<button class="insights-player-link" type="button" data-player="' + esc(person.playerId) + '" title="' + esc(person.playerId) + '">' + esc(person.playerName || person.playerId) + '</button>' + (e.players.length > 1 ? '<small>+' + number(e.players.length-1) + '</small>' : '') : e.recordedNames?.length ? '<span class="insights-recorded-name" title="ชื่อจากประวัติเดิม">' + esc(e.recordedNames.join(', ')) + '</span>' : '<span class="insights-muted">' + (['system','admin','error'].includes(e.kind) ? 'ระบบ' : '—') + '</span>';

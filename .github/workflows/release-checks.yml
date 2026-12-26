@@ -67,6 +67,7 @@ jobs:
           cache: npm
       - run: npm ci --include=dev
       - run: node scripts/smoke-activity-daily-mongo.js
+      - run: node scripts/smoke-activity-trim.js
       - run: node scripts/smoke-backup.js
       - run: node scripts/smoke-delete-player.js
   release-checks:

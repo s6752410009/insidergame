@@ -132,6 +132,15 @@ module.exports = function createTestModel(
         async replaceOne(filter, doc) {
             database.set(filter._id, structuredClone(doc));
         },
+        async deleteMany(filter) {
+            let deletedCount = 0;
+            for (const [key, row] of [...database])
+                if (matches(row, filter)) {
+                    database.delete(key);
+                    deletedCount++;
+                }
+            return { deletedCount };
+        },
         async bulkWrite(operations) {
             for (const { updateOne: item } of operations) {
                 let row = database.get(item.filter._id);

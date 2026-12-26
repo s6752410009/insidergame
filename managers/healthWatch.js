@@ -3,7 +3,7 @@
  * สุขภาพของเว็บ: เรื่องที่เจ้าของเว็บต้องรู้ รวมไว้ที่เดียว (คำอธิบายแต่ละเรื่อง docs/backup-and-health.md)
  * ใช้กับการ์ดบนหน้าแอดมิน · แถบเตือนของแอดมินเว็บ · ข้อความเข้า Discord/Slack เมื่อตั้ง ALERT_WEBHOOK_URL
  *
- * ทุก 1 นาทีสรุปเป็นรายการปัญหาสั้นๆ: ต่อฐานข้อมูลไม่ได้ · บันทึกไม่ผ่าน · ข้อมูลสำรองขาด · พื้นที่ใกล้เต็ม · error ซ้ำ · หน่วยความจำ
+ * ทุก 1 นาทีสรุปเป็นรายการปัญหาสั้นๆ: ต่อฐานข้อมูลไม่ได้ · บันทึกไม่ผ่าน · ข้อมูลสำรองขาด · พื้นที่ใกล้เต็ม · error ซ้ำ · หน่วยความจำ · งานเบื้องหลังค้าง
  * ป้ายต้องไม่กะพริบ: เรื่องที่สะดุดได้ต้องเสียติดกันถึงเตือน ดีติดกันถึงหาย · ตัวเลขมีเส้นขึ้นกับเส้นลงคนละค่า
  * ตัวอื่นบอกผลงานของตัวเองด้วย report('save:wallets', error|null)
  */
@@ -20,6 +20,7 @@ const THAI = 7 * HOUR;
 const MB = 1024 * 1024;
 const CHECK_EVERY = Number(process.env.HEALTH_CHECK_MS) || MINUTE;
 const SIZE_EVERY = 10 * MINUTE;
+const QUOTA_MB = Number(process.env.DB_QUOTA_MB) || 512; // แบบฟรีของ Atlas
 const QUIET_FOR = 4 * HOUR; // ข้อความเข้า Discord/Slack: เรื่องเดิมไม่บอกซ้ำในช่วงนี้
 const MAX_ERRORS = 200;
 const WARNING = 1, SERIOUS = 2, LEVELS = ['', 'warning', 'serious'];
@@ -34,14 +35,18 @@ const SAVES = {
     season: 'ตารางซีซัน', rooms: 'ห้องที่เปิดอยู่', support: 'ข้อความถึงแอดมิน', 'content-memory': 'โจทย์ที่เคยเจอ',
     mystery: 'คดีปริศนา', 'world-chat': 'แชทโลก', activity: 'บันทึกกิจกรรม', 'server-logs': 'บันทึกเซิร์ฟเวอร์'
 };
+// งานเบื้องหลังที่ลองใหม่เอง ไม่เกี่ยวกับการบันทึก: เตือนเมื่อไม่ผ่านเกิน 1 ชม.
+const JOBS = { erase: 'ลบข้อมูลของบัญชีที่ลบแล้วยังไม่ครบ', trim: 'ลบบันทึกกิจกรรมเก่าไม่สำเร็จ' };
 const OVER = {
     database: 'ต่อฐานข้อมูลได้แล้ว', saves: 'บันทึกข้อมูลได้ครบแล้ว', backup: 'สำรองข้อมูลได้ตามปกติแล้ว', space: 'พื้นที่ฐานข้อมูลลดลงแล้ว',
-    errors: 'error ซ้ำหยุดแล้ว', memory: 'หน่วยความจำลดลงแล้ว', erase: 'ลบข้อมูลของบัญชีที่ลบครบแล้ว'
+    errors: 'error ซ้ำหยุดแล้ว', memory: 'หน่วยความจำลดลงแล้ว', erase: 'ลบข้อมูลของบัญชีที่ลบครบแล้ว',
+    trim: 'ลบบันทึกกิจกรรมเก่าได้แล้ว'
 };
 
 const thaiFormat = options => new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', ...options });
 const TIME = thaiFormat({ hour: '2-digit', minute: '2-digit' });
 const DATE = thaiFormat({ day: 'numeric', month: 'short' });
+const LONG_DATE = thaiFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 const number = value => Math.round(value).toLocaleString('en-US');
 const size = bytes => `${number(bytes / MB)} MB`;
 const dayNumber = at => Math.floor((at + THAI) / DAY);
@@ -55,6 +60,12 @@ function within(promise, ms) {
         .finally(() => clearTimeout(timer));
 }
 
+/** พื้นที่ที่ใช้อยู่ตามที่ Atlas แบบฟรีนับ: ข้อมูล + ดัชนี */
+async function databaseSize() {
+    const { dataSize, indexSize } = await require('mongoose').connection.db.stats();
+    return dataSize + indexSize;
+}
+
 const mongo = {
     expected: () => Boolean(process.env.MONGO_URL),
     async ping() {
@@ -62,11 +73,7 @@ const mongo = {
         if (connection.readyState !== 1) throw new Error('ไม่ได้ต่ออยู่');
         await connection.db.command({ ping: 1 });
     },
-    // แบบฟรีของ Atlas นับข้อมูล + ดัชนี
-    async size() {
-        const { dataSize, indexSize } = await require('mongoose').connection.db.stats();
-        return dataSize + indexSize;
-    }
+    size: databaseSize
 };
 
 /** เพดานของ container หรือของ Node เอง ดูอันที่ใกล้เต็มกว่า */
@@ -83,8 +90,8 @@ function alertBody(url, text) {
 }
 
 function createHealthWatch({
-    now = () => Date.now(), backup = () => null, database = mongo, memory = memoryUse, siteUrl = 'http://localhost',
-    quotaMb = Number(process.env.DB_QUOTA_MB) || 512, webhook = process.env.ALERT_WEBHOOK_URL || '', waitMs = 5000
+    now = () => Date.now(), backup = () => null, activity = () => '', database = mongo, memory = memoryUse, siteUrl = 'http://localhost',
+    quotaMb = QUOTA_MB, webhook = process.env.ALERT_WEBHOOK_URL || '', waitMs = 5000
 } = {}) {
     const startedAt = now();
     const failing = new Map(); // งานที่ครั้งล่าสุดไม่ผ่าน → { since }
@@ -147,7 +154,7 @@ function createHealthWatch({
     }
 
     function waitingSaves() {
-        return [...failing].filter(([key]) => key !== 'erase').map(([key, value]) => ({ ...value, name: SAVES[key.replace(/^save:|-save$/g, '')] || 'อื่นๆ' }));
+        return [...failing].filter(([key]) => !JOBS[key]).map(([key, value]) => ({ ...value, name: SAVES[key.replace(/^save:|-save$/g, '')] || 'อื่นๆ' }));
     }
 
     function savesProblem() {
@@ -171,7 +178,7 @@ function createHealthWatch({
 
     function spaceProblem() {
         const level = levelOf(percent(), shown('space'), SPACE_LINES);
-        return level && { level, title: `พื้นที่ฐานข้อมูลใช้ไป ${number(percent())}%`, detail: `${size(bytes)} จาก ${number(quotaMb)} MB · ถ้าเต็ม เว็บจะบันทึกอะไรไม่ได้เลย` };
+        return level && { level, title: `พื้นที่ฐานข้อมูลใช้ไป ${number(percent())}%`, detail: `${size(bytes)} จาก ${number(quotaMb)} MB · ถ้าเต็ม เว็บจะบันทึกอะไรไม่ได้เลย ควรเพิ่มพื้นที่ที่ MongoDB Atlas` };
     }
 
     function errorsProblem() {
@@ -184,9 +191,9 @@ function createHealthWatch({
         return level && { level, title: `หน่วยความจำใช้ไป ${number(share)}%`, detail: `${size(used)} จาก ${size(limit)} · ถ้าเต็ม เว็บจะปิดแล้วเปิดใหม่เอง คนที่เล่นอยู่จะหลุดชั่วครู่` };
     }
 
-    function eraseProblem() {
-        const late = failing.get('erase');
-        return late && now() - late.since > HOUR && { level: WARNING, title: 'ลบข้อมูลของบัญชีที่ลบแล้วยังไม่ครบ', detail: 'ระบบลองใหม่เองเรื่อยๆ' };
+    function jobProblem(key) {
+        const late = failing.get(key);
+        return late && now() - late.since > HOUR && { level: WARNING, title: JOBS[key], detail: 'ระบบลองใหม่เองเรื่อยๆ' };
     }
 
     /** ต้องเสียติดกัน on รอบถึงเตือน ดีติดกัน off รอบถึงหาย */
@@ -231,7 +238,7 @@ function createHealthWatch({
                 settle('space', spaceProblem());
                 settle('errors', errorsProblem());
                 settle('memory', memoryProblem(), { on: 5 });
-                settle('erase', eraseProblem());
+                Object.keys(JOBS).forEach(key => settle(key, jobProblem(key)));
                 problems = [...states.values()].map(state => state.shown).filter(Boolean).sort((a, b) => b.level - a.level || a.since - b.since);
                 checkedAt = now();
                 await tell();
@@ -275,7 +282,7 @@ function createHealthWatch({
 
     // ---------- ให้หน้าเว็บ ----------
     function snapshot() {
-        const { used, limit } = memory(), saved = backup(), waiting = waitingSaves(), top = mostRepeated(), errors = lastHour(all);
+        const { used, limit } = memory(), saved = backup(), waiting = waitingSaves(), top = mostRepeated(), errors = lastHour(all), completeFrom = activity();
         const backupText = saved?.newest ? when(saved.newest.createdAt) : saved?.running ? 'กำลังทำชุดแรก' : 'ยังไม่มี';
         const databaseText = !database.expected() ? 'เก็บเป็นไฟล์ในเครื่อง' : downSince ? 'ต่อไม่ได้' : sizeAt < 0 ? 'ต่อได้' : `${size(bytes)} จาก ${number(quotaMb)} MB (${number(percent())}%)`;
         return {
@@ -285,6 +292,8 @@ function createHealthWatch({
                 { id: 'saves', label: 'บันทึกข้อมูล', value: waiting.length ? `ยังไม่ผ่าน ${waiting.length} อย่าง` : 'ผ่านหมด' },
                 { id: 'backup', label: 'สำรองล่าสุด', value: backupText, note: saved?.count ? `เก็บไว้ ${saved.count} ชุด (${size(saved.bytes)})` : '' },
                 { id: 'database', label: 'ฐานข้อมูล', value: databaseText },
+                { id: 'activity', label: 'บันทึกกิจกรรม', value: completeFrom ? `เก็บครบตั้งแต่ ${LONG_DATE.format(Date.parse(completeFrom))}` : 'เก็บครบทุกรายการ',
+                    note: completeFrom ? 'ก่อนหน้านั้นลบรายการย่อยแล้ว ยอดรายวันกับเริ่ม/จบเกมยังอยู่' : database.expected() ? 'พื้นที่เกิน 70% จะลบรายการย่อยเก่ากว่า 90 วัน' : '' },
                 { id: 'errors', label: 'error ใน 1 ชม.', value: errors ? `${number(errors)} ครั้ง` : 'ไม่มี', note: top.count > 1 ? `ซ้ำที่สุด ${number(top.count)} ครั้ง: ${top.text}` : '' },
                 { id: 'memory', label: 'หน่วยความจำ', value: `${size(used)} จาก ${size(limit)} (${number(used / limit * 100)}%)` }
             ]
@@ -307,4 +316,4 @@ function createHealthWatch({
     };
 }
 
-module.exports = { createHealthWatch, alertBody };
+module.exports = { createHealthWatch, alertBody, databaseSize, QUOTA_MB };
