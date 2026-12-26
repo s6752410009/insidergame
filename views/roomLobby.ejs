@@ -1388,7 +1388,7 @@
   .room-lobby-shell > .start-game-bar { margin:0 22px; padding:16px 0; border-top:1px solid var(--lobby-line); justify-content:flex-end; }
   #lobbyStatusText { margin-right:auto; font-weight:700; }
   .room-lobby-shell > .start-game-bar > button { min-height:44px; }
-  .btn-copy-room { background:transparent !important; color:var(--lobby-text) !important; border:1px solid var(--lobby-line) !important; }
+  .btn-copy-room { border-radius:14px; padding:0 14px; background:transparent !important; color:var(--lobby-text) !important; border:1px solid var(--lobby-line) !important; }
   @media(max-width:768px) {
     .room-main-panel { grid-template-columns:1fr; gap:12px; }
     .room-lobby-shell > .start-game-bar { margin:0 14px; gap:8px; display:flex; flex-wrap:wrap; }
@@ -1475,7 +1475,7 @@
   }
 
   /* แชทลอย: ปุ่มอยู่บนแถบล่าง จึงไม่บังปุ่มหรือรายชื่อ · กล่องเป็นชุดเดียวกับบนโต๊ะ (chatPanel) */
-  .chat-toggle.lobby-chat-toggle { right:max(16px,env(safe-area-inset-right)); bottom:calc(14px + env(safe-area-inset-bottom)); min-width:48px; height:44px; padding:0 14px; border-radius:999px; background:#e2493b; font:700 1rem 'Bai Jamjuree','Kanit',sans-serif; letter-spacing:0; }
+  .chat-toggle.lobby-chat-toggle { right:max(16px,env(safe-area-inset-right)); bottom:calc(14px + env(safe-area-inset-bottom)); min-width:48px; height:44px; padding:0 14px; border-radius:999px; background:#e2493b; font:700 1rem 'Bai Jamjuree','Kanit',sans-serif; font-size:1rem !important; letter-spacing:0; }
   .chat-toggle.lobby-chat-toggle:focus-visible, .lobby-chat-peek:focus-visible { outline:2px solid #f3c969; outline-offset:2px; }
   .lobby-chat-toggle .unread-dot { position:absolute; top:-2px; right:0; width:14px; height:14px; margin:0; background:#ffd166; border:2px solid #120f28; box-sizing:border-box; }
   .chat-box { bottom:calc(84px + env(safe-area-inset-bottom)); height:min(450px,calc(100vh - 100px)); height:min(450px,calc(100dvh - 100px)); }
