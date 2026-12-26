@@ -241,7 +241,8 @@ body:has(.home) > .container-fluid { padding-bottom: 0; margin-bottom: 0; min-he
     transition: background-color 0.2s var(--hm-ease);
     animation: hmFade 0.3s var(--hm-ease) both;
 }
-.leaderboard-item:hover { background: var(--hm-surface-2); }
+.leaderboard-item[role]:hover { background: var(--hm-surface-2); }
+.leaderboard-item:not([role]) { cursor: default; }
 .leaderboard-item.is-me { background: color-mix(in oklch, var(--me) 14%, var(--hm-surface)); }
 .leaderboard-rank {
     font-family: var(--hm-display);

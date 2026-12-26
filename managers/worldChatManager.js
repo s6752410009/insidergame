@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const chatFilter = require('./worldChatFilter');
+const { aliasOf } = require('./deletedPlayers');
 
 const MESSAGE_LIMIT = 200;
 const DEFAULT_REPORT_THRESHOLD = 3;
@@ -320,6 +321,20 @@ function createWorldChatStore(options = {}) {
         return removed;
     }
 
+    /** บัญชีถูกลบ: ทิ้งข้อความกับรายการห้ามพิมพ์ · รายงานที่เคยกดยังนับ แต่ไม่เก็บรหัสเดิม */
+    function forgetPlayers(playerIds) {
+        const gone = new Set(playerIds), removed = messages.filter(message => gone.has(message.playerId));
+        let changed = removed.length;
+        messages = messages.filter(message => !gone.has(message.playerId));
+        messages.filter(message => message.reports.some(id => gone.has(id))).forEach(message => {
+            message.reports = message.reports.map(id => (gone.has(id) ? aliasOf(id) : id));
+            changed += 1;
+        });
+        gone.forEach(id => { if (mutes.delete(id)) changed += 1; });
+        if (changed) markDirty();
+        return { removed, changed };
+    }
+
     // ---------- ห้ามพิมพ์ (mute) ----------
 
     function pruneMutes() {
@@ -476,6 +491,8 @@ function createWorldChatStore(options = {}) {
         restoreMessage,
         deleteMessage,
         deleteMessagesByPlayer,
+        forgetPlayers,
+        isSaved: () => !dirty,
         mute,
         unmute,
         getMute,

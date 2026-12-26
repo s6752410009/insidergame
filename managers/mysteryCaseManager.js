@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { dataFile } = require('./dataPaths');
 const contentMemory = require('./contentMemory');
+const { aliasOf } = require('./deletedPlayers');
 const { validateCase, loadSeedCases } = require('../games/mystery/caseSchema');
 
 const MODE = 'mystery';
@@ -241,4 +242,17 @@ function list({ status } = {}) {
     return Array.from(records.values()).filter(r => !status || r.status === status).map(clone);
 }
 
-module.exports = { init, addCase, drawCase, report, freshAiCount, list, onDrawn, persistNow };
+/** บัญชีถูกลบ: รายงานยังนับเป็นหนึ่งคน แต่ไม่เก็บรหัสเดิม · คืนจำนวนคดีที่แก้ */
+async function forgetReporters(playerIds) {
+    const gone = new Set(playerIds), changed = Array.from(records.values()).filter(record => record.reporters.some(id => gone.has(id)));
+    if (!changed.length) return 0;
+    changed.forEach(record => {
+        record.reporters = record.reporters.map(id => (gone.has(id) ? aliasOf(id) : id));
+        dirty.add(record.caseId);
+    });
+    await persistNow();
+    if (useDatabase && changed.some(record => dirty.has(record.caseId))) throw new Error('mystery cases not saved');
+    return changed.length;
+}
+
+module.exports = { init, addCase, drawCase, report, freshAiCount, list, onDrawn, forgetReporters, persistNow };

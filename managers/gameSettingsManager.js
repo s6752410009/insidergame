@@ -4,27 +4,17 @@
 
 const fs = require('fs');
 const path = require('path');
+const { dataFile } = require('./dataPaths');
 const { getGameEngine, getAvailableGameModes, normalizeGameMode } = require('../games/engineRegistry');
 const spyfallEngine = require('../games/spyfallEngine');
 
 // ไฟล์ตั้งค่าเกมอยู่ในโฟลเดอร์ข้อมูล (GAME_DATA_DIR = volume ถาวรบนเซิร์ฟเวอร์) ไม่งั้นแอดมินตั้งค่าแล้วหายทุก deploy
-// ครั้งแรกที่ยังไม่มีไฟล์ คัดลอกค่าเริ่มต้นจาก data/gameSettings.json ใน repo
+// ครั้งแรกที่ยังไม่มีไฟล์ เริ่มจากค่าใน data/gameSettings.json ของ repo (อ่านอย่างเดียว บันทึกลงโฟลเดอร์ข้อมูลเสมอ)
 const REPO_SETTINGS_FILE = path.join(__dirname, '../data/gameSettings.json');
-const SETTINGS_FILE = (() => {
-    if (!process.env.GAME_DATA_DIR) return REPO_SETTINGS_FILE;
-    const target = path.join(path.resolve(process.env.GAME_DATA_DIR), 'gameSettings.json');
-    try {
-        if (!fs.existsSync(target) && fs.existsSync(REPO_SETTINGS_FILE)) {
-            fs.mkdirSync(path.dirname(target), { recursive: true });
-            fs.copyFileSync(REPO_SETTINGS_FILE, target);
-        }
-    } catch (error) {
-        console.warn('gameSettings: ใช้ไฟล์ใน repo แทน —', error.message);
-        return REPO_SETTINGS_FILE;
-    }
-    return target;
-})();
+const SETTINGS_FILE = dataFile('gameSettings.json');
 const WORDS_DIR = path.join(__dirname, '../words');
+// คำที่แอดมินเพิ่ม { ชุดคำ: [คำ] } — แยกจากชุดคำในโปรแกรม ซึ่งถูกแทนที่ทุก deploy
+const ADDED_WORDS_FILE = dataFile('addedWords.json');
 
 const DEFAULT_PROFANITY = [
     'fuck', 'shit', 'bitch', 'asshole',
@@ -123,33 +113,30 @@ function deepMerge(target, source) {
     return output;
 }
 
-function ensureDataDir() {
-    const dir = path.dirname(SETTINGS_FILE);
-    if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-    }
+function writeJson(file, data) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const temporary = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(temporary, JSON.stringify(data, null, 2), 'utf8');
+    fs.renameSync(temporary, file);
 }
 
 function loadSettings() {
-    ensureDataDir();
-    if (!fs.existsSync(SETTINGS_FILE)) {
-        settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
-        saveSettings();
-        return settings;
-    }
+    const source = [SETTINGS_FILE, REPO_SETTINGS_FILE].find(file => fs.existsSync(file));
     try {
-        const raw = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+        const raw = source ? JSON.parse(fs.readFileSync(source, 'utf8')) : {};
         settings = deepMerge(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), raw);
     } catch (error) {
         console.error('[gameSettings] Failed to load, using defaults:', error.message);
         settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
     }
+    if (source !== SETTINGS_FILE) {
+        try {
+            writeJson(SETTINGS_FILE, settings);
+        } catch (error) {
+            console.warn('[gameSettings] โฟลเดอร์ข้อมูลเขียนไม่ได้ ใช้ค่าเริ่มต้นไปก่อน:', error.message);
+        }
+    }
     return settings;
-}
-
-function saveSettings() {
-    ensureDataDir();
-    fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2), 'utf8');
 }
 
 function getSettings() {
@@ -160,14 +147,15 @@ function getSettings() {
 }
 
 function updateSettings(partial) {
-    settings = deepMerge(getSettings(), partial);
-    saveSettings();
+    const next = deepMerge(getSettings(), partial);
+    writeJson(SETTINGS_FILE, next); // บันทึกไม่ลง = ยังใช้ค่าเดิม
+    settings = next;
     return settings;
 }
 
 function listWordFiles() {
     if (!fs.existsSync(WORDS_DIR)) {
-        fs.mkdirSync(WORDS_DIR, { recursive: true });
+        return [];
     }
     return fs.readdirSync(WORDS_DIR)
         .filter(name => name.endsWith('.csv'))
@@ -178,27 +166,45 @@ function listWordFiles() {
         }));
 }
 
-function resolveWordFilePath(fileId) {
-    const safeId = String(fileId || 'famille').replace(/[^a-z0-9_-]/gi, '');
-    const filename = `${safeId || 'famille'}.csv`;
-    return path.join(WORDS_DIR, filename);
+const wordListId = fileId => String(fileId || '').replace(/[^a-z0-9_-]/gi, '') || 'famille';
+
+function readAddedWords() {
+    if (!fs.existsSync(ADDED_WORDS_FILE)) {
+        return {};
+    }
+    const text = fs.readFileSync(ADDED_WORDS_FILE, 'utf8');
+    try {
+        return JSON.parse(text) || {};
+    } catch (error) {
+        // ไฟล์เสีย: เก็บไว้ให้คนดู ไม่เขียนทับ
+        console.error('[gameSettings] addedWords.json อ่านไม่ออก เก็บไว้เป็น addedWords.json.broken:', error.message);
+        fs.renameSync(ADDED_WORDS_FILE, `${ADDED_WORDS_FILE}.broken`);
+        return {};
+    }
 }
 
+/** ชุดคำในโปรแกรม + คำที่แอดมินเพิ่ม ไม่ซ้ำกัน */
 function loadWordPool(fileId) {
-    const filePath = resolveWordFilePath(fileId);
+    const id = wordListId(fileId);
+    const filePath = path.join(WORDS_DIR, `${id}.csv`);
     if (!fs.existsSync(filePath)) {
         return [];
     }
-    const words = Array.from(new Set(fs.readFileSync(filePath, 'utf8')
-        .split(/\r?\n/)
-        .map(word => word.trim())
+    let added = [];
+    try {
+        added = readAddedWords()[id] || [];
+    } catch (error) {
+        console.error('[gameSettings] อ่านคำที่แอดมินเพิ่มไม่ได้:', error.message);
+    }
+    const words = Array.from(new Set([...fs.readFileSync(filePath, 'utf8').split(/\r?\n/), ...added]
+        .map(word => String(word).trim())
         .filter(word => word.length > 0)));
-    wordPools.set(fileId, words);
+    wordPools.set(id, words);
     return words;
 }
 
 function getInsiderWordPool() {
-    const fileId = getSettings().insider?.wordFile || 'famille';
+    const fileId = wordListId(getSettings().insider?.wordFile);
     if (!wordPools.has(fileId)) {
         loadWordPool(fileId);
     }
@@ -219,33 +225,23 @@ function getRandomInsiderWord() {
 }
 
 function addWordsToFile(fileId, words) {
-    const filePath = resolveWordFilePath(fileId);
-    let existing = [];
-    if (fs.existsSync(filePath)) {
-        existing = fs.readFileSync(filePath, 'utf8')
-            .split(/\r?\n/)
-            .map(word => word.trim())
-            .filter(Boolean);
-    } else {
-        ensureDataDir();
-        if (!fs.existsSync(WORDS_DIR)) {
-            fs.mkdirSync(WORDS_DIR, { recursive: true });
-        }
+    const id = wordListId(fileId);
+    if (!listWordFiles().some(file => file.id === id)) {
+        throw new Error('ไม่พบชุดคำนี้');
     }
-
-    let addedCount = 0;
-    words.forEach(word => {
-        const trimmed = String(word).trim();
-        if (!trimmed || existing.includes(trimmed)) {
+    const known = new Set(loadWordPool(id)), added = readAddedWords(), fresh = [];
+    words.flatMap(word => String(word).split(/\r?\n/)).map(word => word.trim()).forEach(word => {
+        if (!word || known.has(word)) {
             return;
         }
-        existing.push(trimmed);
-        addedCount += 1;
+        known.add(word);
+        fresh.push(word);
     });
 
-    fs.writeFileSync(filePath, existing.join('\n'), 'utf8');
-    loadWordPool(fileId);
-    return { addedCount, total: existing.length };
+    if (fresh.length) {
+        writeJson(ADDED_WORDS_FILE, { ...added, [id]: [...(added[id] || []), ...fresh] });
+    }
+    return { addedCount: fresh.length, total: loadWordPool(id).length };
 }
 
 function getWordsFromFile(fileId) {

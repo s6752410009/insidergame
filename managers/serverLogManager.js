@@ -16,6 +16,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { maskDeleted } = require('./anonymise');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -688,7 +689,8 @@ function createServerLogManager(options = {}) {
     }
 
     function add(rawEntry) {
-        const entry = normalizeEntry(rawEntry);
+        // เกมที่ยังเล่นอยู่อาจพูดถึงบัญชีที่ลบไปแล้ว: ไม่ให้รหัสเดิมลงบันทึกอีก
+        const entry = normalizeEntry(rawEntry && typeof rawEntry === 'object' ? { ...rawEntry, meta: maskDeleted(rawEntry.meta) } : rawEntry);
         if (!entry) return null;
         memory.insert(entry);
         pending.push(entry);
@@ -787,6 +789,58 @@ function createServerLogManager(options = {}) {
         }
     }
 
+    /**
+     * ลบบัญชี: แถวอยู่ครบ แต่ไม่มีชื่อกับรหัสของคนนั้นแล้ว (กติกาอยู่ที่ anonymise.js) · คืนจำนวนแถวที่แก้
+     * เก็บแค่ไม่กี่วันจึงเดินทุกแถว · เรียกหลังประวัติกิจกรรม ซึ่งบอกแล้วว่าคนนั้นอยู่ห้องไหนวันไหน
+     */
+    async function anonymise(tool, { pause, learnt }) {
+        await flush();
+        let changed = 0, seen = 0, batch = [];
+        const fix = entry => {
+            tool.learn(entry);
+            const next = tool.change(entry);
+            return next && { message: next.message, roomName: next.roomName, meta: next.meta };
+        };
+        const save = async () => {
+            if (!batch.length) return;
+            await learnt();
+            await Model.bulkWrite(batch, { ordered: false });
+            changed += batch.length;
+            batch = [];
+        };
+        if (useDatabase) {
+            const cursor = Model.find({}, { _id: 0, logId: 1, timestamp: 1, category: 1, roomId: 1, roomName: 1, message: 1, meta: 1 }).lean().cursor({ batchSize: 500 });
+            try {
+                for await (const row of cursor) {
+                    const next = fix(row);
+                    if (next) batch.push({ updateOne: { filter: { logId: row.logId }, update: { $set: next } } });
+                    if (batch.length >= 200) await save();
+                    if (++seen % 500 === 0) await pause();
+                }
+                await save();
+            } finally {
+                await cursor.close();
+            }
+        }
+        // ที่อยู่ในหน่วยความจำ รวมบรรทัดที่รอเขียน
+        for (const entry of new Set([...memory.live(), ...pending])) {
+            if (++seen % 500 === 0) await pause();
+            const next = fix(entry);
+            if (!next) continue;
+            Object.assign(entry, next, { [SEARCH]: undefined });
+            changed += 1;
+        }
+        await learnt();
+        // บรรทัดที่หมดโควตาแล้วยังค้างในไฟล์ได้ จึงเขียนใหม่แม้ไม่มีแถวไหนเปลี่ยน
+        if (!useDatabase && (changed || fileLines > memory.size)) {
+            while (flushing) await flushing;
+            const job = rewriteFile();
+            flushing = job.catch(() => {}).finally(() => { flushing = null; });
+            await job;
+        }
+        return changed;
+    }
+
     async function clear() {
         if (flushTimer) {
             clearTimeout(flushTimer);
@@ -818,6 +872,7 @@ function createServerLogManager(options = {}) {
         setEntrySink: sink => { entrySink=typeof sink === 'function' ? sink : null; },
         query,
         exportEntries,
+        anonymise,
         clear,
         flush,
         flushSyncOnExit,

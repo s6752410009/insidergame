@@ -19,6 +19,8 @@ try {
 }
 
 const { STATS_FILE } = require('./dataPaths');
+const { isDeleted } = require('./deletedPlayers');
+const { compareWins, withRanks } = require('./ranking');
 // ประวัติต่อคน (โปรไฟล์โหลดทีละหน้า /api/player/:id/history) — เดิม 20 ดูย้อนได้ไม่พอ
 const MAX_GAME_HISTORY = 100;
 
@@ -26,7 +28,6 @@ function isBotPlayerId(playerId) {
     return String(playerId || '').startsWith('bot_');
 }
 
-const WEREWOLF_ROLE_IDS = ['villager', 'werewolf', 'alphaWolf', 'mayor', 'bodyguard', 'seer', 'doctor', 'witch', 'fool', 'revealer', 'serialKiller', 'prince', 'lycan', 'diseased', 'apprenticeSeer'];
 const BLACKMARKET_ROLE_IDS = ['boss', 'broker', 'smuggler', 'fixer', 'hitman', 'mole', 'doubleAgent'];
 const WEREWOLF_ROLE_LABELS = {
     villager: 'ชาวบ้าน',
@@ -50,6 +51,7 @@ const WEREWOLF_ROLE_LABELS = {
     diseased: 'ผู้ติดเชื้อ',
     apprenticeSeer: 'ศิษย์ผู้หยั่งรู้'
 };
+const WEREWOLF_ROLE_IDS = Object.keys(WEREWOLF_ROLE_LABELS); // บทใหม่ต้องเพิ่มที่นี่กับใน models.js (smoke-small-counters ฟ้อง)
 const BLACKMARKET_ROLE_LABELS = {
     boss: 'เจ้าพ่อ',
     broker: 'นายหน้า',
@@ -64,18 +66,7 @@ const BLACKMARKET_ROLE_LABELS = {
 const stats = new Map();
 
 function createDefaultWerewolfRoleStats() {
-    return {
-        villager: 0,
-        werewolf: 0,
-        alphaWolf: 0,
-        mayor: 0,
-        bodyguard: 0,
-        seer: 0,
-        doctor: 0,
-        witch: 0,
-        fool: 0,
-        revealer: 0
-    };
+    return Object.fromEntries(WEREWOLF_ROLE_IDS.map(roleId => [roleId, 0]));
 }
 
 function createDefaultBlackMarketRoleStats() {
@@ -341,12 +332,11 @@ function loadStatsFromFile() {
 }
 
 // ============ Save Functions ============
+/** true = ลงครบ · false = ยังไม่ลง (รอบหน้าลองใหม่) */
 async function saveStats() {
-    if (useDatabase) {
-        await saveStatsToDB();
-    } else {
-        saveStatsToFile();
-    }
+    if (useDatabase) return saveStatsToDB();
+    saveStatsToFile();
+    return true;
 }
 
 // Mongo: เขียนเฉพาะคนที่สถิติเปลี่ยน — เดิม bulkWrite สถิติ "ทุกคนในเว็บ" (รวม gameHistory) ทุกครั้งที่เกมจบ
@@ -375,12 +365,14 @@ async function saveStatsToDB() {
         if (bulkOps.length > 0) {
             await PlayerStats.bulkWrite(bulkOps, { ordered: false });
         }
+        return true;
     } catch (e) {
         console.error('Error saving stats to MongoDB:', e.message);
         // เขียนไม่ผ่าน → รอบหน้าลองใหม่
         ids.forEach(id => dirtyStatIds.add(id));
         // Fallback to JSON
         saveStatsToFile();
+        return false;
     }
 }
 
@@ -407,7 +399,7 @@ function isPlaceholderPlayerName(playerName) {
  * สร้างสถิติเริ่มต้นสำหรับผู้เล่น
  */
 function initializeStats(playerId, playerName) {
-    if (isBotPlayerId(playerId)) return null;
+    if (isBotPlayerId(playerId) || isDeleted(playerId)) return null;
     // คนเรียกได้ stat ไปแก้ต่อ → นับว่าเปลี่ยน
     markStatDirty(playerId);
     if (!stats.has(playerId)) {
@@ -427,9 +419,20 @@ function initializeStats(playerId, playerName) {
  * @param {Object} gameResult - ผลการเล่นเกม { resultVote2, players, word, roomName }
  */
 // เกมที่มีบอทร่วมโต๊ะ ไม่นับสถิติ/อันดับให้ใครเลย (กันปั๊มชนะกับบอท) — เจ้าของเว็บสั่ง 2026-10-08
+// ดูจากป้ายบอทหรือรหัสผู้เล่นเท่านั้น: ชื่อคนหรือชื่อห้องที่ขึ้นต้นด้วย bot_ ไม่ใช่บอท
+// รหัสอยู่ในช่อง …Id/…Ids · บางเกมเก็บเป็นชื่อช่องหรือรายการเปล่าๆ → ต้องเป็นรหัสเต็มรูปแบบที่เว็บสร้าง ซึ่งยาวเกินกว่าจะเป็นชื่อ
+const BOT_ID = /^bot_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function hasBot(value, field = '') {
+    if (typeof value === 'string') return /^id$|Ids?$/.test(field) ? isBotPlayerId(value) : BOT_ID.test(value);
+    if (!value || typeof value !== 'object') return false;
+    if (Array.isArray(value)) return value.some(item => hasBot(item, field));
+    return value.isBot === true || Object.entries(value).some(([name, item]) => BOT_ID.test(name) || hasBot(item, name));
+}
+
 function gameResultHasBot(gameResult) {
     try {
-        return /"bot_[^"]*"/.test(JSON.stringify(gameResult || {}));
+        return hasBot({ ...gameResult, roomName: null });
     } catch (error) {
         return false;
     }
@@ -1920,6 +1923,7 @@ async function resetAllStatsForNewSeason() {
  * แก้ไขสถิติผู้เล่น (สำหรับ Admin เทพ!)
  */
 async function editPlayerStats(playerId, newData) {
+    if (isDeleted(playerId)) throw new Error('บัญชีนี้ถูกลบแล้ว');
     // ถ้ายังไม่มี stats ให้สร้างใหม่
     if (!stats.has(playerId)) {
         stats.set(playerId, createDefaultStatsRecord(playerId, newData.playerName || 'Unknown'));
@@ -2049,6 +2053,30 @@ async function bulkDeleteStats(playerIds) {
 }
 
 /**
+ * บัญชีถูกลบ: ประวัติเกมของคนอื่นยังอยู่ครบ แต่ไม่มีชื่อคนนั้นเป็นผู้ชนะ
+ * change(แถว) คืนแถวที่แก้แล้ว หรือ null ถ้าไม่เกี่ยว · เขียนทีละไม่กี่สิบคน · คืนจำนวนคนที่ถูกแก้
+ */
+async function rewriteHistories(change, pause) {
+    let seen = 0, total = 0, unsaved = 0;
+    const save = async () => {
+        if (!(await saveStats())) throw new Error('stats not saved');
+        unsaved = 0;
+    };
+    for (const playerId of [...stats.keys()]) {
+        if (++seen % 25 === 0) await pause();
+        const history = stats.get(playerId)?.gameHistory || [];
+        const next = history.map(row => change(row) || row);
+        if (next.every((row, index) => row === history[index])) continue;
+        stats.get(playerId).gameHistory = next;
+        markStatDirty(playerId);
+        total++;
+        if (++unsaved >= 50 && useDatabase) await save();
+    }
+    if (unsaved) await save();
+    return total;
+}
+
+/**
  * ดึง Leaderboard (เรียงตาม wins)
  * @param {number | undefined} limit - จำนวนที่ต้องการ ถ้าไม่ส่งจะคืนทั้งหมด
  * @param {string | undefined} mode - insider/werewolf/spyfall/coup/blackmarket/liar หรือไม่ส่ง = รวมทุกโหมด
@@ -2080,15 +2108,12 @@ function getLeaderboard(limit, mode) {
             };
         })
         .filter(s => s.totalGames > 0 && !isBotPlayerId(s.playerId))
-        .sort((a, b) => {
-            if (b.wins !== a.wins) return b.wins - a.wins;
+        // เสมอกัน: เล่นมากกว่าขึ้นก่อน แล้วดูรหัส ลำดับจึงไม่สลับไปมา
+        .sort((a, b) => compareWins(a, b) || b.totalGames - a.totalGames || (a.playerId < b.playerId ? -1 : 1));
 
-            const aRate = a.totalGames > 0 ? a.wins / a.totalGames : 0;
-            const bRate = b.totalGames > 0 ? b.wins / b.totalGames : 0;
-            return bRate - aRate;
-        })
-        .map((s, index) => ({
-            rank: index + 1,
+    const leaderboard = withRanks(rankedPlayers)
+        .map(s => ({
+            rank: s.rank,
             playerId: s.playerId,
             playerName: s.playerName,
             totalGames: s.totalGames,
@@ -2099,10 +2124,10 @@ function getLeaderboard(limit, mode) {
         }));
 
     if (Number.isFinite(limit) && limit > 0) {
-        return rankedPlayers.slice(0, limit);
+        return leaderboard.slice(0, limit);
     }
 
-    return rankedPlayers;
+    return leaderboard;
 }
 
 // โหลดสถิติเมื่อเริ่มต้น (สำหรับ backward compatibility)
@@ -2124,6 +2149,7 @@ module.exports = {
     resetAllStatsForNewSeason,
     editPlayerStats,
     deletePlayerStats,
+    rewriteHistories,
     clearAllStats,
     bulkDeleteStats,
     getLeaderboard,

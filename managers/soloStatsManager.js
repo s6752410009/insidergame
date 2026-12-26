@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { isDeepStrictEqual } = require('util');
 const { dataFile } = require('./dataPaths');
+const { isDeleted } = require('./deletedPlayers');
 
 const SOLO_FILE = process.env.SOLO_STATS_FILE || dataFile('soloStats.json');
 
@@ -99,6 +100,7 @@ function readWithin(query) {
 
 /** ใช้ของจากฐานข้อมูลแทนของในหน่วยความจำ: ไม่มีอะไรค้างเขียนของแถวนี้แล้ว สถานะเขียนไม่ผ่านจึงจบไปด้วย */
 function adopt(doc) {
+    if (isDeleted(doc.playerId)) return;
     const key = keyOf(doc.playerId, doc.gameId);
     rows.set(key, { playerId: doc.playerId, gameId: doc.gameId, data: doc.data, updatedAt: new Date(doc.updatedAt || Date.now()).toISOString() });
     dirty.delete(key);
@@ -283,6 +285,7 @@ async function refresh(playerId, gameId, newer) {
 }
 
 function setData(playerId, gameId, data, { delay } = {}) {
+    if (isDeleted(playerId)) return data; // เกมที่ค้างอยู่ตอนลบบัญชี: ไม่เก็บแล้ว
     const key = keyOf(playerId, gameId);
     rows.set(key, { playerId, gameId, data, updatedAt: new Date().toISOString() });
     markDirty(key, delay);
@@ -303,6 +306,16 @@ function playerIds() {
     return new Set(Array.from(rows.values(), row => row.playerId));
 }
 
+/** บัญชีถูกลบ: ทิ้งทุกเกมของคนเหล่านี้ (แถวในฐานข้อมูลลบที่ playerErasure.js) · คืนจำนวนแถว */
+function forget(playerIds) {
+    const gone = new Set(playerIds), keys = [];
+    rows.forEach((row, key) => { if (gone.has(row.playerId)) keys.push(key); });
+    keys.forEach(key => { rows.delete(key); dirty.delete(key); failed.delete(key); });
+    if (!dirty.size) outageSince = 0; // เหตุผลเดียวกับ adopt
+    if (keys.length && !useDatabase) persistNow();
+    return keys.length;
+}
+
 loadFromFile();
 
 module.exports = {
@@ -311,6 +324,7 @@ module.exports = {
     setData,
     listGame,
     playerIds,
+    forget,
     isReady,
     refresh,
     persistNow

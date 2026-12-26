@@ -1822,18 +1822,7 @@ $(function() {
     };
     const TABLE_PAGE_SIZE = 50;
     let adminSummary = null;
-    const WEREWOLF_ROLE_META = [
-        { id: 'villager', label: 'ชาวบ้าน', emoji: '🙂' },
-        { id: 'werewolf', label: 'หมาป่า', emoji: '🐺' },
-        { id: 'alphaWolf', label: 'อัลฟ่าหมาป่า', emoji: '👑' },
-        { id: 'seer', label: 'ผู้หยั่งรู้', emoji: '🔮' },
-        { id: 'doctor', label: 'หมอ', emoji: '💉' },
-        { id: 'witch', label: 'แม่มด', emoji: '🧪' },
-        { id: 'bodyguard', label: 'บอดี้การ์ด', emoji: '🛡️' },
-        { id: 'mayor', label: 'นายก', emoji: '🎖️' },
-        { id: 'revealer', label: 'จอมเปิดโปง', emoji: '💥' },
-        { id: 'fool', label: 'คนบ้า', emoji: '🤪' }
-    ];
+    const WEREWOLF_ROLE_META = <%- safeJson(werewolfRoles.map(role => ({ id: role.id, label: role.label, emoji: role.icon }))) %>;
     const BLACKMARKET_ROLE_META = [
         { id: 'boss', label: 'เจ้าพ่อ', emoji: '🎩' },
         { id: 'broker', label: 'นายหน้า', emoji: '🕴️' },
@@ -2698,6 +2687,23 @@ $(function() {
         });
     };
     
+    // ลบแล้วบอกว่าลบอะไรไปบ้าง · ประวัติย้อนหลังเอาชื่อออกต่อเบื้องหลัง
+    function showDeleted(title, res) {
+        const removed = res.removed || [];
+        Swal.fire({
+            icon: 'success',
+            title,
+            html: removed.length
+                ? `<ul style="list-style:none; margin:0; padding:0; line-height:1.8;">${removed.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+                   <small style="color:#aaa;">ชื่อในประวัติย้อนหลังจะหายไปในไม่กี่นาที</small>`
+                : '',
+            confirmButtonText: 'ปิด',
+            background: '#1e1e1e',
+            color: '#fff'
+        });
+        loadData();
+    }
+
     window.deletePlayer = function(playerId, playerName) {
         Swal.fire({
             title: '🗑️ ลบผู้เล่น',
@@ -2712,8 +2718,7 @@ $(function() {
             if (result.isConfirmed) {
                 socket.emit('admin_deletePlayer', { playerId }, function(res) {
                     if (res.success) {
-                        Swal.fire({ icon: 'success', title: 'ลบสำเร็จ', timer: 1500, showConfirmButton: false, background: '#1e1e1e', color: '#fff' });
-                        loadData();
+                        showDeleted('ลบสำเร็จ', res);
                     } else {
                         Swal.fire({ icon: 'error', title: 'เกิดข้อผิดพลาด', text: res.error, background: '#1e1e1e', color: '#fff' });
                     }
@@ -3438,8 +3443,8 @@ $(function() {
             const medals = ['🥇', '🥈', '🥉'];
             const topList = topThree.length
                 ? '<ul style="text-align:left; margin:8px 0 12px 0; padding-left:22px; color:#ddd; font-size:0.9em;">' +
-                  topThree.map((entry, index) =>
-                      `<li>${medals[index]} <strong>${escapeHtml(entry.playerName)}</strong> — ${entry.wins} ชนะ / ${entry.totalGames} เกม</li>`
+                  topThree.map(entry =>
+                      `<li>${medals[entry.rank - 1]} <strong>${escapeHtml(entry.playerName)}</strong> — ${entry.wins} ชนะ / ${entry.totalGames} เกม</li>`
                   ).join('') + '</ul>'
                 : '';
 
@@ -3802,15 +3807,7 @@ $(function() {
             if (result.isConfirmed) {
                 socket.emit('admin_bulkDeletePlayers', { playerIds }, function(res) {
                     if (res.success) {
-                        Swal.fire({ 
-                            icon: 'success', 
-                            title: `ลบสำเร็จ ${res.deletedCount} คน`, 
-                            timer: 2000, 
-                            showConfirmButton: false, 
-                            background: '#1e1e1e', 
-                            color: '#fff' 
-                        });
-                        loadData();
+                        showDeleted(`ลบสำเร็จ ${res.deletedCount} คน`, res);
                     } else {
                         Swal.fire({ icon: 'error', title: 'เกิดข้อผิดพลาด', text: res.error, background: '#1e1e1e', color: '#fff' });
                     }
@@ -3884,15 +3881,7 @@ $(function() {
 
             socket.emit('admin_cleanupGhostPlayers', { minAgeHours: ageResult.value, dryRun: false }, function(res) {
                 if (res.success) {
-                    Swal.fire({
-                        icon: 'success',
-                        title: `ล้าง ghost สำเร็จ ${res.deletedCount} คน`,
-                        timer: 1800,
-                        showConfirmButton: false,
-                        background: '#1e1e1e',
-                        color: '#fff'
-                    });
-                    loadData();
+                    showDeleted(`ล้าง ghost สำเร็จ ${res.deletedCount} คน`, res);
                 } else {
                     Swal.fire({ icon: 'error', title: 'เกิดข้อผิดพลาด', text: res.error, background: '#1e1e1e', color: '#fff' });
                 }
@@ -3918,15 +3907,7 @@ $(function() {
             if (result.isConfirmed) {
                 socket.emit('admin_deleteAllPlayers', {}, function(res) {
                     if (res.success) {
-                        Swal.fire({ 
-                            icon: 'success', 
-                            title: `ลบทั้งหมด ${res.deletedCount} คน`, 
-                            timer: 2000, 
-                            showConfirmButton: false, 
-                            background: '#1e1e1e', 
-                            color: '#fff' 
-                        });
-                        loadData();
+                        showDeleted(`ลบทั้งหมด ${res.deletedCount} คน`, res);
                     } else {
                         Swal.fire({ icon: 'error', title: 'เกิดข้อผิดพลาด', text: res.error, background: '#1e1e1e', color: '#fff' });
                     }

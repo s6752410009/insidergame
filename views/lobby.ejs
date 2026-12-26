@@ -70,8 +70,8 @@
             <% if (lastSeason.topThree && lastSeason.topThree.length) { %>
             <p style="margin: 0 0 6px 0; font-size: 0.85em; color: #aaa;">🏅 แชมป์ <%= lastSeason.name %>:</p>
             <ul style="margin: 0 0 10px 0; padding-left: 20px; font-size: 0.9em; color: #ddd;">
-                <% lastSeason.topThree.forEach(function(entry, index) { %>
-                <li><%= ['🥇', '🥈', '🥉'][index] %> <strong><%= entry.playerName %></strong> — <%= entry.wins %> ชนะ จาก <%= entry.totalGames %> เกม (<%= entry.winRate %>%)</li>
+                <% lastSeason.topThree.forEach(function(entry) { %>
+                <li><%= ['🥇', '🥈', '🥉'][entry.rank - 1] %> <strong><%= entry.playerName %></strong> — <%= entry.wins %> ชนะ จาก <%= entry.totalGames %> เกม (<%= entry.winRate %>%)</li>
                 <% }); %>
             </ul>
             <% } %>
@@ -268,8 +268,10 @@ $(function() {
             ? window.PlayerAvatar.render({ playerId: entry.playerId, avatar: entry.avatar, avatarFrame: entry.avatarFrame, avatarImage: entry.avatarImage, color: entry.color, playerName: entry.playerName }, { size: 44 })
             : escapeHtml(entry.avatar || '👤');
         const isMe = entry.playerId === playerId;
+        // บัญชีที่ลบไปแล้วยังมีแถวในซีซันเก่า แต่ไม่มีโปรไฟล์ให้เปิด
+        const opensProfile = entry.playerId ? ` data-player-id="${escapeHtml(entry.playerId)}" role="button" tabindex="0" aria-label="ดูโปรไฟล์ ${escapeHtml(entry.playerName)} อันดับ ${entry.rank}"` : '';
         return `
-            <div class="leaderboard-item${isMe ? ' is-me' : ''}" data-player-id="${escapeHtml(entry.playerId)}" role="button" tabindex="0" aria-label="ดูโปรไฟล์ ${escapeHtml(entry.playerName)} อันดับ ${entry.rank}">
+            <div class="leaderboard-item${isMe ? ' is-me' : ''}"${opensProfile}>
                 <div class="leaderboard-rank ${rankClass}">${entry.rank}</div>
                 <div class="leaderboard-avatar">${avatarHtml}</div>
                 <div class="leaderboard-info">
@@ -606,12 +608,12 @@ $(function() {
     });
 
     // Click on leaderboard item to view profile
-    $(document).on('click', '.leaderboard-item', function() {
+    $(document).on('click', '.leaderboard-item[data-player-id]', function() {
         const targetPlayerId = $(this).data('player-id');
         showPlayerProfile(targetPlayerId);
     });
 
-    $(document).on('keydown', '.leaderboard-item', function(event) {
+    $(document).on('keydown', '.leaderboard-item[data-player-id]', function(event) {
         if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
             showPlayerProfile($(this).data('player-id'));

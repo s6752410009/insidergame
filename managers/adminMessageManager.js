@@ -198,11 +198,20 @@ function markRead(playerId, reader) {
     });
 }
 
+/** บัญชีถูกลบ: ทิ้งทั้งบทสนทนา (แถวในฐานข้อมูลลบที่ playerErasure.js) · คืนจำนวนข้อความ */
+function forget(playerIds) {
+    const found = playerIds.map(id => threads.get(String(id))).filter(Boolean);
+    found.forEach(thread => threads.delete(thread.playerId));
+    if (found.length && !useDatabase) saveJson();
+    return found.reduce((sum, thread) => sum + thread.messages.length, 0);
+}
+
 module.exports = {
     initAdminMessageManager,
     listThreads,
     getThread,
     appendMessage,
     markRead,
+    forget,
     getUnreadAdminCount
 };

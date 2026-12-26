@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { dataFile } = require('./dataPaths');
+const { isDeleted } = require('./deletedPlayers');
 
 const WALLETS_FILE = process.env.WALLETS_FILE || dataFile('wallets.json');
 const STARTING_CHIPS = 1000;
@@ -202,7 +203,9 @@ function normalizeWallet(playerId, row = {}) {
 function getOrCreate(playerId) {
     if (!playerId) throw new Error('ไม่มี playerId');
     if (!wallets.has(playerId)) {
-        wallets.set(playerId, normalizeWallet(playerId, { balance: STARTING_CHIPS }));
+        const row = normalizeWallet(playerId, { balance: STARTING_CHIPS });
+        if (isDeleted(playerId)) return row; // เกมที่ค้างอยู่ตอนลบบัญชีคิดเงินต่อได้ แต่ไม่เก็บ
+        wallets.set(playerId, row);
         markDirty(playerId);
     }
     return wallets.get(playerId);
@@ -329,6 +332,14 @@ function hasActivity(playerId) {
     return Boolean(row) && (row.balance !== STARTING_CHIPS || row.ledger.length > 0 || Boolean(row.lastDailyClaim) || Object.keys(row.pokerEscrow || {}).length > 0);
 }
 
+/** บัญชีถูกลบ: ทิ้งกระเป๋า (แถวในฐานข้อมูลลบที่ playerErasure.js) · คืนจำนวนที่มีจริง */
+function forget(playerIds) {
+    const found = playerIds.filter(id => wallets.delete(id));
+    playerIds.forEach(id => escrowHolders.delete(id));
+    if (found.length && !useDatabase) persistNow();
+    return found.length;
+}
+
 loadWalletsFromFile();
 
 module.exports = {
@@ -347,5 +358,6 @@ module.exports = {
     canAfford,
     claimDaily,
     hasActivity,
+    forget,
     persistNow
 };

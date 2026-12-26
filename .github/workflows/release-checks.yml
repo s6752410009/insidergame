@@ -68,6 +68,7 @@ jobs:
       - run: npm ci --include=dev
       - run: node scripts/smoke-activity-daily-mongo.js
       - run: node scripts/smoke-backup.js
+      - run: node scripts/smoke-delete-player.js
   release-checks:
     name: Release checks passed
     if: always()

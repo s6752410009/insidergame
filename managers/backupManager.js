@@ -42,13 +42,14 @@ const COLLECTIONS = [
     { name: 'seasonarchives', label: 'ประวัติซีซัน', key: ['key'] },
     { name: 'worldchatstates', label: 'แชทโลก', key: ['key'] },
     { name: 'activitydailies', label: 'ยอดเล่นรายวัน', key: ['_id'] },
-    { name: 'mysterycases', label: 'คดีปริศนา', key: ['caseId'] }
+    { name: 'mysterycases', label: 'คดีปริศนา', key: ['caseId'] },
+    { name: 'deletedplayers', label: 'บัญชีที่ลบแล้ว', key: ['_id'] }
 ];
 // ใหญ่และไม่คุ้มเก็บ: บันทึกดิบ (มียอดรายวันแล้ว) · log หลังบ้าน 7 วัน · ห้องที่เปิดอยู่
 const NOT_BACKED_UP = ['activityarchives', 'serverlogs', 'roomsnapshots'];
 
 // อยู่ในโฟลเดอร์ข้อมูลเสมอ แม้ตั้ง MongoDB ไว้
-const SITE_FILES = { 'gameSettings.json': paths.dataFile('gameSettings.json') };
+const SITE_FILES = { 'gameSettings.json': paths.dataFile('gameSettings.json'), 'addedWords.json': paths.dataFile('addedWords.json') };
 // ใช้แทนฐานข้อมูลตอนไม่ได้ตั้ง MONGO_URL
 const DATA_FILES = {
     'players.json': paths.PLAYERS_FILE,
@@ -62,6 +63,7 @@ const DATA_FILES = {
     'contentMemory.json': paths.dataFile('contentMemory.json'),
     'worldChat.json': paths.WORLD_CHAT_FILE,
     'mysteryCases.json': paths.dataFile('mysteryCases.json'),
+    'deletedPlayers.json': paths.dataFile('deletedPlayers.json'),
     'activityArchive.ndjson.daily.json': paths.dataFile('activityArchive.ndjson.daily.json')
 };
 const CORE_PARTS = new Set([...COLLECTIONS.filter(item => item.core).map(item => item.name), 'players.json', 'playerStats.json', 'wallets.json', 'soloStats.json']);

@@ -12,12 +12,15 @@
  *
  * ไม่ใส่ --write = ลองดูเฉยๆ ไม่เขียนอะไร · ไม่มีคำสั่งไหนลบแถว
  * เซิร์ฟเวอร์เกมเก็บข้อมูลไว้ในหน่วยความจำ: เขียนตอนไม่มีคนเล่น แล้วรีสตาร์ตเว็บทันที
+ *
+ * บัญชีที่ลบไปแล้วแต่ยังอยู่ในชุดสำรอง: กู้ทั้งชุดไม่พากลับมา · --player คือตั้งใจให้คนนั้นกลับมา
  */
 const fs = require('node:fs');
 const path = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
 const { listBackups, verifyBackup, readRows, readFile, COLLECTIONS } = require('../managers/backupManager');
 const paths = require('../managers/dataPaths');
+const { hashOf } = require('../managers/deletedPlayers');
 
 const PRIVATE = ['recoveryCode', 'googleSub', 'googleEmail', 'googlePicture'];
 const BATCH = 200;
@@ -88,8 +91,18 @@ async function restoreRows(db, collection, rows, { write, missingOnly }) {
     return count;
 }
 
-async function* onlyPlayer(rows, playerId) {
-    for await (const row of rows) if (row.playerId === playerId) yield row;
+async function* only(rows, wanted) {
+    for await (const row of rows) if (wanted(row)) yield row;
+}
+
+/** บัญชีที่ลบไปแล้ว: has(id) · people = คนที่ยังมีข้อมูลอยู่ในชุดสำรองนี้ (สำรองไว้ก่อนลบ) */
+async function findDeleted(db, backup) {
+    const inBackup = name => backup.parts.some(part => part.name === name) ? readRows(backup.folder, name) : [];
+    const hashes = new Set((await db.collection('deletedplayers').find({}, { projection: { _id: 1 } }).toArray()).map(row => row._id));
+    for await (const row of inBackup('deletedplayers')) hashes.add(row._id);
+    const has = playerId => hashes.has(hashOf(playerId)), people = [];
+    if (hashes.size) for await (const row of only(inBackup('players'), row => has(row.playerId))) people.push({ playerId: row.playerId, names: [row.playerName] });
+    return { has, people };
 }
 
 function show(row) {
@@ -102,7 +115,7 @@ async function restorePlayer(db, backup, playerId, options) {
     let total = 0;
     for (const collection of COLLECTIONS.filter(item => item.person && backup.parts.some(part => part.name === item.name))) {
         const rows = [];
-        for await (const row of onlyPlayer(readRows(backup.folder, collection.name), playerId)) rows.push(row);
+        for await (const row of only(readRows(backup.folder, collection.name), row => row.playerId === playerId)) rows.push(row);
         if (!rows.length) continue;
         console.log(`\n${collection.label} (${collection.name})`);
         for (const row of rows) {
@@ -120,10 +133,20 @@ async function restorePlayer(db, backup, playerId, options) {
     }
     if (!total) throw new Error('ไม่พบผู้เล่นคนนี้ในชุดสำรอง');
     console.log('\nรายการแบน ประวัติซีซัน และแชทโลก ไม่ได้รวมในการกู้รายคน');
+    const mark = { _id: hashOf(playerId) }, gone = await db.collection('deletedplayers').findOne(mark);
+    if (!gone) return;
+    console.log(`บัญชีนี้ถูกลบไปเมื่อ ${gone.deletedAt.toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' })} · เขียนจริงแล้วจะกลับมาใช้ได้อีก แต่ชื่อในประวัติเก่าไม่กลับมา`);
+    if (options.write) await db.collection('deletedplayers').deleteOne(mark);
 }
 
-async function restoreCollection(db, backup, collection, options) {
-    const count = await restoreRows(db, collection, readRows(backup.folder, collection.name), options);
+async function restoreCollection(db, backup, collection, deleted, options) {
+    let skipped = 0;
+    const isWanted = row => {
+        const gone = collection.person && deleted.has(row.playerId);
+        if (gone) skipped += 1;
+        return !gone;
+    };
+    const count = await restoreRows(db, collection, only(readRows(backup.folder, collection.name), isWanted), options);
     const now = await db.collection(collection.name).countDocuments({});
     const extra = now - count.same - count.changed - (options.write ? count.added - count.failed : 0);
     console.log([
@@ -133,6 +156,7 @@ async function restoreCollection(db, backup, collection, options) {
         `  ทับของที่ต่างจากตอนนี้              ${number(count.changed)}${options.missingOnly ? ' (ข้าม)' : ''}`,
         `  เหมือนเดิมอยู่แล้ว                  ${number(count.same)}`,
         `  ไม่มีในชุดสำรอง (ไม่แตะ)            ${number(Math.max(0, extra))}`,
+        ...(skipped ? [`  ของบัญชีที่ลบไปแล้ว (ไม่กู้)          ${number(skipped)}`] : []),
         ...(count.failed ? [`  เขียนไม่ผ่าน                      ${number(count.failed)}`] : [])
     ].join('\n'));
     if (count.failed) process.exitCode = 1;
@@ -171,7 +195,13 @@ async function main() {
         if (!wanted.length) throw new Error(backup.source === 'files' ? 'ชุดนี้สำรองจากไฟล์ ใช้ --file <ชื่อไฟล์>' : `ไม่มี ${chosen.collection} ในชุดนี้`);
         const db = await connect();
         if (chosen.player) await restorePlayer(db, backup, chosen.player, chosen);
-        else for (const collection of wanted) await restoreCollection(db, backup, collection, chosen);
+        else {
+            const deleted = await findDeleted(db, backup);
+            for (const collection of wanted) await restoreCollection(db, backup, collection, deleted, chosen);
+            // แถวที่รวมหลายคน (ซีซัน แชทโลก ยอดรายวัน ประวัติของเพื่อน) ยังมีชื่อเดิม: ฝากงานไว้ให้เว็บลบซ้ำตอนเปิด (managers/playerErasure.js)
+            if (deleted.people.length) console.log(`\nบัญชีที่ลบไปแล้ว ${number(deleted.people.length)} คนยังอยู่ในชุดนี้ · เว็บจะลบออกให้อีกครั้งหลังรีสตาร์ต`);
+            if (deleted.people.length && chosen.write) await db.collection('deletedplayers').bulkWrite(deleted.people.map(person => ({ updateOne: { filter: { _id: hashOf(person.playerId) }, update: { $set: { job: person }, $setOnInsert: { deletedAt: new Date() } }, upsert: true } })));
+        }
     } else if (chosen.check) return;
     else throw new Error('บอกด้วยว่าจะกู้อะไร: --player, --collection, --file หรือ --check');
     console.log(chosen.write ? '\nเขียนแล้ว — รีสตาร์ตเว็บทันที เพื่อให้เซิร์ฟเวอร์โหลดข้อมูลชุดนี้' : '\nลองดูเฉยๆ ยังไม่ได้เขียนอะไร (ใส่ --write เพื่อเขียนจริง)');

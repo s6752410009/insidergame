@@ -132,7 +132,8 @@ async function main() {
             ranks: Array.from(document.querySelectorAll('#leaderboardList .leaderboard-rank')).map(node => node.textContent.trim())
         }));
         assert(secondPage.self.includes('#7'), `self rank changed after pagination: ${secondPage.self}`);
-        assert(secondPage.ranks.join(',') === '6,7,8', `unexpected second page: ${secondPage.ranks.join(',')}`);
+        // คนที่ 7 กับ 8 ชนะ 1 จาก 2 เกมเท่ากัน = อันดับร่วม
+        assert(secondPage.ranks.join(',') === '6,7,7', `unexpected second page: ${secondPage.ranks.join(',')}`);
 
         console.log('✅ leaderboard rank smoke test passed');
         console.log(JSON.stringify({ firstPage, secondPage }));

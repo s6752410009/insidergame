@@ -21,6 +21,7 @@ try {
 const { PLAYERS_FILE, BANNED_FILE } = require('./dataPaths');
 const { normalizeAvatarImageUrl } = require('../public/js/playerAvatar');
 const { cleanName, isReservedName } = require('./displayText');
+const deletedPlayers = require('./deletedPlayers');
 
 // Memory cache
 const players = new Map();
@@ -252,8 +253,9 @@ function getRandomColor() {
     return AVAILABLE_COLORS[Math.floor(Math.random() * AVAILABLE_COLORS.length)];
 }
 
+// บัญชีที่ลบไปแล้วใช้ไม่ได้อีก: คุกกี้ ลิงก์ และแท็บเก่าทุกทางถามที่นี่
 function isValidPlayerId(playerId) {
-    if (typeof playerId !== 'string') return false;
+    if (typeof playerId !== 'string' || deletedPlayers.isDeleted(playerId)) return false;
     const cleanId = playerId.trim();
     if (cleanId.startsWith('bot_')) {
         return PLAYER_ID_REGEX.test(cleanId.substring(4));
@@ -854,6 +856,16 @@ function getAllBannedPlayers() {
     return Array.from(bannedPlayers.values());
 }
 
+/** บัญชีถูกลบ: แบนยังอยู่ตามรหัส แต่ไม่เก็บชื่อ */
+async function forgetBannedNames(playerIds) {
+    const found = playerIds.filter(id => bannedPlayers.has(id) && bannedPlayers.get(id).playerName !== deletedPlayers.DELETED_NAME);
+    if (!found.length) return 0;
+    found.forEach(id => { bannedPlayers.get(id).playerName = deletedPlayers.DELETED_NAME; });
+    if (useDatabase && BannedPlayer) await BannedPlayer.updateMany({ playerId: { $in: found } }, { playerName: deletedPlayers.DELETED_NAME });
+    else saveBannedPlayers();
+    return found.length;
+}
+
 async function setPlayerApproved(playerId, approved = true) {
     if (!players.has(playerId)) {
         throw new Error('Player not found');
@@ -918,6 +930,7 @@ module.exports = {
     isPlayerBanned,
     getBanInfo,
     getAllBannedPlayers,
+    forgetBannedNames,
     adminUpdatePlayerName,
     setPlayerApproved,
     normalizeRecoveryCode,

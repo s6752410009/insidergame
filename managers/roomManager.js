@@ -1597,6 +1597,41 @@ function syncPlayerProfile(playerId, updates = {}) {
 }
 
 /**
+ * บัญชีถูกลบ: เกมที่เปิดอยู่เดินต่อได้ แต่ที่นั่งของคนนั้นไม่มีชื่อและรูปแล้ว ข้อความที่พิมพ์ในห้องหายไป
+ * (บรรทัดเก่าในประวัติของรอบนี้อยู่จนห้องปิด)
+ * @param {Array<{playerId: string, names: string[]}>} people คนที่ลบ กับชื่อที่เคยใช้
+ */
+function forgetPlayers(people, label) {
+    const namesOf = new Map(people.map(({ playerId, names }) => [playerId, new Set(names)]));
+    const anyName = new Set(people.flatMap(person => person.names));
+    let changed = false;
+    function walk(node, owner, depth = 0, seen = new Set()) {
+        if (!node || typeof node !== 'object' || depth > 6 || seen.has(node)) return;
+        seen.add(node);
+        const mine = namesOf.get(node.playerId) || owner;
+        if (mine) {
+            ['name', 'playerName', 'displayName'].filter(key => mine.has(node[key])).forEach(key => { node[key] = label; changed = true; });
+            if ('avatarImage' in node) setAvatarImage(node, null);
+        }
+        if (node.names) Object.keys(node.names).filter(id => namesOf.get(id)?.has(node.names[id])).forEach(id => { node.names[id] = label; });
+        (node instanceof Map ? [...node] : Object.entries(node)).forEach(([key, child]) => walk(child, namesOf.get(key), depth + 1, seen));
+    }
+    rooms.forEach(room => {
+        if (room.kicked?.some(player => namesOf.has(player.playerId))) {
+            room.kicked = room.kicked.filter(player => !namesOf.has(player.playerId));
+            changed = true;
+        }
+        const { settings, chatHistory, ...rest } = room;
+        walk(rest);
+        const lines = Array.isArray(chatHistory) ? chatHistory : [];
+        room.chatHistory = lines.filter(line => !namesOf.has(line?.playerId));
+        if (room.chatHistory.length < lines.length) changed = true;
+        room.chatHistory.filter(line => anyName.has(line?.replyTo?.name)).forEach(line => { line.replyTo = { ...line.replyTo, name: label, content: '(ลบข้อความแล้ว)' }; });
+    });
+    if (changed) schedulePersistRooms();
+}
+
+/**
  * ดึง playerId จาก socketId ในห้อง
  */
 function getPlayerIdBySocket(roomId, socketId) {
@@ -1995,6 +2030,7 @@ module.exports = {
     updatePlayerSocketId,
     markPlayerActive,
     syncPlayerProfile,
+    forgetPlayers,
     getPlayerIdBySocket,
     purgeDisconnectedPlayers,
     reconcileSocketState,
