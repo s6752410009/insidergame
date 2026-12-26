@@ -1,6 +1,6 @@
 <%- contentFor('content') %>
 <% const soV = encodeURIComponent(typeof buildId !== 'undefined' ? buildId : ''); %>
-<link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<%- include('../partials/fonts') %>
 <link rel="stylesheet" href="/static/css/soi.css?v=<%= soV %>">
 <script>document.documentElement.classList.add('so-active');</script>
 

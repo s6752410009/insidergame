@@ -5738,15 +5738,21 @@ io.engine.use(sessionMiddleware);
 // - รูป/เสียง (เปลี่ยนนานๆ ครั้ง) 7 วัน — รูปบทเกม 70-100KB/รูป เดิม max-age=0
 //   ทำให้โหลดใหม่ทุกหน้า กินเน็ตมือถือและหน่วงกระดานเกมชัดเจน
 // - css/js 1 ชม. (เผื่อ deploy บ่อย) + etag ให้ revalidate เป็น 304 ถูกๆ
+// - ฟอนต์ 1 ปี (ชื่อไฟล์มีเลขรุ่น เนื้อไฟล์จึงไม่เปลี่ยนใต้ชื่อเดิม) — ถ้าสั้นกว่านี้ตัวหนังสือจะกระพริบทุกครั้งที่ต้องถามใหม่
 const STATIC_MEDIA_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 const STATIC_CODE_MAX_AGE = 60 * 60 * 1000;
+const STATIC_FONT_MAX_AGE = 365 * 24 * 60 * 60 * 1000;
 const staticCacheOptions = {
     etag: true,
     setHeaders(res, filePath) {
         // ไฟล์สาธารณะ: กระดานใน iframe sandbox (origin null) ต้องโหลด mask/ฟอนต์/เสียงได้
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('X-Content-Type-Options', 'nosniff');
-        const isMedia = /\.(jpe?g|png|webp|svg|gif|mp3|woff2?)$/i.test(filePath);
+        if (/\.woff2$/i.test(filePath)) {
+            res.setHeader('Cache-Control', `public, max-age=${STATIC_FONT_MAX_AGE / 1000}, immutable`);
+            return;
+        }
+        const isMedia = /\.(jpe?g|png|webp|svg|gif|mp3)$/i.test(filePath);
         res.setHeader('Cache-Control', `public, max-age=${Math.floor((isMedia ? STATIC_MEDIA_MAX_AGE : STATIC_CODE_MAX_AGE) / 1000)}`);
     }
 };
@@ -5758,8 +5764,8 @@ app.locals.safeJson = safeJsonForScript; // ทุกหน้าใช้พิ
 const CONTENT_POLICY = [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/sweetalert2@11.26.33/ https://accounts.google.com/gsi/client",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com/ajax/libs/font-awesome/ https://accounts.google.com/gsi/style",
-    "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com/ajax/libs/font-awesome/",
+    "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/font-awesome/ https://accounts.google.com/gsi/style",
+    "font-src 'self' https://cdnjs.cloudflare.com/ajax/libs/font-awesome/",
     "img-src 'self' https: data: blob:", // รูปโปรไฟล์เป็นลิงก์จากเว็บไหนก็ได้
     "connect-src 'self' ws: wss: https://accounts.google.com/gsi/",
     "frame-src 'self' https://accounts.google.com/gsi/",

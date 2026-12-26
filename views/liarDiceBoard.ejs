@@ -4,7 +4,7 @@
     อ้างอิงคอมโพเนนต์: Material Design 3 (Apache-2.0) — top app bar, segmented buttons, stepper, bottom sheet
     สไตล์อยู่ /static/css/liarDiceBoard.css · การทำงานอยู่ /js/liarDiceBoard.js
     state มาทาง socket 'liardice_state' — เต๋าคนอื่นไม่เคยมาถึงหน้านี้ก่อนเปิดถ้วย %>
-<link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<%- include('partials/fonts') %>
 <link rel="stylesheet" href="/static/css/chatPanel.css">
 <link rel="stylesheet" href="/static/css/liarDiceBoard.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 

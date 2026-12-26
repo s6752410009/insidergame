@@ -1,6 +1,6 @@
 <%- contentFor('content') %>
 <% const mkV = encodeURIComponent(typeof buildId !== 'undefined' ? buildId : ''); %>
-<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&display=swap" rel="stylesheet">
+<%- include('../partials/fonts', { fonts: { 'Mitr': [400, 500, 600] } }) %>
 <link rel="stylesheet" href="/static/css/market.css?v=<%= mkV %>">
 <link rel="preload" as="image" href="/assets/games/solo/market/ui/icons.webp?v=<%= mkV %>">
 <script>document.documentElement.classList.add('mk-active');</script>

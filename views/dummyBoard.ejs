@@ -2,7 +2,7 @@
 <%# ดัมมี่ — จอเดียวไม่เลื่อน (390×844, 360×740) · สื่อด้วยภาพ: ไพ่ กองเกิด กองทิ้ง กองจั่ว อวาตาร์ ป้ายฉลอง
     แบบอย่างคือเศรษฐี/โต๊ะเต๋า (โทเคนสีกรมท่า/ทอง ฟอนต์ Chakra Petch ป้ายริบบิ้น แผง /m) — สไตล์อยู่ /static/css/dummyBoard.css
     การทำงานอยู่ /js/dummyBoard.js · state มาทาง socket 'dummy_state' (มือคนอื่น/กองจั่วไม่เคยมาถึงหน้านี้) %>
-<link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<%- include('partials/fonts') %>
 <link rel="stylesheet" href="/static/css/chatPanel.css">
 <link rel="stylesheet" href="/static/css/historySheet.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">
 <link rel="stylesheet" href="/static/css/dummyBoard.css?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>">

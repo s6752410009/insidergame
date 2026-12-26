@@ -24,6 +24,7 @@ const same = (actual, expected, label) => { assert.deepEqual(actual, expected, l
             const { headers } = await visitor.request(encodeURI(route));
             same(['x-content-type-options', 'x-frame-options', 'referrer-policy'].map(name => headers.get(name)), ['nosniff', 'SAMEORIGIN', 'strict-origin-when-cross-origin'], route);
             for (const rule of ["default-src 'self'", "frame-ancestors 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'"]) ok(headers.get('content-security-policy')?.split('; ').includes(rule), route + ': ' + rule);
+            ok(!/fonts\.(googleapis|gstatic)/.test(headers.get('content-security-policy')), route + ': ฟอนต์เป็นไฟล์ของเราเอง ไม่ต้องอนุญาตที่อื่น');
             same(headers.get('strict-transport-security'), null, route + ': เปิดแบบ http (เครื่องตัวเอง) ไม่บังคับ https');
         }
         const secure = await visitor.request('/', { headers: { 'x-forwarded-proto': 'https' } });
