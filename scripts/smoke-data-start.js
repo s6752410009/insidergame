@@ -56,10 +56,12 @@ const cases = {
     // ส่วนที่ไม่จำเป็นอ่านไม่ได้: เปิดเว็บได้ แต่ห้ามเขียนของว่างทับ แล้วกลับมาอ่านใหม่เอง
     async niceToHave({ proxy, database }) {
         await proxy.up();
-        const refused = ['adminmessagethreads', 'worldchatstates', 'contentmemories', 'mysterycases'].map(name => proxy.refuse('find', name));
+        ['adminmessagethreads', 'worldchatstates', 'contentmemories', 'mysterycases'].forEach(name => proxy.refuse('find', name));
         const server = await kit.startServer({ mongoUrl: proxy.url(database.name), env: { STARTUP_LATER_RETRY_MS: '1500' } });
         await server.ready();
-        refused.forEach(rule => check.ok(rule.hits >= 2, 'ลองอ่านส่วนเสริมมากกว่าหนึ่งครั้งก่อนเปิด'));
+        ['support inbox', 'world chat', 'content memory', 'mystery cases'].forEach(name => {
+            check.ok(server.logs().split(`[startup] ${name}: `).length > 4, `ลองอ่าน ${name} สามครั้งก่อนเปิดเว็บ`);
+        });
         check.equal(await server.run(kit.COUNT_IN_SERVER), EXPECTED, 'ข้อมูลหลักครบแม้ส่วนเสริมอ่านไม่ได้');
         const sent = await server.run(async (use, id) => {
             const inbox = use('managers/adminMessageManager');

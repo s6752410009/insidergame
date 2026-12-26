@@ -13841,36 +13841,28 @@ async function initializeActivityArchive() {
 // ตั้ง MONGO_URL ไว้ = ข้อมูลอยู่ในฐานข้อมูลเท่านั้น ห้ามเปิดเว็บด้วยไฟล์หรือหน่วยความจำว่าง
 const USE_DATABASE = Boolean(process.env.MONGO_URL);
 
-// ต้องอ่านครบทุกรายการก่อนเปิดเว็บ (ห้องใช้รูปผู้เล่น → ต้องหลัง players)
-const REQUIRED_DATA = [
-    ['players', () => playerManager.initPlayerManager()],
-    ['stats', () => statsManager.initStatsManager()],
-    ['rooms', () => roomManager.initRoomManager()],
-    ['season', () => seasonManager.initSeasonManager()],
-    ['wallets', () => walletManager.initWalletManager()],
-    ['solo', () => soloStats.initSoloStatsManager()],
-    ['gold', () => setthiGold.initSetthiGoldManager()]
-];
-
-// ไม่มีก็เปิดเว็บได้: ลองไม่กี่ครั้ง แล้วเปิดก่อน ค่อยกลับมาอ่านใหม่เอง
-const EXTRA_DATA = [
-    ['support inbox', () => adminMessageManager.initAdminMessageManager()],
-    ['server logs', () => serverLogStore.init()],
-    ['world chat', () => worldChatStore.init()],
-    // แค่กันโจทย์ซ้ำ
-    ['content memory', () => contentMemory.init()],
-    ['mystery cases', initMysteryCases]
-];
-
+/** อ่านทุกรายการพร้อมกัน (เร็วกว่าต่อคิว) จบเมื่อครบ */
 async function loadData() {
-    for (const [name, read] of REQUIRED_DATA) {
-        if (USE_DATABASE) await startup.untilDone(name, read);
-        else await read().catch(error => console.error(`[startup] ${name}:`, error.message));
-    }
-    for (const [name, read] of EXTRA_DATA) {
-        if (USE_DATABASE) await startup.fewTries(name, read);
-        else await read().catch(error => console.error(`[startup] ${name}:`, error.message));
-    }
+    const fromFile = (name, read) => read().catch(error => console.error(`[startup] ${name}:`, error.message));
+    // ต้องครบก่อนเปิดเว็บ
+    const required = USE_DATABASE ? startup.untilDone : fromFile;
+    // ไม่มีก็เปิดเว็บได้: ลองไม่กี่ครั้ง แล้วเปิดก่อน ค่อยกลับมาอ่านใหม่เอง
+    const extra = USE_DATABASE ? startup.fewTries : fromFile;
+    await Promise.all([
+        required('players', () => playerManager.initPlayerManager())
+            // ห้องใช้รูปของผู้เล่น → ต้องหลัง players
+            .then(() => required('rooms', () => roomManager.initRoomManager())),
+        required('stats', () => statsManager.initStatsManager()),
+        required('season', () => seasonManager.initSeasonManager()),
+        required('wallets', () => walletManager.initWalletManager()),
+        required('solo', () => soloStats.initSoloStatsManager()),
+        required('gold', () => setthiGold.initSetthiGoldManager()),
+        extra('support inbox', () => adminMessageManager.initAdminMessageManager()),
+        extra('server logs', () => serverLogStore.init()),
+        extra('world chat', () => worldChatStore.init()),
+        extra('content memory', () => contentMemory.init()), // แค่กันโจทย์ซ้ำ
+        extra('mystery cases', initMysteryCases)
+    ]);
 }
 
 async function startServer() {
