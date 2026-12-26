@@ -5,7 +5,7 @@
  *
  *   node scripts/restore-backup.js                                         ดูว่ามีชุดไหนบ้าง
  *   node scripts/restore-backup.js --date latest --check                   ตรวจว่าชุดนั้นอ่านได้ครบ
- *   node scripts/restore-backup.js --date 2026-12-25 --player <id>         ดูข้อมูลของผู้เล่นหนึ่งคน
+ *   node scripts/restore-backup.js --date 2026-12-25 --player <id>         ดูข้อมูลของผู้เล่นหนึ่งคน (ใส่ชื่อ = บอกรหัสให้)
  *   node scripts/restore-backup.js --date 2026-12-25 --collection wallets  ดูว่าถ้ากู้จะเปลี่ยนอะไร (all = ทุกชุด)
  *   node scripts/restore-backup.js --date 2026-12-25 --file gameSettings.json
  *   … ใส่ --write เพื่อเขียนจริง · --missing-only เติมเฉพาะแถวที่หาย · --from <โฟลเดอร์> ใช้ชุดสำรองจากที่อื่น
@@ -113,6 +113,16 @@ function show(row) {
     return text.length > 600 ? text.slice(0, 600) + ` … (${number(text.length)} ตัวอักษร)` : text;
 }
 
+const thaiTime = date => (date ? new Date(date).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' }) : 'ไม่ทราบ');
+
+/** รู้แต่ชื่อ: บอกรหัสของคนที่ชื่อมีคำนี้ ให้เลือกเอง */
+async function findByName(backup, text) {
+    const found = [], wanted = text.toLowerCase();
+    for await (const row of only(readRows(backup.folder, 'players'), row => String(row.playerName).toLowerCase().includes(wanted))) found.push(`  ${row.playerId}  ${row.playerName}  (เข้าล่าสุด ${thaiTime(row.lastSeen)})`);
+    if (!found.length) return 'ไม่พบผู้เล่นคนนี้ในชุดสำรอง';
+    return [`ชื่อที่มีคำว่า "${text}" ในชุดนี้มี ${number(found.length)} คน ใส่รหัสของคนที่ต้องการหลัง --player`, ...found.slice(0, 50)].join('\n');
+}
+
 async function restorePlayer(db, backup, playerId, options) {
     let total = 0;
     for (const collection of COLLECTIONS.filter(item => item.person && backup.parts.some(part => part.name === item.name))) {
@@ -133,11 +143,11 @@ async function restorePlayer(db, backup, playerId, options) {
         if (count.failed) process.exitCode = 1;
         total += rows.length;
     }
-    if (!total) throw new Error('ไม่พบผู้เล่นคนนี้ในชุดสำรอง');
+    if (!total) throw new Error(await findByName(backup, playerId));
     console.log('\nรายการแบน ประวัติซีซัน และแชทโลก ไม่ได้รวมในการกู้รายคน');
     const mark = { _id: hashOf(playerId) }, gone = await db.collection('deletedplayers').findOne(mark);
     if (!gone) return;
-    console.log(`บัญชีนี้ถูกลบไปเมื่อ ${gone.deletedAt.toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' })} · เขียนจริงแล้วจะกลับมาใช้ได้อีก แต่ชื่อในประวัติเก่าไม่กลับมา`);
+    console.log(`บัญชีนี้ถูกลบไปเมื่อ ${thaiTime(gone.deletedAt)} · เขียนจริงแล้วจะกลับมาใช้ได้อีก แต่ชื่อในประวัติเก่าไม่กลับมา`);
     if (options.write) await db.collection('deletedplayers').deleteOne(mark);
 }
 
@@ -198,7 +208,8 @@ async function restoreCollection(db, backup, collection, deleted, options) {
 }
 
 async function restoreFile(backup, name, { write }) {
-    if (path.basename(name) !== name) throw new Error('ใส่แค่ชื่อไฟล์');
+    const names = backup.parts.filter(part => part.kind === 'file').map(part => part.name).sort();
+    if (!names.includes(name)) throw new Error(`ไม่มีไฟล์ ${name} ในชุดนี้ · ที่มี: ${names.join(', ') || 'ไม่มีเลย'}`);
     const text = await readFile(backup.folder, name), target = paths.dataFile(name);
     const now = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
     console.log(`${name}: ชุดสำรอง ${number(Buffer.byteLength(text))} ไบต์ · ตอนนี้ ${now === null ? 'ไม่มีไฟล์' : now === text ? 'เหมือนกัน' : number(Buffer.byteLength(now)) + ' ไบต์ (ต่างกัน)'}`);

@@ -46,6 +46,19 @@ async function fileMode() {
     ok((await backups.verifyBackup(folder)).ok, 'the check of a good backup passes');
     same([manager.isDue(), manager.status().newest.day, results], [false, '2026-11-02', [null]], 'nothing more to do until tomorrow');
 
+    // เอาไฟล์ตั้งค่ากลับมา: ลองดูก่อน แล้วค่อยเขียน ของเดิมยังเก็บไว้ข้างๆ
+    const target = path.join(DATA_DIR, 'gameSettings.json'), settings = fs.readFileSync(target, 'utf8'), edited = '{"insider":{"seconds":5}}';
+    const file = (...args) => cli(['--from', dir, '--date', '2026-11-02', '--file', ...args], {});
+    fs.writeFileSync(target, edited);
+    const look = await file('gameSettings.json');
+    ok(look.code === 0 && /ต่างกัน/.test(look.out) && fs.readFileSync(target, 'utf8') === edited, 'a settings file can be looked at first: ' + look.out);
+    ok((await file('gameSettings.json', '--write')).code === 0, 'and put back');
+    same([fs.readFileSync(target, 'utf8'), fs.readFileSync(target + '.before-restore', 'utf8'), mode(target)], [settings, edited, '600'], 'as it was, with the replaced one next to it');
+    for (const name of ['addedWords.json', '../players.json', 'manifest.json']) {
+        const refused = await file(name, '--write');
+        ok(refused.code === 1 && refused.out.includes(`ไม่มีไฟล์ ${name} ในชุดนี้`) && refused.out.includes('gameSettings.json, players.json, wallets.json'), 'a file that is not in the backup is refused, with the names of those that are: ' + refused.out);
+    }
+
     clock = thai('2026-11-03 04:59:00');
     ok(!manager.isDue(), 'not before five in the morning');
     clock = thai('2026-11-03 05:00:00');
@@ -175,6 +188,11 @@ async function mongoMode(url) {
         ok(look.code === 0 && /"balance":1000/.test(look.out) && /ลองดูเฉยๆ/.test(look.out), 'one player can be looked at');
         ok(!/CODE-0|sub-0|mail0/.test(look.out), 'without showing sign-in details');
         same(await dump(), damaged, 'looking changes nothing');
+        // รู้แต่ชื่อ: บอกรหัสของคนที่ชื่อตรงให้เลือก ยังไม่เขียนอะไร
+        const named = await restore('--date', made.day, '--player', '"119', '--write');
+        ok(named.code === 1 && [119, 1190, 1199].every(i => named.out.includes(ids[i])) && !named.out.includes(ids[118]) && /11 คน/.test(named.out), 'a name finds the ids of everybody it fits: ' + named.out);
+        ok(/ไม่พบผู้เล่นคนนี้/.test((await restore('--date', made.day, '--player', 'ไม่มีใครชื่อนี้')).out), 'or says that there is nobody');
+        same(await dump(), damaged, 'and nothing is written');
         const back = await restore('--date', made.day, '--player', lost, '--write');
         ok(back.code === 0, 'one player can be put back: ' + back.out);
         same(await dump(), before, 'with every row exactly as it was');
