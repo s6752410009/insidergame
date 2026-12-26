@@ -81,6 +81,12 @@ const GOOGLE = `window.google = { accounts: { id: { initialize() { window.google
         const { host, guest } = await room(size, 'party'), at = `ห้องรอ ${size.width}`;
         const help = await host.evaluate(() => { const button = document.getElementById('btnPartyHowTo'), style = getComputedStyle(button), other = getComputedStyle(document.getElementById('btnUndercoverHowTo')); return [style.backgroundColor === other.backgroundColor, style.color === other.color, button.getBoundingClientRect().height >= 44]; });
         same(help, [true, true, true], `${at}: ปุ่มวิธีเล่นหน้าตาเหมือนเกมอื่น`);
+        const lines = await host.evaluate(playerId => {
+            const name = document.querySelector(`.kick-btn[data-player-id="${playerId}"]`).closest('.lobby-player-item').querySelector('.lobby-player-name');
+            name.textContent = 'แขกหลุดบ่อย';
+            return Math.round(name.getBoundingClientRect().height / parseFloat(getComputedStyle(name).fontSize));
+        }, guest.playerId);
+        ok(lines <= 2, `${at}: ชื่อ 11 ตัวอยู่ในบรรทัดเดียว (สูง ${lines} เท่าของตัวอักษร)`);
         for (const button of ['.kick-btn', '.crown-btn']) { const { width, height } = await host.box(button); ok(width >= 44 && height >= 44, `${at}: ${button} กดง่าย (${width}x${height})`); }
 
         // เน็ตของเครื่องหลุด: บอกทันที และข้อความที่พิมพ์ไว้ไม่หาย
@@ -132,6 +138,12 @@ const GOOGLE = `window.google = { accounts: { id: { initialize() { window.google
         const covered = await guest.evaluate(() => { const popup = document.querySelector('.swal2-popup'), box = popup.getBoundingClientRect(); return !popup.contains(document.elementFromPoint(box.left + box.width / 2, box.top + 20)); });
         same(covered, false, `${at}: ไม่มีอะไรบังกล่องข้อความ`);
         await guest.shot('table-dialog');
+        const strip = () => guest.box('#connectionStatus');
+        same(await strip(), null, `${at}: ต่ออยู่ ไม่มีแถบเน็ตหลุด`);
+        await guest.evaluate(() => window.appSocket.io.engine.close());
+        await guest.evaluate(() => document.getElementById('connectionStatus').style.display = 'block');
+        await guest.waitForFunction(() => window.appSocket.connected && !document.getElementById('connectionStatus').getClientRects().length, null, { timeout: 6000 })
+            .catch(() => { throw new Error(`${at}: ต่อกลับมาแล้วแถบเน็ตหลุดยังค้าง`); });
         await Promise.all([host, guest].map(page => page.context().close()));
     }
 

@@ -48,6 +48,7 @@ function stubModule(relativePath, exports) {
 }
 
 stubModule('../managers/models', { RoomSnapshot });
+stubModule('../managers/readAll', { readAll: Model => Model.find({}).lean() }); // อ่านทีละก้อนจริงๆ: smoke-data-load
 stubModule('../managers/database', { isDBConnected: () => true, connectDB: async () => {} });
 
 const roomManager = require('../managers/roomManager');

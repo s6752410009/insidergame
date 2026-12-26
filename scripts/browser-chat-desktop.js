@@ -60,7 +60,7 @@ function inspect() {
 /** พิมพ์รัวเกินโควตาด้วยช่องพิมพ์จริงของหน้านั้น แล้วดูว่าประโยคสุดท้ายกลับมาพร้อมเหตุผลไหม */
 async function refusedText() {
     const input = [...document.querySelectorAll('#chatInput, #slChatInput, .ww-chat-overlay textarea, .ww-chat-overlay input')].find(e => e.getClientRects().length);
-    const said = () => document.querySelector('.swal2-toast .swal2-title, #slChatError')?.textContent.trim();
+    const said = () => document.querySelector('.chat-refusal:not([hidden]), #slChatError')?.textContent.trim();
     for (let line = 1; line <= 21; line++) {
         input.value = 'ประโยคที่ ' + line;
         input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));

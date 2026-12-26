@@ -1371,11 +1371,11 @@
                     <div class="value" id="summaryRealPlayers">0</div>
                 </div>
                 <div class="player-summary-card">
-                    <h4>Guest ที่เคยเล่น</h4>
+                    <h4>ชื่อที่ระบบตั้งให้ เคยเล่น</h4>
                     <div class="value" id="summaryGuestActivePlayers">0</div>
                 </div>
                 <div class="player-summary-card">
-                    <h4>Guest อัตโนมัติ</h4>
+                    <h4>ชื่อที่ระบบตั้งให้ ยังไม่เล่น</h4>
                     <div class="value" id="summaryGuestIdlePlayers">0</div>
                 </div>
                 <div class="player-summary-card">
@@ -1417,7 +1417,7 @@
     <div class="tab-content" id="tab-admins">
         <div class="panel">
             <div class="panel-header">
-                <h2>🛡️ Site Admin Access</h2>
+                <h2>🛡️ แอดมินของเว็บ</h2>
                 <div class="panel-actions">
                     <button class="btn-admin btn-success" onclick="addExistingSiteAdmin()">➕ เพิ่มจากผู้เล่นเดิม</button>
                     <button class="btn-admin btn-primary" onclick="createSiteAdmin()">✨ สร้าง admin ใหม่</button>
@@ -1582,8 +1582,8 @@
                         </select>
                     </div>
                     <details class="admin-more-actions"><summary>จัดการข้อมูลสถิติ</summary><div class="admin-more-actions-body">
-                    <button class="btn-admin btn-warning" onclick="resetSeason()" id="resetSeasonBtn" style="display:none;">🏆 ปิด Season / รีแรงค์</button>
-                    <button class="btn-admin btn-primary" onclick="openImportSeason()">🗂️ นำเข้า Season ย้อนหลัง</button>
+                    <button class="btn-admin btn-warning" onclick="resetSeason()" id="resetSeasonBtn" style="display:none;">🏆 ปิดซีซัน / เริ่มอันดับใหม่</button>
+                    <button class="btn-admin btn-primary" onclick="openImportSeason()">🗂️ นำเข้าซีซันย้อนหลัง</button>
                     <button class="btn-admin btn-danger" onclick="clearAllStats()" id="clearAllStatsBtn" style="display:none;">🗑️ ลบทั้งหมด</button>
                     <button class="btn-admin btn-warning" onclick="deleteSelectedStats()" id="deleteSelectedBtn" style="display:none;">🗑️ ลบที่เลือก (<span id="selectedStatsCount">0</span>)</button>
                     </div></details>
@@ -1853,9 +1853,9 @@ $(function() {
                 console.error('[Admin] Authentication failed:', response.error);
                 Swal.fire({
                     icon: 'error',
-                    title: 'Authentication Failed',
-                    text: response.error || 'กรุณา login ใหม่',
-                    confirmButtonText: 'Login ใหม่'
+                    title: 'เข้าสู่ระบบไม่สำเร็จ',
+                    text: response.error || 'เข้าสู่ระบบแอดมินใหม่อีกครั้ง',
+                    confirmButtonText: 'เข้าสู่ระบบ'
                 }).then(() => {
                     window.location.href = '/admin/login';
                 });
@@ -2002,9 +2002,9 @@ $(function() {
         if (response && /Unauthorized/.test(response.error || '') && !Swal.isVisible()) {
             Swal.fire({
                 icon: 'warning',
-                title: 'Session หมดอายุ',
-                text: 'กรุณา login ใหม่',
-                confirmButtonText: 'Login'
+                title: 'หมดเวลาใช้งานแล้ว',
+                text: 'เข้าสู่ระบบแอดมินใหม่อีกครั้ง',
+                confirmButtonText: 'เข้าสู่ระบบ'
             }).then(() => {
                 window.location.href = '/admin/login';
             });
@@ -2730,7 +2730,7 @@ $(function() {
     window.setSiteAdmin = function(playerId, nextValue, playerName) {
         const actionLabel = nextValue ? 'ตั้งเป็น site admin' : 'ถอดสิทธิ์ site admin';
         Swal.fire({
-            title: nextValue ? '🛡️ ตั้งสิทธิ์ Site Admin' : 'ถอนสิทธิ์ Site Admin',
+            title: nextValue ? '🛡️ ตั้งเป็นแอดมินของเว็บ' : 'ถอนสิทธิ์แอดมินของเว็บ',
             html: `${actionLabel}ให้ <strong>${escapeHtml(playerName)}</strong> ใช่ไหม?`,
             showCancelButton: true,
             confirmButtonText: nextValue ? 'ตั้งสิทธิ์' : 'ถอนสิทธิ์',
@@ -2760,7 +2760,7 @@ $(function() {
 
     window.createSiteAdmin = function() {
         Swal.fire({
-            title: '✨ สร้าง Site Admin ใหม่',
+            title: '✨ สร้างแอดมินใหม่',
             input: 'text',
             inputLabel: 'ชื่อผู้เล่นใหม่',
             inputPlaceholder: 'เช่น adminMint',
@@ -2818,7 +2818,7 @@ $(function() {
         }).join('');
 
         Swal.fire({
-            title: '➕ เพิ่ม Site Admin',
+            title: '➕ เพิ่มแอดมิน',
             html: `
                 <select id="existingSiteAdminSelect" class="swal2-input" style="width:85%; background:#111; color:#fff; border:1px solid #444;">
                     <option value="">เลือกผู้เล่น...</option>
@@ -3371,7 +3371,7 @@ $(function() {
     // กู้ season ที่ archive หายไปกับดิสก์ Render — admin รวบรวมจาก screenshot แล้ววางที่นี่
     window.openImportSeason = function() {
         Swal.fire({
-            title: '🗂️ นำเข้า Season ย้อนหลัง',
+            title: '🗂️ นำเข้าซีซันย้อนหลัง',
             html:
                 '<div style="text-align:left; color:#ccc; font-size:0.9em;">' +
                 '<p style="margin:0 0 8px;">วางรายชื่อ <b>บรรทัดละคน</b> รูปแบบ: <code>ชื่อ, ชนะ, รอบทั้งหมด</code> (จำนวนรอบไม่ใส่ก็ได้)</p>' +
@@ -3407,7 +3407,7 @@ $(function() {
             const top = p.entries.slice().sort((a, b) => b.wins - a.wins).slice(0, 5)
                 .map((e, i) => `${i + 1}. ${escapeHtml(e.playerName)} — ${e.wins} ชนะ`).join('<br>');
             Swal.fire({
-                title: `ยืนยันนำเข้า Season ${p.number}?`,
+                title: `นำเข้าซีซัน ${p.number}?`,
                 html: `<div style="text-align:left; color:#ccc;"><p>${p.entries.length} คน · top 5:</p><p style="font-family:monospace;">${top}</p>` +
                       (p.setCurrentNumber ? `<p>และตั้ง season ปัจจุบัน = Season ${p.setCurrentNumber}</p>` : '') + '</div>',
                 background: '#1e1e1e', color: '#fff',
@@ -3823,7 +3823,7 @@ $(function() {
             title: 'ไม่ได้ใช้งานมานานแค่ไหน',
             html: `
                 <p style="color:#aaa;">${escapeHtml($('#cleanupRuleText').text())}</p>
-                <select id="cleanupAgeHours" class="swal2-select" style="width:100%; padding:10px; border-radius:5px; background:#1a1a1a; color:#fff; border:1px solid #444;">
+                <select id="cleanupAgeHours" class="swal2-select" style="width:100%; box-sizing:border-box; margin:12px 0 0; padding:10px; border-radius:5px; background:#1a1a1a; color:#fff; border:1px solid #444;">
                     <option value="24" ${defaultValue === 24 ? 'selected' : ''}>เก่ากว่า 24 ชั่วโมง</option>
                     <option value="72" ${defaultValue === 72 ? 'selected' : ''}>เก่ากว่า 3 วัน</option>
                     <option value="168" ${defaultValue === 168 ? 'selected' : ''}>เก่ากว่า 7 วัน</option>
@@ -3871,7 +3871,7 @@ $(function() {
 
         Swal.fire({
             title: 'ล้างบัญชีที่ไม่ได้ใช้งาน?',
-            html: `ลบบัญชีที่ระบบสร้างให้เอง ไม่เคยเล่นเกม และเก่ากว่า <strong>${ageResult.value}</strong> ชั่วโมง`,
+            html: `ลบบัญชีที่ระบบสร้างให้เอง ไม่เคยเล่นเกม และเก่ากว่า <strong>${ageResult.value === 24 ? '24 ชั่วโมง' : ageResult.value / 24 + ' วัน'}</strong> · ลบแล้วเอาคืนไม่ได้`,
             showCancelButton: true,
             confirmButtonText: 'ลบเลย',
             cancelButtonText: 'ยกเลิก',

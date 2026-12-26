@@ -5627,6 +5627,7 @@
     });
 
     socket.on('connect', function() {
+      $('#connectionStatus').hide();
       if (hasInitiallyConnected) {
         console.log('[WW] Socket reconnected via connect event');
         bindRoom();
@@ -6025,6 +6026,7 @@
         background: '#111827',
         color: '#fff',
         showCancelButton: true,
+        reverseButtons: true,
         confirmButtonText: 'ออกจากห้อง',
         cancelButtonText: 'อยู่ต่อ',
         confirmButtonColor: '#dc2626',

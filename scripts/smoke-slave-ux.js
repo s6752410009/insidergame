@@ -104,7 +104,7 @@ function markup(payload, id) {
   const template = fs.readFileSync(path.join(root, 'views/slaveBoard.ejs'), 'utf8');
   // filename: ให้ include('partials/endGame') หาไฟล์เจอ (Express ส่งให้เองตอนใช้งานจริง)
   const body = ejs.render(template, { filename: path.join(root, 'views/slaveBoard.ejs'), contentFor: () => '', slaveDebugAllowed: true, room: initialRoom, playerInfo: { playerId: id }, slaveState: payload, safeJson: v => JSON.stringify(v).replace(/</g, '\\u003c') });
-  return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/css/ui-kit.css"></head><body class="content">' + body + '</body></html>';
+  return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/css/ui-kit.css"></head><body class="content"><script src="/socket.io/socket.io.js"></script><script src="/static/js/pageText.js"></script>' + body + '</body></html>';
 }
 const mockSocket = `window.__commands=[];window.__socket={connected:true,handlers:{},on(e,fn){this.handlers[e]=fn;return this},emit(e,data,cb){window.__commands.push({event:e,data});if(cb)cb(null,{success:true})},timeout(){return this}};window.io=()=>window.__socket;const emit=window.__socket.emit;window.__socket.emit=function(e,data,cb){if(e==='slave_debug'){window.__commands.push({event:e,data});const s=window.__debugState;cb(null,{success:true,step:s.step,phase:s.phase,hands:s.seats.map(p=>({playerId:p.playerId,name:p.name,cards:window.__fixtureHands.find(h=>h.playerId===p.playerId).cards.slice(0,p.count)}))});return;}return emit.call(this,e,data,cb)};`;
 async function fixture(page, payload, id = 'p0') {

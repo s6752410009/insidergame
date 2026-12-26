@@ -96,6 +96,7 @@ async function install(page) {
             configurable: true,
             get() { return real; },
             set(orig) {
+                if (real) { real = orig; return; } // layout.ejs ห่อ io() อีกชั้น: ตัวดักของเราอยู่ข้างในแล้ว
                 real = Object.assign(function(...a) {
                     const s = orig(...a);
                     window.__sock = s;

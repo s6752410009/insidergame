@@ -38,6 +38,7 @@ const model={
     }finally{net.open--;}
   }};
 fake('database',{isDBConnected:()=>true});fake('models',{SoloStat:model});
+fake('readAll',{readAll:M=>M.find({}).lean()}); // อ่านทีละก้อนจริงๆ: smoke-data-load
 process.env.MONGO_URL='x';
 const at=(g,p)=>(db.get(g+':'+p)||{}).data;
 const put=(g,p,data)=>db.set(g+':'+p,{playerId:p,gameId:g,data:copy(data)});

@@ -5,7 +5,7 @@
  *   node scripts/reset-season.js            # dry run (ดูอย่างเดียว ไม่แก้ข้อมูล)
  *   node scripts/reset-season.js --confirm  # ทำจริง
  *
- * ทำงานอย่างเดียวกับปุ่ม "ปิด Season / รีแรงค์" ในหน้า admin
+ * ทำงานอย่างเดียวกับปุ่ม "ปิดซีซัน / เริ่มอันดับใหม่" ในหน้า admin
  * (ทั้งคู่เรียก seasonManager.runSeasonReset)
  *
  * มี MONGO_URL = ทำกับฐานข้อมูลนั้น · ไม่มี = ทำกับไฟล์ใน data/ ของเครื่องที่รัน

@@ -127,8 +127,8 @@ const CASES = {
     async 'two-devices'() { // I1: โน้ตบุ๊กที่เปิดหน้าค้างไว้กดเริ่ม = ถามก่อน รอบในมือถือยังเข้าอันดับ
         const id = randomUUID(), phone = await device(id), lap = await device(id); await modes(lap); await lap.waitForSelector('[data-go="daily"]'); await startDaily(phone); await play(phone, 700); await hide(phone); await waitState(phone, 'pause');
         await until(async () => (await state(phone)).daily.savedTicks >= 700, 'จุดเก็บถึง server'); await lap.tap('[data-go="daily"]'); assert.match(await sheet(lap, 'ค้างอยู่'), /ถึงนาที 0:3\d/); await shot(lap, 'two-devices-ask');
-        await lap.tap('.so-sheet [data-go="close"]'); await lap.waitForSelector('[data-go="dailyclose"]'); await shot(lap, 'two-devices-hub'); await phone.evaluate(() => { delete document.hidden; }); await tap(phone, '[data-go="resume"]'); await waitState(phone, 'run'); await play(phone, 1400); await phone.evaluate(() => window.SoiPlay.endRun());
-        await phone.waitForFunction(() => window.SoiStore.pending() === 0, null, { timeout: 15000 }); const last = (await state(phone)).daily.result; assert.ok(last.score > 0 && !last.cut && last.ticks >= 1400, JSON.stringify(last));
+        await lap.tap('.so-sheet [data-go="close"]'); await lap.waitForSelector('[data-go="dailyclose"]'); await shot(lap, 'two-devices-hub'); await phone.evaluate(() => { delete document.hidden; }); await tap(phone, '[data-go="resume"]'); await waitState(phone, 'run'); await play(phone, 950); /* ด่านประจำวันบางวันยาก ยืนเฉยๆ อยู่ไม่ถึงนาที */ await phone.evaluate(() => window.SoiPlay.endRun());
+        await phone.waitForFunction(() => window.SoiStore.pending() === 0, null, { timeout: 15000 }); const last = (await state(phone)).daily.result; assert.ok(last.score > 0 && !last.cut && last.ticks >= 950, JSON.stringify(last));
     },
     async 'lost-phone'() { // I1: เครื่องที่เล่นหายไป กดนับคะแนนจากอีกเครื่อง
         const id = randomUUID(), phone = await device(id); await startDaily(phone); await play(phone, 900); await hide(phone); await until(async () => (await state(phone)).daily.savedTicks >= 900, 'จุดเก็บ'); await phone.context().close();

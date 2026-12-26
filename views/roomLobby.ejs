@@ -223,7 +223,7 @@
       background: rgba(231, 76, 60, 0.1);
   }
   
-  .room-checkbox {
+  .room-checkbox-container .room-checkbox { /* form.css วาดช่องของตัวเองให้ทุก checkbox */
       display: none;
   }
   
@@ -599,6 +599,17 @@
     font-weight: 600;
     text-align: left;
     overflow-wrap: anywhere; /* ชื่อกว้างขึ้นบรรทัดใหม่ ไม่ดันปุ่มของหัวห้องตกจอ */
+  }
+
+  .lobby-player-online { margin-left: 6px; font-size: 0.8em; }
+  /* จอแคบ: online อยู่ใต้ชื่อ ชื่อได้ความกว้างเต็มแถว */
+  @media (max-width: 380px) {
+    .lobby-player-main { flex-wrap: wrap; }
+    .lobby-player-avatar { margin-right: 0 !important; }
+    .lobby-player-name { flex: 1 1 calc(100% - 44px); }
+    .lobby-player-online { margin-left: 40px; }
+    .lobby-player-item { gap: 4px; }
+    .lobby-player-item .player-action-icons { gap: 0; }
   }
 
   .lobby-player-role {
@@ -3566,8 +3577,8 @@
         const color = p.color || '#fff';
         const safeName = escapeHtml(p.displayName || p.playerName);
         const onlineBadge = p.online === false
-          ? '<span style="margin-left:6px; color:#e67e22; font-size:0.8em;">offline</span>'
-          : '<span style="margin-left:6px; color:#2ecc71; font-size:0.8em;">online</span>';
+          ? '<span class="lobby-player-online" style="color:#e67e22;">offline</span>'
+          : '<span class="lobby-player-online" style="color:#2ecc71;">online</span>';
 
         // สร้าง action icons สำหรับ admin (ไม่แสดงสำหรับตัวเอง)
         let actionIcons = '';
