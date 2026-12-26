@@ -552,7 +552,7 @@
 </button>
 
 <%- contentFor('script') %>
-<script src="/js/chatPanel.js"></script>
+<script src="/js/chatPanel.js?v=2"></script>
 <script src="/js/roomExit.js"></script>
 <script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
@@ -560,15 +560,15 @@ $(function() {
   document.documentElement.classList.add('av-active');
 
   const socket = io({ reconnection: true, reconnectionAttempts: Infinity, transports: ['websocket', 'polling'] });
-  const roomId = '<%= room.roomId %>';
-  const playerId = '<%= player.playerId %>';
-  const playerName = <%- JSON.stringify(player.name || '') %>;
+  const roomId = <%- safeJson(String(room.roomId ?? '')) %>;
+  const playerId = <%- safeJson(String(player.playerId ?? '')) %>;
+  const playerName = <%- safeJson(player.name || '') %>;
   const isRoomAdmin = <%= room.admin === true ? 'true' : 'false' %>;
   if (window.partyPlay) window.partyPlay.startSession('avalon', socket);
   // ป้าย "ถึงตาคุณ" แบบเล็กบนสุดจอ — แบบเต็มจอเคยบังปุ่มท้า/ขวาง/โหวตกลางจอพอดี
   if (window.partyPlay && window.partyPlay.setCompactPing) window.partyPlay.setCompactPing(true);
 
-  let S = <%- JSON.stringify(typeof avalonState !== 'undefined' && avalonState ? avalonState : {}).replace(/</g, '\\u003c') %>;
+  let S = <%- safeJson(typeof avalonState !== 'undefined' && avalonState ? avalonState : {}) %>;
   let allowNavigation = false;
   let picks = [];
   let picksStep = -1;

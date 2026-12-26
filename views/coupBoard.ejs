@@ -664,10 +664,9 @@
 
 <%- contentFor('script') %>
 <script src="/socket.io/socket.io.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="/js/gameIcon.js"></script>
-<script src="/js/chatPanel.js"></script>
-<script src="/js/coupGuide.js?v=2"></script>
+<script src="/js/gameIcon.js?v=2"></script>
+<script src="/js/chatPanel.js?v=2"></script>
+<script src="/js/coupGuide.js?v=3"></script>
 <script src="/js/roomExit.js"></script>
 <script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
@@ -675,15 +674,15 @@ $(function() {
   document.documentElement.classList.add('cp-active');
 
   const socket = io({ reconnection: true, reconnectionAttempts: Infinity, transports: ['websocket', 'polling'] });
-  const roomId = '<%= room.roomId %>';
-  const playerId = '<%= player.playerId %>';
-  const playerName = '<%= player.name %>';
+  const roomId = <%- safeJson(String(room.roomId ?? '')) %>;
+  const playerId = <%- safeJson(String(player.playerId ?? '')) %>;
+  const playerName = <%- safeJson(String(player.name ?? '')) %>;
   const isRoomAdmin = <%= room.admin === true ? 'true' : 'false' %>;
   if (window.partyPlay) window.partyPlay.startSession('coup', socket);
   // ป้าย "ถึงตาคุณ" แบบเล็กบนสุดจอ — แบบเต็มจอเคยบังปุ่มท้า/ขวาง/โหวตกลางจอพอดี
   if (window.partyPlay && window.partyPlay.setCompactPing) window.partyPlay.setCompactPing(true);
 
-  let currentState = <%- JSON.stringify(typeof coupState !== 'undefined' ? coupState : {}) %>;
+  let currentState = <%- safeJson(typeof coupState !== 'undefined' ? coupState : {}) %>;
   let allowNavigation = false;
   let pendingTargetAction = null;   // แอ็กชันที่รอให้เลือกเป้าหมาย
   let pendingTargetId = null;       // เป้าหมายที่แตะแล้ว รอกดยืนยัน (เฉพาะแอ็กชันที่เสียเหรียญ)

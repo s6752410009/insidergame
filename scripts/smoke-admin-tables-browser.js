@@ -11,6 +11,7 @@ const path = require('path');
 const os = require('os');
 const { randomBytes } = require('crypto');
 const browserOptions = require('./browserOptions');
+const { cleanName } = require('../managers/displayText');
 const { spawn, spawnSync } = require('child_process');
 const { chromium } = require('playwright');
 const { io } = require('socket.io-client');
@@ -256,7 +257,7 @@ async function run() {
             assert(tableLayout.every(row => row.columns === 7 && row.height <= maxRowHeight), `${tag} ทุก record มีข้อมูล 7 ช่องและสูงไม่เกิน ${maxRowHeight}px (${Math.max(...tableLayout.map(row => row.height))}px)`);
             assert(tableLayout.every(row => row.nameWidth >= 140 && row.actionsWidth >= 132 && row.actions.length === 3 && row.actions.every(button => button.width >= 44 && button.height >= 44 && button.nowrap && button.font >= 14)), `${tag} ชื่อและปุ่มไม่บีบหรือแยกอักษร`);
             assert(await page.locator('#statsTable .status-badge').count() === 0, `${tag} ไม่มี badge 17 เกมในตารางเริ่มต้น`);
-            assert(await page.locator('#statsTable tr').first().locator('td').nth(1).innerText() === denseName && !await page.evaluate(() => Boolean(window.adminUnsafeName)), `${tag} ชื่อผู้เล่นแสดงเป็นข้อความปลอดภัย`);
+            assert(await page.locator('#statsTable tr').first().locator('td').nth(1).innerText() === cleanName(denseName) && !await page.evaluate(() => Boolean(window.adminUnsafeName)), `${tag} ชื่อผู้เล่นแสดงเป็นข้อความปลอดภัย`);
             assert(await page.locator('#tab-stats .admin-more-actions').getAttribute('open') === null, `${tag} เมนูรีเซ็ตและนำเข้าปิดเริ่มต้น`);
             assert(await page.locator('#playerStatsDetail').isHidden(), `${tag} รายละเอียดไม่เปิดเอง`);
             assert(!await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1 || document.body.scrollWidth > innerWidth + 1), `${tag} ตารางสถิติเลื่อนภายใน ไม่ล้นทั้งหน้า`);
@@ -316,7 +317,7 @@ async function run() {
             await page.waitForTimeout(400);
             await page.locator('#statsTable .action-btn.kick').first().click();
             await page.waitForSelector('.swal2-popup');
-            assert(await page.locator('.swal2-html-container strong').innerText() === denseName && await page.locator('.swal2-html-container img').count() === 0 && !await page.evaluate(() => Boolean(window.adminUnsafeName)), `${tag} ยืนยันลบแสดงชื่อปลอดภัย`);
+            assert(await page.locator('.swal2-html-container strong').innerText() === cleanName(denseName) && await page.locator('.swal2-html-container img').count() === 0 && !await page.evaluate(() => Boolean(window.adminUnsafeName)), `${tag} ยืนยันลบแสดงชื่อปลอดภัย`);
             await page.locator('.swal2-cancel').click();
             await page.locator('#statsTable .action-btn.edit').first().click();
             await page.waitForSelector('.swal2-popup', { timeout: TIMEOUT_MS });

@@ -34,7 +34,7 @@
   <meta name="twitter:image:alt" content="<%= s.ogImageAlt %>">
   <% } %>
   <% if (s.structuredData && s.structuredData.length) { %>
-  <script type="application/ld+json"><%- JSON.stringify(s.structuredData).replace(/</g, '\\u003c') %></script>
+  <script type="application/ld+json"><%- safeJson(s.structuredData) %></script>
   <% } %>
   <meta name="theme-color" content="#1a1730">
   <link rel="icon" type="image/png" sizes="32x32" href="/static/image/icon-32.png">

@@ -64,11 +64,11 @@
 </main>
 
 <script>
-    window.TRAFFIC_BOOT = <%- JSON.stringify({
+    window.TRAFFIC_BOOT = <%- safeJson({
         data: soloData || null,
         playerId: (player && player.playerId) || null,
         build: typeof buildId !== 'undefined' ? String(buildId) : ''
-    }).replace(/</g, '\\u003c') %>;
+    }) %>;
 </script>
 <% ['defs', 'map', 'levels', 'core', 'progress', 'art', 'city', 'scene', 'sound', 'store', 'play'].forEach(function(name) { %><script src="/js/solo/traffic-<%= name %>.js?v=<%= tfV %>"></script>
 <% }); %><script src="/js/solo/traffic.js?v=<%= tfV %>"></script>

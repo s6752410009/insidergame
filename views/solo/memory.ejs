@@ -402,10 +402,10 @@
 </main>
 
 <script>
-    window.MEMORY_BOOT = <%- JSON.stringify({
+    window.MEMORY_BOOT = <%- safeJson({
         data: soloData || null,
         playerId: (player && player.playerId) || null
-    }).replace(/</g, '\\u003c') %>;
+    }) %>;
 </script>
 <script src="/js/solo/memory-core.js?v=<%= typeof buildId !== 'undefined' ? buildId : '' %>"></script>
 <script src="/js/solo/memory.js?v=<%= typeof buildId !== 'undefined' ? buildId : '' %>"></script>

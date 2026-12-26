@@ -800,7 +800,7 @@
 <%- include('partials/footerNav', { back: { href: '/', label: 'กลับหน้าหลัก' } }) %>
 
 <%- contentFor('script') %>
-<script src="/static/js/nameEditor.js?v=1"></script>
+<script src="/static/js/nameEditor.js?v=2"></script>
 <script>
 (function() {
     var root = document.querySelector('.pf');
@@ -810,7 +810,7 @@
         frame: document.getElementById('pfAvatar').getAttribute('data-frame') || 'none',
         googlePicture: document.getElementById('pfAvatar').getAttribute('data-google-picture') || null,
         useGooglePhoto: document.getElementById('pfAvatar').getAttribute('data-use-google-photo') === '1',
-        color: '<%= player.color %>',
+        color: <%- safeJson(String(player.color ?? '')) %>,
         name: document.getElementById('pfName').textContent
     };
 
@@ -1078,7 +1078,7 @@
     var logoutBtn = document.getElementById('pfLogout');
     if (logoutBtn) {
         var logoutLinked = <%= googleLinked ? 'true' : 'false' %>;
-        var logoutCode = <%- JSON.stringify(recoveryCode || '') %>;
+        var logoutCode = <%- safeJson(recoveryCode || '') %>;
         logoutBtn.addEventListener('click', function() {
             var ask;
             if (!window.Swal) {

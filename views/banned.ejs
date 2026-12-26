@@ -199,7 +199,7 @@
 $(function() {
     <% if (!banInfo.isPermanent && banInfo.expiresAt) { %>
     // Countdown timer
-    const expiresAt = new Date('<%= banInfo.expiresAt %>');
+    const expiresAt = new Date(<%- safeJson(String(banInfo.expiresAt ?? '')) %>);
     
     function updateCountdown() {
         const now = new Date();

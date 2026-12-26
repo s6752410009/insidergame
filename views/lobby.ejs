@@ -138,11 +138,11 @@
 <script src="/static/js/playerProfile.js?v=3"></script>
 <script src="/static/js/worldChat.js?v=1"></script>
 <script src="/static/js/homeOnline.js?v=1"></script>
-<script src="/static/js/nameEditor.js?v=1"></script>
+<script src="/static/js/nameEditor.js?v=2"></script>
 <script>
 $(function() {
     // เก็บ playerId ใน sessionStorage สำหรับ tab นี้
-    const playerId = '<%= player.playerId %>';
+    const playerId = <%- safeJson(String(player.playerId ?? '')) %>;
     sessionStorage.setItem('playerId', playerId);
     
     // Connect to socket for broadcast messages
@@ -642,9 +642,7 @@ $(function() {
 
     // Escape HTML helper
     function escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
+        return String(text == null ? '' : text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
     
     // Donate Button Handler
@@ -666,12 +664,12 @@ $(function() {
     // ⚠️ เนื้อหาข้างล่างเขียนมือ ไม่ได้ดึงจาก CHANGELOG.md
     //    ตอนออกเวอร์ชันใหม่ต้องมาแก้ที่นี่ด้วย ไม่งั้นป้ายจะขึ้นเลขใหม่แต่เล่าเรื่องเก่า
     //    (v5.4.0 เคยขึ้นว่า "เปิดโต๊ะใหม่ครบ 3 แบบ" ซึ่งเป็นข้อความค้างจากยุค Spyfall)
-    const patchVersion = '<%= appVersion %>';
+    const patchVersion = <%- safeJson(String(appVersion ?? '')) %>;
     const seasonResetNoticeEl = document.getElementById('seasonResetNotice');
     const seasonResetNoticeHtml = seasonResetNoticeEl ? seasonResetNoticeEl.innerHTML : '';
     $('#homeUpdates').on('click', function() {
         Swal.fire({
-            title: '🎲 v<%= appVersion %> — เกมใหม่ เต๋าโกหก',
+            title: '🎲 v' + patchVersion + ' — เกมใหม่ เต๋าโกหก',
             html: `
                 <div style="text-align: left; color: #ccc; max-height: 400px; overflow-y: auto;">
                     ${seasonResetNoticeHtml}

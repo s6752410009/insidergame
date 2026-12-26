@@ -556,7 +556,7 @@
 </button>
 
 <%- contentFor('script') %>
-<script src="/js/chatPanel.js"></script>
+<script src="/js/chatPanel.js?v=2"></script>
 <script src="/js/roomExit.js"></script>
 <script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
@@ -564,13 +564,13 @@ $(function() {
   document.documentElement.classList.add('cn-active');
 
   const socket = io({ reconnection: true, reconnectionAttempts: Infinity, transports: ['websocket', 'polling'] });
-  const roomId = '<%= room.roomId %>';
-  const playerId = '<%= player.playerId %>';
-  const playerName = <%- JSON.stringify(String(player.name || '')) %>;
+  const roomId = <%- safeJson(String(room.roomId ?? '')) %>;
+  const playerId = <%- safeJson(String(player.playerId ?? '')) %>;
+  const playerName = <%- safeJson(String(player.name || '')) %>;
   const isRoomAdmin = <%= room.admin === true ? 'true' : 'false' %>;
   if (window.partyPlay) window.partyPlay.startSession('codenames', socket);
 
-  let S = <%- JSON.stringify(typeof codenamesState !== 'undefined' && codenamesState ? codenamesState : {}).replace(/</g, '\\u003c') %>;
+  let S = <%- safeJson(typeof codenamesState !== 'undefined' && codenamesState ? codenamesState : {}) %>;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const TEAM = { red: 'ทีมแดง', blue: 'ทีมน้ำเงิน' };
   const COLOR_NAME = { red: 'สายลับทีมแดง', blue: 'สายลับทีมน้ำเงิน', neutral: 'คนเดินถนน', assassin: 'มือสังหาร' };

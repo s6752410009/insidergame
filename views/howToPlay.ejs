@@ -46,7 +46,7 @@
   // หัวของแต่ละเกม: ป้าย ชื่อ ข้อมูลสั้น และลิงก์ไปหน้าของเกมนั้น
   const guideHead = function (id, facts, href) {
     const g = guideGames.find(x => x.id === id) || { id: id, game: id, ico: '', label: id };
-    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const players = guidePlayers(g.game);
     const all = (players ? ['👥 ' + players] : []).concat(facts || []);
     return '<div class="hp-game-top"><div class="guide-mode-badge">' + esc(g.ico + ' ' + g.label) + '</div>' +

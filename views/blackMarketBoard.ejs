@@ -2470,8 +2470,8 @@
 </div>
 
 <%- contentFor('script') %>
-<script src="/js/gameIcon.js"></script>
-<script src="/js/chatPanel.js"></script>
+<script src="/js/gameIcon.js?v=2"></script>
+<script src="/js/chatPanel.js?v=2"></script>
 <script src="/js/roomExit.js"></script>
 <script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
@@ -2481,9 +2481,9 @@
   });
   $(function() {
     const socket = window.appSocket || io();
-    const roomId = '<%= room.roomId %>';
-    const playerId = '<%= player.playerId %>';
-    const playerName = '<%= player.name %>';
+    const roomId = <%- safeJson(String(room.roomId ?? '')) %>;
+    const playerId = <%- safeJson(String(player.playerId ?? '')) %>;
+    const playerName = <%- safeJson(String(player.name ?? '')) %>;
     const isRoomAdmin = <%= room.admin === true ? 'true' : 'false' %>;
     if (window.partyPlay) window.partyPlay.startSession('blackmarket', socket);
     let currentState = <%- safeJson(typeof blackMarketState !== 'undefined' ? blackMarketState : {}) %>;

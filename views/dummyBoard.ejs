@@ -132,15 +132,15 @@
 <%- contentFor('script') %>
 <script>
   window.__DUMMY__ = {
-    roomId: <%- JSON.stringify(String(room.roomId)) %>,
-    playerId: <%- JSON.stringify(String(player.playerId || '')) %>,
-    playerName: <%- JSON.stringify(String(player.name || player.playerName || '')).replace(/</g, '\\u003c') %>,
+    roomId: <%- safeJson(String(room.roomId)) %>,
+    playerId: <%- safeJson(String(player.playerId || '')) %>,
+    playerName: <%- safeJson(String(player.name || player.playerName || '')) %>,
     isHost: <%= room.admin === true ? 'true' : 'false' %>,
     isSiteAdmin: <%= room.isSiteAdmin === true ? 'true' : 'false' %>,
-    state: <%- JSON.stringify(typeof dummyState !== 'undefined' && dummyState ? dummyState : null).replace(/</g, '\\u003c') %>
+    state: <%- safeJson(typeof dummyState !== 'undefined' && dummyState ? dummyState : null) %>
   };
 </script>
-<script src="/js/chatPanel.js"></script>
+<script src="/js/chatPanel.js?v=2"></script>
 <script src="/js/roomExit.js"></script>
 <script src="/assets/games/setthi/setthi-art.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>

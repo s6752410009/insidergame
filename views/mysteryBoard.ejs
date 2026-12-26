@@ -321,14 +321,14 @@
 <%- contentFor('script') %>
 <script>
   window.__MYSTERY__ = {
-    roomId: <%- JSON.stringify(String(room.roomId)) %>,
-    playerId: <%- JSON.stringify(String(player.playerId || '')) %>,
-    playerName: <%- JSON.stringify(String(player.name || player.playerName || '')).replace(/</g, '\\u003c') %>,
-    state: <%- JSON.stringify(typeof mysteryState !== 'undefined' && mysteryState ? mysteryState : null).replace(/</g, '\\u003c') %>,
-    chatHistory: <%- JSON.stringify(typeof chatHistory !== 'undefined' && Array.isArray(chatHistory) ? chatHistory : []).replace(/</g, '\\u003c') %>
+    roomId: <%- safeJson(String(room.roomId)) %>,
+    playerId: <%- safeJson(String(player.playerId || '')) %>,
+    playerName: <%- safeJson(String(player.name || player.playerName || '')) %>,
+    state: <%- safeJson(typeof mysteryState !== 'undefined' && mysteryState ? mysteryState : null) %>,
+    chatHistory: <%- safeJson(typeof chatHistory !== 'undefined' && Array.isArray(chatHistory) ? chatHistory : []) %>
   };
 </script>
-<script src="/js/chatPanel.js"></script>
+<script src="/js/chatPanel.js?v=2"></script>
 <script src="/js/roomExit.js"></script>
 <script src="/js/mysteryText.js?v=2"></script>
 <script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>

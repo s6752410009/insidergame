@@ -181,15 +181,15 @@
 <%- contentFor('script') %>
 <script>
   window.SETTHI_BOOT = {
-    roomId: '<%= room.roomId %>',
-    playerId: '<%= player.playerId %>',
-    playerName: <%- JSON.stringify(String(player.name || '')).replace(/</g, '\\u003c') %>,
+    roomId: <%- safeJson(String(room.roomId ?? '')) %>,
+    playerId: <%- safeJson(String(player.playerId ?? '')) %>,
+    playerName: <%- safeJson(String(player.name || '')) %>,
     isRoomAdmin: <%= room.admin === true ? 'true' : 'false' %>,
-    board: <%- JSON.stringify(setthiBoard).replace(/</g, '\\u003c') %>,
-    state: <%- JSON.stringify(typeof setthiState !== 'undefined' && setthiState ? setthiState : {}).replace(/</g, '\\u003c') %>
+    board: <%- safeJson(setthiBoard) %>,
+    state: <%- safeJson(typeof setthiState !== 'undefined' && setthiState ? setthiState : {}) %>
   };
 </script>
-<script src="/js/chatPanel.js"></script>
+<script src="/js/chatPanel.js?v=2"></script>
 <script src="/js/roomExit.js"></script>
 <script src="/assets/games/setthi/setthi-art.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>

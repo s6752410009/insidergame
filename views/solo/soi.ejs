@@ -61,13 +61,13 @@
 </main>
 
 <script>
-    window.SOI_BOOT = <%- JSON.stringify({
+    window.SOI_BOOT = <%- safeJson({
         data: soloData || null,
         playerId: (player && player.playerId) || null,
         admin: isSiteAdmin ? true : undefined,
         engine: soloPage.engine, engines: soloPage.engines,
         build: typeof buildId !== 'undefined' ? String(buildId) : ''
-    }).replace(/</g, '\\u003c') %>;
+    }) %>;
 </script>
 <script>
     /* ศึกที่ค้างเล่นด้วยเครื่องเกมรุ่นก่อน: โหลดรุ่นนั้นมาเล่นต่อให้จบ (มีเฉพาะรุ่นที่ server ยังเก็บไว้)
@@ -86,7 +86,7 @@
                 window.SoiArt.ready.then(function (ok) { if (ok) setTimeout(leave, 1500, 'now'); }); // ภาพโหลดไม่ได้มีหน้าของตัวเองแล้ว
             });
         }
-        ['defs', 'stages', 'core', 'progress'].forEach(function (n) { document.write('<script src="' + dir + 'soi-' + n + '.js?v=<%= soV %>"><\/script>'); });
+        ['defs', 'stages', 'core', 'progress'].forEach(function (n) { document.write('<script src="' + dir + 'soi-' + n + '.js?v=' + <%- safeJson(String(soV)) %> + '"><\/script>'); });
     })(window.SOI_BOOT);
 </script>
 <% ['art', 'scene', 'sound', 'store', 'play'].forEach(function(name) { %><script src="/js/solo/soi-<%= name %>.js?v=<%= soV %>"></script>

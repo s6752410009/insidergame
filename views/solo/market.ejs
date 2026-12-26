@@ -44,12 +44,12 @@
 </main>
 
 <script>
-    window.MARKET_BOOT = <%- JSON.stringify({
+    window.MARKET_BOOT = <%- safeJson({
         data: soloData || null,
         playerId: (player && player.playerId) || null,
         admin: isSiteAdmin ? true : undefined,
         build: typeof buildId !== 'undefined' ? String(buildId) : ''
-    }).replace(/</g, '\\u003c') %>;
+    }) %>;
 </script>
 <% ['num', 'defs', 'events', 'layout', 'race', 'core', 'art', 'sound', 'store', 'scene', 'ui', 'panels', 'album', 'contest'].forEach(function(name) { %><script src="/js/solo/market-<%= name %>.js?v=<%= mkV %>"></script>
 <% }); %><% if (isSiteAdmin) { %><script src="/js/solo/market-admin.js?v=<%= mkV %>"></script>

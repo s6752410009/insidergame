@@ -20,6 +20,7 @@ try {
 
 const { PLAYERS_FILE, BANNED_FILE } = require('./dataPaths');
 const { normalizeAvatarImageUrl } = require('../public/js/playerAvatar');
+const { cleanName, isReservedName } = require('./displayText');
 
 // Memory cache
 const players = new Map();
@@ -98,7 +99,7 @@ async function loadPlayersFromDB() {
             }
             players.set(p.playerId, {
                 playerId: p.playerId,
-                playerName: p.playerName,
+                playerName: cleanName(p.playerName) || generateGuestNameFromPlayerId(p.playerId),
                 color: p.color || '#3498db',
                 avatar: p.avatar || '👤',
                 avatarFrame: p.avatarFrame || 'none',
@@ -159,6 +160,7 @@ function loadPlayersFromFile() {
                         picture: normalizeAvatarImageUrl(googlePicture)
                     });
                 }
+                publicFields.playerName = cleanName(publicFields.playerName) || generateGuestNameFromPlayerId(playerId);
                 publicFields.useGooglePhoto = Boolean(publicFields.useGooglePhoto);
                 players.set(playerId, publicFields);
                 refreshAvatarImage(playerId);
@@ -526,21 +528,28 @@ function isNameTaken(name, excludePlayerId = null) {
     return false;
 }
 
+/** ทุกทางที่ตั้งชื่อคนได้ผ่านตรงนี้ — คืนชื่อที่พร้อมใช้ หรือ throw เหตุผลที่คนอ่านเข้าใจ */
+function checkPlayerName(value, { playerId = null, isSiteAdmin = false } = {}) {
+    const name = cleanName(value);
+    const length = Array.from(name).length;
+    if (length < 2) throw new Error('ชื่อต้องมีอย่างน้อย 2 ตัวอักษร');
+    if (length > 20) throw new Error('ชื่อต้องไม่เกิน 20 ตัวอักษร');
+    if (!isSiteAdmin && isReservedName(name)) throw new Error('ชื่อนี้สงวนไว้ให้ระบบและทีมงาน กรุณาเลือกชื่ออื่น');
+    if (isNameTaken(name, playerId)) throw new Error('ชื่อนี้ถูกใช้แล้ว กรุณาเลือกชื่ออื่น');
+    return name;
+}
+
 async function updatePlayerName(playerId, newName) {
     if (!players.has(playerId)) throw new Error('Player not found');
     
-    const trimmedName = newName.trim();
-    if (trimmedName.length < 2) throw new Error('ชื่อต้องมีอย่างน้อย 2 ตัวอักษร');
-    if (trimmedName.length > 20) throw new Error('ชื่อต้องไม่เกิน 20 ตัวอักษร');
-    if (isNameTaken(trimmedName, playerId)) throw new Error('ชื่อนี้ถูกใช้แล้ว กรุณาเลือกชื่ออื่น');
-    
     const player = players.get(playerId);
-    player.playerName = trimmedName;
+    const playerName = checkPlayerName(newName, player);
+    player.playerName = playerName;
     player.lastSeen = new Date().toISOString();
     if (isBotPlayerId(playerId)) return player;
     
     if (useDatabase && Player) {
-        await Player.updateOne({ playerId }, { playerName: trimmedName, lastSeen: new Date() });
+        await Player.updateOne({ playerId }, { playerName, lastSeen: new Date() });
     } else {
         savePlayers();
     }
@@ -673,13 +682,10 @@ async function setSiteAdmin(playerId, nextValue) {
 }
 
 async function createSiteAdmin(playerName) {
-    const trimmedName = String(playerName || '').trim();
-    if (trimmedName.length < 2) throw new Error('ชื่อต้องมีอย่างน้อย 2 ตัวอักษร');
-    if (trimmedName.length > 20) throw new Error('ชื่อต้องไม่เกิน 20 ตัวอักษร');
-    if (isNameTaken(trimmedName)) throw new Error('ชื่อนี้ถูกใช้แล้ว กรุณาเลือกชื่ออื่น');
+    const name = checkPlayerName(playerName, { isSiteAdmin: true });
 
     const player = await createOrGetPlayer();
-    player.playerName = trimmedName;
+    player.playerName = name;
     player.isSiteAdmin = true;
     player.lastSeen = new Date().toISOString();
 
@@ -841,10 +847,10 @@ async function adminUpdatePlayerName(playerId, newName) {
     if (!players.has(playerId)) throw new Error('Player not found');
     const player = players.get(playerId);
     const oldName = player.playerName;
-    player.playerName = newName.trim();
+    player.playerName = checkPlayerName(newName, player);
     
     if (useDatabase && Player) {
-        await Player.updateOne({ playerId }, { playerName: newName.trim() });
+        await Player.updateOne({ playerId }, { playerName: player.playerName });
     } else {
         savePlayers();
     }

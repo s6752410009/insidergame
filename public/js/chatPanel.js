@@ -26,7 +26,7 @@
         let replyingTo = null;
 
         function escapeText(value) {
-            return $('<div>').text(value == null ? '' : value).html();
+            return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         }
 
         // แชทยาวๆ เคยสะสมใน DOM ไปเรื่อยๆ (วัดได้ 1,000 ข้อความ = 9,000 element, scroll 90,000px)
@@ -143,23 +143,21 @@
 
             if (data.replyTo) {
                 const replyColor = data.replyTo.name === playerName ? '#fff' : (data.replyTo.color || '#ddd');
-                $bubble.append(
-                    '<span class="reply-to-text">' +
-                        '<span class="reply-indicator">ตอบกลับ </span>' +
-                        '<span class="reply-name" style="color:' + escapeText(replyColor) + ';">' +
-                            escapeText(data.replyTo.name) + ':</span> ' +
-                        escapeText(data.replyTo.content) +
-                    '</span>'
-                );
+                $bubble.append($('<span class="reply-to-text"></span>').append(
+                    '<span class="reply-indicator">ตอบกลับ </span>',
+                    $('<span class="reply-name"></span>').css('color', replyColor).text(data.replyTo.name + ':'),
+                    ' ' + escapeText(data.replyTo.content)
+                ));
             }
 
             $bubble.append(
-                '<span class="chat-message-name" style="color:' + (isMyMessage ? '#fff' : escapeText(data.color || '#fff')) + ';">' +
-                escapeText(data.displayName || data.playerName) + ':</span> ' + escapeText(data.message)
+                $('<span class="chat-message-name"></span>').css('color', isMyMessage ? '#fff' : (data.color || '#fff'))
+                    .text((data.displayName || data.playerName) + ':'),
+                ' ' + escapeText(global.decodeChatText(data.message))
             );
 
             // รูปผู้เล่น + กรอบ แสดงข้างฟองแชท (System ไม่ต้องมีรูป)
-            const showAvatar = data.playerName !== 'System' && typeof global.renderPlayerAvatar === 'function';
+            const showAvatar = !(data.playerName === 'System' && !data.playerId) && typeof global.renderPlayerAvatar === 'function';
             const $row = $('<div class="chat-message-row"></div>').append(
                 showAvatar
                     ? global.renderPlayerAvatar({

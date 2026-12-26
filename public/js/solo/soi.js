@@ -5,7 +5,7 @@
     'use strict';
     const C = window.SoiCore, D = window.SoiDefs, A = window.SoiArt, P = window.SoiProgress, S = window.SoiStages, St = window.SoiStore, Snd = window.SoiSound, Play = window.SoiPlay;
     const $ = id => document.getElementById(id), icon = A.icon, num = n => Number(n || 0).toLocaleString('en-US');
-    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const root = $('so'), scrim = $('soScrim'), sheetEl = $('soSheet');
     const stars = (n, size) => [0, 1, 2].map(i => icon('star', size || 16, i < n ? 'so-gold' : 'so-off')).join('');
     const unitCard = (id, u) => A.cardUrl(id, A.lookOf(u ? u.evo : 0, u && u.branch));

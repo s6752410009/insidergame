@@ -62,7 +62,7 @@
 <%- contentFor('script') %>
 <script>
     var countdown = 5;
-    var redirectUrl = '<%= redirectUrl %>';
+    var redirectUrl = <%- safeJson(String(redirectUrl ?? '')) %>;
     
     var countdownInterval = setInterval(function() {
         countdown--;

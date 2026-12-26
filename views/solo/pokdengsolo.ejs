@@ -402,10 +402,10 @@
   </div>
 </div>
 
-<script type="application/json" id="pdsBoot"><%- JSON.stringify({
+<script type="application/json" id="pdsBoot"><%- safeJson({
   playerId: (typeof player !== 'undefined' && player && player.playerId) || null,
   stats: (typeof soloData !== 'undefined' && soloData) || null
-}).replace(/</g, '\\u003c') %></script>
+}) %></script>
 
 <%- contentFor('footer') %>
 <%- include('../partials/footerNav', { back: { href: '/solo', label: 'เกมเดี่ยว' } }) %>

@@ -56,7 +56,7 @@
                 });
                 const result = await response.json();
                 if (!result.success) throw new Error(result.error);
-                document.dispatchEvent(new CustomEvent('playerNameChanged', { detail: { name } }));
+                document.dispatchEvent(new CustomEvent('playerNameChanged', { detail: { name: result.name || name } }));
                 show(false);
             } catch (failure) {
                 error.textContent = /[ก-๙]/.test(failure.message || '') ? failure.message : 'บันทึกไม่สำเร็จ ลองอีกครั้ง';

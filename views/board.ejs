@@ -2375,16 +2375,16 @@ $(function() {
     // ===== บทของฉัน (เปลี่ยนได้ตอน "เล่นอีกรอบ" โดยไม่ reload — ห้ามอ่านจาก EJS ตรงๆ อีก) =====
     var GM_ROLE = 'ผู้ดำเนินเกม';
     var TRAITOR_ROLE = 'จอมบงการ';
-    var myRole = '<%= (typeof player !== "undefined" && player.role) || "" %>';
-    var mySecretWord = <%- typeof secretWordJson !== 'undefined' ? secretWordJson : 'null' %>;
+    var myRole = <%- safeJson(String(((typeof player !== "undefined" && player.role) || "") ?? '')) %>;
+    var mySecretWord = <%- safeJson(typeof secretWordForPage !== 'undefined' ? secretWordForPage : null) %>;
     var isRoomAdmin = <%= player.permission == 'admin' ? 'true' : 'false' %>;
-    var insiderPhase = '<%= status || "" %>';
+    var insiderPhase = <%- safeJson(String((status || "") ?? '')) %>;
     var rolePanelTimer = null;
 
     // ผี (รอบไม่มีจอมบงการ) ไม่มีสิทธิ์โหวต · ผู้ดำเนินเกมโหวตด้วย (กติกาจริง)
     var myIsGhost = <%= player.isGhost ? 'true' : 'false' %>;
     // R2: ผู้ดำเนินเกมเปิดเผยตัว · คนทายถูก (Guesser) ใช้ตอนโหวต/ตัดสินเสมอ
-    var insiderMaster = <%- typeof insiderMasterJson !== 'undefined' ? insiderMasterJson : 'null' %>;
+    var insiderMaster = <%- safeJson(typeof insiderMasterForPage !== 'undefined' ? insiderMasterForPage : null) %>;
     var insGuesserId = null;
     var insGuesserName = '';
     var insTiebreak = false;
@@ -2685,9 +2685,9 @@ $(function() {
     <% if (room.admin) { %>
         // Update Room
         $('#updateRoomBtn').on('click', function() {
-            const currentRoomName = '<%= room.name %>';
-            const currentMaxPlayers = <%= room.maxPlayers %>;
-            const currentRoundTime = <%= room.settings ? Math.floor(room.settings.roundTime / 60) : 5 %>;
+            const currentRoomName = <%- safeJson(String(room.name ?? '')) %>;
+            const currentMaxPlayers = <%- safeJson(Number(room.maxPlayers) || 10) %>;
+            const currentRoundTime = <%- safeJson(room.settings ? Math.floor(room.settings.roundTime / 60) : 5) %>;
             
             Swal.fire({
                 title: '⚙️ แก้ไขห้อง',
@@ -2702,7 +2702,7 @@ $(function() {
                             <label class="room-form-label">
                                 <span class="icon">📝</span> ชื่อห้อง:
                             </label>
-                            <input id="editRoomName" class="room-form-input" value="${currentRoomName}" placeholder="กรอกชื่อห้อง..." maxlength="20">
+                            <input id="editRoomName" class="room-form-input" value="${escapeHtml(currentRoomName)}" placeholder="กรอกชื่อห้อง..." maxlength="20">
                         </div>
                         
                         <div class="room-form-group">
@@ -3321,9 +3321,9 @@ $(function() {
     function submitVote2Selection() {
         if (hasSubmittedVote2 || cannotVote() || selectedVotes.length !== currentNumTraitors) return false;
         if (currentNumTraitors === 2) {
-            socket.emit('vote2', {player: '<%= player.name %>', votes: selectedVotes.map(choice => choice.value)});
+            socket.emit('vote2', {player: <%- safeJson(String(player.name ?? '')) %>, votes: selectedVotes.map(choice => choice.value)});
         } else {
-            socket.emit('vote2', {player: '<%= player.name %>', vote: selectedVotes[0].value});
+            socket.emit('vote2', {player: <%- safeJson(String(player.name ?? '')) %>, vote: selectedVotes[0].value});
         }
         setVote2InteractionLocked(true);
         updateVoteSelection();
@@ -3953,9 +3953,9 @@ $(function() {
     });
 
     // Initialize player and room context
-    const playerId = '<%= player.playerId || "" %>';
-    const playerName = '<%= player.name %>';
-    const roomId = '<%= room.roomId %>';
+    const playerId = <%- safeJson(String((player.playerId || "") ?? '')) %>;
+    const playerName = <%- safeJson(String(player.name ?? '')) %>;
+    const roomId = <%- safeJson(String(room.roomId ?? '')) %>;
     // เล่นอีก/กลับห้อง ชุดเดียวกับทุกโหมด (public/js/endGame.js) — ปุ่ม data-eg
     const eg = window.EndGame.create({
         socket: socket, roomId: roomId, playerId: playerId,
@@ -4061,7 +4061,7 @@ $(function() {
         Swal.fire({
             icon: 'error',
             title: '🚫 คุณถูกแบน!',
-            html: `<p><strong>เหตุผล:</strong> ${data.reason}</p><p><strong>ระยะเวลา:</strong> ${data.durationHours === null ? 'ถาวร' : data.durationHours + ' ชั่วโมง'}</p>`,
+            html: `<p><strong>เหตุผล:</strong> ${escapeHtml(data.reason)}</p><p><strong>ระยะเวลา:</strong> ${data.durationHours === null ? 'ถาวร' : data.durationHours + ' ชั่วโมง'}</p>`,
             confirmButtonText: 'ตกลง',
             background: '#1e1e1e',
             color: '#fff',
@@ -4159,7 +4159,7 @@ $(function() {
         var myPlayer = data.role ? { role: data.role, isGhost: !!data.isGhost } : null;
         if (!myPlayer && Array.isArray(data.players)) {
             $.each(data.players, function(i, obj) {
-                if(obj.playerId == '<%= player.playerId %>' || obj.name == '<%= player.name %>') {
+                if(obj.playerId == <%- safeJson(String(player.playerId ?? '')) %> || obj.name == <%- safeJson(String(player.name ?? '')) %>) {
                     myPlayer = obj;
                     return false;
                 }
@@ -4203,7 +4203,7 @@ $(function() {
         var myPlayer = data.role ? { role: data.role } : null;
         if (!myPlayer && Array.isArray(data.players)) {
             $.each(data.players, function(i, obj) {
-                if(obj.playerId == '<%= player.playerId %>' || obj.name == '<%= player.name %>') {
+                if(obj.playerId == <%- safeJson(String(player.playerId ?? '')) %> || obj.name == <%- safeJson(String(player.name ?? '')) %>) {
                     myPlayer = obj;
                     return false;
                 }
@@ -4658,7 +4658,7 @@ $(function() {
             
             var messageData = { 
                 message: msg, 
-                playerName: '<%= player.name %>' 
+                playerName: <%- safeJson(String(player.name ?? '')) %> 
             };
             if (replyingTo) { // ถ้าอยู่ในโหมดตอบกลับ
                 messageData.replyTo = replyingTo;
@@ -4699,24 +4699,16 @@ $(function() {
         $targetMsg.find('.chat-message-bubble').append('<span class="gm-reaction ' + reactionClass + '">' + emoji + '</span>');
     }
 
-    function decodeServerEntities(text) {
-        var map = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" };
-        return String(text == null ? '' : text).replace(/&(amp|lt|gt|quot|#39);/g, function(m, name) { return map[name]; });
-    }
-
     function renderChatMessage(data, fromHistory) {
         var $msgArea = $('#chatMessages');
-        var isMyMessage = (data.playerId === playerId) || (data.playerName === '<%= player.name %>');
+        var isMyMessage = data.playerId ? data.playerId === playerId : data.playerName === playerName;
 
-        // Sanitize name, message, and timestamp to prevent XSS
-        var safeName = $('<div>').text(data.displayName || data.playerName).html();
         // server เก็บข้อความแบบ escape มาแล้ว (&amp; &quot; …) — ถอดกลับก่อน แล้ว escape ครั้งเดียวตอน render
         // (เดิม escape ซ้ำ: พิมพ์ "A & B" ขึ้นเป็น "A &amp; B")
-        var safeMsg  = $('<div>').text(decodeServerEntities(data.message)).html();
-        var timestamp = $('<div>').text(data.timestamp).html();
+        var safeMsg = escapeHtml(window.decodeChatText(data.message));
 
         // Create a wrapper div for each message to control its alignment
-        var $messageWrapper = $('<div class="chat-message-wrapper ' + (isMyMessage ? 'self' : 'other') + '" data-message-id="' + data.messageId + '"></div>');
+        var $messageWrapper = $('<div class="chat-message-wrapper ' + (isMyMessage ? 'self' : 'other') + '"></div>').attr('data-message-id', data.messageId);
         var $bubble = $('<div class="chat-message-bubble"></div>');
         var $info = $('<div class="chat-message-info"></div>');
 
@@ -4727,21 +4719,22 @@ $(function() {
         
         // Add reply indicator if this message is a reply
         if (data.replyTo) {
-            var replyColor = (data.replyTo.name === '<%= player.name %>') ? '#333' : (data.replyTo.color || '#000');
-            $bubble.append(
-                '<span class="reply-to-text">' +
-                    '<span class="reply-indicator">ตอบกลับ </span>' +
-                    '<span class="reply-name" style="color: ' + replyColor + ';">' + $('<div>').text(data.replyTo.name).html() + ':</span> ' + 
-                    $('<div>').text(data.replyTo.content).html() +
-                '</span>'
-            );
+            var replyColor = data.replyTo.name === playerName ? '#333' : (data.replyTo.color || '#000');
+            $bubble.append($('<span class="reply-to-text"></span>').append(
+                '<span class="reply-indicator">ตอบกลับ </span>',
+                $('<span class="reply-name"></span>').css('color', replyColor).text(data.replyTo.name + ':'),
+                ' ' + escapeHtml(data.replyTo.content)
+            ));
         }
 
         // Append name and message content to the bubble
-        $bubble.append('<span class="chat-message-name" style="color: ' + (isMyMessage ? '#333' : (data.color || '#000')) + ';">' + safeName + ':</span> ' + safeMsg);
+        $bubble.append(
+            $('<span class="chat-message-name"></span>').css('color', isMyMessage ? '#333' : (data.color || '#000')).text((data.displayName || data.playerName) + ':'),
+            ' ' + safeMsg
+        );
         
         // Append timestamp to info div
-        $info.append(timestamp);
+        $info.text(data.timestamp || '');
 
         // Add action button (3 dots menu) for desktop
         var $actionBtn = $('<div class="chat-message-actions"><button class="chat-action-btn" title="ตัวเลือก">⋮</button></div>');

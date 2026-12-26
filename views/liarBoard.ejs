@@ -468,8 +468,8 @@
 
 
 <%- contentFor('script') %>
-<script src="/js/gameIcon.js"></script>
-<script src="/js/chatPanel.js"></script>
+<script src="/js/gameIcon.js?v=2"></script>
+<script src="/js/chatPanel.js?v=2"></script>
 <script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script src="/js/roomExit.js"></script>
 <script>
@@ -477,13 +477,13 @@ $(function() {
   document.documentElement.classList.add('lr-active');
 
   const socket = io({ reconnection: true, reconnectionAttempts: Infinity, transports: ['websocket', 'polling'] });
-  const roomId = '<%= room.roomId %>';
-  const playerId = '<%= player.playerId %>';
-  const playerName = '<%= player.name %>';
+  const roomId = <%- safeJson(String(room.roomId ?? '')) %>;
+  const playerId = <%- safeJson(String(player.playerId ?? '')) %>;
+  const playerName = <%- safeJson(String(player.name ?? '')) %>;
   const isRoomAdmin = <%= room.admin === true ? 'true' : 'false' %>;
   if (window.partyPlay) window.partyPlay.startSession('liar', socket);
 
-  let currentState = <%- JSON.stringify(typeof liarState !== 'undefined' ? liarState : {}) %>;
+  let currentState = <%- safeJson(typeof liarState !== 'undefined' ? liarState : {}) %>;
   let allowNavigation = false;
   let selectedIds = [];
   // ใบที่ระบบเลือกให้ (ใบแรก) — แตะใบอื่นครั้งแรกจะ "แทน" ไม่ใช่ "เพิ่ม" (เดิมแตะใบที่ 3 แล้วลงไป 2 ใบ)

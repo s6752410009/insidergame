@@ -703,20 +703,20 @@
 </button>
 
 <%- contentFor('script') %>
-<script src="/js/chatPanel.js"></script>
+<script src="/js/chatPanel.js?v=2"></script>
 <script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
 $(function() {
   document.documentElement.classList.add('cc-active');
 
   const socket = io({ reconnection: true, reconnectionAttempts: Infinity, transports: ['websocket', 'polling'] });
-  const roomId = '<%= room.roomId %>';
-  const playerId = '<%= player.playerId %>';
-  const playerName = '<%= player.name %>';
+  const roomId = <%- safeJson(String(room.roomId ?? '')) %>;
+  const playerId = <%- safeJson(String(player.playerId ?? '')) %>;
+  const playerName = <%- safeJson(String(player.name ?? '')) %>;
   const isRoomAdmin = <%= room.admin === true ? 'true' : 'false' %>;
   if (window.partyPlay) window.partyPlay.startSession('colorcards', socket);
 
-  let S = <%- JSON.stringify(typeof colorcardsState !== 'undefined' && colorcardsState ? colorcardsState : {}).replace(/</g, '\\u003c') %>;
+  let S = <%- safeJson(typeof colorcardsState !== 'undefined' && colorcardsState ? colorcardsState : {}) %>;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const COLOR_NAME = { r: 'แดง', y: 'เหลือง', g: 'เขียว', b: 'น้ำเงิน' };
   const COLOR_VAR = { r: 'var(--cc-r)', y: 'var(--cc-y)', g: 'var(--cc-g)', b: 'var(--cc-b)' };

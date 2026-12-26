@@ -1653,7 +1653,7 @@
 <%- contentFor('script') %>
 <script src="/static/js/playerProfile.js?v=3"></script>
 <script src="/js/pokerRankChart.js?v=20261007rules"></script>
-<script src="/js/coupGuide.js?v=2"></script>
+<script src="/js/coupGuide.js?v=3"></script>
 <script src="/static/js/gamePicker.js?v=1"></script>
 <script src="/js/codenamesLobby.js?v=4"></script>
 <script>
@@ -1712,12 +1712,12 @@
   document.addEventListener('visibilitychange', function() { if (!document.hidden && document.getElementById('stLobbyLoadout')) setthiLoadout.reload(); });
   $(function () {
     const socket = window.appSocket || io();
-    const roomId = '<%= room.roomId %>';
-    const playerId = '<%= player.playerId %>';
+    const roomId = <%- safeJson(String(room.roomId ?? '')) %>;
+    const playerId = <%- safeJson(String(player.playerId ?? '')) %>;
     const werewolfRoleOptions = <%- safeJson(typeof werewolfRoleOptions !== 'undefined' ? werewolfRoleOptions : []) %>;
     const coupCardCatalog = <%- safeJson(typeof coupCardCatalog !== 'undefined' ? coupCardCatalog : []) %>;
     const pokerRankGuide = <%- safeJson(typeof pokerRankGuide !== 'undefined' ? pokerRankGuide : []) %>;
-    let currentGameMode = '<%= room.gameMode %>';
+    let currentGameMode = <%- safeJson(String(room.gameMode ?? '')) %>;
     // โหมดเกมวงที่เพิ่มบอทได้ → ชื่อ event ฝั่งเซิร์ฟเวอร์ (ตรงกับ PARTY_MODE_BOT_EVENTS ใน app.js)
     const GROUP_BOT_EVENTS = { party: 'party_addBots', avalon: 'avalon_addBots', undercover: 'undercover_addBots', spyfall: 'spyfall_addBots', insider: 'insider_addBots', codenames: 'codenames_addBots', wavelength: 'wavelength_addBots', drawguess: 'drawguess_addBots' };
     let currentWerewolfRoles = <%- safeJson(typeof room !== 'undefined' && Array.isArray(room.werewolfRoles) ? room.werewolfRoles : []) %>;
@@ -2474,7 +2474,7 @@
         }
       }
 
-      setElementHidden('#btnPageHowTo', <%- JSON.stringify(pageHowToModes) %>.indexOf(resolvedMode) < 0);
+      setElementHidden('#btnPageHowTo', <%- safeJson(pageHowToModes) %>.indexOf(resolvedMode) < 0);
       $('#btnPageHowTo').attr('href', '/how-to-play#' + resolvedMode);
       setElementHidden('#btnBlackMarketHowTo', resolvedMode !== 'blackmarket');
       setElementHidden('#btnSpyfallHowTo', resolvedMode !== 'spyfall');
@@ -3253,8 +3253,8 @@
     applyLobbySelfNameColor();
     updateLobbyModeUI({
       gameMode: currentGameMode,
-      gameModeLabel: '<%= room.gameModeLabel %>',
-      roomName: '<%= room.name %>',
+      gameModeLabel: <%- safeJson(String(room.gameModeLabel ?? '')) %>,
+      roomName: <%- safeJson(String(room.name ?? '')) %>,
       settings: { gameMode: currentGameMode }
     });
     
@@ -3510,6 +3510,10 @@
       }
     });
 
+    function escapeHtml(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
     function renderPlayers(payload) {
       const players = payload.players || [];
       const adminId = payload.admin;
@@ -3523,7 +3527,7 @@
         const isAdminPlayer = p.playerId === adminId;
         const isSelf = p.playerId === playerId;
         const color = p.color || '#fff';
-        const safeName = $('<div>').text(p.displayName || p.playerName).html();
+        const safeName = escapeHtml(p.displayName || p.playerName);
         const onlineBadge = p.online === false
           ? '<span style="margin-left:6px; color:#e67e22; font-size:0.8em;">offline</span>'
           : '<span style="margin-left:6px; color:#2ecc71; font-size:0.8em;">online</span>';
@@ -3543,7 +3547,7 @@
           <div class="lobby-player-item">
             <div class="lobby-player-main">
               <span class="lobby-player-avatar clickable-avatar" data-player-id="${p.playerId}" style="cursor:pointer; margin-right:6px;" title="ดูโปรไฟล์">${window.renderPlayerAvatar({ playerId: p.playerId, avatar: p.avatar, avatarFrame: p.avatarFrame, avatarImage: p.avatarImage, color: color, playerName: p.playerName }, { size: 30 })}</span>
-              <span class="lobby-player-name" style="color:${color};">${safeName}</span>
+              <span class="lobby-player-name" style="color:${escapeHtml(color)};">${safeName}</span>
               ${onlineBadge}
               ${isAdminPlayer ? '<span class="lobby-player-admin-badge" style="margin-left:6px;">👑</span>' : ''}
               ${p.isSiteAdmin ? '<span class="status-badge status-banned" style="margin-left:6px;">[Admin]</span>' : ''}
@@ -3558,7 +3562,7 @@
     }
 
     // หัวห้องเปลี่ยนเกม: หน้านี้วาดมาสำหรับเกมเดิม → โหลดใหม่ (รวมคนที่จอดับแล้วเพิ่งกลับมา)
-    const renderedGameMode = '<%= room.gameMode %>';
+    const renderedGameMode = <%- safeJson(String(room.gameMode ?? '')) %>;
     let leavingForNewGame = false;
     function reloadIfGameChanged(payload) {
       if (leavingForNewGame) return true;
@@ -3577,7 +3581,7 @@
     })();
 
     $('#btnChangeGame').on('click', function () {
-      const modes = <%- JSON.stringify(gameModes.map(m => ({ id: m.id, label: m.label, minPlayers: m.minPlayers, maxPlayers: m.maxPlayers }))) %>;
+      const modes = <%- safeJson(gameModes.map(m => ({ id: m.id, label: m.label, minPlayers: m.minPlayers, maxPlayers: m.maxPlayers }))) %>;
       const humans = ((latestRoomPayload && latestRoomPayload.players) || []).filter(p => !String(p.playerId).startsWith('bot_')).length;
       Swal.fire({
         title: '🔁 เปลี่ยนเกม',
@@ -3788,8 +3792,8 @@
     });
 
     // ===== Chat =====
-    const myPlayerName = '<%= player.name %>';
-    const myPlayerColor = '<%= playerInfo.color %>';
+    const myPlayerName = <%- safeJson(String(player.name ?? '')) %>;
+    const myPlayerColor = <%- safeJson(String(playerInfo.color ?? '')) %>;
     
     // Sound notification function
     function soundNotify(type) {
@@ -3806,18 +3810,21 @@
     
     function appendChatMessage(data) {
       const $area = $('#lobbyChatMessages');
-      const safeName = $('<div>').text(data.displayName || data.playerName).html();
-      const safeMsg = $('<div>').text(data.message).html();
-      const timestamp = data.timestamp || '';
+      const name = data.displayName || data.playerName;
+      const safeName = escapeHtml(name);
+      // เซิร์ฟเวอร์เก็บข้อความแบบแปลงแล้ว (&amp; &lt; …) — ถอดกลับก่อนแล้วแปลงครั้งเดียวตอนแสดง
+      const safeMsg = escapeHtml(window.decodeChatText(data.message));
+      const timestamp = escapeHtml(data.timestamp);
       const playerColor = data.color || '#fff';
+      const safeColor = escapeHtml(playerColor);
       const avatar = data.avatar || '👤';
-      const targetPlayerId = data.playerId || '';
+      const targetPlayerId = escapeHtml(data.playerId);
       
       // Determine message type
       let msgClass = 'other-msg';
-      if (data.playerName === 'System') {
+      if (data.playerName === 'System' && !data.playerId) {
         msgClass = 'system-msg';
-      } else if ((data.playerId && data.playerId === playerId) || data.playerName === myPlayerName) {
+      } else if (data.playerId ? data.playerId === playerId : data.playerName === myPlayerName) {
         msgClass = 'my-msg';
       }
       
@@ -3836,10 +3843,10 @@
         // Player message - with avatar
         $msg = $(`
           <div class="chat-msg ${msgClass}">
-            <div class="chat-avatar clickable-avatar" data-player-id="${targetPlayerId}" title="ดูโปรไฟล์ ${safeName}">${window.renderPlayerAvatar({ playerId: data.playerId, avatar: avatar, avatarFrame: data.avatarFrame, avatarImage: data.avatarImage, color: playerColor, playerName: safeName }, { size: 34 })}</div>
+            <div class="chat-avatar clickable-avatar" data-player-id="${targetPlayerId}" title="ดูโปรไฟล์ ${safeName}">${window.renderPlayerAvatar({ playerId: data.playerId, avatar: avatar, avatarFrame: data.avatarFrame, avatarImage: data.avatarImage, color: playerColor, playerName: name }, { size: 34 })}</div>
             <div class="chat-content">
-              <div class="chat-msg-bubble" style="border: 1px solid ${playerColor};">
-                <div class="chat-msg-name clickable-avatar" data-player-id="${targetPlayerId}" style="color:${playerColor};">${safeName}</div>
+              <div class="chat-msg-bubble" style="border: 1px solid ${safeColor};">
+                <div class="chat-msg-name clickable-avatar" data-player-id="${targetPlayerId}" style="color:${safeColor};">${safeName}</div>
                 <div class="chat-msg-text">${safeMsg}</div>
               </div>
               <div class="chat-msg-meta">${timestamp}</div>
@@ -3873,7 +3880,7 @@
       if (!msg) return;
       socket.emit('sendMessage', {
         message: msg,
-        playerName: '<%= player.name %>'
+        playerName: <%- safeJson(String(player.name ?? '')) %>
       });
       $input.val('');
     });
@@ -3926,7 +3933,7 @@
       Swal.fire({
         icon: 'error',
         title: '🚫 คุณถูกแบน!',
-        html: `<p><strong>เหตุผล:</strong> ${data.reason}</p><p><strong>ระยะเวลา:</strong> ${data.durationHours === null ? 'ถาวร' : data.durationHours + ' ชั่วโมง'}</p>`,
+        html: `<p><strong>เหตุผล:</strong> ${escapeHtml(data.reason)}</p><p><strong>ระยะเวลา:</strong> ${data.durationHours === null ? 'ถาวร' : data.durationHours + ' ชั่วโมง'}</p>`,
         confirmButtonText: 'ตกลง',
         background: '#1e1e1e',
         color: '#fff',
@@ -4498,10 +4505,10 @@
 
       $('#btnEditRoom').on('click', function () {
         const roomSettings = latestRoomPayload && latestRoomPayload.settings ? latestRoomPayload.settings : {
-          maxPlayers: <%= room.maxPlayers %>,
-          roundTime: <%= room.roundTime %>,
+          maxPlayers: <%- safeJson(Number(room.maxPlayers) || 0) %>,
+          roundTime: <%- safeJson(Number(room.roundTime) || 0) %>,
           locked: <%= room.locked ? 'true' : 'false' %>,
-          password: '<%= room.password %>',
+          password: <%- safeJson(String(room.password ?? '')) %>,
           dualTraitorMode: <%= room.dualTraitorMode ? 'true' : 'false' %>,
           werewolfRoles: currentWerewolfRoles,
           wolfCount: null,
@@ -4510,10 +4517,10 @@
         const activeMode = resolveGameModeFromPayload({
           settings: roomSettings,
           gameMode: roomSettings.gameMode || currentGameMode,
-          roomName: (document.getElementById('roomTitleText') || {}).textContent || '<%= room.name %>'
+          roomName: (document.getElementById('roomTitleText') || {}).textContent || <%- safeJson(String(room.name ?? '')) %>
         });
         const activeModeMeta = getModeMeta(activeMode);
-        const currentMaxPlayers = Number(roomSettings.maxPlayers || <%= room.maxPlayers %>);
+        const currentMaxPlayers = Number(roomSettings.maxPlayers || <%- safeJson(Number(room.maxPlayers) || 0) %>);
         const currentLocked = !!roomSettings.locked;
         const currentPassword = String(roomSettings.password || '');
         const currentWolfCount = Number(roomSettings.wolfCount) || 0; // 0 = อัตโนมัติตามตารางแนะนำ
@@ -4536,7 +4543,7 @@
                 <label class="room-form-label">
                   <span class="icon">📝</span> ชื่อห้อง:
                 </label>
-                <input id="editRoomName" class="room-form-input" value="<%= room.name %>" placeholder="ไม่กรอกก็ใช้ชื่อเดิม" maxlength="20">
+                <input id="editRoomName" class="room-form-input" value="${escapeHtml((document.getElementById('roomTitleText') || {}).textContent)}" placeholder="ไม่กรอกก็ใช้ชื่อเดิม" maxlength="20">
                 <div style="margin-top:8px; color:#aaa; font-size:0.9em;">ถ้าไม่เปลี่ยนชื่อ ปล่อยไว้ได้เลย</div>
               </div>
               
@@ -4704,7 +4711,7 @@
             });
           },
           preConfirm: () => {
-            const name = document.getElementById('editRoomName').value.trim() || '<%= room.name %>';
+            const name = document.getElementById('editRoomName').value.trim() || <%- safeJson(String(room.name ?? '')) %>;
             const maxPlayers = parseInt(document.getElementById('editMaxPlayers').value, 10);
             const locked = document.getElementById('editLocked').checked;
             const password = document.getElementById('editPassword').value.trim();

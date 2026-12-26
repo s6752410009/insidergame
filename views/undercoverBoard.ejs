@@ -512,19 +512,19 @@
 </button>
 
 <%- contentFor('script') %>
-<script src="/js/chatPanel.js"></script>
+<script src="/js/chatPanel.js?v=2"></script>
 <script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
 $(function() {
   document.documentElement.classList.add('uc-active');
 
   const socket = io({ reconnection: true, reconnectionAttempts: Infinity, transports: ['websocket', 'polling'] });
-  const roomId = '<%= room.roomId %>';
-  const playerId = '<%= player.playerId %>';
-  const playerName = <%- JSON.stringify(String(player.name || '')).replace(/</g, '\\u003c') %>;
+  const roomId = <%- safeJson(String(room.roomId ?? '')) %>;
+  const playerId = <%- safeJson(String(player.playerId ?? '')) %>;
+  const playerName = <%- safeJson(String(player.name || '')) %>;
   if (window.partyPlay) window.partyPlay.startSession('undercover', socket);
 
-  let state = <%- JSON.stringify(typeof undercoverState !== 'undefined' && undercoverState ? undercoverState : {}).replace(/</g, '\\u003c') %>;
+  let state = <%- safeJson(typeof undercoverState !== 'undefined' && undercoverState ? undercoverState : {}) %>;
   let allowNavigation = false;
   let leaving = false; // กดออกแล้ว — ห้ามดึงกลับเข้าห้อง/เกม
   let stageKey = '';

@@ -778,9 +778,9 @@
 </div>
 
 <%- contentFor('script') %>
-<script src="/js/gameIcon.js"></script>
+<script src="/js/gameIcon.js?v=2"></script>
 <script src="/js/spyfallQuestions.js"></script>
-<script src="/js/chatPanel.js"></script>
+<script src="/js/chatPanel.js?v=2"></script>
 <script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
 $(function() {
@@ -788,9 +788,9 @@ $(function() {
 
   const socket = window.appSocket || io();
 
-  const roomId = '<%= room.roomId %>';
-  const playerId = '<%= player.playerId %>';
-  const playerName = '<%= player.name %>';
+  const roomId = <%- safeJson(String(room.roomId ?? '')) %>;
+  const playerId = <%- safeJson(String(player.playerId ?? '')) %>;
+  const playerName = <%- safeJson(String(player.name ?? '')) %>;
   let isRoomAdmin = <%= room.admin === true ? 'true' : 'false' %>;
   if (window.partyPlay) window.partyPlay.startSession('spyfall', socket);
   let currentState = <%- safeJson(typeof spyfallState !== 'undefined' ? spyfallState : {}) %>;
@@ -1496,7 +1496,7 @@ $(function() {
     }
     if (data && data.players) {
       const onlineCount = data.players.filter(function(p) { return p.online !== false; }).length;
-      $('#sfPlayerCountChip').text('👥 ' + onlineCount + '/<%= room.maxPlayers %>');
+      $('#sfPlayerCountChip').text('👥 ' + onlineCount + '/' + <%- safeJson(Number(room.maxPlayers) || 0) %>);
       $('#onlinePlayerList').empty();
       data.players.forEach(function(player) {
         $('#onlinePlayerList').append(

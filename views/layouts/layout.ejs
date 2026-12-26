@@ -57,7 +57,7 @@
         
         <!-- Structured Data / JSON-LD -->
         <% if (structuredData.length > 0) { %>
-        <script type="application/ld+json"><%- JSON.stringify(structuredData, null, 2) %></script>
+        <script type="application/ld+json"><%- safeJson(structuredData) %></script>
         <% } %>
         
         <% if (typeof spectatorToken !== 'undefined' && spectatorToken) { %>
@@ -148,13 +148,14 @@
         <!-- Player Identity System - ต้องโหลดก่อน scripts อื่น -->
         <script src="/static/js/playerIdentity.js"></script>
         <!-- ตัว render รูปผู้เล่น + กรอบ ใช้ร่วมกันทุกหน้า -->
-        <script src="/static/js/playerAvatar.js?v=2"></script>
+        <script src="/static/js/playerAvatar.js?v=3"></script>
         <script src="/static/js/haptics.js"></script>
         <script src="/static/js/gameCues.js?v=2"></script>
         <script src="/static/js/partyPlay.js?v=<%= typeof buildId !== 'undefined' ? buildId : 'release-20261106' %>"></script>
         <script src="/static/js/googleSignIn.js"></script>
         <!-- เพิ่ม SweetAlert2 CDN ที่นี่ -->
         <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+        <script src="/js/pageText.js?v=1"></script>
 
         <!-- จัดการปัญหา Back/Forward Cache: ถ้ากลับมาหน้าจากปุ่มย้อนกลับ ให้ reload ใหม่เพื่อ sync กับ server -->
         <script>

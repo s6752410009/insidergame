@@ -6,7 +6,7 @@
     'use strict';
     const C = window.MarketCore, D = window.MarketDefs, E = window.MarketEvents, N = window.MarketNum, A = window.MarketArt, St = window.MarketStore, Snd = window.MarketSound;
     const $ = id => document.getElementById(id), root = $('mk'), scrim = $('mkScrim'), sheetEl = $('mkSheet');
-    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const fmt = x => N.format(N.of(x)), icon = (n, s) => A.icon(n, s);
     const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     /** วินาที → 0:45 / 12:05 / 3 ชม. 20 น. / 2 วัน */

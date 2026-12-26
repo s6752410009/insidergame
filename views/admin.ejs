@@ -1845,7 +1845,7 @@ $(function() {
     ];
 
     // Admin token จาก server (ใช้ re-authenticate ได้ภายใน 60 วินาที)
-    const adminToken = '<%= adminToken %>';
+    const adminToken = <%- safeJson(String(adminToken ?? '')) %>;
 
     // socket ที่ยืนยันตัวแล้ว — event 'connect' ครั้งแรกไม่ต้องยืนยันซ้ำ (เดิมโหลดทุกอย่าง 2 รอบตอนเปิดหน้า)
     let authenticatedSocketId = null;
@@ -2238,22 +2238,20 @@ $(function() {
             const categoryBadge = `<span class="status-badge ${categoryClass}">${escapeHtml(player.categoryLabel || player.category || 'unknown')}</span>`;
             
             const actions = isBanned 
-                ? `<button class="action-btn unban" onclick="unbanPlayer('${player.playerId}')">ปลดแบน</button>`
-                : `<button class="action-btn ban" onclick="banPlayer('${player.playerId}', '${escapeHtml(player.playerName)}')">แบน</button>`;
-            const approvalAction = player.isPendingApproval
-                ? `<button class="action-btn success" onclick="setPlayerApproval('${player.playerId}', true, '${escapeHtml(player.playerName)}')">อนุมัติ</button>`
-                : (player.approved === false
-                    ? `<button class="action-btn success" onclick="setPlayerApproval('${player.playerId}', true, '${escapeHtml(player.playerName)}')">อนุมัติ</button>`
-                    : '');
+                ? '<button type="button" class="action-btn unban" data-player-action="unban">ปลดแบน</button>'
+                : '<button type="button" class="action-btn ban" data-player-action="ban">แบน</button>';
+            const approvalAction = player.isPendingApproval || player.approved === false
+                ? '<button type="button" class="action-btn success" data-player-action="approve">อนุมัติ</button>'
+                : '';
             const displayName = escapeHtml(player.displayName || player.playerName);
             const siteAdminBadge = player.isSiteAdmin ? '<span class="status-badge status-banned" style="margin-left:8px;">Site Admin</span>' : '';
             const siteAdminAction = player.isSiteAdmin
-                ? `<button class="action-btn unlock" onclick="setSiteAdmin('${player.playerId}', false, '${escapeHtml(player.playerName)}')">ถอด admin</button>`
-                : `<button class="action-btn view" onclick="setSiteAdmin('${player.playerId}', true, '${escapeHtml(player.playerName)}')">ตั้ง admin</button>`;
+                ? '<button type="button" class="action-btn unlock" data-player-action="revoke-admin">ถอด admin</button>'
+                : '<button type="button" class="action-btn view" data-player-action="grant-admin">ตั้ง admin</button>';
             
             const row = `
-                <tr data-player-id="${player.playerId}" data-player-category="${escapeHtml(player.category || 'unknown')}">
-                    <td><input type="checkbox" class="player-checkbox" data-player-id="${player.playerId}" data-player-name="${escapeHtml(player.playerName)}" ${dashboardState.players.selectedIds.has(player.playerId) ? 'checked' : ''}></td>
+                <tr data-player-id="${escapeHtml(player.playerId)}" data-player-category="${escapeHtml(player.category || 'unknown')}">
+                    <td><input type="checkbox" class="player-checkbox" data-player-id="${escapeHtml(player.playerId)}" data-player-name="${escapeHtml(player.playerName)}" ${dashboardState.players.selectedIds.has(player.playerId) ? 'checked' : ''}></td>
                     <td>
                         ${adminPlayerThumb(player)}
                         ${displayName}
@@ -2262,7 +2260,7 @@ $(function() {
                         ${player.isCleanupCandidate ? '<div class="last-seen" style="color:#f39c12;">candidate for cleanup</div>' : ''}
                     </td>
                     <td>${categoryBadge}</td>
-                    <td><code style="font-size: 0.8em; color: #888;">${player.playerId.substring(0, 8)}...</code></td>
+                    <td><code style="font-size: 0.8em; color: #888;">${escapeHtml(player.playerId.substring(0, 8))}...</code></td>
                     <td>${statusBadge}</td>
                     <td>${player.totalGames || 0}</td>
                     <td class="last-seen">${lastSeen}</td>
@@ -2270,13 +2268,13 @@ $(function() {
                         ${actions}
                         ${approvalAction}
                         ${siteAdminAction}
-                        <button class="action-btn edit" onclick="editPlayerName('${player.playerId}', '${escapeHtml(player.playerName)}')">แก้ไข</button>
-                        <button class="action-btn view" onclick="copySiteAdminLink('${player.playerId}')" title="ลิงก์กู้บัญชี — ส่งให้เจ้าของบัญชีเท่านั้น">🔑 กู้บัญชี</button>
-                        <button class="action-btn delete" onclick="deletePlayer('${player.playerId}', '${escapeHtml(player.playerName)}')">ลบ</button>
+                        <button type="button" class="action-btn edit" data-player-action="rename">แก้ไข</button>
+                        <button type="button" class="action-btn view" data-player-action="copy-link" title="ลิงก์กู้บัญชี — ส่งให้เจ้าของบัญชีเท่านั้น">🔑 กู้บัญชี</button>
+                        <button type="button" class="action-btn delete" data-player-action="delete">ลบ</button>
                     </td>
                 </tr>
             `;
-            $table.append(row);
+            $table.append(bindPlayerActions($(row), player));
         });
 
         $('#playersTableMeta').text(pageRangeText(result, 'คน'));
@@ -2292,6 +2290,22 @@ $(function() {
         updateSelectedPlayersCount();
         const visibleCheckboxes = $('#playersTable .player-checkbox');
         $('#selectAllPlayers').prop('checked', visibleCheckboxes.length > 0 && visibleCheckboxes.filter(':checked').length === visibleCheckboxes.length);
+    }
+
+    // ปุ่มในแถวผู้เล่นจำข้อมูลของแถวไว้ในตัวรับคลิก ไม่ฝังชื่อลงในโค้ดของปุ่ม (แบบเดียวกับแถวสถิติ)
+    function bindPlayerActions($row, player) {
+        const run = {
+            ban: () => banPlayer(player.playerId, player.playerName),
+            unban: () => unbanPlayer(player.playerId),
+            approve: () => setPlayerApproval(player.playerId, true, player.playerName),
+            'grant-admin': () => setSiteAdmin(player.playerId, true, player.playerName),
+            'revoke-admin': () => setSiteAdmin(player.playerId, false, player.playerName),
+            rename: () => editPlayerName(player.playerId, player.playerName),
+            'copy-link': () => copySiteAdminLink(player.playerId),
+            delete: () => deletePlayer(player.playerId, player.playerName)
+        };
+        $row.find('[data-player-action]').on('click', function() { run[this.getAttribute('data-player-action')](); });
+        return $row;
     }
 
     function updateSiteAdminsTable(siteAdmins) {
@@ -2312,18 +2326,18 @@ $(function() {
         adminList.forEach(function(player) {
             const displayName = escapeHtml(player.displayName || player.playerName);
             const lastSeen = player.lastSeen ? new Date(player.lastSeen).toLocaleString('th-TH') : '-';
-            $table.append(`
+            $table.append(bindPlayerActions($(`
                 <tr>
                     <td>
-                        <span class="player-color" style="background: ${player.color || '#444'}"></span>
+                        <span class="player-color" style="background: ${escapeHtml(player.color || '#444')}"></span>
                         ${displayName}
                     </td>
                     <td><code style="font-size: 0.8em; color: #888;">${escapeHtml(player.playerId)}</code></td>
                     <td class="last-seen">${lastSeen}</td>
-                    <td><button class="action-btn view" onclick="copySiteAdminLink('${escapeHtml(player.playerId)}')">คัดลอกลิงก์</button></td>
-                    <td><button class="action-btn ban" onclick="revokeSiteAdmin('${player.playerId}', '${escapeHtml(player.playerName)}')">ถอด admin</button></td>
+                    <td><button type="button" class="action-btn view" data-player-action="copy-link">คัดลอกลิงก์</button></td>
+                    <td><button type="button" class="action-btn ban" data-player-action="revoke-admin">ถอด admin</button></td>
                 </tr>
-            `);
+            `), player));
         });
 
         $('#siteAdminsMeta').text(`site admin ${adminList.length} คน`);
@@ -2359,20 +2373,28 @@ $(function() {
             const row = `
                 <tr>
                     <td>${escapeHtml(room.name)}</td>
-                    <td><code style="font-size: 0.85em; color: #888;">${room.roomId}</code></td>
+                    <td><code style="font-size: 0.85em; color: #888;">${escapeHtml(room.roomId)}</code></td>
                     <td>${modeBadge}</td>
                     <td>${room.playerCount} / ${room.maxPlayers}</td>
                     <td><span class="status-badge ${statusClass}">${statusText}</span></td>
                     <td>${room.locked ? '🔒' : '🔓'}</td>
                     <td>
-                        <button class="action-btn view" onclick="viewRoomDetails('${room.roomId}', '${escapeHtml(room.name)}')">👁️ ดู</button>
-                        ${room.locked ? `<button class="action-btn unlock" onclick="unlockRoom('${room.roomId}')">ปลดล็อค</button>` : ''}
-                        <button class="action-btn reset" onclick="resetRoom('${room.roomId}')">รีเซ็ต</button>
-                        <button class="action-btn close" onclick="closeRoom('${room.roomId}', '${escapeHtml(room.name)}')">ปิดห้อง</button>
+                        <button type="button" class="action-btn view" data-room-action="view">👁️ ดู</button>
+                        ${room.locked ? '<button type="button" class="action-btn unlock" data-room-action="unlock">ปลดล็อค</button>' : ''}
+                        <button type="button" class="action-btn reset" data-room-action="reset">รีเซ็ต</button>
+                        <button type="button" class="action-btn close" data-room-action="close">ปิดห้อง</button>
                     </td>
                 </tr>
             `;
-            $table.append(row);
+            const run = {
+                view: () => viewRoomDetails(room.roomId, room.name),
+                unlock: () => unlockRoom(room.roomId),
+                reset: () => resetRoom(room.roomId),
+                close: () => closeRoom(room.roomId, room.name)
+            };
+            const $row = $(row);
+            $row.find('[data-room-action]').on('click', function() { run[this.getAttribute('data-room-action')](); });
+            $table.append($row);
         });
 
         $('#roomsTableMeta').text(pageRangeText(result, 'ห้อง'));
@@ -2416,17 +2438,17 @@ $(function() {
             const row = `
                 <tr>
                     <td>${escapeHtml(ban.playerName)}</td>
-                    <td><code style="font-size: 0.8em; color: #888;">${ban.playerId.substring(0, 8)}...</code></td>
+                    <td><code style="font-size: 0.8em; color: #888;">${escapeHtml(String(ban.playerId).substring(0, 8))}...</code></td>
                     <td>${escapeHtml(ban.reason)}</td>
                     <td>${durationText}</td>
                     <td style="color: #f39c12;">${remainingText}</td>
                     <td>${escapeHtml(ban.bannedBy)}</td>
                     <td>
-                        <button class="action-btn unban" onclick="unbanPlayer('${ban.playerId}')">ปลดแบน</button>
+                        <button type="button" class="action-btn unban" data-player-action="unban">ปลดแบน</button>
                     </td>
                 </tr>
             `;
-            $table.append(row);
+            $table.append(bindPlayerActions($(row), ban));
         });
     }
     
@@ -2584,7 +2606,7 @@ $(function() {
         Swal.fire({
             title: '🚫 แบนผู้เล่น',
             html: `
-                <p>ต้องการแบน <strong>${playerName}</strong>?</p>
+                <p>ต้องการแบน <strong>${escapeHtml(playerName)}</strong>?</p>
                 <div style="text-align: left; margin-top: 20px;">
                     <label style="display: block; margin-bottom: 5px; color: #888;">เหตุผลในการแบน:</label>
                     <input type="text" id="banReason" class="swal2-input" placeholder="กรุณาระบุเหตุผล..." style="margin: 0 0 15px 0; width: 100%; box-sizing: border-box;">
@@ -2626,7 +2648,7 @@ $(function() {
                         Swal.fire({ 
                             icon: 'success', 
                             title: 'แบนสำเร็จ', 
-                            html: `แบน <strong>${playerName}</strong><br>ระยะเวลา: ${durationText}`,
+                            html: `แบน <strong>${escapeHtml(playerName)}</strong><br>ระยะเวลา: ${durationText}`,
                             timer: 2000, 
                             showConfirmButton: false, 
                             background: '#1e1e1e', 
@@ -2679,7 +2701,7 @@ $(function() {
     window.deletePlayer = function(playerId, playerName) {
         Swal.fire({
             title: '🗑️ ลบผู้เล่น',
-            html: `ต้องการลบ <strong>${playerName}</strong>?<br><small style="color:#e74c3c;">การดำเนินการนี้ไม่สามารถย้อนกลับได้!</small>`,
+            html: `ต้องการลบ <strong>${escapeHtml(playerName)}</strong>?<br><small style="color:#e74c3c;">การดำเนินการนี้ไม่สามารถย้อนกลับได้!</small>`,
             showCancelButton: true,
             confirmButtonText: 'ลบ',
             cancelButtonText: 'ยกเลิก',
@@ -2704,7 +2726,7 @@ $(function() {
         const actionLabel = nextValue ? 'ตั้งเป็น site admin' : 'ถอดสิทธิ์ site admin';
         Swal.fire({
             title: nextValue ? '🛡️ ตั้งสิทธิ์ Site Admin' : 'ถอนสิทธิ์ Site Admin',
-            html: `${actionLabel}ให้ <strong>${playerName}</strong> ใช่ไหม?`,
+            html: `${actionLabel}ให้ <strong>${escapeHtml(playerName)}</strong> ใช่ไหม?`,
             showCancelButton: true,
             confirmButtonText: nextValue ? 'ตั้งสิทธิ์' : 'ถอนสิทธิ์',
             cancelButtonText: 'ยกเลิก',
@@ -2729,10 +2751,6 @@ $(function() {
                 }
             });
         });
-    };
-
-    window.revokeSiteAdmin = function(playerId, playerName) {
-        return window.setSiteAdmin(playerId, false, playerName);
     };
 
     window.createSiteAdmin = function() {
@@ -2827,7 +2845,7 @@ $(function() {
     window.closeRoom = function(roomId, roomName) {
         Swal.fire({
             title: '❌ ปิดห้อง',
-            html: `ต้องการปิดห้อง <strong>${roomName}</strong>?<br><small>ผู้เล่นทุกคนจะถูกเตะออก</small>`,
+            html: `ต้องการปิดห้อง <strong>${escapeHtml(roomName)}</strong>?<br><small>ผู้เล่นทุกคนจะถูกเตะออก</small>`,
             showCancelButton: true,
             confirmButtonText: 'ปิดห้อง',
             cancelButtonText: 'ยกเลิก',
@@ -2873,7 +2891,7 @@ $(function() {
     window.resetPlayerStats = function(playerId, playerName) {
         Swal.fire({
             title: '🔄 รีเซ็ตสถิติ',
-            html: `ต้องการรีเซ็ตสถิติของ <strong>${playerName}</strong>?`,
+            html: `ต้องการรีเซ็ตสถิติของ <strong>${escapeHtml(playerName)}</strong>?`,
             showCancelButton: true,
             confirmButtonText: 'รีเซ็ต',
             cancelButtonText: 'ยกเลิก',
@@ -3426,7 +3444,7 @@ $(function() {
                 : '';
 
             Swal.fire({
-                title: '🏆 ปิด ' + escapeHtml(seasonName),
+                title: '🏆 ปิด ' + seasonName,
                 html:
                     '<div style="text-align:left; color:#ccc; font-size:0.92em;">' +
                     `<p style="margin:0 0 10px 0;">จะเก็บอันดับ <strong style="color:#ffd700;">${info.rankedCount} คน</strong> ไว้เป็นประวัติ ` +
@@ -3446,7 +3464,7 @@ $(function() {
                 color: '#fff',
                 preConfirm: (typed) => {
                     if (String(typed || '').trim().toLowerCase() !== seasonName.toLowerCase()) {
-                        Swal.showValidationMessage(`ต้องพิมพ์ "${seasonName}" ให้ตรง`);
+                        Swal.showValidationMessage(`ต้องพิมพ์ "${escapeHtml(seasonName)}" ให้ตรง`);
                         return false;
                     }
                     return String(typed).trim();
@@ -3531,7 +3549,7 @@ $(function() {
         const names = [];
         $('.stat-checkbox:checked').each(function() {
             selected.push($(this).data('player-id'));
-            names.push($(this).data('player-name'));
+            names.push($(this).attr('data-player-name'));
         });
         
         if (selected.length === 0) {
@@ -3541,7 +3559,7 @@ $(function() {
         
         Swal.fire({
             title: '🗑️ ลบสถิติที่เลือก',
-            html: `ต้องการลบสถิติ <strong>${selected.length}</strong> รายการ?<br><span style="color:#888;font-size:0.9em;">${names.slice(0, 5).join(', ')}${names.length > 5 ? '...' : ''}</span><br><span style="color:#e74c3c;">ข้อมูลจะถูกลบถาวร!</span>`,
+            html: `ต้องการลบสถิติ <strong>${selected.length}</strong> รายการ?<br><span style="color:#888;font-size:0.9em;">${names.slice(0, 5).map(escapeHtml).join(', ')}${names.length > 5 ? '...' : ''}</span><br><span style="color:#e74c3c;">ข้อมูลจะถูกลบถาวร!</span>`,
             showCancelButton: true,
             confirmButtonText: 'ลบที่เลือก',
             cancelButtonText: 'ยกเลิก',
@@ -3662,9 +3680,8 @@ $(function() {
     }
     
     function escapeHtml(text) {
-        if (!text) return '';
         const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
-        return String(text).replace(/[&<>"']/g, m => map[m]);
+        return String(text == null ? '' : text).replace(/[&<>"']/g, m => map[m]);
     }
 
     // ลิงก์เข้าเล่นใช้รหัสกู้บัญชี (playerId อย่างเดียวยึดบัญชีไม่ได้แล้ว)
@@ -3744,14 +3761,14 @@ $(function() {
         const playerNames = [];
         selectedCheckboxes.each(function() {
             playerIds.push($(this).data('player-id'));
-            playerNames.push($(this).data('player-name'));
+            playerNames.push($(this).attr('data-player-name'));
         });
         
         Swal.fire({
             title: '🗑️ ลบผู้เล่นที่เลือก',
             html: `ต้องการลบ <strong>${count}</strong> คน?<br><br>
                    <div style="max-height: 150px; overflow-y: auto; text-align: left; background: #111; padding: 10px; border-radius: 8px; font-size: 0.9em;">
-                   ${playerNames.map(n => `• ${n}`).join('<br>')}
+                   ${playerNames.map(n => `• ${escapeHtml(n)}`).join('<br>')}
                    </div>
                    <br><small style="color:#e74c3c;">การดำเนินการนี้ไม่สามารถย้อนกลับได้!</small>`,
             showCancelButton: true,
@@ -3944,14 +3961,14 @@ $(function() {
             ? `<span style="margin-left:6px; padding:0 6px; border-radius:999px; font-size:0.72em; background:rgba(231,76,60,0.18); color:#ffb3ab;">${style.badge}</span>`
             : '';
         const replyTo = entry.replyTo
-            ? `<div style="border-left:2px solid #555; padding-left:6px; margin:2px 0 3px; color:#888; font-size:0.78em;">↩ ${escapeHtml(entry.replyTo.playerName || '')}: ${escapeHtml(decodeChatMessage(entry.replyTo.message))}</div>`
+            ? `<div style="border-left:2px solid #555; padding-left:6px; margin:2px 0 3px; color:#888; font-size:0.78em;">↩ ${escapeHtml(entry.replyTo.name || '')}: ${escapeHtml(decodeChatMessage(entry.replyTo.content))}</div>`
             : '';
 
         return `
             <div style="padding:6px 8px; border-radius:6px; margin-bottom:4px; background:${isWolfChannel ? 'rgba(192,57,43,0.12)' : '#222'};">
                 <div style="display:flex; align-items:center; gap:6px; font-size:0.8em; color:#888;">
                     <span>${escapeHtml(entry.avatar || '👤')}</span>
-                    <strong style="color:${nameColor};">${name}</strong>
+                    <strong style="color:${escapeHtml(nameColor)};">${name}</strong>
                     ${entry.isSiteAdmin ? '<span title="Site Admin">👑</span>' : ''}
                     ${badge}
                     <span style="margin-left:auto;">${escapeHtml(entry.timestamp || '')}</span>
@@ -4011,12 +4028,12 @@ $(function() {
                     ? room.players.map(p => `
                         <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px; background: #222; border-radius: 6px; margin-bottom: 5px;">
                             <span>
-                                <span style="display: inline-block; width: 12px; height: 12px; background: ${p.color}; border-radius: 50%; margin-right: 8px;"></span>
+                                <span style="display: inline-block; width: 12px; height: 12px; background: ${escapeHtml(p.color)}; border-radius: 50%; margin-right: 8px;"></span>
                                 ${escapeHtml(p.name)}
                                 ${p.isAdmin ? ' 👑' : ''}
-                                ${p.role ? ` <small style="color: #888;">(${p.role})</small>` : ''}
+                                ${p.role ? ` <small style="color: #888;">(${escapeHtml(p.role)})</small>` : ''}
                             </span>
-                            <button class="action-btn kick" onclick="kickPlayerFromRoom('${roomId}', '${p.id}', '${escapeHtml(p.name)}')">เตะ</button>
+                            <button type="button" class="action-btn kick" data-kick-player="${escapeHtml(p.id)}">เตะ</button>
                         </div>
                     `).join('') 
                     : '<div style="color: #888; text-align: center;">ไม่มีผู้เล่น</div>';
@@ -4025,13 +4042,13 @@ $(function() {
                     title: `🏠 ${roomName}`,
                     html: `
                         <div style="text-align: left; color: #ddd;">
-                            <p><strong>Room ID:</strong> <code>${roomId}</code></p>
+                            <p><strong>Room ID:</strong> <code>${escapeHtml(roomId)}</code></p>
                             <p><a class="action-btn" href="/admin/observe/${encodeURIComponent(roomId)}" target="_blank" rel="noopener">ดูห้องแบบ Ghost · ไม่กินที่นั่ง</a></p>
                             <p><strong>โหมด:</strong> ${formatRoomModeLabel(room.gameMode || room.settings?.gameMode)}</p>
                             <p><strong>สถานะ:</strong> ${room.gameStatus === 'playing' ? '🎮 กำลังเล่น' : (room.gameStatus === 'finished' ? '🏁 จบเกม' : '⏳ รอผู้เล่น')}</p>
-                            <p><strong>Phase:</strong> ${room.gamePhase || '-'}</p>
+                            <p><strong>Phase:</strong> ${escapeHtml(room.gamePhase || '-')}</p>
                             <p><strong>ล็อค:</strong> ${room.locked ? '🔒 ล็อค' : '🔓 ไม่ล็อค'}</p>
-                            <p><strong>คำปัจจุบัน:</strong> ${room.currentWord || '-'}</p>
+                            <p><strong>คำปัจจุบัน:</strong> ${escapeHtml(room.currentWord || '-')}</p>
                             <hr style="border-color: #444; margin: 15px 0;">
                             <p><strong>ผู้เล่น (${room.players.length}/${room.maxPlayers}):</strong></p>
                             <div style="max-height: 200px; overflow-y: auto;">
@@ -4065,7 +4082,13 @@ $(function() {
                     color: '#fff',
                     showConfirmButton: true,
                     confirmButtonText: 'ปิด',
-                    didOpen: () => renderRoomChat(),
+                    didOpen: popup => {
+                        renderRoomChat();
+                        popup.querySelectorAll('[data-kick-player]').forEach(button => button.addEventListener('click', () => {
+                            const target = room.players.find(p => p.id === button.dataset.kickPlayer);
+                            if (target) kickPlayerFromRoom(roomId, target.id, target.name);
+                        }));
+                    },
                     willClose: () => {
                         openRoomChat.roomId = null;
                         openRoomChat.messages = [];

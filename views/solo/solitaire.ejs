@@ -403,8 +403,8 @@
 
 <script>
     window.SOLITAIRE_BOOT = {
-        data: <%- JSON.stringify(soloData || null).replace(/</g, '\\u003c') %>,
-        playerId: <%- JSON.stringify(player && player.playerId ? player.playerId : null) %>,
+        data: <%- safeJson(soloData || null) %>,
+        playerId: <%- safeJson(player && player.playerId ? player.playerId : null) %>,
         assets: '/assets/games/poker/'
     };
 </script>

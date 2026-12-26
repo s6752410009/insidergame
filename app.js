@@ -63,6 +63,7 @@ const { avatarImageField } = PlayerAvatar;
 const soloStats = require('./managers/soloStatsManager');
 const setthiGold = require('./managers/setthiGoldManager');
 const contentMemory = require('./managers/contentMemory');
+const { quoteFromRoom } = require('./managers/displayText');
 const soloGames = require('./games/solo');
 const { registerSeoGameRoutes } = require('./games/seoPages');
 const { listSeoGames, getSeoGame, CATEGORIES: SEO_GAME_CATEGORIES } = require('./games/seoContent');
@@ -1787,10 +1788,12 @@ function broadcastChatToAdmins(io, roomId, payload, channel = 'public') {
 function sendChatMessageToRoom(io, roomId, playerName, message, color, replyTo = null, playerId = null, avatar = '👤', avatarFrame = 'none', avatarImage = null) {
     const messageId = `${MESSAGE_ID_PREFIX}${nextMessageId++}`;
     let messageType = 'player';
-    const displayName = playerName === 'System' ? playerName : buildDisplayPlayerName(playerId, playerName);
-    const isSiteAdmin = playerName !== 'System' && isSiteAdminPlayer(playerId);
+    // ข้อความของระบบ = ไม่มีเจ้าของ (ชื่อ "System" อย่างเดียวไม่พอ — คนตั้งชื่อนี้ไว้ก่อนก็ยังเป็นคน)
+    const isSystem = !playerId && playerName === 'System';
+    const displayName = isSystem ? playerName : buildDisplayPlayerName(playerId, playerName);
+    const isSiteAdmin = !isSystem && isSiteAdminPlayer(playerId);
 
-    if (playerName === 'System') {
+    if (isSystem) {
         if (/เข้าห้อง|ออกจากห้อง|หลุดการเชื่อมต่อ/i.test(message)) {
             messageType = 'presence';
         } else if (/Admin|สิทธิ์/i.test(message)) {
@@ -7005,18 +7008,16 @@ function renderGameBoard(res, room, playerId, playerInRoom, gameStatePlayer, { s
         resultVote1: room.gameState.resultVote1,
         resultVote2: room.gameState.resultVote2,
         // R2: ผู้ดำเนินเกมเปิดเผยตัว — ทุกคนรู้ว่าใครคุมเกม (ใช้ตอนเลือกคนทายถูก/ข้อความรอ)
-        insiderMasterJson: safeJsonForScript((function() {
+        insiderMasterForPage: (function() {
             const master = (!room.settings.gameMode || room.settings.gameMode === 'insider') ? getInsiderMaster(room.gameState) : null;
             return master ? { playerId: master.playerId, name: master.name } : null;
-        })()),
+        })(),
         // คำลับสำหรับปุ่ม "ดูบทของฉัน" — เฉพาะผู้ดำเนินเกม/จอมบงการ และหลังเปิดเผยคำแล้วเท่านั้น
-        secretWordJson: safeJsonForScript(
-            gameStatePlayer
+        secretWordForPage: gameStatePlayer
             && (gameStatePlayer.role === gameMasterRole || gameStatePlayer.role === traitorRole)
             && ['word', 'in_progress', 'discussion', 'vote1', 'vote2', 'tiebreak', 'end'].includes(room.gameState.status)
-                ? (room.gameState.word || null)
-                : null
-        )
+            ? (room.gameState.word || null)
+            : null
     });
 }
 
@@ -7449,15 +7450,11 @@ app.post('/admin/api/messages/:playerId/reply', requireAdminSession, async funct
 // Update player name
 app.post('/profile/updateName', async function(req, res) {
     try {
-        const newName = req.body.name?.trim();
-        if (!newName || newName.length === 0) {
-            return res.json({ success: false, error: 'Invalid name' });
-        }
         await ensurePersistedPlayer(req.playerId);
-        const updatedPlayer = await playerManager.updatePlayerName(req.playerId, newName);
-        roomManager.syncPlayerProfile(req.playerId, { playerName: updatedPlayer.playerName });
-        statsManager.updatePlayerNameInStats(req.playerId, newName);
-        res.json({ success: true });
+        const { playerName } = await playerManager.updatePlayerName(req.playerId, req.body?.name);
+        roomManager.syncPlayerProfile(req.playerId, { playerName });
+        statsManager.updatePlayerNameInStats(req.playerId, playerName);
+        res.json({ success: true, name: playerName });
     } catch (error) {
         res.json({ success: false, error: error.message });
     }
@@ -8483,7 +8480,7 @@ io.sockets.on('connection', function(socket) {
         try {
             const roomId = socket.roomId;
             const adminPlayerId = socket.playerId;
-            const enabled = data.enabled;
+            const enabled = data?.enabled === true;
             
             if (!roomId || !adminPlayerId) return;
             
@@ -13574,7 +13571,7 @@ io.sockets.on('connection', function(socket) {
 
             if (gamePlayer.alive === false && !room.gameState?.winner) {
                 if (isWerewolfGhostChatMember(room, playerId)) {
-                    sendWerewolfGhostMessage(io, room, player, safeMessage, data.replyTo);
+                    sendWerewolfGhostMessage(io, room, player, safeMessage, quoteFromRoom(room, 'ghost', data.replyTo));
                     return;
                 }
                 io.to(socket.id).emit('chatError', { message: 'คุณตายแล้ว จึงส่งข้อความในเกมนี้ไม่ได้' });
@@ -13587,7 +13584,7 @@ io.sockets.on('connection', function(socket) {
                     return;
                 }
 
-                sendWerewolfNightTeamMessage(io, room, player, safeMessage, data.replyTo);
+                sendWerewolfNightTeamMessage(io, room, player, safeMessage, quoteFromRoom(room, 'werewolf', data.replyTo));
                 return;
             }
         }
@@ -13596,7 +13593,7 @@ io.sockets.on('connection', function(socket) {
         if (room.settings.gameMode === 'werewolf' && ['day-discussion', 'day-vote'].includes(room.gameState?.phase)) {
             try { werewolfBots.noteChat(room, playerId, safeMessage); } catch (error) { /* อ่านไม่ออกก็ข้าม */ }
         }
-        sendChatMessageToRoom(io, roomId, player.playerName, safeMessage, player.color, data.replyTo, playerId, player.avatar || '👤', player.avatarFrame || 'none', player.avatarImage || null);
+        sendChatMessageToRoom(io, roomId, player.playerName, safeMessage, player.color, quoteFromRoom(room, 'public', data.replyTo), playerId, player.avatar || '👤', player.avatarFrame || 'none', player.avatarImage || null);
     });
 
     // ประวัติรอบ Insider 🕘 (เฉพาะรอบที่จบแล้ว) — ส่งให้คนที่เพิ่งเปิดหน้า/ต่อเน็ตใหม่

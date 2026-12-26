@@ -1096,14 +1096,14 @@
 </div>
 
 <%- contentFor('script') %>
-<script src="/js/gameIcon.js"></script>
+<script src="/js/gameIcon.js?v=2"></script>
 <script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
   $(function() {
     const socket = window.appSocket || io();
-    const roomId = '<%= room.roomId %>';
-    const playerId = '<%= player.playerId %>';
-    const myPlayerName = '<%= player.name %>';
+    const roomId = <%- safeJson(String(room.roomId ?? '')) %>;
+    const playerId = <%- safeJson(String(player.playerId ?? '')) %>;
+    const myPlayerName = <%- safeJson(String(player.name ?? '')) %>;
     const isRoomAdmin = <%= room.admin === true ? 'true' : 'false' %>;
     if (window.partyPlay) window.partyPlay.startSession('werewolf', socket);
     let canUseAdminReveal = <%= (room.admin === true || room.isSiteAdmin) ? 'true' : 'false' %>;
@@ -1162,7 +1162,7 @@
     }
 
     function escapeHtml(value) {
-      return $('<div>').text(value || '').html();
+      return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
     // ---------- ประวัติ (แผ่นล่างร่วม) · ไทม์ไลน์คืน/วัน · บทของคนตายโผล่เฉพาะเมื่อห้องเปิด "เปิดบทเมื่อตาย" (เซิร์ฟเวอร์ไม่ส่งมาถ้าปิด) ----------
@@ -1826,7 +1826,7 @@
             const badge = action.type === 'witch-heal' ? 'ยาช่วยชีวิต' : 'ยาพิษ';
             const theme = getActionTheme(action.type);
             return `
-              <div class="target-card target-theme-${theme} ${isSelected ? 'target-selected' : 'target-card-actionable'}" role="button" tabindex="0" onclick="selectWitchPotion('${action.type}')">
+              <div class="target-card target-theme-${theme} ${isSelected ? 'target-selected' : 'target-card-actionable'}" role="button" tabindex="0" data-ww-potion="${escapeHtml(action.type)}">
                 <div class="target-card-particle-layer" aria-hidden="true"></div>
                 <div class="target-card-head">
                   <div class="target-card-title">
@@ -3486,7 +3486,7 @@
           + '</div>';
       }
       Swal.fire({
-        title: escapeHtml(role.thaiName || role.id),
+        title: role.thaiName || role.id,
         html: '<div style="text-align:center; margin-bottom:12px;">' + roleIcon(role, 'game-icon game-icon-lg') + '</div><div style="text-align:left;">'
           + (teamLabel ? '<div style="font-size:13px;color:#fbbf24;margin-bottom:8px;">' + teamLabel + '</div>' : '')
           + '<div style="font-size:14px;line-height:1.5;color:#e2e8f0;">' + escapeHtml(desc) + '</div>'
@@ -3713,7 +3713,7 @@
           var potionBtnsOnly = actions.map(function(option) {
             var iconOnly = option.type === 'witch-heal' ? '🧪' : '☠️';
             var shortLabelOnly = option.type === 'witch-heal' ? 'ยาช่วยชีวิต' : 'ยาพิษ';
-            return '<button class="hint-btn" onclick="selectWitchPotion(\'' + escapeHtml(option.type) + '\')">' + iconOnly + ' ' + shortLabelOnly + '</button>';
+            return '<button class="hint-btn" data-ww-potion="' + escapeHtml(option.type) + '">' + iconOnly + ' ' + shortLabelOnly + '</button>';
           }).join('');
           var focusClassPotion = ' hint-focus';
           var victimOnly = actions.find(function(option) { return option && option.type === 'witch-heal' && option.witchVictimName; });
@@ -3749,14 +3749,14 @@
         }
         var nightBtns = '';
         if (action.allowSkip && !action.locked && nightSelId !== '__skip__') {
-          nightBtns = '<button class="hint-btn btn-skip" onclick="selectNightTarget(\'' + escapeHtml(action.type) + '\', \'__skip__\')">🫥 ไม่ใช้คืนนี้</button>';
+          nightBtns = '<button class="hint-btn btn-skip" data-ww-pick="__skip__" data-ww-action="' + escapeHtml(action.type) + '">🫥 ไม่ใช้คืนนี้</button>';
         }
         if (isWitchChoiceNight(actions)) {
           var potionBtns = actions.map(function(option) {
             var selectedClass = option.type === selectedWitchNightActionType ? ' btn-done' : '';
             var icon = option.type === 'witch-heal' ? '🧪' : '☠️';
             var shortLabel = option.type === 'witch-heal' ? 'ยาช่วยชีวิต' : 'ยาพิษ';
-            return '<button class="hint-btn' + selectedClass + '" onclick="selectWitchPotion(\'' + escapeHtml(option.type) + '\')">' + icon + ' ' + shortLabel + '</button>';
+            return '<button class="hint-btn' + selectedClass + '" data-ww-potion="' + escapeHtml(option.type) + '">' + icon + ' ' + shortLabel + '</button>';
           }).join('');
           nightBtns = potionBtns + nightBtns;
         }
@@ -4588,11 +4588,11 @@
 
       const $area = $('#werewolfChatMessages');
       const safeName = escapeHtml(data.displayName || data.playerName);
-      const safeMsg = escapeHtml(data.message);
+      const safeMsg = escapeHtml(window.decodeChatText(data.message));
       const timestamp = data.timestamp || '';
       const avatar = data.avatar || '👤';
-      const isSystem = data.playerName === 'System';
-      const isSelf = (data.playerId && data.playerId === playerId) || data.playerName === myPlayerName;
+      const isSystem = data.playerName === 'System' && !data.playerId;
+      const isSelf = data.playerId ? data.playerId === playerId : data.playerName === myPlayerName;
       const messageType = classifyMessageType(data);
       const chatGroup = classifyChatGroup(data);
       const channelBadge = getChatChannelBadge(messageType);
@@ -4655,7 +4655,7 @@
       renderedMessageIds.clear();
       (initialChatHistory || []).forEach(function(entry) {
         const entryType = classifyMessageType(entry);
-        if (currentState.phase !== 'lobby' && entry.playerName === 'System' && entryType === 'presence') {
+        if (currentState.phase !== 'lobby' && entry.playerName === 'System' && !entry.playerId && entryType === 'presence') {
           return;
         }
 
@@ -4828,6 +4828,8 @@
       }
 
       const actionType = handlerArg || action.type || 'day-vote';
+      const pickAttrs = pick => `role="button" tabindex="0" data-ww-pick="${escapeHtml(pick)}" `
+        + (handlerName === 'selectNightTarget' ? `data-ww-action="${escapeHtml(actionType)}"` : `data-ww-handler="${escapeHtml(handlerName)}"`);
       const theme = getActionTheme(actionType);
       const voteTallies = action.voteTallies || {};
       const voteSummary = action.dayVoteSummary || null;
@@ -4869,7 +4871,7 @@
             }).join('')
           : '<span class="target-card-voter-pill empty">ยังไม่มีคนลงให้</span>';
         return `
-          <div class="target-card target-theme-${theme} ${isSelected ? 'target-selected' : ''} ${isDisabled ? 'target-disabled' : ''} ${isDisabled ? '' : 'target-card-actionable'}" data-action-type="${escapeHtml(actionType)}" data-target-player-id="${escapeHtml(target.playerId)}" ${isDisabled ? '' : `role="button" tabindex="0" onclick="${handlerName}(${handlerName === 'selectNightTarget' ? `'${actionType}', '${target.playerId}'` : `'${target.playerId}'`})"`}>
+          <div class="target-card target-theme-${theme} ${isSelected ? 'target-selected' : ''} ${isDisabled ? 'target-disabled' : ''} ${isDisabled ? '' : 'target-card-actionable'}" data-action-type="${escapeHtml(actionType)}" data-target-player-id="${escapeHtml(target.playerId)}" ${isDisabled ? '' : pickAttrs(target.playerId)}>
             <div class="target-card-particle-layer" aria-hidden="true"></div>
             <div class="target-card-head">
               <div class="target-card-title">
@@ -4918,7 +4920,7 @@
             }).join('')
           : '<span class="target-card-voter-pill empty">ยังไม่มีคนข้าม</span>';
         cards.push(`
-          <div class="target-card target-theme-skip ${isSkipSelected ? 'target-selected' : ''} ${isSkipDisabled ? 'target-disabled' : ''} ${isSkipDisabled ? '' : 'target-card-actionable'}" data-action-type="action-skip" data-target-player-id="__skip__" ${isSkipDisabled ? '' : `role="button" tabindex="0" onclick="${handlerName}(${handlerName === 'selectNightTarget' ? `'${actionType}', '__skip__'` : `'__skip__'`})"`}>
+          <div class="target-card target-theme-skip ${isSkipSelected ? 'target-selected' : ''} ${isSkipDisabled ? 'target-disabled' : ''} ${isSkipDisabled ? '' : 'target-card-actionable'}" data-action-type="action-skip" data-target-player-id="__skip__" ${isSkipDisabled ? '' : pickAttrs('__skip__')}>
             <div class="target-card-particle-layer" aria-hidden="true"></div>
             <div class="target-card-head">
               <div class="target-card-title">
@@ -4943,6 +4945,14 @@
 
       return cards.join('');
     }
+
+    // การ์ดและปุ่มเลือกเป้า/เลือกยา: อ่านค่าจาก data-* ของตัวที่แตะ
+    $(document).on('click', '[data-ww-pick]', function() {
+      const pick = this.dataset.wwPick;
+      if (this.dataset.wwAction) selectNightTarget(this.dataset.wwAction, pick);
+      else window[this.dataset.wwHandler](pick);
+    });
+    $(document).on('click', '[data-ww-potion]', function() { selectWitchPotion(this.dataset.wwPotion); });
 
     window.selectNightTarget = function(actionType, targetPlayerId) {
       submitNightAction(actionType, targetPlayerId);

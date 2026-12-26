@@ -514,11 +514,11 @@ $(function() {
   document.documentElement.classList.add('dg-active');
 
   const socket = io({ reconnection: true, reconnectionAttempts: Infinity, transports: ['websocket', 'polling'] });
-  const roomId = '<%= room.roomId %>';
-  const playerId = '<%= player.playerId %>';
+  const roomId = <%- safeJson(String(room.roomId ?? '')) %>;
+  const playerId = <%- safeJson(String(player.playerId ?? '')) %>;
   if (window.partyPlay) window.partyPlay.startSession('drawguess', socket);
 
-  let S = <%- JSON.stringify(typeof drawguessState !== 'undefined' && drawguessState ? drawguessState : {}).replace(/</g, '\\u003c') %>;
+  let S = <%- safeJson(typeof drawguessState !== 'undefined' && drawguessState ? drawguessState : {}) %>;
   let clockOffset = S && S.serverNow ? S.serverNow - Date.now() : 0;
   let allowNavigation = false;
   let seenFxSeq = Math.max(0, ...((S.fx || []).map(f => f.seq || 0)));

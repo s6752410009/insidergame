@@ -485,20 +485,20 @@
 </button>
 
 <%- contentFor('script') %>
-<script src="/js/chatPanel.js"></script>
+<script src="/js/chatPanel.js?v=2"></script>
 <script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
 $(function() {
   document.documentElement.classList.add('pd-active');
 
   const socket = io({ reconnection: true, reconnectionAttempts: Infinity, transports: ['websocket', 'polling'] });
-  const roomId = '<%= room.roomId %>';
-  const playerId = '<%= player.playerId %>';
-  const playerName = '<%= player.name %>';
+  const roomId = <%- safeJson(String(room.roomId ?? '')) %>;
+  const playerId = <%- safeJson(String(player.playerId ?? '')) %>;
+  const playerName = <%- safeJson(String(player.name ?? '')) %>;
   const isRoomAdmin = <%= room.admin === true ? 'true' : 'false' %>;
   if (window.partyPlay) window.partyPlay.startSession('pokdeng', socket);
 
-  let S = <%- JSON.stringify(typeof pokdengState !== 'undefined' && pokdengState ? pokdengState : {}) %>;
+  let S = <%- safeJson(typeof pokdengState !== 'undefined' && pokdengState ? pokdengState : {}) %>;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const CARD_BACK = '/assets/games/poker/back.svg';
   const CHIP = v => '/assets/games/pokdeng/chip-' + v + '.svg';

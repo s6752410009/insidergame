@@ -871,7 +871,7 @@
 <script>
 $(function() {
     const socket = window.appSocket || io();
-    const playerId = '<%= player.playerId %>';
+    const playerId = <%- safeJson(String(player.playerId ?? '')) %>;
     const isSiteAdminViewer = <%= player.isSiteAdmin ? 'true' : 'false' %>;
     const defaultGameModes = [
         { id: 'insider', label: 'Insider', description: 'เกมจับคนแอบรู้คำและอ่านเกม', minPlayers: 4, maxPlayers: 10 },
@@ -1071,7 +1071,7 @@ $(function() {
 
     function getModeAutofillPreset(modeId) {
         const modeConfig = gameModes.find(function(mode) { return mode.id === modeId; }) || {};
-        const roomNames = <%- JSON.stringify(defaultRoomNames) %>;
+        const roomNames = <%- safeJson(defaultRoomNames) %>;
         return {
             roomName: roomNames[modeId] || roomNames.insider,
             maxPlayers: Number(modeConfig.defaultMaxPlayers || modeConfig.maxPlayers || 6),
@@ -1119,7 +1119,7 @@ $(function() {
             </div>
         `;
     }
-    const playerName = '<%= player.playerName %>';
+    const playerName = <%- safeJson(String(player.playerName ?? '')) %>;
 
     // Init player เพื่อให้ socket รับ events ได้
     socket.emit('initPlayer', playerId);
@@ -1673,21 +1673,21 @@ $(function() {
                         <div class="room-form-label" id="drawguessSettingsLabel"><span class="icon">🎨</span> ตั้งค่าวาดแล้วทาย:</div>
                         <div style="color:#aaa; font-size:0.85em; margin:4px 0;">จำนวนรอบ (ทุกคนได้วาดรอบละ 1 ตา)</div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                            <% [2, 3, 4].forEach(function(n) { %>
+                            ${[2, 3, 4].map(n => `
                             <label style="flex:1; min-width:72px; display:flex; align-items:center; justify-content:center; gap:6px; min-height:48px; padding:8px 10px; border-radius:10px; border:1px solid rgba(125,211,252,0.35); background:rgba(56,189,248,0.08); cursor:pointer; color:#fff;">
-                                <input type="radio" name="drawguessRounds" value="<%= n %>" <%= n === 3 ? 'checked' : '' %> style="accent-color:#38bdf8;">
-                                <span><%= n %> รอบ</span>
+                                <input type="radio" name="drawguessRounds" value="${n}" ${n === 3 ? 'checked' : ''} style="accent-color:#38bdf8;">
+                                <span>${n} รอบ</span>
                             </label>
-                            <% }) %>
+                            `).join('')}
                         </div>
                         <div style="color:#aaa; font-size:0.85em; margin:10px 0 4px;">เวลาวาดต่อตา</div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                            <% [60, 80, 100].forEach(function(n) { %>
+                            ${[60, 80, 100].map(n => `
                             <label style="flex:1; min-width:72px; display:flex; align-items:center; justify-content:center; gap:6px; min-height:48px; padding:8px 10px; border-radius:10px; border:1px solid rgba(125,211,252,0.35); background:rgba(56,189,248,0.08); cursor:pointer; color:#fff;">
-                                <input type="radio" name="drawguessSeconds" value="<%= n %>" <%= n === 80 ? 'checked' : '' %> style="accent-color:#38bdf8;">
-                                <span><%= n %> วิ</span>
+                                <input type="radio" name="drawguessSeconds" value="${n}" ${n === 80 ? 'checked' : ''} style="accent-color:#38bdf8;">
+                                <span>${n} วิ</span>
                             </label>
-                            <% }) %>
+                            `).join('')}
                         </div>
                         <label for="drawguessCategory" style="display:block; color:#aaa; font-size:0.85em; margin:10px 0 4px;">หมวดคำ</label>
                         <select id="drawguessCategory" style="width:100%; min-height:48px; padding:8px 12px; border-radius:10px; border:1px solid rgba(125,211,252,0.35); background:#13202e; color:#fff; font-size:1rem;">
@@ -1703,12 +1703,12 @@ $(function() {
                         </select>
                         <div style="color:#aaa; font-size:0.85em; margin:10px 0 4px;">คำใบ้ (เปิดตัวอักษรทีละตัว)</div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                            <% [[1, '💡 เปิด'], [0, 'ไม่ใบ้']].forEach(function(o) { %>
+                            ${[[1, '💡 เปิด'], [0, 'ไม่ใบ้']].map(o => `
                             <label style="flex:1; min-width:72px; display:flex; align-items:center; justify-content:center; gap:6px; min-height:48px; padding:8px 10px; border-radius:10px; border:1px solid rgba(125,211,252,0.35); background:rgba(56,189,248,0.08); cursor:pointer; color:#fff;">
-                                <input type="radio" name="drawguessHints" value="<%= o[0] %>" <%= o[0] === 1 ? 'checked' : '' %> style="accent-color:#38bdf8;">
-                                <span><%= o[1] %></span>
+                                <input type="radio" name="drawguessHints" value="${o[0]}" ${o[0] === 1 ? 'checked' : ''} style="accent-color:#38bdf8;">
+                                <span>${o[1]}</span>
                             </label>
-                            <% }) %>
+                            `).join('')}
                         </div>
                         <div style="margin-top:8px; color:#aaa; font-size:0.85em;">📝 ใส่คำของห้องเองได้ในห้องรอ</div>
                     </div>
@@ -2381,7 +2381,7 @@ $(function() {
         Swal.fire({
             icon: 'error',
             title: '🚫 คุณถูกแบน!',
-            html: `<p><strong>เหตุผล:</strong> ${data.reason}</p><p><strong>ระยะเวลา:</strong> ${data.durationHours === null ? 'ถาวร' : data.durationHours + ' ชั่วโมง'}</p>`,
+            html: `<p><strong>เหตุผล:</strong> ${escapeHtml(data.reason)}</p><p><strong>ระยะเวลา:</strong> ${data.durationHours === null ? 'ถาวร' : data.durationHours + ' ชั่วโมง'}</p>`,
             confirmButtonText: 'ตกลง',
             background: '#1e1e1e',
             color: '#fff',
@@ -2407,7 +2407,7 @@ $(function() {
             '"': '&quot;',
             "'": '&#039;'
         };
-        return text.replace(/[&<>"']/g, m => map[m]);
+        return String(text == null ? '' : text).replace(/[&<>"']/g, m => map[m]);
     }
     // ─── How to Play global guide ───
     const INSIDER_GUIDE_HTML = [

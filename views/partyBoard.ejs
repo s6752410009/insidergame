@@ -226,19 +226,19 @@
 </div>
 
 <%- contentFor('script') %>
-<script src="/js/chatPanel.js"></script>
+<script src="/js/chatPanel.js?v=2"></script>
 <script src="/js/roomExit.js"></script>
 <script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
 $(function() {
   document.documentElement.classList.add('pt-active');
   const socket = io({ reconnection: true, reconnectionAttempts: Infinity, transports: ['websocket', 'polling'] });
-  const roomId = '<%= room.roomId %>';
-  const playerId = '<%= player.playerId %>';
-  const playerName = <%- JSON.stringify(String(player.name || player.playerName || '')) %>;
+  const roomId = <%- safeJson(String(room.roomId ?? '')) %>;
+  const playerId = <%- safeJson(String(player.playerId ?? '')) %>;
+  const playerName = <%- safeJson(String(player.name || player.playerName || '')) %>;
   const ghost = !!window.ghostSpectator;
   if (window.partyPlay) window.partyPlay.startSession('party', socket);
-  let S = <%- JSON.stringify(typeof partyState !== 'undefined' && partyState ? partyState : {}).replace(/</g, '\\u003c') %>;
+  let S = <%- safeJson(typeof partyState !== 'undefined' && partyState ? partyState : {}) %>;
   let clockOffset = S && S.serverNow ? S.serverNow - Date.now() : 0;
   let allowNavigation = false, pending = false, lastFx = S.fxSeq || 0, timer = null;
   const KIND = { mostlikely: '🫵 ใครน่าจะ…', never: '🙊 ไม่เคย', cards: '🃏 ไพ่วงเหล้า' };

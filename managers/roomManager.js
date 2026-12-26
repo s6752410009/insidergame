@@ -9,6 +9,7 @@ const playerManager = require('./playerManager');
 const { avatarImageField } = require('../public/js/playerAvatar');
 const { normalizeGameMode, getGameEngine, getAvailableGameModes } = require('../games/engineRegistry');
 const gameSettingsManager = require('./gameSettingsManager');
+const { cleanName } = require('./displayText');
 const fs = require('fs');
 const path = require('path');
 
@@ -136,6 +137,7 @@ function hydrateRoom(raw) {
     const room = {
         ...raw,
         roomId: String(raw.roomId),
+        name: cleanRoomName(raw.name) || `ห้อง ${raw.roomId}`,
         // บอทไม่มี socket จริง: คืน socket ปลอมให้หลังรีสตาร์ต ไม่งั้นทุกโหมดที่ดูว่า "ออนไลน์" จาก socketId จะค้าง
         players: Array.isArray(raw.players) ? raw.players.map(player => ({
             ...player,
@@ -399,6 +401,18 @@ function sanitizeDrawGuessSettings(source) {
     };
 }
 const DRAWGUESS_SETTING_KEYS = ['drawguessRounds', 'drawguessSeconds', 'drawguessCategory', 'drawguessHints', 'drawguessCustomWords', 'drawguessCustomOnly'];
+
+// ชื่อห้องเป็นข้อความสั้นเสมอ · ไม่ใช่ข้อความหรือว่างเปล่า = ''
+const ROOM_NAME_MAX = 40;
+function cleanRoomName(value) {
+    return cleanName(value, ROOM_NAME_MAX);
+}
+
+/** ล็อกห้อง = เปิดล็อกจริง (true) และมีรหัส — ไม่มีรหัส = ไม่ล็อก (ไม่งั้นไม่มีใครเข้าได้เลย) */
+function roomLock(locked, value) {
+    const password = typeof value === 'string' || typeof value === 'number' ? String(value).trim().slice(0, 32) : '';
+    return locked === true && password ? { locked: true, password } : { locked: false, password: null };
+}
 
 // ชื่อห้องที่ระบบตั้งให้ตามเกม (หน้าสร้างห้องใช้ชุดเดียวกัน)
 const DEFAULT_ROOM_NAMES = {
@@ -758,7 +772,7 @@ function buildRoomSettings(gameMode, normalizedRoomData) {
             : (gameMode === 'insider' ? Math.round(gameEngine.sanitizeRoundMinutes(normalizedRoomData.roundTime) * 60) : (Number(normalizedRoomData.roundTime) || 5) * 60),
         // Insider: กล่องจริงมีจอมบงการทุกรอบ — "อาจไม่มีจอมบงการ" เป็นกติกาเสริม ปิดไว้ก่อน
         traitorOptional: normalizedRoomData.traitorOptional === true,
-        dualTraitorMode: normalizedRoomData.dualTraitorMode || false,
+        dualTraitorMode: normalizedRoomData.dualTraitorMode === true,
         // Insider R7: โหวตก่อนว่าคนทายถูกคือจอมบงการไหม (กติกาจริง) — ปิด = โหวตชี้ตัวรอบเดียว
         insiderGuesserVote: gameMode === 'insider' ? gameEngine.sanitizeGuesserVote(normalizedRoomData.insiderGuesserVote) : undefined,
         spyfallVoteSeconds: spyfallVoteMinutes != null ? Math.round(spyfallVoteMinutes * 60) : 90,
@@ -812,8 +826,7 @@ function buildRoomSettings(gameMode, normalizedRoomData) {
         // สกิล 🪙 ในห้องนี้ (ค่าเริ่ม = เปิด · ส่ง false มาเท่านั้นถึงปิด)
         setthiSkills: gameMode === 'setthi' ? normalizedRoomData.setthiSkills !== false : undefined,
         coupActionSeconds: gameMode === 'coup' ? gameEngine.sanitizeActionSeconds(normalizedRoomData.coupActionSeconds) : undefined,
-        locked: normalizedRoomData.locked || false,
-        password: normalizedRoomData.password || null,
+        ...roomLock(normalizedRoomData.locked, normalizedRoomData.password),
         tableMode: normalizeTableMode(normalizedRoomData.tableMode)
     };
 }
@@ -822,10 +835,8 @@ function buildRoomSettings(gameMode, normalizedRoomData) {
  * สร้างห้องใหม่
  */
 function createRoom(roomData, creatorPlayerId) {
-    const requested = {
-        ...(roomData || {}),
-        gameMode: inferGameModeFromRoomData(roomData || {})
-    };
+    const named = { ...(roomData || {}), name: cleanRoomName(roomData?.name) };
+    const requested = { ...named, gameMode: inferGameModeFromRoomData(named) };
     const normalizedRoomData = gameSettingsManager.applyCreateRoomDefaults(requested);
     const roomId = generateRoomId();
     const creator = playerManager.getPlayer(creatorPlayerId);
@@ -853,7 +864,7 @@ function createRoom(roomData, creatorPlayerId) {
     rooms.set(roomId, room);
     
     // เพิ่มผู้สร้างเป็นผู้เล่นคนแรก
-    joinRoom(roomId, creatorPlayerId, null, normalizedRoomData.password);
+    joinRoom(roomId, creatorPlayerId, null, room.settings.password);
     flushPersistRooms({ force: false }); // ห้องใหม่เท่านั้นที่เปลี่ยน
     
     return room;
@@ -1269,7 +1280,7 @@ function updateRoom(roomId, adminPlayerId, updates) {
     }
     // อัปเดตชื่อห้อง
     if (updates.name !== undefined) {
-        room.name = updates.name;
+        room.name = cleanRoomName(updates.name) || room.name;
     }
 
     // อัปเดต settings
@@ -1297,12 +1308,7 @@ function updateRoom(roomId, adminPlayerId, updates) {
     
     // อัปเดตโหมด 2 จอมบงการ (ต้องมีผู้เล่น 5+ คนถึงจะเปิดได้)
     if (updates.dualTraitorMode !== undefined) {
-        if (updates.dualTraitorMode && room.players.length < 5) {
-            // ไม่อนุญาตให้เปิดถ้าผู้เล่นไม่ถึง 5 คน
-            room.settings.dualTraitorMode = false;
-        } else {
-            room.settings.dualTraitorMode = updates.dualTraitorMode;
-        }
+        room.settings.dualTraitorMode = updates.dualTraitorMode === true && room.players.length >= 5;
     }
 
     if (updates.avalonRoles !== undefined && room.settings.gameMode === 'avalon') {
@@ -1395,8 +1401,7 @@ function updateRoom(roomId, adminPlayerId, updates) {
     }
 
     if (updates.locked !== undefined) {
-        room.settings.locked = updates.locked;
-        room.settings.password = updates.password || null;
+        Object.assign(room.settings, roomLock(updates.locked, updates.password));
     }
 
     if (updates.tableMode !== undefined) {
