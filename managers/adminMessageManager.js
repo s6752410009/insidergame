@@ -15,22 +15,13 @@ try {
 }
 
 const { ADMIN_MESSAGES_FILE: THREADS_FILE } = require('./dataPaths');
+const { createSaveQueue } = require('./saveQueue');
 const threads = new Map();
-const threadWriteQueues = new Map();
+const threadSaves = createSaveQueue({ name: 'support', model: () => AdminMessageThread, row: playerId => threads.get(playerId) || null, soon: 0 });
+const SEND_LIMIT_MS = 5000; // เก็บข้อความไม่เสร็จในนี้ = บอกคนส่งว่าไม่สำเร็จ
 let useDatabase = false;
 // ยังอ่านกล่องข้อความเดิมไม่ได้ = ห้ามรับ/เขียน ไม่งั้นกล่องที่เพิ่งเริ่มใหม่จะทับข้อความเก่าทั้งกล่อง
 let loadPending = false;
-
-function withThreadLock(playerId, task) {
-    const key = String(playerId);
-    const previous = threadWriteQueues.get(key) || Promise.resolve();
-    const current = previous.catch(() => {}).then(task);
-    threadWriteQueues.set(key, current);
-    current.finally(() => {
-        if (threadWriteQueues.get(key) === current) threadWriteQueues.delete(key);
-    }).catch(() => {});
-    return current;
-}
 
 function normalizeMessage(message) {
     return {
@@ -63,6 +54,7 @@ async function initAdminMessageManager() {
         const storedThreads = await AdminMessageThread.find({}).sort({ lastMessageAt: -1 }).lean();
         loadPending = false;
         threads.clear();
+        threadSaves.reset();
         storedThreads.forEach(thread => {
             const normalized = normalizeThread(thread);
             threads.set(normalized.playerId, normalized);
@@ -97,16 +89,9 @@ function saveJson() {
     fs.renameSync(temporaryFile, THREADS_FILE);
 }
 
-async function persistThread(thread) {
-    if (useDatabase) {
-        await AdminMessageThread.findOneAndUpdate(
-            { playerId: thread.playerId },
-            { $set: thread },
-            { upsert: true, setDefaultsOnInsert: true }
-        );
-        return;
-    }
-    saveJson();
+function saveThread(playerId) {
+    if (useDatabase) threadSaves.mark(playerId);
+    else saveJson();
 }
 
 function summarizeThread(thread) {
@@ -155,58 +140,74 @@ function assertLoaded() {
     if (loadPending) throw new Error('กล่องข้อความยังโหลดไม่เสร็จ');
 }
 
-function appendMessage(playerId, playerName, sender, body) {
-    return withThreadLock(playerId, async () => {
-        assertLoaded();
-        const now = new Date().toISOString();
-        const existing = threads.get(String(playerId));
-        const thread = existing || normalizeThread({
-            playerId,
-            playerName,
-            messages: [],
-            createdAt: now,
-            updatedAt: now,
-            lastMessageAt: now
-        });
-        const message = normalizeMessage({
-            messageId: uuidv4(),
-            sender,
-            body,
-            createdAt: now,
-            readAt: null
-        });
-
-        thread.playerName = String(playerName || thread.playerName || 'Unknown');
-        thread.messages.push(message);
-        thread.updatedAt = now;
-        thread.lastMessageAt = now;
-        threads.set(thread.playerId, thread);
-        await persistThread(thread);
-        return { message, thread: getThread(thread.playerId) };
+async function appendMessage(playerId, playerName, sender, body) {
+    assertLoaded();
+    const now = new Date().toISOString();
+    const existing = threads.get(String(playerId));
+    const thread = existing || normalizeThread({
+        playerId,
+        playerName,
+        messages: [],
+        createdAt: now,
+        updatedAt: now,
+        lastMessageAt: now
     });
+    const message = normalizeMessage({
+        messageId: uuidv4(),
+        sender,
+        body,
+        createdAt: now,
+        readAt: null
+    });
+
+    thread.playerName = String(playerName || thread.playerName || 'Unknown');
+    thread.messages.push(message);
+    thread.updatedAt = now;
+    thread.lastMessageAt = now;
+    threads.set(thread.playerId, thread);
+    try {
+        saveThread(thread.playerId);
+        if (useDatabase && !(await threadSaves.saved(thread.playerId, SEND_LIMIT_MS))) throw new Error('ฐานข้อมูลไม่ตอบ');
+    } catch (error) {
+        // ยังไม่ได้เก็บ = ยังไม่ถือว่าส่ง เอาออกก่อน ไม่งั้นกดส่งใหม่แล้วได้ข้อความซ้ำ
+        withdrawMessage(thread, message);
+        throw error;
+    }
+    return { message, thread: getThread(thread.playerId) };
 }
 
-function markRead(playerId, reader) {
-    return withThreadLock(playerId, async () => {
-        assertLoaded();
-        const thread = threads.get(String(playerId));
-        if (!thread) return getThread(playerId);
+function withdrawMessage(thread, message) {
+    thread.messages = thread.messages.filter(item => item !== message);
+    const last = thread.messages[thread.messages.length - 1];
+    if (last) thread.lastMessageAt = last.createdAt;
+    else threads.delete(thread.playerId);
+    if (useDatabase) saveThread(thread.playerId);
+}
 
-        const senderToMark = reader === 'admin' ? 'user' : 'admin';
-        const now = new Date().toISOString();
-        let changed = false;
-        thread.messages.forEach(message => {
-            if (message.sender === senderToMark && !message.readAt) {
-                message.readAt = now;
-                changed = true;
-            }
-        });
-        if (changed) {
-            thread.updatedAt = now;
-            await persistThread(thread);
+async function markRead(playerId, reader) {
+    assertLoaded();
+    const thread = threads.get(String(playerId));
+    if (!thread) return getThread(playerId);
+
+    const senderToMark = reader === 'admin' ? 'user' : 'admin';
+    const now = new Date().toISOString();
+    let changed = false;
+    thread.messages.forEach(message => {
+        if (message.sender === senderToMark && !message.readAt) {
+            message.readAt = now;
+            changed = true;
         }
-        return getThread(playerId);
     });
+    if (changed) {
+        thread.updatedAt = now;
+        saveThread(thread.playerId);
+    }
+    return getThread(playerId);
+}
+
+/** เขียนกล่องข้อความที่ค้างอยู่เดี๋ยวนี้ · true = ลงครบ */
+function persistNow(ms) {
+    return useDatabase ? threadSaves.flush(ms) : Promise.resolve(true);
 }
 
 module.exports = {
@@ -215,5 +216,6 @@ module.exports = {
     getThread,
     appendMessage,
     markRead,
-    getUnreadAdminCount
+    getUnreadAdminCount,
+    persistNow
 };

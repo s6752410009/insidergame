@@ -27,6 +27,7 @@
     "smoke:rooms": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/smoke-room-flow.js",
     "smoke:data:start": "node scripts/smoke-data-start.js",
     "smoke:data:load": "node scripts/smoke-data-load.js",
+    "smoke:data:save": "node scripts/smoke-data-save.js",
     "smoke:blackmarket": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/smoke-blackmarket-flow.js",
     "smoke:blackmarket:lobby:browser": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/browser-blackmarket-lobby.js",
     "smoke:blackmarket:board:browser": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/browser-blackmarket-board.js",

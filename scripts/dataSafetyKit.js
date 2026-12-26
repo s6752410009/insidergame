@@ -66,6 +66,8 @@ function freePort() {
 /**
  * ตัวกลางหน้า MongoDB
  *   down()/up()                 ฐานข้อมูลหายไป/กลับมา (พอร์ตเดิม)
+ *   silent(true)                ต่อสายได้แต่ไม่ตอบอะไรเลย · silent(false) = กลับมาปกติ
+ *   slowOn('update', 'x', 900)  คำสั่งนั้นค้างกลางทางก่อนถึงฐานข้อมูล (หนึ่งครั้ง)
  *   cutOn('getMore', 'players') ตัดสายตอนมีคำสั่งนั้นกับคอลเลกชันนั้น (ค่าเริ่มหนึ่งครั้ง)
  *   refuse('find', 'x')         ตัดทุกครั้งจนกว่าจะสั่ง clear()
  *   seen('update', 'players')   จำนวนครั้งที่เห็นคำสั่งนั้น
@@ -77,6 +79,7 @@ function createMongoProxy(target) {
     const counts = new Map();
     let rate = 0;
     let lag = 0;
+    let mute = false;
     let server = null;
     let port = 0;
     let pipeFreeAt = 0;
@@ -99,17 +102,26 @@ function createMongoProxy(target) {
             socket.on('close', () => { sockets.delete(socket); drop(); });
         });
         client.on('data', chunk => {
+            if (mute) return;
             const found = read(chunk.toString('latin1'));
             if (found) {
                 const key = `${found.command} ${found.collection}`;
                 counts.set(key, (counts.get(key) || 0) + 1);
                 const cut = cuts.find(rule => rule.key === key && rule.left > 0);
-                if (cut) { cut.left -= 1; cut.hits += 1; drop(); return; }
+                if (cut) {
+                    cut.left -= 1;
+                    cut.hits += 1;
+                    if (!cut.wait) { drop(); return; }
+                    client.pause();
+                    setTimeout(() => { if (!upstream.destroyed) upstream.write(chunk); client.resume(); }, cut.wait);
+                    return;
+                }
             }
             if (lag) setTimeout(() => { if (!upstream.destroyed) upstream.write(chunk); }, lag);
             else upstream.write(chunk);
         });
         upstream.on('data', chunk => {
+            if (mute) return;
             if (!rate && !lag) { client.write(chunk); return; }
             // ทุกสายใช้ท่อเดียวกัน: ก้อนนี้ส่งได้เมื่อก้อนก่อนหน้าส่งหมดแล้ว
             const now = performance.now();
@@ -136,8 +148,8 @@ function createMongoProxy(target) {
         await closed;
     }
 
-    const cutOn = (command, collection, times = 1) => {
-        const rule = { key: `${command} ${collection}`, left: times, hits: 0 };
+    const cutOn = (command, collection, times = 1, wait = 0) => {
+        const rule = { key: `${command} ${collection}`, left: times, hits: 0, wait };
         cuts.push(rule);
         return rule;
     };
@@ -146,6 +158,12 @@ function createMongoProxy(target) {
         down,
         cutOn,
         refuse: (command, collection) => cutOn(command, collection, Infinity),
+        slowOn: (command, collection, ms) => cutOn(command, collection, 1, ms),
+        silent(on) {
+            mute = on;
+            // กลับมาแล้ว สายเก่าที่ค้างอยู่ใช้ต่อไม่ได้
+            if (!on) sockets.forEach(socket => socket.destroy());
+        },
         clear: () => { cuts.length = 0; },
         seen: (command, collection) => counts.get(`${command} ${collection}`) || 0,
         far: (options = {}) => { rate = options.rate || 0; lag = options.lag || 0; },
