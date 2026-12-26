@@ -123,7 +123,15 @@ async function findByName(backup, text) {
     return [`ชื่อที่มีคำว่า "${text}" ในชุดนี้มี ${number(found.length)} คน ใส่รหัสของคนที่ต้องการหลัง --player`, ...found.slice(0, 50)].join('\n');
 }
 
+/** เว็บเปิดอยู่ไหม (managers/serverLease.js) */
+async function siteIsOpen(db) {
+    const row = await db.collection('serverleases').findOne({ _id: 'main' });
+    return Boolean(row && !row.releasedAt && Date.now() - new Date(row.heartbeatAt || 0) < 60000);
+}
+
 async function restorePlayer(db, backup, playerId, options) {
+    const mark = { _id: hashOf(playerId) }, gone = await db.collection('deletedplayers').findOne(mark);
+    if (options.write && gone?.job && await siteIsOpen(db)) throw new Error('เว็บยังลบบัญชีนี้ไม่เสร็จ กู้ตอนนี้จะถูกลบอีก · รอสักครู่แล้วลองใหม่');
     let total = 0;
     for (const collection of COLLECTIONS.filter(item => item.person && backup.parts.some(part => part.name === item.name))) {
         const rows = [];
@@ -145,7 +153,6 @@ async function restorePlayer(db, backup, playerId, options) {
     }
     if (!total) throw new Error(await findByName(backup, playerId));
     console.log('\nรายการแบน ประวัติซีซัน และแชทโลก ไม่ได้รวมในการกู้รายคน');
-    const mark = { _id: hashOf(playerId) }, gone = await db.collection('deletedplayers').findOne(mark);
     if (!gone) return;
     console.log(`บัญชีนี้ถูกลบไปเมื่อ ${thaiTime(gone.deletedAt)} · เขียนจริงแล้วจะกลับมาใช้ได้อีก แต่ชื่อในประวัติเก่าไม่กลับมา`);
     if (options.write) await db.collection('deletedplayers').deleteOne(mark);

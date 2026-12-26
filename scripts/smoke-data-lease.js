@@ -252,6 +252,29 @@ const cases = {
         await until(async () => await balance(pid(2)) === 2502, 6000, 'มีที่ว่างแล้วบันทึกต่อเอง');
         const row = await database.rows('serverleases').findOne({ _id: 'main' });
         check.equal([row.host, row.releasedAt, await again.run(CAN_WRITE)], ['again', null, true], 'และได้หน้าที่จริง');
+    },
+
+    // เปิดตอนพื้นที่เต็ม แล้วตัวเก่าได้ที่ว่างก่อน เซฟครบและส่งต่อ: ของที่ตัวใหม่อ่านไว้เก่าไปแล้ว ห้ามเขียนทับ
+    async fullThenSaved({ start, database }) {
+        const balance = async () => (await database.rows('wallets').findOne({ playerId: pid(1) })).balance;
+        const { server: old, proxy: oldLine } = await start('old', FAST);
+        await old.ready();
+        oldLine.full(true);
+        await old.run(PAY, pid(1), 50);
+        const { server: next, proxy } = await start('next', FAST, line => line.full(true));
+        await next.ready(12000);
+        await next.run(PAY, pid(1), 10);
+        oldLine.full(false);
+        await until(() => old.run(CAN_WRITE), 3000, 'ตัวเก่ากลับมาเขียนได้');
+        await old.stop();
+        check.equal([await balance(), Boolean((await database.rows('serverleases').findOne({ _id: 'main' })).releasedAt)], [2051, true], 'ตัวเก่าเซฟครบแล้วส่งต่อ');
+        proxy.full(false);
+        check.equal(await Promise.race([next.exited, delay(6000).then(() => 'ไม่ยอมปิด')]), { code: 1, signal: null }, 'ตัวใหม่ปิดตัวเพื่อเปิดใหม่และอ่านของล่าสุด');
+        check.equal(await balance(), 2051, 'ของที่ตัวเก่าเซฟไว้ไม่ถูกทับ');
+        const { server: again } = await start('next', FAST);
+        await again.ready(9000);
+        await again.run(PAY, pid(1), 10);
+        await until(async () => await balance() === 2061, 6000, 'เล่นต่อจากยอดล่าสุด');
     }
 };
 
@@ -287,7 +310,7 @@ async function runCases(names) {
 (async () => {
     // เกือบทั้งหมดคือการรอ จึงเดินคู่กันสองแถว
     if (process.argv[2]) await runCases([process.argv[2]]);
-    else await Promise.all([runCases(['guard', 'killed', 'asleep', 'cutOff', 'unsaved']), runCases(['databaseGone', 'sameHost', 'laptop']), runCases(['slow', 'full'])]);
+    else await Promise.all([runCases(['guard', 'killed', 'asleep', 'cutOff', 'unsaved']), runCases(['databaseGone', 'sameHost', 'laptop']), runCases(['slow', 'full']), runCases(['fullThenSaved'])]);
     check.done();
     process.exit(0);
 })().catch(async error => {

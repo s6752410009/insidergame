@@ -10,7 +10,7 @@ module.exports = function createGuestRule({ playerManager, walletManager, soloSt
     function progressOf(id, stat, soloPlayers = soloStats.playerIds(), name = playerManager.getPlayer(id)?.playerName) {
         if (playerManager.isSiteAdmin(id)) return 'site-admin';
         if (playerManager.getGoogleLink(id)) return 'google';
-        if (stat?.totalGames > 0 || stat?.gameHistory?.length > 0) return 'games';
+        if (stat?.totalGames > 0 || stat?.gameHistory?.length > 0 || stat?.hasPlayed) return 'games';
         if (seasonManager.playedBefore(id, name)) return 'season'; // ปิดซีซันแล้วสถิติเป็นศูนย์ แต่เขายังอยู่ในตารางเก่า
         if (soloPlayers.has(id)) return 'solo';
         if (walletManager.hasActivity(id)) return 'chips';

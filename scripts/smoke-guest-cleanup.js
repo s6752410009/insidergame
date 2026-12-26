@@ -93,7 +93,7 @@ const names = list => list.map(player => nameOf(player.playerId)).sort();
         ok(closed.success, 'the season is closed: ' + closed.error);
         const now = await everyone();
         same(now.find(row => row.playerId === id.played).totalGames, 0, 'everybody starts from zero');
-        same(names(now.filter(row => row.isCleanupCandidate)), ['playedWithBots'], 'somebody in last season\'s table is not an unused guest');
+        same(names(now.filter(row => row.isCleanupCandidate)), [], 'somebody who played last season is not an unused guest, whether ranked or only with bots');
         // ตารางที่แอดมินพิมพ์เองไม่มีรหัส มีแต่ชื่อ
         const typed = now.find(row => row.playerId === id.playedWithBots);
         const seasons = require('../managers/seasonManager');

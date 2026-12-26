@@ -8,7 +8,7 @@
  * - ผู้ถือที่ต่ออายุไม่ได้ 6 วินาทีหยุดเขียนเอง + การเขียนหนึ่งครั้งใช้ไม่เกิน 6 วินาที → ของเก่าไม่มีทางลงหลังตัวใหม่รับช่วงแล้ว
  * - ไม่ได้ถือหน้าที่ = ทุกการเขียนผ่าน mongoose ถูกปฏิเสธที่ guardWrites
  * - พื้นที่ฐานข้อมูลเต็ม: จดชื่อไม่ได้แต่ยังอ่านได้ว่าใครถืออยู่ · ไม่มีใครถือ = เปิดเว็บให้เล่นไปก่อน (เขียนไม่ได้)
- *   แล้วขอหน้าที่ต่อจนมีที่ว่าง ถ้าตอนนั้นตัวอื่นถืออยู่ เราเป็นฝ่ายปิดตัว
+ *   แล้วขอหน้าที่ต่อจนมีที่ว่าง ถ้าตอนนั้นตัวอื่นถืออยู่ (หรือเคยต่ออายุหลังเราอ่านข้อมูล) เราเป็นฝ่ายปิดตัว
  * - ฐานข้อมูลที่เว็บจริงเคยใช้ (NODE_ENV=production) เครื่องอื่นรับช่วงไม่ได้เลย: เปิดแล้วบอกเหตุผลและปิดตัว
  * โหมดไฟล์ สคริปต์ และเทส ไม่ใช้ระบบนี้ เขียนได้ตามปกติ (ดู docs/start-stop-and-saving.md)
  */
@@ -41,6 +41,7 @@ let build = '';
 let mayUseLive = LIVE;
 let whenLost = () => {};
 let confirmed = null; // เวลาที่ส่งคำขอต่ออายุครั้งล่าสุดที่สำเร็จ · null = ฐานข้อมูลยังไม่ได้จดว่าเราเป็นผู้ถือ
+let seen = null; // แถวตอนเปิดเว็บทั้งที่พื้นที่เต็ม = ก่อนอ่านข้อมูล
 let noRoom = null; // คำตอบล่าสุดของฐานข้อมูลคือพื้นที่เต็ม
 let asking = null;
 let answersSince = null; // ฐานข้อมูลตอบเราต่อเนื่องตั้งแต่เมื่อไร
@@ -91,12 +92,12 @@ function free(silent) {
 }
 
 /** จดว่าเราเป็นผู้ถือ: คืนแถวก่อนหน้า · null = มีตัวอื่นถืออยู่ */
-async function claim(silent) {
+async function claim(silent, unchanged = {}) {
     // มีแถวไว้ก่อนเสมอ (upsert ใช้ร่วมกับ $expr ไม่ได้)
     await leases().updateOne({ _id: KEY }, { $setOnInsert: { releasedAt: new Date(0) } }, { upsert: true, timeoutMS: ASK_MS });
     const sentAt = moment();
     const before = await leases().findOneAndUpdate(
-        free(silent),
+        { $and: [free(silent), unchanged] },
         [{ $set: { ownerId: ME, host: { $literal: HOST }, build: { $literal: build }, live: { $or: [LIVE, '$live'] }, takenAt: '$$NOW', heartbeatAt: '$$NOW', releasedAt: null } }],
         { returnDocument: 'before', timeoutMS: ASK_MS }
     );
@@ -105,8 +106,16 @@ async function claim(silent) {
 
 /** พื้นที่เต็ม จดไม่ได้: ถ้าจดได้ จะได้เป็นผู้ถือไหม */
 async function wouldBeMine(silent) {
-    if (await leases().findOne(free(silent), { timeoutMS: ASK_MS })) return true;
+    seen = await leases().findOne(free(silent), { timeoutMS: ASK_MS });
+    if (seen) return true;
     return !(await leases().findOne({ _id: KEY }, { timeoutMS: ASK_MS })); // ยังไม่เคยมีใครถือเลย
+}
+
+/** ยังไม่มีใครต่ออายุหรือส่งต่อตั้งแต่เราอ่านข้อมูล — ถ้ามี เขาเซฟของใหม่กว่าที่เราอ่านไว้ */
+function sameAsSeen() {
+    const { ownerId = null, heartbeatAt = null } = seen || {};
+    const stillHeld = seen && !seen.releasedAt ? { releasedAt: null } : {};
+    return { $or: [{ ownerId: ME }, { ownerId, heartbeatAt, ...stillHeld }] };
 }
 
 async function ask() {
@@ -192,7 +201,7 @@ async function beat() {
     beatIn(BEAT_MS); // ไม่รอคำตอบของครั้งก่อน: ฐานข้อมูลช้าแต่ยังตอบทัน = ยังเขียนได้
     let mine;
     try {
-        mine = confirmed ? await renew() : await claim(LEASE_MS);
+        mine = confirmed ? await renew() : await claim(LEASE_MS, sameAsSeen());
     } catch (error) {
         if (state !== 'held') return;
         noRoom = isNoRoom(error) ? error : null;
@@ -203,7 +212,7 @@ async function beat() {
     if (state !== 'held') return;
     if (!mine) {
         state = 'gone';
-        console.error('[lease] เซิร์ฟเวอร์อื่นรับช่วงไปแล้ว — หยุดเขียนทันทีและปิดตัวเอง (Docker จะเปิดใหม่ให้มารอเป็นตัวสำรอง)');
+        console.error('[lease] เซิร์ฟเวอร์อื่นรับช่วงไปแล้ว (หรือเซฟหลังเราอ่านข้อมูล) — หยุดเขียนทันทีและปิดตัวเอง (Docker จะเปิดใหม่ให้มารอเป็นตัวสำรอง)');
         whenLost();
         return;
     }

@@ -276,6 +276,11 @@ async function mongoMode(url) {
         ok(skipping.code === 0 && /ของบัญชีที่ลบไปแล้ว \(ไม่กู้\)\s+1/.test(skipping.out), 'a deleted player is not brought back with the rest: ' + skipping.out);
         same([await collection('players').findOne({ playerId: erased }), (await collection('deletedplayers').findOne({ _id: hashOf(erased) })).job], [null, { playerId: erased, names: ['ผู้เล่น\u2028"2'] }], 'and the site is asked to clean up once more');
         ok(/ถูกลบไปเมื่อ/.test((await restore('--date', made.day, '--player', erased)).out) && await collection('deletedplayers').countDocuments() === 1, 'looking at a deleted player says so');
+        // เว็บที่เปิดอยู่จะลบต่อจนจบ กู้ตอนนี้ก็หายอีก
+        await collection('serverleases').replaceOne({ _id: 'main' }, { ownerId: 'x', heartbeatAt: new Date(), releasedAt: null }, { upsert: true });
+        const early = await restore('--date', made.day, '--player', erased, '--write');
+        ok(early.code === 1 && /ยังลบบัญชีนี้ไม่เสร็จ/.test(early.out) && !(await collection('players').findOne({ playerId: erased })), 'not while the open site is still deleting them: ' + early.out);
+        await collection('serverleases').deleteMany({});
         ok((await restore('--date', made.day, '--player', erased, '--write')).code === 0, 'one deleted player can be brought back on purpose');
         same([(await collection('players').findOne({ playerId: erased })).recoveryCode, await collection('deletedplayers').countDocuments()], ['CODE-2', 0], 'and may sign in again');
 

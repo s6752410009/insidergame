@@ -169,8 +169,15 @@ function createDefaultStatsRecord(playerId, playerName) {
         modeStats: createDefaultModeStats(),
         slaveLatestResult: null,
         lastPlayedAt: null,
+        hasPlayed: false,
         gameHistory: []
     };
+}
+
+/** สถิติเริ่มใหม่จากศูนย์ แต่ยังจำว่าเคยเล่น (managers/guestCleanup.js ใช้แยกจากบัญชีที่ไม่เคยใช้) */
+function clearedStatsRecord(stat, playerId) {
+    const hasPlayed = Boolean(stat.hasPlayed || stat.totalGames > 0 || stat.gameHistory?.length > 0);
+    return { ...createDefaultStatsRecord(playerId, stat.playerName), hasPlayed };
 }
 
 function normalizeGameHistoryEntry(entry) {
@@ -248,6 +255,7 @@ function normalizeStatsShape(rawStat = {}, fallbackPlayerId = null, fallbackPlay
     }
 
     stat.lastPlayedAt = rawStat.lastPlayedAt || null;
+    stat.hasPlayed = rawStat.hasPlayed === true;
     stat.gameHistory = Array.isArray(rawStat.gameHistory)
         ? rawStat.gameHistory.map(normalizeGameHistoryEntry).filter(Boolean).slice(0, MAX_GAME_HISTORY)
         : [];
@@ -1848,7 +1856,7 @@ function getAllStats() {
 async function resetPlayerStats(playerId) {
     if (stats.has(playerId)) {
         const currentStat = stats.get(playerId);
-        const stat = createDefaultStatsRecord(playerId, currentStat.playerName);
+        const stat = clearedStatsRecord(currentStat, playerId);
         stats.set(playerId, stat);
         markStatDirty(playerId);
         await saveStats();
@@ -1871,7 +1879,7 @@ function resetAllStatsForNewSeason(notAfter = null) {
 
     for (const [playerId, stat] of stats.entries()) {
         if (new Date(stat.lastPlayedAt || 0).getTime() > limit) continue;
-        stats.set(playerId, createDefaultStatsRecord(playerId, stat.playerName));
+        stats.set(playerId, clearedStatsRecord(stat, playerId));
         markStatDirty(playerId);
         resetCount++;
     }
