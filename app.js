@@ -13928,7 +13928,9 @@ async function waitAsStandby() {
     clearTimeout(tooLong);
     setRehearsing(false);
     startup.setPhase('takeover');
-    gameSettingsManager.loadSettings(); // ไฟล์ที่ใช้ร่วมกัน แอดมินอาจเพิ่งแก้บนตัวเดิม
+    // ไฟล์ที่ใช้ร่วมกัน แอดมินอาจเพิ่งแก้บนตัวเดิม
+    gameSettingsManager.loadSettings();
+    gameSettingsManager.reloadInsiderWords();
 }
 
 async function startServer() {
