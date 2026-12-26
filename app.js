@@ -67,6 +67,7 @@ const contentMemory = require('./managers/contentMemory');
 const deletedPlayers = require('./managers/deletedPlayers');
 // สำรองข้อมูลทุกวันตอนตีห้า ลง <GAME_DATA_DIR>/backups (กู้คืน: scripts/restore-backup.js)
 const backupManager = require('./managers/backupManager').createBackupManager();
+const healthWatch = require('./managers/healthWatch').createHealthWatch({ backup: () => backupManager.status(), siteUrl: PUBLIC_BASE_URL });
 const soloGames = require('./games/solo');
 const { registerSeoGameRoutes } = require('./games/seoPages');
 const { listSeoGames, getSeoGame, CATEGORIES: SEO_GAME_CATEGORIES } = require('./games/seoContent');
@@ -2203,6 +2204,7 @@ function logGameStartFromRoom(room, extra = '') {
  * @param {Object} [options] - Optional: { gameMode, meta }
  */
 function addServerLog(io, category, roomId, message, type = 'info', options = {}) {
+    if (category === 'error' && !options.counted) healthWatch.countError(message);
     try {
         const room = roomId ? roomManager.getRoom(roomId) : null;
         const roomName = options.roomName || (room ? room.name : roomId || 'ระบบ');
@@ -2330,6 +2332,7 @@ function reportGameError(roomOrId, label, error) {
     try {
         const roomId = roomOrId && typeof roomOrId === 'object' ? roomOrId.roomId : (roomOrId || null);
         const message = error?.message || String(error);
+        healthWatch.countError(`${label}: ${message}`); // นับทุกครั้ง แม้ log จดแค่บรรทัดเดียว
         const key = `${roomId}|${label}|${message}`;
         const now = Date.now();
         if (now - (gameErrorThrottle.get(key) || 0) < 30000) return;
@@ -2339,6 +2342,7 @@ function reportGameError(roomOrId, label, error) {
         }
         const room = roomId ? roomManager.getRoom(roomId) : null;
         addServerLog(io, 'error', roomId, `${label}: ${message}`, 'error', {
+            counted: true,
             meta: { event: 'game_error', phase: room?.gameState?.phase || room?.gameState?.status || null }
         });
     } catch (logError) {
@@ -5663,7 +5667,8 @@ const playerErasure = require('./managers/playerErasure')({
             detachPlayerFromOtherRooms(null, playerId, null, 'deleted');
         });
     },
-    chatRemoved: messageIds => worldChatHub.broadcastRemoved(messageIds)
+    chatRemoved: messageIds => worldChatHub.broadcastRemoved(messageIds),
+    onResult: error => healthWatch.report('erase', error)
 });
 
 async function deletePlayers(playerIds, message = 'บัญชีของคุณถูกลบโดยแอดมิน') {
@@ -5803,6 +5808,8 @@ app.use(function(req, res, next) {
     res.locals.seoPreviewMode = shouldUseSeoPreview(req);
     res.locals.publicBaseUrl = PUBLIC_BASE_URL;
     res.locals.safeJson = safeJsonForScript;
+    // แถบเตือนใน layout.ejs: มีเรื่องด่วน + คนดูเป็นแอดมินเว็บ + ไม่ได้อยู่ที่โต๊ะ · คนอื่นไม่ได้อะไรจากเซิร์ฟเวอร์เรื่องนี้เลย
+    res.locals.healthNotice = () => (healthWatch.isSerious() && isSiteAdminPlayer(req.playerId) && !/^\/(admin$|(admin|room|solo)\/.)/.test(req.path) ? healthWatch.seriousTitle() : '');
     res.locals.googleClientId = googleAuth.GOOGLE_CLIENT_ID || null;
     // EJS: <%- renderPlayerAvatar(player, { size: 64 }) %> — HTML ชุดเดียวกับ window.renderPlayerAvatar
     res.locals.renderPlayerAvatar = PlayerAvatar.render;
@@ -7326,6 +7333,12 @@ app.get('/admin/api/insights', requireAdminSession, async function(req, res) {
         console.error('[admin insights]', error.message);
         res.status(503).json({ success:false, error:'โหลดข้อมูลไม่สำเร็จ ลองอีกครั้ง' });
     }
+});
+
+// การ์ดสุขภาพของเว็บบนสุดของหน้าภาพรวม (managers/healthWatch.js)
+app.get('/admin/api/health', requireAdminSession, function(req, res) {
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, ...healthWatch.snapshot() });
 });
 
 // ===== "เกมที่เล่น": วันไหนก็ได้ · เกมไหนกี่คน · มีใครบ้าง · ทีละรอบ · ตอนนี้ =====
@@ -13752,6 +13765,12 @@ app.use(async function(req, res) {
     });
 });
 
+// หน้าที่พังต้องขึ้นบันทึกหลังบ้านด้วย (คำขอที่ผิดเอง 4xx ไม่นับ) แล้วให้ express ตอบตามปกติ
+app.use(function(error, req, res, next) {
+    if (!(error?.status < 500)) addServerLog(io, 'error', null, `เปิดหน้า ${req.path} ไม่ได้: ${error?.message || error}`, 'error', { meta: { event: 'page_error' } });
+    next(error);
+});
+
 // ==================== SERVER START ====================
 
 const PORT = process.env.PORT || 8080;
@@ -13768,6 +13787,7 @@ function onServerListening() {
     voidCashPokerHandsOnBoot();
     recoverGamePhaseTimers();
     backupManager.start();
+    healthWatch.start();
     playerErasure.resume().catch(error => console.error('[erase] resume failed:', error.message));
 }
 

@@ -19,6 +19,7 @@ data/serverLogs.ndjson
 data/worldChat.json
 data/deletedPlayers.json
 data/addedWords.json
+data/healthAlerts.json
 data/addedWords.json.broken
 data/worldChat.json.broken-*
 data/wallets.json.bak

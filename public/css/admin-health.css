@@ -1,0 +1,43 @@
+/* สุขภาพของเว็บ: การ์ดบนสุดของหน้าภาพรวมแอดมิน + แถบเตือนของแอดมินเว็บ
+ * โครงของกล่องเตือน (ไอคอน · หัวข้อหนา · ข้อความสั้น · สีตามความรุนแรง) ดูแบบจาก Callout ของ Tremor (Apache-2.0, github.com/tremorlabs/tremor)
+ * กรอบ สี และระยะ ใช้ของหน้าภาพรวมเดิม (admin-insights.css) */
+.health {--health-ok:#8bddb9; --health-warning:#f3cb70; --health-serious:#ff7a6e}
+.admin-container .insights.health {margin-bottom:20px;padding:12px var(--space-md);border:1px solid var(--insight-line);border-radius:12px;background:var(--insight-panel)}
+.health svg,.health-notice svg {width:20px;height:20px;flex:0 0 20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.health [data-level=ok] svg,.health [data-level=ok] strong {color:var(--health-ok)}
+.health [data-level=warning] svg,.health [data-level=warning] strong {color:var(--health-warning)}
+.health [data-level=serious] svg,.health [data-level=serious] strong {color:var(--health-serious)}
+.health .health-wait {display:flex;align-items:center;gap:var(--space-sm);min-height:28px;color:var(--insight-muted);font-size:.95rem}
+.health-card>summary {display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-height:44px;margin:-8px 0;cursor:pointer;list-style:none}
+.health-card>summary::-webkit-details-marker {display:none}
+.health-card>summary::after {content:'';width:9px;height:9px;margin:0 6px 0 auto;border:solid var(--insight-muted);border-width:2px 2px 0 0;transform:rotate(45deg);transition:transform .15s ease-out}
+.health-card[open]>summary::after {transform:rotate(135deg)}
+.health summary .insights-muted {font-size:.875rem;font-variant-numeric:tabular-nums}
+.health-facts {display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px var(--space-lg);margin-top:var(--space-md)!important;padding-top:var(--space-md);border-top:1px solid var(--insight-line)}
+.health-facts dt {color:var(--insight-muted);font-size:.875rem;font-weight:400}
+.health-facts dd {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.health-facts small {display:block;margin-top:2px;overflow-wrap:anywhere}
+.health-problems {display:grid;gap:var(--space-sm);margin-top:var(--space-md)!important}
+.health-problems li {display:flex;gap:12px;padding:12px var(--space-md);border:1px solid var(--health-warning);border-radius:8px;background:var(--insight-bg)}
+.health-problems li[data-level=serious] {border-color:var(--health-serious)}
+.health-problems li>svg {margin-top:2px}
+.health-problems div {min-width:0}
+.health-problems p {margin-top:2px;color:#d4dbea;font-size:.95rem;overflow-wrap:anywhere}
+@media(max-width:760px) {
+    .health-card>summary {margin:0}
+    .health summary .insights-muted {order:3;flex-basis:100%;padding-left:32px}
+}
+@media(prefers-reduced-motion:reduce) {.health-card>summary::after {transition:none}}
+
+/* แถบเตือนบนหน้าอื่น: ใช้สีและปุ่มกลางของเว็บ (ui-kit.css) */
+.health-notice {display:flex;align-items:center;gap:4px 12px;box-sizing:border-box;width:calc(100% - 32px);max-width:960px;margin:0 auto 16px;padding:8px 8px 8px 16px;border:1px solid #ff7a6e;border-radius:var(--ui-radius);background:var(--ui-surface);color:var(--ui-ink);font-family:var(--ui-font);text-align:left}
+.health-notice[hidden] {display:none}
+.health-notice svg {color:#ff7a6e}
+.health-notice p {flex:1;min-width:0;margin:0;font-size:1rem;line-height:1.5;text-align:left}
+.health-notice .ui-btn {flex:0 0 auto;height:44px}
+.health-notice button.ui-btn {width:44px;padding:0}
+@media(max-width:760px) {
+    .health-notice {flex-wrap:wrap}
+    .health-notice p {flex:1 1 calc(100% - 100px)}
+    .health-notice a.ui-btn {order:4;margin:0 0 8px 32px}
+}

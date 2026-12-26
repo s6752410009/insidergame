@@ -1,0 +1,5 @@
+<%# สุขภาพของเว็บ: บรรทัดเดียวเมื่อปกติ รายการปัญหาเมื่อมีเรื่อง (public/js/adminHealth.js · managers/healthWatch.js) %>
+<% const healthVersion = typeof buildId !== 'undefined' ? buildId : 'health-1'; %>
+<link rel="stylesheet" href="/static/css/admin-health.css?v=<%= healthVersion %>">
+<section class="insights health" id="adminHealth" aria-label="สุขภาพของเว็บ"><p class="health-wait" role="status">กำลังตรวจระบบ…</p></section>
+<script src="/static/js/adminHealth.js?v=<%= healthVersion %>" defer></script>

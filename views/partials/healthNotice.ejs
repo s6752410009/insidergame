@@ -1,0 +1,21 @@
+<%# เห็นแค่แอดมินเว็บ ตอนที่มีเรื่องด่วน (res.locals.healthNotice ใน app.js) · ไม่เกินครั้งเดียวทุก 6 ชั่วโมงต่อเครื่อง %>
+<link rel="stylesheet" href="/static/css/admin-health.css?v=<%= typeof buildId !== 'undefined' ? buildId : 'health-1' %>">
+<aside class="health-notice" id="healthNotice" role="status" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 18H2zM12 9v5m0 3v1"/></svg>
+    <p><strong>เว็บมีปัญหา</strong> <%= title %></p>
+    <a class="ui-btn ui-btn--sm" href="/admin">ดูรายละเอียด</a>
+    <button class="ui-btn ui-btn--sm ui-btn--ghost" type="button" aria-label="ปิดแถบเตือน">✕</button>
+</aside>
+<script>
+    (function() {
+        var notice = document.getElementById('healthNotice'), key = 'healthNoticeAt';
+        try {
+            if (Date.now() - Number(localStorage.getItem(key)) < 6 * 3600000) return;
+        } catch (e) { /* จำไม่ได้ก็โชว์ไปก่อน */ }
+        function seen() { try { localStorage.setItem(key, String(Date.now())); } catch (e) {} }
+        notice.hidden = false;
+        setTimeout(seen, 5000); // หน้าที่โหลดซ้ำทันทียังไม่มีใครทันอ่าน
+        notice.querySelector('a').addEventListener('click', seen);
+        notice.querySelector('button').addEventListener('click', function() { seen(); notice.hidden = true; });
+    })();
+</script>

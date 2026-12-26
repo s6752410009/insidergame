@@ -67,6 +67,8 @@ const DATA_FILES = {
     'activityArchive.ndjson.daily.json': paths.dataFile('activityArchive.ndjson.daily.json')
 };
 const CORE_PARTS = new Set([...COLLECTIONS.filter(item => item.core).map(item => item.name), 'players.json', 'playerStats.json', 'wallets.json', 'soloStats.json']);
+/** ชื่อไทยของส่วนหนึ่งในชุดสำรอง (wallets หรือ wallets.json → ชิป) */
+const labelOf = part => COLLECTIONS.find(item => item.name === part.replace(/\.json$/, '').toLowerCase())?.label || part;
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const thaiDay = at => new Date(at + THAI).toISOString().slice(0, 10);
@@ -336,4 +338,4 @@ function createBackupManager({
     return { run, start, isDue, status };
 }
 
-module.exports = { createBackupManager, listBackups, verifyBackup, readRows, readFile, COLLECTIONS, NOT_BACKED_UP };
+module.exports = { createBackupManager, listBackups, verifyBackup, readRows, readFile, labelOf, COLLECTIONS, NOT_BACKED_UP };

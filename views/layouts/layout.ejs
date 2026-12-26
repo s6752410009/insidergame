@@ -127,6 +127,7 @@
             <header class="app-header">
                 <a href="/" aria-label="insider-th.me หน้าแรก"><%- include('../partials/logo') %></a>
             </header>
+            <% if (typeof healthNotice === 'function' && healthNotice()) { %><%- include('../partials/healthNotice', { title: healthNotice() }) %><% } %>
             <div class="row">
                 <div class="col-lg-12">
                     <%-defineContent('content')%>
