@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { isDeepStrictEqual } = require('util');
 const { dataFile } = require('./dataPaths');
+const { readAll } = require('./readAll');
 
 const SOLO_FILE = process.env.SOLO_STATS_FILE || dataFile('soloStats.json');
 
@@ -225,19 +226,23 @@ function markDirty(key, delay = SAVE_MS) {
     schedule();
 }
 
+// อ่านไม่ครบ = error ให้ผู้เรียกลองใหม่ · ใช้ฐานข้อมูลก็ต่อเมื่ออ่านจบแล้วเท่านั้น
 async function initSoloStatsManager() {
+    let fromDatabase = false;
     try {
         const { isDBConnected } = require('./database');
         SoloStat = require('./models').SoloStat;
-        useDatabase = Boolean(SoloStat && isDBConnected());
+        fromDatabase = Boolean(SoloStat && isDBConnected());
     } catch (error) {
-        useDatabase = false;
+        fromDatabase = false;
     }
-    if (!useDatabase) {
+    if (!fromDatabase) {
+        useDatabase = false;
         console.log('📁 SoloStatsManager using JSON file');
         return;
     }
-    const docs = await SoloStat.find({}).lean();
+    const docs = await readAll(SoloStat, { _id: 0, __v: 0, createdAt: 0 }); // ใช้ updatedAt
+    useDatabase = true;
     if (docs.length === 0 && rows.size > 0) {
         rows.forEach((row, key) => markDirty(key, 0));
         await persistNow();

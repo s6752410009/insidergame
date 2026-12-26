@@ -138,6 +138,8 @@ function ensureSeeds() {
 }
 
 async function init() {
+    // รอบก่อนอ่านคลังไม่ขึ้น: คดีใหม่ที่ค้างอยู่ต้องลงฐานข้อมูลก่อน ไม่งั้นหายตอนโหลดใหม่
+    if (dbLoadFailed && dirty.size) await persistNow();
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
     records.clear();
     dirty.clear();
@@ -241,4 +243,4 @@ function list({ status } = {}) {
     return Array.from(records.values()).filter(r => !status || r.status === status).map(clone);
 }
 
-module.exports = { init, addCase, drawCase, report, freshAiCount, list, onDrawn, persistNow };
+module.exports = { init, isLoaded: () => !dbLoadFailed, addCase, drawCase, report, freshAiCount, list, onDrawn, persistNow };

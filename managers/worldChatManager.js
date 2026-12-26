@@ -171,7 +171,8 @@ function createWorldChatStore(options = {}) {
     }
 
     async function persist() {
-        if (!dirty) return;
+        // ยังอ่านของเดิมจากฐานข้อมูลไม่ได้ = ห้ามเขียน ไม่งั้นข้อความ/รายการคำเดิมถูกทับด้วยของว่าง
+        if (!dirty || (useDatabase && !ready)) return;
         dirty = false;
         if (useDatabase && model) {
             await model.findOneAndUpdate(
@@ -226,7 +227,11 @@ function createWorldChatStore(options = {}) {
         useDatabase = Boolean(wantDb && model);
         if (useDatabase) {
             const doc = await model.findOne({ key: 'main' }).lean();
+            // แอดมินสั่งห้ามพิมพ์ไประหว่างที่ยังโหลดไม่ขึ้น → คงไว้
+            const early = ready ? [] : Array.from(mutes);
             load(doc && doc.payload);
+            early.forEach(([playerId, entry]) => mutes.set(playerId, entry));
+            if (early.length) markDirty();
         } else if (file && fs.existsSync(file)) {
             try {
                 load(JSON.parse(fs.readFileSync(file, 'utf8')));

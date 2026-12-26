@@ -19,6 +19,7 @@ try {
 }
 
 const { PLAYERS_FILE, BANNED_FILE } = require('./dataPaths');
+const { readAll } = require('./readAll');
 const { normalizeAvatarImageUrl } = require('../public/js/playerAvatar');
 
 // Memory cache
@@ -55,21 +56,19 @@ if (!fs.existsSync(dataDir)) {
 
 // ============ Initialize ============
 async function initPlayerManager() {
-    // Check if MongoDB is available
+    // ตั้ง MONGO_URL ไว้ = ใช้ฐานข้อมูลเท่านั้น · อ่านไม่ครบ = error ให้ผู้เรียกลองใหม่ (ห้ามใช้ไฟล์หรือรายชื่อว่างแทน)
     if (process.env.MONGO_URL && Player) {
-        try {
-            const { connectDB, isDBConnected } = require('./database');
-            await connectDB();
-            if (isDBConnected()) {
-                useDatabase = true;
-                console.log('✅ PlayerManager using MongoDB');
-                await loadPlayersFromDB();
-                await loadBannedFromDB();
-                return;
-            }
-        } catch (e) {
-            console.log('MongoDB not available:', e.message);
-        }
+        const { connectDB, isDBConnected } = require('./database');
+        await connectDB();
+        if (!isDBConnected()) throw new Error('ยังต่อฐานข้อมูลไม่ได้');
+        // อ่านทั้งสองรายการจนจบก่อน แล้วค่อยแทนของในหน่วยความจำ
+        const dbPlayers = await readAll(Player);
+        const dbBanned = await readAll(BannedPlayer);
+        usePlayersFromDB(dbPlayers);
+        useBannedFromDB(dbBanned);
+        useDatabase = true;
+        console.log(`✅ PlayerManager using MongoDB (${players.size} players, ${bannedPlayers.size} banned)`);
+        return;
     }
     
     // Fallback to JSON
@@ -80,61 +79,49 @@ async function initPlayerManager() {
 }
 
 // ============ Load Functions ============
-async function loadPlayersFromDB() {
-    try {
-        const dbPlayers = await Player.find({});
-        players.clear();
-        recoveryCodes.clear();
-        googleLinks.clear();
-        dbPlayers.forEach(p => {
-            if (isBotPlayerId(p.playerId)) return;
-            if (p.recoveryCode) recoveryCodes.set(p.playerId, p.recoveryCode);
-            if (p.googleSub) {
-                googleLinks.set(p.playerId, {
-                    sub: p.googleSub,
-                    email: p.googleEmail || null,
-                    picture: normalizeAvatarImageUrl(p.googlePicture)
-                });
-            }
-            players.set(p.playerId, {
-                playerId: p.playerId,
-                playerName: p.playerName,
-                color: p.color || '#3498db',
-                avatar: p.avatar || '👤',
-                avatarFrame: p.avatarFrame || 'none',
-                useGooglePhoto: Boolean(p.useGooglePhoto),
-                isSiteAdmin: Boolean(p.isSiteAdmin),
-                createdAt: p.createdAt,
-                lastSeen: p.lastSeen
+function usePlayersFromDB(dbPlayers) {
+    players.clear();
+    recoveryCodes.clear();
+    googleLinks.clear();
+    dbPlayers.forEach(p => {
+        if (isBotPlayerId(p.playerId)) return;
+        if (p.recoveryCode) recoveryCodes.set(p.playerId, p.recoveryCode);
+        if (p.googleSub) {
+            googleLinks.set(p.playerId, {
+                sub: p.googleSub,
+                email: p.googleEmail || null,
+                picture: normalizeAvatarImageUrl(p.googlePicture)
             });
-            refreshAvatarImage(p.playerId);
+        }
+        players.set(p.playerId, {
+            playerId: p.playerId,
+            playerName: p.playerName,
+            color: p.color || '#3498db',
+            avatar: p.avatar || '👤',
+            avatarFrame: p.avatarFrame || 'none',
+            useGooglePhoto: Boolean(p.useGooglePhoto),
+            isSiteAdmin: Boolean(p.isSiteAdmin),
+            createdAt: p.createdAt,
+            lastSeen: p.lastSeen
         });
-        console.log(`Loaded ${players.size} players from MongoDB`);
-    } catch (e) {
-        console.error('Error loading from MongoDB:', e.message);
-    }
+        refreshAvatarImage(p.playerId);
+    });
 }
 
-async function loadBannedFromDB() {
-    try {
-        const dbBanned = await BannedPlayer.find({});
-        bannedPlayers.clear();
-        dbBanned.forEach(b => {
-            bannedPlayers.set(b.playerId, {
-                playerId: b.playerId,
-                playerName: b.playerName,
-                reason: b.reason,
-                bannedAt: b.bannedAt,
-                bannedBy: b.bannedBy,
-                expiresAt: b.expiresAt,
-                isPermanent: b.isPermanent,
-                durationHours: b.durationHours
-            });
+function useBannedFromDB(dbBanned) {
+    bannedPlayers.clear();
+    dbBanned.forEach(b => {
+        bannedPlayers.set(b.playerId, {
+            playerId: b.playerId,
+            playerName: b.playerName,
+            reason: b.reason,
+            bannedAt: b.bannedAt,
+            bannedBy: b.bannedBy,
+            expiresAt: b.expiresAt,
+            isPermanent: b.isPermanent,
+            durationHours: b.durationHours
         });
-        console.log(`Loaded ${bannedPlayers.size} banned players from MongoDB`);
-    } catch (e) {
-        console.error('Error loading banned from MongoDB:', e.message);
-    }
+    });
 }
 
 function loadPlayersFromFile() {

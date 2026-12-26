@@ -9,7 +9,7 @@ let isConnected = false;
 
 async function connectDB() {
     if (isConnected) {
-        return;
+        return true;
     }
 
     const mongoUrl = process.env.MONGO_URL;
@@ -21,7 +21,9 @@ async function connectDB() {
 
     try {
         await mongoose.connect(mongoUrl, {
-            serverSelectionTimeoutMS: 10000
+            serverSelectionTimeoutMS: 10000,
+            // ส่งคำสั่งไปแล้วเงียบเกินนี้ = สายตาย ตัดแล้วแจ้ง error ให้ลองใหม่ (ค่าเดิมคือรอตลอดไป)
+            socketTimeoutMS: 60000
         });
         isConnected = true;
         console.log('✅ Connected to MongoDB');

@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const { dataFile } = require('./dataPaths');
+const { readAll } = require('./readAll');
 const SK = require('../games/setthiSkills');
 
 const GOLD_FILE = process.env.SETTHI_GOLD_FILE || dataFile('setthiGold.json');
@@ -153,16 +154,20 @@ function markDirty(id) {
     }, 250);
 }
 
+// อ่านไม่ครบ = error ให้ผู้เรียกลองใหม่ · ใช้ฐานข้อมูลก็ต่อเมื่ออ่านจบแล้วเท่านั้น
 async function initSetthiGoldManager() {
+    let fromDatabase = false;
     try {
         const { isDBConnected } = require('./database');
         Model = require('./models').SetthiGold;
-        useDatabase = Boolean(Model && isDBConnected());
+        fromDatabase = Boolean(Model && isDBConnected());
     } catch (error) {
-        useDatabase = false;
+        fromDatabase = false;
     }
-    if (useDatabase) {
-        const docs = await Model.find({}).lean();
+    if (!fromDatabase) useDatabase = false;
+    if (fromDatabase) {
+        const docs = await readAll(Model);
+        useDatabase = true;
         if (docs.length === 0 && rows.size > 0) {
             rows.forEach((row, id) => dirtyIds.add(id));
             await persistDbNow();

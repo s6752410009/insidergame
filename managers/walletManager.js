@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { dataFile } = require('./dataPaths');
+const { readAll } = require('./readAll');
 
 const WALLETS_FILE = process.env.WALLETS_FILE || dataFile('wallets.json');
 const STARTING_CHIPS = 1000;
@@ -138,20 +139,24 @@ function markDirty(playerId) {
 }
 
 // เรียกหลัง connectDB — ถ้ามี Mongo ใช้ Mongo เป็นหลัก (รอด deploy)
+// อ่านไม่ครบ = error ให้ผู้เรียกลองใหม่ · ใช้ฐานข้อมูลก็ต่อเมื่ออ่านจบแล้วเท่านั้น
 async function initWalletManager() {
+    let fromDatabase = false;
     try {
         const { isDBConnected } = require('./database');
         Wallet = require('./models').Wallet;
-        useDatabase = Boolean(Wallet && isDBConnected());
+        fromDatabase = Boolean(Wallet && isDBConnected());
     } catch (error) {
-        useDatabase = false;
+        fromDatabase = false;
     }
-    if (!useDatabase) {
+    if (!fromDatabase) {
+        useDatabase = false;
         console.log('📁 WalletManager using JSON file');
         return;
     }
 
-    const docs = await Wallet.find({}).lean();
+    const docs = await readAll(Wallet);
+    useDatabase = true;
     if (docs.length === 0 && wallets.size > 0) {
         // ย้ายยอดจากไฟล์เดิมขึ้น Mongo ครั้งแรก
         wallets.forEach((row, id) => dirtyIds.add(id));

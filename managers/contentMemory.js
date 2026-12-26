@@ -7,6 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const { dataFile } = require('./dataPaths');
+const { readAll } = require('./readAll');
 
 const FILE = process.env.CONTENT_MEMORY_FILE || dataFile('contentMemory.json');
 const MAX_PER_MODE = 2000;
@@ -106,6 +107,7 @@ function scheduleSave() {
     if (saveTimer.unref) saveTimer.unref();
 }
 
+/** อ่านไม่สำเร็จ = จำในหน่วยความจำไปก่อน (persist ยังปิด ไม่เขียนทับของเดิม) เรียกซ้ำทีหลังได้ ของสองฝั่งรวมกัน */
 async function init() {
     try {
         const { isDBConnected } = require('./database');
@@ -115,7 +117,7 @@ async function init() {
         useDatabase = false;
     }
     if (useDatabase) {
-        (await Model.find({}).lean()).forEach(doc => absorb(doc.playerId, doc.seen));
+        (await readAll(Model)).forEach(doc => absorb(doc.playerId, doc.seen));
     } else if (fs.existsSync(FILE)) {
         try {
             Object.entries(JSON.parse(fs.readFileSync(FILE, 'utf8')) || {}).forEach(([id, raw]) => absorb(id, raw));

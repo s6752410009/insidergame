@@ -126,38 +126,35 @@ try {
  * ประวัติ Season ที่ปิดไปแล้วเลยหายเกลี้ยง ทั้งที่ผู้เล่นกับสถิติอยู่ใน Mongo รอดมาตลอด
  */
 async function initSeasonManager() {
+    let fromDatabase = false;
     try {
         const { isDBConnected } = require('./database');
-        useDatabase = Boolean(SeasonArchive && isDBConnected());
+        fromDatabase = Boolean(SeasonArchive && isDBConnected());
     } catch (error) {
-        useDatabase = false;
+        fromDatabase = false;
     }
 
-    if (!useDatabase) {
+    if (!fromDatabase) {
+        useDatabase = false;
         loadSeasons();
         console.log(`📁 SeasonManager using JSON file (season ${getSeasonData().current.number})`);
         return getSeasonData();
     }
 
-    try {
-        const doc = await SeasonArchive.findOne({ key: SEASON_DOC_KEY }).lean();
-        if (doc?.payload) {
-            seasonData = null;
-            applyLoadedSeasonPayload(doc.payload);
-            console.log(`✅ SeasonManager using MongoDB (season ${getSeasonData().current.number}, archived ${getSeasonData().archived.length})`);
-            return getSeasonData();
-        }
-
-        // ยังไม่มีใน Mongo — ย้ายของเดิมจากไฟล์ขึ้นไปครั้งเดียว
-        loadSeasons();
-        await persistSeasons();
-        console.log(`✅ SeasonManager migrated ${getSeasonData().archived.length} archived season(s) to MongoDB`);
-    } catch (error) {
-        console.error('[SeasonManager] Mongo load failed, falling back to file:', error.message);
-        useDatabase = false;
-        loadSeasons();
+    // อ่าน/ย้ายไม่สำเร็จ = error ให้ผู้เรียกลองใหม่ — เคยถอยไปใช้ไฟล์แล้วเว็บเปิดมาเป็น Season 1
+    const doc = await SeasonArchive.findOne({ key: SEASON_DOC_KEY }).lean();
+    useDatabase = true;
+    if (doc?.payload) {
+        seasonData = null;
+        applyLoadedSeasonPayload(doc.payload);
+        console.log(`✅ SeasonManager using MongoDB (season ${getSeasonData().current.number}, archived ${getSeasonData().archived.length})`);
+        return getSeasonData();
     }
 
+    // ยังไม่มีใน Mongo — ย้ายของเดิมจากไฟล์ขึ้นไปครั้งเดียว
+    loadSeasons();
+    await persistSeasons();
+    console.log(`✅ SeasonManager migrated ${getSeasonData().archived.length} archived season(s) to MongoDB`);
     return getSeasonData();
 }
 

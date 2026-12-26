@@ -19,6 +19,7 @@ try {
 }
 
 const { STATS_FILE } = require('./dataPaths');
+const { readAll, NOT_NEEDED } = require('./readAll');
 // ประวัติต่อคน (โปรไฟล์โหลดทีละหน้า /api/player/:id/history) — เดิม 20 ดูย้อนได้ไม่พอ
 const MAX_GAME_HISTORY = 100;
 
@@ -280,20 +281,20 @@ if (!fs.existsSync(dataDir)) {
 
 // ============ Initialize ============
 async function initStatsManager() {
-    // Check if MongoDB is available
+    // ตั้ง MONGO_URL ไว้ = ใช้ฐานข้อมูลเท่านั้น · อ่านไม่ครบ = error ให้ผู้เรียกลองใหม่ (ห้ามใช้ไฟล์หรือสถิติว่างแทน)
     if (process.env.MONGO_URL && PlayerStats) {
-        try {
-            const { connectDB, isDBConnected } = require('./database');
-            await connectDB();
-            if (isDBConnected()) {
-                useDatabase = true;
-                console.log('✅ StatsManager using MongoDB');
-                await loadStatsFromDB();
-                return;
-            }
-        } catch (e) {
-            console.log('MongoDB not available for stats:', e.message);
-        }
+        const { connectDB, isDBConnected } = require('./database');
+        await connectDB();
+        if (!isDBConnected()) throw new Error('ยังต่อฐานข้อมูลไม่ได้');
+        const dbStats = await readAll(PlayerStats, { ...NOT_NEEDED, createdAt: 0 });
+        stats.clear();
+        dbStats.forEach(s => {
+            if (isBotPlayerId(s.playerId)) return;
+            stats.set(s.playerId, normalizeStatsShape(s, s.playerId, s.playerName));
+        });
+        useDatabase = true;
+        console.log(`✅ StatsManager using MongoDB (${stats.size} players)`);
+        return;
     }
     
     // Fallback to JSON
@@ -303,22 +304,6 @@ async function initStatsManager() {
 }
 
 // ============ Load Functions ============
-async function loadStatsFromDB() {
-    try {
-        const dbStats = await PlayerStats.find({});
-        stats.clear();
-        dbStats.forEach(s => {
-            if (isBotPlayerId(s.playerId)) return;
-            stats.set(s.playerId, normalizeStatsShape(s.toObject ? s.toObject() : s, s.playerId, s.playerName));
-        });
-        console.log(`Loaded stats for ${stats.size} players from MongoDB`);
-    } catch (e) {
-        console.error('Error loading stats from MongoDB:', e.message);
-        // Fallback to JSON
-        loadStatsFromFile();
-    }
-}
-
 function loadStatsFromFile() {
     if (fs.existsSync(STATS_FILE)) {
         try {

@@ -18,6 +18,8 @@ const { ADMIN_MESSAGES_FILE: THREADS_FILE } = require('./dataPaths');
 const threads = new Map();
 const threadWriteQueues = new Map();
 let useDatabase = false;
+// ยังอ่านกล่องข้อความเดิมไม่ได้ = ห้ามรับ/เขียน ไม่งั้นกล่องที่เพิ่งเริ่มใหม่จะทับข้อความเก่าทั้งกล่อง
+let loadPending = false;
 
 function withThreadLock(playerId, task) {
     const key = String(playerId);
@@ -56,9 +58,11 @@ async function initAdminMessageManager() {
     const { isDBConnected } = require('./database');
     useDatabase = Boolean(AdminMessageThread && isDBConnected());
 
-    threads.clear();
     if (useDatabase) {
+        loadPending = true;
         const storedThreads = await AdminMessageThread.find({}).sort({ lastMessageAt: -1 }).lean();
+        loadPending = false;
+        threads.clear();
         storedThreads.forEach(thread => {
             const normalized = normalizeThread(thread);
             threads.set(normalized.playerId, normalized);
@@ -67,6 +71,7 @@ async function initAdminMessageManager() {
         return;
     }
 
+    threads.clear();
     if (fs.existsSync(THREADS_FILE)) {
         try {
             const raw = JSON.parse(fs.readFileSync(THREADS_FILE, 'utf8'));
@@ -146,8 +151,13 @@ function getThread(playerId) {
     };
 }
 
+function assertLoaded() {
+    if (loadPending) throw new Error('กล่องข้อความยังโหลดไม่เสร็จ');
+}
+
 function appendMessage(playerId, playerName, sender, body) {
     return withThreadLock(playerId, async () => {
+        assertLoaded();
         const now = new Date().toISOString();
         const existing = threads.get(String(playerId));
         const thread = existing || normalizeThread({
@@ -178,6 +188,7 @@ function appendMessage(playerId, playerName, sender, body) {
 
 function markRead(playerId, reader) {
     return withThreadLock(playerId, async () => {
+        assertLoaded();
         const thread = threads.get(String(playerId));
         if (!thread) return getThread(playerId);
 

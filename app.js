@@ -17,7 +17,11 @@ var server = require('http').createServer(app),
     expressLayouts = require('express-ejs-layouts');
 
 const { Server } = require('socket.io');
+// เปิดเว็บเมื่อข้อมูลครบเท่านั้น (ดู docs/start-stop-and-saving.md)
+const startup = require('./managers/startup');
 const io = new Server(server, {
+    // ยังโหลดไม่เสร็จ/กำลังปิด = ยังไม่รับสาย หน้าเว็บจะต่อใหม่เอง
+    allowRequest: (req, callback) => callback(null, startup.isActive()),
     pingTimeout: 60000,        // 60 seconds ping timeout (default 20s)
     pingInterval: 25000,       // 25 seconds ping interval (default 25s)
     connectTimeout: 45000,     // 45 seconds connect timeout
@@ -42,6 +46,7 @@ if (!process.env.SESSION_SECRET && process.env.NODE_ENV === 'production') {
 const SEO_PREVIEW_PLAYER_ID = '00000000-0000-4000-8000-000000000001';
 const CRAWLER_USER_AGENT_REGEX = /(googlebot|bingbot|duckduckbot|slurp|baiduspider|yandexbot|facebookexternalhit|twitterbot|linkedinbot|applebot|petalbot|bytespider|gptbot|chatgpt-user|claudebot|anthropic-ai|ccbot|perplexitybot|amazonbot)/i;
 // Import managers
+const { connectDB } = require('./managers/database');
 const playerManager = require('./managers/playerManager');
 const roomManager = require('./managers/roomManager');
 const statsManager = require('./managers/statsManager');
@@ -5695,6 +5700,7 @@ async function cleanupGhostPlayers(options = {}) {
 // ==================== EXPRESS MIDDLEWARE & ROUTES ====================
 
 app.set('trust proxy', 1);
+app.use(startup.frontGate);
 
 // โดเมนหลักเดียว (SEO): www.<โดเมน> → <โดเมน> แบบ 301 ทั้งหน้าและไฟล์ — ไม่งั้น Google เห็นหน้าซ้ำ 2 ชุด
 // ข้าม /ping (healthcheck) และ socket.io (ต่อ websocket ค้างอยู่ไม่ต้องย้าย)
@@ -5786,12 +5792,7 @@ registerSeoGameRoutes(app, { buildCanonicalUrl, buildId: BUILD_ID });
 // In INSIDER_DEV_FAST mode the HTTP server accepts requests before the
 // player/stats managers finish loading — hold requests until they are ready,
 // otherwise approved players are validated against empty state.
-let resolveCoreManagersReady;
-const coreManagersReady = new Promise(resolve => { resolveCoreManagersReady = resolve; });
-
-app.use(function(req, res, next) {
-    coreManagersReady.then(() => next());
-});
+app.use(startup.pageGate);
 
 app.use(function(req, res, next) {
     res.locals.seo = buildSeoMetadata(req);
@@ -13777,6 +13778,11 @@ let shuttingDown = false;
 async function flushAndExit(signal) {
     if (shuttingDown) return;
     shuttingDown = true;
+    // ยังโหลดไม่เสร็จ = ไม่มีใครเล่นอยู่ และข้อมูลในหน่วยความจำยังไม่ครบ ห้ามเขียนอะไรทั้งนั้น
+    if (!startup.isActive()) {
+        console.log(`[insider] ${signal} received before the data was loaded — nothing to save`);
+        process.exit(0);
+    }
     console.log(`[insider] ${signal} received — flushing wallets`);
     try {
         await Promise.race([
@@ -13805,8 +13811,10 @@ async function initMysteryCases() {
         await mysteryCaseManager.init();
     } catch (error) {
         console.error('[mystery] case pool init failed:', error.message);
-        return;
+        throw error;
     }
+    // อ่านคลังจากฐานข้อมูลไม่ขึ้น: เล่นคดีตั้งต้นไปก่อน แล้วค่อยลองอ่านใหม่
+    if (!mysteryCaseManager.isLoaded()) throw new Error('อ่านคลังคดีไม่สำเร็จ');
     if (mysteryRefill || !process.env.GROQ_API_KEY || process.env.MYSTERY_AI_REFILL !== '1') return;
     try {
         const { createGroqClient, startRefill } = require('./games/mystery/generator');
@@ -13830,79 +13838,86 @@ async function initializeActivityArchive() {
     }
 }
 
+// ตั้ง MONGO_URL ไว้ = ข้อมูลอยู่ในฐานข้อมูลเท่านั้น ห้ามเปิดเว็บด้วยไฟล์หรือหน่วยความจำว่าง
+const USE_DATABASE = Boolean(process.env.MONGO_URL);
+
+// ต้องอ่านครบทุกรายการก่อนเปิดเว็บ (ห้องใช้รูปผู้เล่น → ต้องหลัง players)
+const REQUIRED_DATA = [
+    ['players', () => playerManager.initPlayerManager()],
+    ['stats', () => statsManager.initStatsManager()],
+    ['rooms', () => roomManager.initRoomManager()],
+    ['season', () => seasonManager.initSeasonManager()],
+    ['wallets', () => walletManager.initWalletManager()],
+    ['solo', () => soloStats.initSoloStatsManager()],
+    ['gold', () => setthiGold.initSetthiGoldManager()]
+];
+
+// ไม่มีก็เปิดเว็บได้: ลองไม่กี่ครั้ง แล้วเปิดก่อน ค่อยกลับมาอ่านใหม่เอง
+const EXTRA_DATA = [
+    ['support inbox', () => adminMessageManager.initAdminMessageManager()],
+    ['server logs', () => serverLogStore.init()],
+    ['world chat', () => worldChatStore.init()],
+    // แค่กันโจทย์ซ้ำ
+    ['content memory', () => contentMemory.init()],
+    ['mystery cases', initMysteryCases]
+];
+
+async function loadData() {
+    for (const [name, read] of REQUIRED_DATA) {
+        if (USE_DATABASE) await startup.untilDone(name, read);
+        else await read().catch(error => console.error(`[startup] ${name}:`, error.message));
+    }
+    for (const [name, read] of EXTRA_DATA) {
+        if (USE_DATABASE) await startup.fewTries(name, read);
+        else await read().catch(error => console.error(`[startup] ${name}:`, error.message));
+    }
+}
+
 async function startServer() {
     const devFast = process.env.INSIDER_DEV_FAST === '1';
     console.log(`[insider] initializing (port ${PORT}${devFast ? ', fast dev' : ''})...`);
 
-    if (devFast) {
+    // มีฐานข้อมูล: เปิดพอร์ตก่อนให้ /ping ตอบ 503 ระหว่างโหลด (ระบบ deploy รอ ตัวเก่ายังทำงานต่อ)
+    if (devFast) startup.holdUntilLoaded();
+    if (devFast || USE_DATABASE) {
+        const cannotListen = error => {
+            console.error(`[insider] เปิดพอร์ต ${PORT} ไม่ได้:`, error.message);
+            process.exit(1);
+        };
+        server.once('error', cannotListen);
         server.listen(PORT, () => {
+            server.off('error', cannotListen);
             console.log(`[insider] HTTP ready on port ${PORT} — loading players/stats in background...`);
         });
     }
 
-    try {
-        await playerManager.initPlayerManager();
-        console.log('✅ Player Manager initialized');
-
-        await statsManager.initStatsManager();
-        console.log('✅ Stats Manager initialized');
-
-        await adminMessageManager.initAdminMessageManager();
-        console.log('✅ Admin Message Manager initialized');
-
-        await serverLogStore.init();
-        // Backfill must not delay HTTP/WebSocket readiness or deployment healthchecks.
-        // Insights stay unavailable until the archive finishes importing.
-        void initializeActivityArchive();
-
-        await worldChatStore.init();
-        console.log(`✅ World chat initialized (${worldChatStore.listMessages({ includeHidden: true }).length} messages, ${worldChatStore.isUsingDatabase() ? 'mongo' : 'file'})`);
-
-        const restoredRooms = await roomManager.initRoomManager();
-        console.log(`✅ Room Manager initialized (${restoredRooms} room(s) restored)`);
-
-        // ต้องโหลดหลัง connectDB ไม่งั้นจะตกไปใช้ไฟล์ ซึ่งดิสก์ Render หายทุก deploy
-        await seasonManager.initSeasonManager();
-        console.log('✅ Season Manager initialized');
-
-        // ต้องโหลดหลัง connectDB เหมือนกัน — ไฟล์ wallets.json หายทุก deploy บน Render
-        await walletManager.initWalletManager();
-        await soloStats.initSoloStatsManager();
-        await setthiGold.initSetthiGoldManager();
-        // แค่กันโจทย์ซ้ำ — โหลดไม่ได้ก็ห้ามขวางเว็บขึ้น
-        await contentMemory.init().catch(error => console.error('[contentMemory] init failed:', error.message));
-
-        if (!devFast) {
-            const repairedStatsNames = await statsManager.repairStatsPlayerNames(playerManager.getAllPlayers());
-            if (repairedStatsNames.repairedCount > 0) {
-                console.log(`✅ Repaired ${repairedStatsNames.repairedCount} stats player names`);
-            }
-        }
-    } catch (e) {
-        console.log('⚠️ Starting without MongoDB:', e.message);
-        // ขั้นก่อนหน้าพัง → ร้าน 🪙 ยังต้องโหลด (ไม่งั้นรางวัลค้างคิว อัปเกรดไม่ได้ทั้งวัน)
-        if (!setthiGold.isReady()) {
-            try { await setthiGold.initSetthiGoldManager(); } catch (error) { console.error('[setthiGold] init failed:', error.message); }
-        }
-        if (!serverLogStore.isReady()) {
-            try { await serverLogStore.init({ useDatabase: false }); } catch (error) { console.error('[serverLogs] init failed:', error.message); }
-        }
-        if (!worldChatStore.isReady()) {
-            try { await worldChatStore.init({ useDatabase: false }); } catch (error) { console.error('[worldChat] init failed:', error.message); }
-        }
-    } finally {
-        await initMysteryCases();
-        resolveCoreManagersReady();
+    if (USE_DATABASE) {
+        await startup.untilDone('database', async () => {
+            if (!(await connectDB())) throw new Error('ยังต่อฐานข้อมูลไม่ได้');
+        });
     }
+    await loadData();
 
     if (!devFast) {
-        server.listen(PORT, onServerListening);
-    } else {
+        const repairedStatsNames = await statsManager.repairStatsPlayerNames(playerManager.getAllPlayers());
+        if (repairedStatsNames.repairedCount > 0) {
+            console.log(`✅ Repaired ${repairedStatsNames.repairedCount} stats player names`);
+        }
+    }
+
+    startup.setPhase('active');
+    setInterval(runRoomCleanupSweep, ROOM_SWEEP_INTERVAL_MS);
+    // Backfill must not delay HTTP/WebSocket readiness or deployment healthchecks.
+    // Insights stay unavailable until the archive finishes importing.
+    void initializeActivityArchive();
+
+    if (devFast || USE_DATABASE) {
         console.log('[insider] background init done');
         onServerListening();
+    } else {
+        server.listen(PORT, onServerListening);
     }
 }
 
 startServer();
 
-setInterval(runRoomCleanupSweep, ROOM_SWEEP_INTERVAL_MS);

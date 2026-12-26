@@ -9,6 +9,7 @@ const playerManager = require('./playerManager');
 const { avatarImageField } = require('../public/js/playerAvatar');
 const { normalizeGameMode, getGameEngine, getAvailableGameModes } = require('../games/engineRegistry');
 const gameSettingsManager = require('./gameSettingsManager');
+const { readAll } = require('./readAll');
 const fs = require('fs');
 const path = require('path');
 
@@ -243,15 +244,14 @@ function loadRoomsFromFile() {
     return Array.isArray(raw) ? raw : Object.values(raw || {});
 }
 
-async function loadPersistedRooms() {
-    rooms.clear();
-    // คิวลบค้างจากรอบก่อนต้องล้าง ไม่งั้นห้องที่เพิ่งกู้คืนมาอาจโดนลบตาม
-    pendingRoomDeletes.clear();
+async function loadPersistedRooms(fromDatabase) {
     let stored = [];
 
-    if (useDatabase && RoomSnapshot) {
-        const docs = await RoomSnapshot.find({}).lean();
+    if (fromDatabase) {
+        // อ่านให้จบก่อนค่อยแทนห้องในหน่วยความจำ · อ่านไม่ครบ = error ให้ผู้เรียกลองใหม่
+        const docs = await readAll(RoomSnapshot);
         stored = docs.map(doc => doc.payload).filter(Boolean);
+        useDatabase = true;
         console.log(`📁 RoomManager restored ${stored.length} room(s) from MongoDB`);
     } else {
         try {
@@ -265,6 +265,9 @@ async function loadPersistedRooms() {
         }
     }
 
+    rooms.clear();
+    // คิวลบค้างจากรอบก่อนต้องล้าง ไม่งั้นห้องที่เพิ่งกู้คืนมาอาจโดนลบตาม
+    pendingRoomDeletes.clear();
     let persistAfterLoad = false;
     stored.forEach(entry => {
         const room = hydrateRoom(entry);
@@ -279,20 +282,22 @@ async function loadPersistedRooms() {
 }
 
 async function initRoomManager() {
+    let fromDatabase = false;
     try {
         const { isDBConnected } = require('./database');
-        useDatabase = Boolean(RoomSnapshot && isDBConnected());
+        fromDatabase = Boolean(RoomSnapshot && isDBConnected());
     } catch (error) {
-        useDatabase = false;
+        fromDatabase = false;
     }
 
-    if (useDatabase) {
+    if (fromDatabase) {
         console.log('✅ RoomManager using MongoDB');
     } else {
+        useDatabase = false;
         console.log('📁 RoomManager using JSON file fallback');
     }
 
-    return loadPersistedRooms();
+    return loadPersistedRooms(fromDatabase);
 }
 
 const FINISHED_GAME_STATUSES = new Set([
