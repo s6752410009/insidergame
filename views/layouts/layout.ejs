@@ -153,8 +153,8 @@
         <script src="/static/js/gameCues.js?v=2"></script>
         <script src="/static/js/partyPlay.js?v=<%= typeof buildId !== 'undefined' ? buildId : 'release-20261106' %>"></script>
         <script src="/static/js/googleSignIn.js?v=2"></script>
-        <!-- เพิ่ม SweetAlert2 CDN ที่นี่ -->
-        <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+        <!-- กล่องข้อความ (SweetAlert2) ล็อกเวอร์ชันไว้: เปลี่ยนเวอร์ชันต้องเปลี่ยนค่าตรวจไฟล์ และ CONTENT_POLICY ใน app.js -->
+        <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.33/dist/sweetalert2.all.min.js" integrity="sha256-yFxrl7kOmUn7byTodgsfJV6+jfGIYDB1pN2ayDRgElU=" crossorigin="anonymous"></script>
         <script src="/js/pageText.js?v=1"></script>
 
         <!-- จัดการปัญหา Back/Forward Cache: ถ้ากลับมาหน้าจากปุ่มย้อนกลับ ให้ reload ใหม่เพื่อ sync กับ server -->

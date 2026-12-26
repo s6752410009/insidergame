@@ -5730,12 +5730,39 @@ const staticCacheOptions = {
     setHeaders(res, filePath) {
         // ไฟล์สาธารณะ: กระดานใน iframe sandbox (origin null) ต้องโหลด mask/ฟอนต์/เสียงได้
         res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
         const isMedia = /\.(jpe?g|png|webp|svg|gif|mp3|woff2?)$/i.test(filePath);
         res.setHeader('Cache-Control', `public, max-age=${Math.floor((isMedia ? STATIC_MEDIA_MAX_AGE : STATIC_CODE_MAX_AGE) / 1000)}`);
     }
 };
 
 app.disable('x-powered-by');
+app.locals.safeJson = safeJsonForScript; // ทุกหน้าใช้พิมพ์ค่าลงในสคริปต์
+
+// หน้าเว็บโหลดของจากที่อื่นได้เฉพาะเจ้าที่ใช้จริงในรายการนี้ (เพิ่มเจ้าใหม่หรือเปลี่ยนเวอร์ชัน ต้องแก้ที่นี่ด้วย — browser-headers.js จะเตือน)
+const CONTENT_POLICY = [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/sweetalert2@11.26.33/ https://accounts.google.com/gsi/client",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com/ajax/libs/font-awesome/ https://accounts.google.com/gsi/style",
+    "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com/ajax/libs/font-awesome/",
+    "img-src 'self' https: data: blob:", // รูปโปรไฟล์เป็นลิงก์จากเว็บไหนก็ได้
+    "connect-src 'self' ws: wss: https://accounts.google.com/gsi/",
+    "frame-src 'self' https://accounts.google.com/gsi/",
+    "frame-ancestors 'self'",
+    "form-action 'self'",
+    "base-uri 'self'",
+    "object-src 'none'"
+].join('; ');
+function pageHeaders(req, res, next) {
+    res.set({
+        'Content-Security-Policy': CONTENT_POLICY,
+        'X-Frame-Options': 'SAMEORIGIN',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'strict-origin-when-cross-origin'
+    });
+    if (req.secure) res.set('Strict-Transport-Security', 'max-age=15552000'); // 180 วัน
+    next();
+}
 
 app.use(compression()) // หน้า board ~250KB → เหลือราว 1 ใน 5 เดิมไม่เคยบีบอัดเลย
    .use(expressLayouts)
@@ -5744,6 +5771,7 @@ app.use(compression()) // หน้า board ~250KB → เหลือราว
    .use('/static', express.static(__dirname + '/public', staticCacheOptions))
    .use('/assets', express.static(path.join(__dirname, 'public', 'assets'), staticCacheOptions))
    .use('/js', express.static(path.join(__dirname, 'public', 'js'), staticCacheOptions))
+   .use(pageHeaders)
    .use(bodyParser.urlencoded({ extended: true }))
    .use(bodyParser.json())
    .set('view engine', 'ejs')
@@ -5785,7 +5813,6 @@ app.use(function(req, res, next) {
     res.locals.seo = buildSeoMetadata(req);
     res.locals.seoPreviewMode = shouldUseSeoPreview(req);
     res.locals.publicBaseUrl = PUBLIC_BASE_URL;
-    res.locals.safeJson = safeJsonForScript;
     res.locals.googleClientId = googleAuth.GOOGLE_CLIENT_ID || null;
     // EJS: <%- renderPlayerAvatar(player, { size: 64 }) %> — HTML ชุดเดียวกับ window.renderPlayerAvatar
     res.locals.renderPlayerAvatar = PlayerAvatar.render;
