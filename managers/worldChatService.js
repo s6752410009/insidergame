@@ -31,7 +31,8 @@ const REASON_TEXT = {
     banned: 'บัญชีนี้ถูกแบน พิมพ์ในแชทโลกไม่ได้',
     muted: 'ถูกห้ามพิมพ์ชั่วคราว',
     not_approved: 'รอแอดมินอนุมัติบัญชีก่อน',
-    newcomer: 'เล่นจบ 1 เกม หรือเข้าสู่ระบบด้วย Google ก่อน ถึงจะพิมพ์ได้'
+    newcomer: 'เล่นจบ 1 เกม หรือเข้าสู่ระบบด้วย Google ก่อน ถึงจะพิมพ์ได้',
+    loading: 'แชทโลกกำลังเปิด ลองใหม่อีกสักครู่'
 };
 
 const BLOCK_TEXT = {
@@ -86,6 +87,8 @@ function createWorldChatService(deps) {
     /** @returns {{ canSend, reason?, message?, mutedUntil? , canReport }} */
     function getStatus(playerId) {
         if (!playerId) return { canSend: false, canReport: false, reason: 'no_player', message: REASON_TEXT.no_player };
+        // ยังอ่านรายการคำ/คนที่ถูกห้ามพิมพ์ไม่ได้
+        if (!store.isReady()) return { canSend: false, canReport: false, reason: 'loading', message: REASON_TEXT.loading };
         if (call(deps.isBot, false, playerId) || String(playerId).startsWith('bot_')) {
             return { canSend: false, canReport: false, reason: 'bot', message: REASON_TEXT.bot };
         }

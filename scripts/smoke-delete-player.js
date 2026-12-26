@@ -4,6 +4,7 @@
 //   node scripts/smoke-delete-player.js
 //   DATA_TEST_MONGO_URL=mongodb://127.0.0.1:27099 node scripts/smoke-delete-player.js   (เพิ่มรอบ MongoDB ในเครื่องเท่านั้น)
 require('./isolateTestData');
+process.env.SAVE_LIMIT_MS ||= '1500'; // งานเก็บกวาดเริ่มหลังเวลานี้ ไม่ต้องรอนานเท่าของจริง
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');

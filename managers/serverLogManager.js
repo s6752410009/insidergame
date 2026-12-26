@@ -17,6 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 const { maskDeleted } = require('./anonymise');
+const { reportSave, RETRY_LATER_MS } = require('./saveQueue');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -554,10 +555,20 @@ function createServerLogManager(options = {}) {
         if (!pending.length) return Promise.resolve();
         const batch = pending;
         pending = [];
-        flushing = (useDatabase ? flushDb(batch) : flushFile(batch))
+        flushing = (useDatabase ? flushDb(batch).then(() => reportSave('server-logs', null)) : flushFile(batch))
             .catch(error => {
                 console.error('[serverLogs] write failed:', error.message);
-                if (!useDatabase) pending = batch.concat(pending).slice(-MAX_PENDING);
+                if (!useDatabase) {
+                    pending = batch.concat(pending).slice(-MAX_PENDING);
+                    return;
+                }
+                reportSave('server-logs', error);
+                if (flushTimer) return;
+                flushTimer = setTimeout(() => {
+                    flushTimer = null;
+                    flush();
+                }, RETRY_LATER_MS);
+                if (flushTimer.unref) flushTimer.unref();
             })
             .finally(() => {
                 flushing = null;

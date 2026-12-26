@@ -8,6 +8,8 @@ const fs = require('fs');
 const path = require('path');
 const { dataFile } = require('./dataPaths');
 const { isDeleted } = require('./deletedPlayers');
+const { readAll } = require('./readAll');
+const { reportSave, RETRY_LATER_MS, WRITE_LIMIT_MS } = require('./saveQueue');
 
 const FILE = process.env.CONTENT_MEMORY_FILE || dataFile('contentMemory.json');
 const MAX_PER_MODE = 2000;
@@ -82,11 +84,14 @@ async function persistDbNow() {
     })).concat(gone.filter(id => !rows.has(id)).map(id => ({ deleteOne: { filter: { playerId: id } } })));
     if (!ops.length) return;
     try {
-        await Model.bulkWrite(ops, { ordered: false });
+        await Model.bulkWrite(ops, { ordered: false, timeoutMS: WRITE_LIMIT_MS });
+        reportSave('content-memory', null);
     } catch (error) {
         ids.forEach(id => dirty.add(id));
         gone.forEach(id => removed.add(id));
         console.error('[contentMemory] db save failed:', error.message);
+        reportSave('content-memory', error);
+        scheduleSave(RETRY_LATER_MS);
     }
 }
 
@@ -98,15 +103,16 @@ async function persistNow() {
     else persistFileNow();
 }
 
-function scheduleSave() {
+function scheduleSave(ms = 1000) {
     if (!persist || saveTimer) return;
     saveTimer = setTimeout(() => {
         saveTimer = null;
         persistNow().catch(error => console.error('[contentMemory] save failed:', error.message));
-    }, 1000);
+    }, ms);
     if (saveTimer.unref) saveTimer.unref();
 }
 
+/** อ่านไม่สำเร็จ = จำในหน่วยความจำไปก่อน (persist ยังปิด ไม่เขียนทับของเดิม) เรียกซ้ำทีหลังได้ ของสองฝั่งรวมกัน */
 async function init() {
     try {
         const { isDBConnected } = require('./database');
@@ -116,7 +122,7 @@ async function init() {
         useDatabase = false;
     }
     if (useDatabase) {
-        (await Model.find({}).lean()).forEach(doc => absorb(doc.playerId, doc.seen));
+        (await readAll(Model)).forEach(doc => absorb(doc.playerId, doc.seen));
     } else if (fs.existsSync(FILE)) {
         try {
             Object.entries(JSON.parse(fs.readFileSync(FILE, 'utf8')) || {}).forEach(([id, raw]) => absorb(id, raw));

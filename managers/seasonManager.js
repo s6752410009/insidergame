@@ -10,8 +10,10 @@ const path = require('path');
 
 const { DATA_DIR, SEASONS_FILE, PLAYERS_FILE, BACKUP_DIR } = require('./dataPaths');
 const { compareWins, withRanks } = require('./ranking');
+const { createSaveQueue, within } = require('./saveQueue');
 
-// { current: { number, name, startedAt }, archived: [ { number, name, ... , entries: [] } ] }
+// { current: { number, name, startedAt }, archived: [ { number, name, ... , entries: [] } ],
+//   resetPending: { endedAt } = ปิด season แล้วแต่ยังล้างสถิติลงไม่ครบทุกแถว }
 let seasonData = null;
 
 function createDefaultSeasonData() {
@@ -76,25 +78,7 @@ function loadSeasons() {
     }
 
     try {
-        const raw = JSON.parse(fs.readFileSync(SEASONS_FILE, 'utf8'));
-
-        if (raw && typeof raw === 'object') {
-            if (Array.isArray(raw.archived)) {
-                seasonData.archived = raw.archived
-                    .map((season, index) => normalizeArchivedSeason(season, index + 1))
-                    .filter(Boolean)
-                    .sort((a, b) => b.number - a.number);
-            }
-
-            if (raw.current && typeof raw.current === 'object') {
-                const number = Number(raw.current.number) || (seasonData.archived.length + 1);
-                seasonData.current = {
-                    number,
-                    name: raw.current.name || `Season ${number}`,
-                    startedAt: raw.current.startedAt || null
-                };
-            }
-        }
+        applyLoadedSeasonPayload(JSON.parse(fs.readFileSync(SEASONS_FILE, 'utf8')));
     } catch (error) {
         console.error('Error loading seasons:', error.message);
         seasonData = createDefaultSeasonData();
@@ -111,8 +95,18 @@ function getSeasonData() {
 }
 
 const SEASON_DOC_KEY = 'seasons';
+const STORE_WAIT_MS = 8000; // แอดมินรอคำตอบอยู่
 let SeasonArchive = null;
 let useDatabase = false;
+let proposed = null; // ชุดใหม่ที่กำลังเก็บ ยังไม่ใช้จนกว่าฐานข้อมูลยืนยันว่าลงแล้ว
+let changing = false;
+const seasonSaves = createSaveQueue({
+    name: 'season',
+    key: 'key',
+    model: () => SeasonArchive,
+    row: () => ({ payload: proposed || getSeasonData() }),
+    soon: 0
+});
 
 try {
     ({ SeasonArchive } = require('./models'));
@@ -127,38 +121,37 @@ try {
  * ประวัติ Season ที่ปิดไปแล้วเลยหายเกลี้ยง ทั้งที่ผู้เล่นกับสถิติอยู่ใน Mongo รอดมาตลอด
  */
 async function initSeasonManager() {
+    let fromDatabase = false;
     try {
         const { isDBConnected } = require('./database');
-        useDatabase = Boolean(SeasonArchive && isDBConnected());
+        fromDatabase = Boolean(SeasonArchive && isDBConnected());
     } catch (error) {
-        useDatabase = false;
+        fromDatabase = false;
     }
 
-    if (!useDatabase) {
+    if (!fromDatabase) {
+        useDatabase = false;
         loadSeasons();
         console.log(`📁 SeasonManager using JSON file (season ${getSeasonData().current.number})`);
         return getSeasonData();
     }
 
-    try {
-        const doc = await SeasonArchive.findOne({ key: SEASON_DOC_KEY }).lean();
-        if (doc?.payload) {
-            seasonData = null;
-            applyLoadedSeasonPayload(doc.payload);
-            console.log(`✅ SeasonManager using MongoDB (season ${getSeasonData().current.number}, archived ${getSeasonData().archived.length})`);
-            return getSeasonData();
-        }
-
-        // ยังไม่มีใน Mongo — ย้ายของเดิมจากไฟล์ขึ้นไปครั้งเดียว
-        loadSeasons();
-        await persistSeasons();
-        console.log(`✅ SeasonManager migrated ${getSeasonData().archived.length} archived season(s) to MongoDB`);
-    } catch (error) {
-        console.error('[SeasonManager] Mongo load failed, falling back to file:', error.message);
-        useDatabase = false;
-        loadSeasons();
+    // อ่าน/ย้ายไม่สำเร็จ = error ให้ผู้เรียกลองใหม่ — เคยถอยไปใช้ไฟล์แล้วเว็บเปิดมาเป็น Season 1
+    const doc = await SeasonArchive.findOne({ key: SEASON_DOC_KEY }).lean();
+    useDatabase = true;
+    seasonSaves.reset();
+    if (doc?.payload) {
+        seasonData = null;
+        applyLoadedSeasonPayload(doc.payload);
+        console.log(`✅ SeasonManager using MongoDB (season ${getSeasonData().current.number}, archived ${getSeasonData().archived.length})`);
+        return getSeasonData();
     }
 
+    // ยังไม่มีใน Mongo — ย้ายของเดิมจากไฟล์ขึ้นไปครั้งเดียว
+    loadSeasons();
+    seasonSaves.mark(SEASON_DOC_KEY);
+    await seasonSaves.flush();
+    console.log(`✅ SeasonManager migrated ${getSeasonData().archived.length} archived season(s) to MongoDB`);
     return getSeasonData();
 }
 
@@ -183,37 +176,62 @@ function applyLoadedSeasonPayload(raw) {
             startedAt: raw.current.startedAt || null
         };
     }
-}
 
-async function persistSeasons() {
-    if (!useDatabase || !SeasonArchive) {
-        return false;
+    if (raw.resetPending && raw.resetPending.endedAt) {
+        seasonData.resetPending = { endedAt: raw.resetPending.endedAt };
     }
-    await SeasonArchive.updateOne(
-        { key: SEASON_DOC_KEY },
-        { $set: { key: SEASON_DOC_KEY, payload: getSeasonData(), updatedAt: new Date() } },
-        { upsert: true }
-    );
-    return true;
 }
 
-function saveSeasons() {
-    // เขียนไฟล์ไว้เสมอเพื่อเป็น backup ในเครื่อง ส่วน Mongo คือตัวจริงตอนอยู่บนโปรดักชัน
-    let ok = true;
+function writeSeasonsFile(data) {
+    const temporaryFile = `${SEASONS_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(temporaryFile, JSON.stringify(data, null, 2), 'utf8');
+    fs.renameSync(temporaryFile, SEASONS_FILE);
+}
+
+/**
+ * เก็บชุดใหม่ให้ลงก่อน ผู้เรียกค่อยเริ่มใช้ (useSeasons) · เก็บไม่ลง = throw และของเดิมอยู่ครบ
+ */
+async function storeSeasons(next) {
+    if (!useDatabase) {
+        try {
+            writeSeasonsFile(next);
+        } catch (error) {
+            console.error('Error saving seasons:', error.message);
+            throw new Error('เก็บข้อมูล season ไม่ได้ (เขียนไฟล์ไม่ได้)');
+        }
+        return;
+    }
+    proposed = next;
+    seasonSaves.mark(SEASON_DOC_KEY);
+    await seasonSaves.flush(STORE_WAIT_MS);
+    const stored = seasonSaves.unsaved() === 0;
+    proposed = null;
+    if (stored) return;
+    // ไม่ได้คำตอบ อาจลงไปแล้วก็ได้ → เขียนของเดิมกลับ (คิวลองเองจนกว่าจะลง)
+    seasonSaves.mark(SEASON_DOC_KEY);
+    throw new Error('เก็บข้อมูล season ไม่ได้ (ฐานข้อมูลไม่ตอบ)');
+}
+
+function useSeasons(next) {
+    seasonData = next;
+    if (!useDatabase) return;
+    // สำเนาในเครื่อง ตัวจริงอยู่ในฐานข้อมูล
     try {
-        fs.writeFileSync(SEASONS_FILE, JSON.stringify(getSeasonData(), null, 2), 'utf8');
+        writeSeasonsFile(next);
     } catch (error) {
         console.error('Error saving seasons:', error.message);
-        ok = false;
     }
+}
 
-    if (useDatabase) {
-        persistSeasons().catch(error => {
-            console.error('[SeasonManager] Could not save seasons to MongoDB:', error.message);
-        });
+/** ทีละเรื่องเท่านั้น: ปิด season กับนำเข้าย้อนหลังแก้ข้อมูลก้อนเดียวกัน */
+async function changeSeasons(work) {
+    if (changing) throw new Error('กำลังปิด season อยู่ รอสักครู่แล้วลองใหม่');
+    changing = true;
+    try {
+        return await work();
+    } finally {
+        changing = false;
     }
-
-    return ok;
 }
 
 /**
@@ -250,16 +268,15 @@ function getArchivedSeason(number) {
 }
 
 /**
- * ปิด season ปัจจุบัน เก็บอันดับเป็นประวัติ แล้วเปิด season ถัดไป
+ * ข้อมูลหลังปิด season ปัจจุบัน: อันดับเป็นประวัติ และเปิด season ถัดไป (ยังไม่เก็บ ยังไม่ใช้)
  * @param {Object} options
  * @param {Array} options.entries - ผลอันดับจาก statsManager.getLeaderboard()
  * @param {number} [options.totalGames] - จำนวนเกมรวมของ season
  * @param {string} [options.backupFile] - path ไฟล์สำรอง playerStats ของ season นี้
  * @param {string} [options.startedAt] - เวลาเริ่ม season (ใช้เติมย้อนหลังถ้ายังไม่เคยบันทึก)
  * @param {string} options.endedAt - เวลาปิด season (ISO string)
- * @returns {{ archived: Object, current: Object }}
  */
-function archiveCurrentSeason(options = {}) {
+function closeCurrentSeason(options = {}) {
     const data = getSeasonData();
     const endedAt = options.endedAt || new Date().toISOString();
     const entries = Array.isArray(options.entries)
@@ -277,18 +294,16 @@ function archiveCurrentSeason(options = {}) {
         entries
     };
 
-    data.archived = [archivedSeason, ...data.archived].sort((a, b) => b.number - a.number);
-
     const nextNumber = archivedSeason.number + 1;
-    data.current = {
-        number: nextNumber,
-        name: `Season ${nextNumber}`,
-        startedAt: endedAt
+    return {
+        current: {
+            number: nextNumber,
+            name: `Season ${nextNumber}`,
+            startedAt: endedAt
+        },
+        archived: [archivedSeason, ...data.archived].sort((a, b) => b.number - a.number),
+        resetPending: { endedAt }
     };
-
-    saveSeasons();
-
-    return { archived: archivedSeason, current: { ...data.current } };
 }
 
 /**
@@ -371,39 +386,78 @@ function getSeasonResetPreview() {
 }
 
 /**
- * ปิด season ปัจจุบันแบบครบวงจร: สำรองสถิติดิบ → เก็บอันดับเป็นประวัติ → รีเซ็ตสถิติทุกคน
- * ใช้ร่วมกันระหว่าง CLI (scripts/reset-season.js) กับปุ่มในหน้า admin
+ * ปิด season ปัจจุบันแบบครบวงจร: สำรองสถิติดิบ → เก็บอันดับเป็นประวัติจนฐานข้อมูลยืนยัน → รีเซ็ตสถิติทุกคน
+ * เก็บอันดับไม่ลง = throw โดยยังไม่ล้างอะไรเลย กดใหม่ได้ · ใช้ร่วมกันระหว่าง CLI (scripts/reset-season.js) กับปุ่มในหน้า admin
  * @param {Object} [options]
  * @param {boolean} [options.allowWithoutBackup=false] - ยอมรีเซ็ตแม้สำรองไฟล์ไม่สำเร็จ
+ * @param {number} [options.waitMs=10000] - รอให้แถวที่ล้างลงฐานข้อมูลครบไม่เกินเท่านี้ (เกินแล้วล้างต่อเบื้องหลัง)
  * @returns {Promise<{ archived: Object, current: Object, resetCount: number, backupFile: string|null }>}
  */
-async function runSeasonReset(options = {}) {
-    const statsManager = require('./statsManager');
-    const preview = getSeasonResetPreview();
-    const entries = statsManager.getLeaderboard();
+function runSeasonReset(options = {}) {
+    return changeSeasons(async () => {
+        const statsManager = require('./statsManager');
+        let next;
+        let backupFile;
+        for (let round = 1; ; round += 1) {
+            const seen = statsManager.getChangeCount();
+            const preview = getSeasonResetPreview();
+            const entries = statsManager.getLeaderboard();
+            if (entries.length === 0) {
+                throw new Error('ยังไม่มีใครติดอันดับใน season นี้ — ไม่มีอะไรให้เก็บเป็นประวัติ');
+            }
 
-    if (entries.length === 0) {
-        throw new Error('ยังไม่มีใครติดอันดับใน season นี้ — ไม่มีอะไรให้เก็บเป็นประวัติ');
-    }
+            backupFile = backupStatsFile(preview.season.number, statsManager.getAllStats());
+            // ไม่มี backup = roleStats/gameHistory กู้ไม่ได้ ต้องยืนยันชัดเจนก่อนถึงจะยอมเดินต่อ
+            if (!backupFile && !options.allowWithoutBackup) {
+                throw new Error('สำรองสถิติดิบไม่สำเร็จ (เขียน data/backups/ ไม่ได้?) — ยกเลิกการรีเซ็ตเพื่อกันข้อมูลหาย');
+            }
 
-    const backupFile = backupStatsFile(preview.season.number, statsManager.getAllStats());
+            next = closeCurrentSeason({
+                entries,
+                totalGames: preview.totalGames,
+                backupFile,
+                startedAt: guessSeasonStartedAt(),
+                endedAt: new Date().toISOString()
+            });
+            await storeSeasons(next).catch(error => {
+                throw new Error(`${error.message} — ไม่มีสถิติใครถูกล้าง ลองใหม่อีกครั้งได้เลย`);
+            });
+            // มีเกมจบระหว่างรอ → เก็บตารางใหม่ให้รวมเกมนั้น (ไม่งั้นเกมนั้นหายจากทั้งสอง season)
+            if (statsManager.getChangeCount() === seen || round === 10) break;
+        }
 
-    // ไม่มี backup = roleStats/gameHistory กู้ไม่ได้ ต้องยืนยันชัดเจนก่อนถึงจะยอมเดินต่อ
-    if (!backupFile && !options.allowWithoutBackup) {
-        throw new Error('สำรองสถิติดิบไม่สำเร็จ (เขียน data/backups/ ไม่ได้?) — ยกเลิกการรีเซ็ตเพื่อกันข้อมูลหาย');
-    }
-
-    const { archived, current } = archiveCurrentSeason({
-        entries,
-        totalGames: preview.totalGames,
-        backupFile,
-        startedAt: guessSeasonStartedAt(),
-        endedAt: new Date().toISOString()
+        // จากตรงนี้ถึงล้างในหน่วยความจำครบ ห้ามมี await คั่น
+        useSeasons(next);
+        const resetCount = statsManager.resetAllStatsForNewSeason();
+        await within(finishReset(), options.waitMs === undefined ? 10000 : options.waitMs);
+        return { archived: next.archived.find(season => season.number === next.current.number - 1), current: { ...next.current }, resetCount, backupFile };
     });
+}
 
-    const resetCount = await statsManager.resetAllStatsForNewSeason();
+/** รอจนแถวที่ล้างลงฐานข้อมูลครบ แล้วเอาป้าย resetPending ออก */
+async function finishReset() {
+    const statsManager = require('./statsManager');
+    const { resetPending } = getSeasonData();
+    while (!(await statsManager.saveStats(10000))) {
+        await new Promise(resolve => { setTimeout(resolve, 5000).unref(); });
+    }
+    const data = getSeasonData();
+    if (data.resetPending !== resetPending) return; // โหลดใหม่ หรือปิด season ถัดไปแล้ว
+    delete data.resetPending;
+    if (useDatabase) seasonSaves.mark(SEASON_DOC_KEY);
+    useSeasons(data);
+}
 
-    return { archived, current, resetCount, backupFile };
+/**
+ * เรียกหลังโหลด season กับสถิติครบ: รอบก่อนปิดเครื่องไปก่อนล้างสถิติครบ → ล้างต่อให้จบ
+ * คนที่เล่นใน season ใหม่ไปแล้วไม่ถูกแตะ
+ */
+function resumeSeasonReset() {
+    const { resetPending } = getSeasonData();
+    if (!resetPending) return;
+    const count = require('./statsManager').resetAllStatsForNewSeason(resetPending.endedAt);
+    console.log(`✅ SeasonManager ล้างสถิติของ season ก่อนต่อจากที่ค้าง (${count} คน)`);
+    void finishReset();
 }
 
 loadSeasons();
@@ -418,7 +472,7 @@ loadSeasons();
  * @param {Object} payload { number, name?, endedAt?, entries: [{playerName, wins, totalGames}] }
  * @param {Object} options { setCurrentNumber?: number } — เลื่อน season ปัจจุบันไปพร้อมกัน
  */
-function importArchivedSeason(payload, options = {}) {
+async function importArchivedSeason(payload, options = {}) {
     const number = Number(payload?.number);
     if (!Number.isFinite(number) || number < 1) {
         throw new Error('เลข season ไม่ถูกต้อง');
@@ -448,31 +502,48 @@ function importArchivedSeason(payload, options = {}) {
             .sort(compareWins))
     }, number);
 
-    const data = getSeasonData();
-    // ทับของเดิมถ้าเลขซ้ำ (ให้แก้ไขซ้ำได้จนกว่าจะพอใจ)
-    data.archived = [normalized, ...data.archived.filter(s => s.number !== number)]
-        .sort((a, b) => b.number - a.number);
-
-    const setCurrent = Number(options.setCurrentNumber);
-    if (Number.isFinite(setCurrent) && setCurrent > number) {
-        data.current = {
-            number: setCurrent,
-            name: `Season ${setCurrent}`,
-            startedAt: data.current.startedAt || normalized.endedAt
+    return changeSeasons(async () => {
+        const data = getSeasonData();
+        // ทับของเดิมถ้าเลขซ้ำ (ให้แก้ไขซ้ำได้จนกว่าจะพอใจ)
+        const next = {
+            ...data,
+            archived: [normalized, ...data.archived.filter(s => s.number !== number)]
+                .sort((a, b) => b.number - a.number)
         };
-    }
 
-    saveSeasons();
-    return { archived: normalized, current: { ...data.current } };
+        const setCurrent = Number(options.setCurrentNumber);
+        if (Number.isFinite(setCurrent) && setCurrent > number) {
+            next.current = {
+                number: setCurrent,
+                name: `Season ${setCurrent}`,
+                startedAt: data.current.startedAt || normalized.endedAt
+            };
+        }
+
+        await storeSeasons(next);
+        useSeasons(next);
+        return { archived: normalized, current: { ...next.current } };
+    });
 }
 
-/** บัญชีถูกลบ: แถวในตารางซีซันเก่ายังอยู่ (อันดับและตัวเลขเท่าเดิม) แต่ไม่มีชื่อและรหัส · คืนจำนวนแถวที่แก้ */
+/** ปิดเครื่อง: เขียนที่ค้างอยู่ให้หมด · true = ลงครบ */
+function persistNow(ms) {
+    return useDatabase ? seasonSaves.flush(ms) : Promise.resolve(true);
+}
+
+/**
+ * บัญชีถูกลบ: แถวในตารางซีซันเก่ายังอยู่ (อันดับและตัวเลขเท่าเดิม) แต่ไม่มีชื่อและรหัส · คืนจำนวนแถวที่แก้
+ * หายจากหน้าเว็บทันที · ยังไม่ลงฐานข้อมูล = throw (อยู่ในคิวต่อ)
+ */
 async function forgetEntries(isTheirs, name) {
     const found = getSeasonData().archived.flatMap(season => season.entries).filter(entry => isTheirs(entry.playerId, entry.playerName));
-    if (!found.length) return 0;
     found.forEach(entry => { entry.playerId = null; entry.playerName = name; });
-    saveSeasons();
-    await persistSeasons();
+    if (!useDatabase) {
+        if (found.length) writeSeasonsFile(getSeasonData());
+        return found.length;
+    }
+    if (found.length) seasonSaves.mark(SEASON_DOC_KEY);
+    if (!(await seasonSaves.flush(STORE_WAIT_MS))) throw new Error('season names not saved');
     return found.length;
 }
 
@@ -482,11 +553,11 @@ module.exports = {
     importArchivedSeason,
     SEASONS_FILE,
     loadSeasons,
-    saveSeasons,
     getCurrentSeason,
     listArchivedSeasons,
     getArchivedSeason,
-    archiveCurrentSeason,
     getSeasonResetPreview,
-    runSeasonReset
+    runSeasonReset,
+    resumeSeasonReset,
+    persistNow
 };

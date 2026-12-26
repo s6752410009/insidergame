@@ -10,6 +10,8 @@ const { avatarImageField } = require('../public/js/playerAvatar');
 const { normalizeGameMode, getGameEngine, getAvailableGameModes } = require('../games/engineRegistry');
 const gameSettingsManager = require('./gameSettingsManager');
 const { cleanName } = require('./displayText');
+const { readAll } = require('./readAll');
+const { createSaveQueue } = require('./saveQueue');
 const fs = require('fs');
 const path = require('path');
 
@@ -52,18 +54,28 @@ function getMappedRoom(roomId) {
     return room;
 }
 
-// ห้องที่ตั้งใจลบจริงๆ — ใช้สั่งลบใน Mongo แบบเจาะจง
-// ห้ามลบด้วย "อะไรที่ไม่อยู่ใน memory ฉัน" เพราะถ้าโหลดพลาดหรือมีหลาย instance
-// จะกวาดห้องของคนอื่นทิ้งหมด
-const pendingRoomDeletes = new Set();
+// Mongo: หนึ่งแถวต่อห้อง · ห้องที่ไม่อยู่ในหน่วยความจำแล้ว = ลบแถวนั้น
+// ลบเฉพาะห้องที่ตั้งใจลบ (เข้าคิวเอง) ห้ามลบด้วย "อะไรที่ไม่อยู่ใน memory ฉัน"
+// เพราะถ้าโหลดพลาดหรือมีหลาย instance จะกวาดห้องของคนอื่นทิ้งหมด
+const roomSaves = createSaveQueue({
+    name: 'rooms',
+    key: 'roomId',
+    model: () => RoomSnapshot,
+    row: roomId => {
+        const room = rooms.get(roomId);
+        if (!room) return null;
+        if (unstorableRooms.has(roomId)) throw new Error(unstorableRooms.get(roomId));
+        return { payload: serializeRoom(room) };
+    },
+    soon: 0,
+    about: describeRoom
+});
 
 function deleteMappedRoom(roomId) {
     const id = normalizeRoomId(roomId);
     if (!id) return false;
     const removed = rooms.delete(id);
-    if (removed) {
-        pendingRoomDeletes.add(id);
-    }
+    if (removed && useDatabase) roomSaves.mark(id);
     return removed;
 }
 
@@ -74,21 +86,24 @@ function schedulePersistRooms() {
         persistTimer = null;
         if (!persistQueued) return;
         persistQueued = false;
-        persistRooms().catch(error => {
-            console.error('[RoomManager] Failed to persist rooms:', error.message);
-        });
+        persistRooms();
     }, 250);
 }
 
-function flushPersistRooms(options = { force: true }) {
+/** ใส่ห้องที่เกมแก้ตรงๆ โดยไม่ได้สั่งเซฟเข้าคิว (ไม่รอเขียน) */
+function noteRoomChanges() {
+    if (useDatabase) markChangedRooms(false);
+}
+
+/** เขียนที่ค้างอยู่เดี๋ยวนี้ (force = ทุกห้อง) · true = ลงครบทุกห้องที่เก็บได้ */
+async function flushPersistRooms(options = { force: true }) {
     if (persistTimer) {
         clearTimeout(persistTimer);
         persistTimer = null;
     }
     persistQueued = false;
-    return persistRooms(options).catch(error => {
-        console.error('[RoomManager] Failed to persist rooms:', error.message);
-    });
+    persistRooms(options);
+    return useDatabase ? roomSaves.flush(options.ms) : true;
 }
 
 // stamp = เวลาที่ใส่แทนช่องว่าง (null = ใช้ทำลายนิ้วมือ ไม่ให้เวลาปัจจุบันทำให้ "เปลี่ยน" ทุกรอบ)
@@ -118,8 +133,28 @@ function serializeRoom(room, stamp = nowIso()) {
         kicked: room.kicked?.length ? room.kicked : undefined,
         // Insider: ประวัติรอบที่จบแล้ว (แผ่น 🕘) ต้องรอดรีสตาร์ต/deploy
         insiderRoundLog: Array.isArray(room.insiderRoundLog) ? room.insiderRoundLog : undefined,
-        insiderRoundCount: room.insiderRoundCount || undefined
+        insiderRoundCount: room.insiderRoundCount || undefined,
+        // หมาป่า: แชททีมกลางคืน แชทผี บทที่เพิ่งได้ (กันได้บทเดิมซ้ำ)
+        werewolfChatHistory: Array.isArray(room.werewolfChatHistory) ? room.werewolfChatHistory.slice(-80) : undefined,
+        werewolfGhostChatHistory: Array.isArray(room.werewolfGhostChatHistory) ? room.werewolfGhostChatHistory.slice(-80) : undefined,
+        lastWerewolfRolesByPlayerId: room.lastWerewolfRolesByPlayerId || undefined,
+        lastWerewolfPlanRoleIds: Array.isArray(room.lastWerewolfPlanRoleIds) ? room.lastWerewolfPlanRoleIds : undefined,
+        // วาดแล้วทาย: คำที่ห้องใช้ไปแล้ว · โค่นอำนาจ: ผู้ชนะเกมก่อนได้เริ่มก่อน
+        drawguessUsedWords: Array.isArray(room.drawguessUsedWords) ? room.drawguessUsedWords : undefined,
+        coupLastWinnerId: room.coupLastWinnerId || undefined
     };
+}
+
+/** รวมแชทหลายช่องของห้องตามลำดับที่ส่ง · messageId = msg-<เวลาที่เซิร์ฟเวอร์เปิด ฐาน 36>-<ลำดับ เริ่มนับใหม่ทุกครั้งที่เปิด> */
+function mergeChats(...lists) {
+    const sentAt = entry => {
+        const parts = /^msg-([0-9a-z]+)-(\d+)$/.exec(String((entry && entry.messageId) || ''));
+        return parts ? [parseInt(parts[1], 36), Number(parts[2])] : [0, 0];
+    };
+    return lists.flat()
+        .map(entry => ({ entry, at: sentAt(entry) }))
+        .sort((left, right) => left.at[0] - right.at[0] || left.at[1] - right.at[1])
+        .map(item => item.entry);
 }
 
 // Mongo: เขียนเฉพาะห้องที่เปลี่ยนจากรอบก่อน — เดิม bulkWrite ทุกห้อง (payload เต็ม) ทุกครั้งที่ห้องไหนขยับ
@@ -128,6 +163,38 @@ function serializeRoom(room, stamp = nowIso()) {
 const persistedFingerprints = new Map();
 const FULL_PERSIST_INTERVAL_MS = 60 * 1000;
 let lastFullPersistAt = 0;
+// เอกสารหนึ่งชิ้นของ MongoDB ใหญ่ได้ไม่เกิน 16 MB
+const ROOM_MAX_BYTES = 15 * 1024 * 1024;
+// ห้องที่เก็บไม่ได้ → เพราะอะไร (ห้องอื่นเก็บตามปกติ ของรอบก่อนของห้องนั้นยังอยู่ในฐานข้อมูล)
+const unstorableRooms = new Map();
+
+function describeRoom(roomId) {
+    const text = persistedFingerprints.get(roomId);
+    return `ห้อง ${roomId} (${text ? `${(Buffer.byteLength(text) / 1e6).toFixed(1)} MB` : 'แปลงเป็นข้อความไม่ได้'})`;
+}
+
+/** ห้องที่เปลี่ยนจากรอบก่อน (full = ทุกห้อง) เข้าคิวเขียน */
+function markChangedRooms(full) {
+    rooms.forEach((room, roomId) => {
+        let fingerprint;
+        try {
+            fingerprint = JSON.stringify(serializeRoom(room, null));
+        } catch (error) {
+            persistedFingerprints.delete(roomId);
+            unstorableRooms.set(roomId, error.message.split('\n')[0]);
+            roomSaves.mark(roomId);
+            return;
+        }
+        if (!full && persistedFingerprints.get(roomId) === fingerprint) return;
+        persistedFingerprints.set(roomId, fingerprint);
+        if (fingerprint.length * 3 > ROOM_MAX_BYTES && Buffer.byteLength(fingerprint) > ROOM_MAX_BYTES) unstorableRooms.set(roomId, 'ใหญ่เกินที่ฐานข้อมูลรับ');
+        else unstorableRooms.delete(roomId);
+        roomSaves.mark(roomId);
+    });
+    [persistedFingerprints, unstorableRooms].forEach(store => {
+        Array.from(store.keys()).forEach(roomId => { if (!rooms.has(roomId)) store.delete(roomId); });
+    });
+}
 
 function restoredBotSocketId(playerId) {
     return 'bot_socket_restored_' + String(playerId);
@@ -172,70 +239,36 @@ function hydrateRoom(raw) {
     return room;
 }
 
-function persistRoomsToFileSync(payload) {
+function persistRoomsToFileSync() {
+    const texts = [];
+    rooms.forEach((room, roomId) => {
+        try {
+            texts.push(JSON.stringify(serializeRoom(room), null, 2));
+            unstorableRooms.delete(roomId);
+        } catch (error) {
+            if (!unstorableRooms.has(roomId)) console.error(`[RoomManager] เก็บ${describeRoom(roomId)}ไม่ได้ ห้องอื่นเก็บตามปกติ: ${error.message.split('\n')[0]}`);
+            unstorableRooms.set(roomId, error.message);
+        }
+    });
     const directory = path.dirname(ROOMS_FILE);
     fs.mkdirSync(directory, { recursive: true });
     const temporaryFile = `${ROOMS_FILE}.${process.pid}.tmp`;
-    fs.writeFileSync(temporaryFile, JSON.stringify(payload, null, 2), 'utf8');
+    fs.writeFileSync(temporaryFile, `[${texts.join(',\n')}]`, 'utf8');
     fs.renameSync(temporaryFile, ROOMS_FILE);
 }
 
-async function persistRooms(options = {}) {
+function persistRooms(options = {}) {
     if (useDatabase && RoomSnapshot) {
-        const payload = [];
-        const fingerprints = new Map();
         const full = options.force === true || Date.now() - lastFullPersistAt > FULL_PERSIST_INTERVAL_MS;
         if (full) lastFullPersistAt = Date.now();
-        rooms.forEach(room => {
-            const fingerprint = JSON.stringify(serializeRoom(room, null));
-            if (!full && persistedFingerprints.get(room.roomId) === fingerprint) return;
-            fingerprints.set(room.roomId, fingerprint);
-            payload.push(serializeRoom(room));
-        });
-        Array.from(persistedFingerprints.keys()).forEach(roomId => {
-            if (!rooms.has(roomId)) persistedFingerprints.delete(roomId);
-        });
-        const ops = payload.map(room => ({
-            updateOne: {
-                filter: { roomId: room.roomId },
-                update: {
-                    $set: {
-                        roomId: room.roomId,
-                        payload: room,
-                        updatedAt: new Date()
-                    }
-                },
-                upsert: true
-            }
-        }));
-
-        if (ops.length > 0) {
-            await RoomSnapshot.bulkWrite(ops, { ordered: false });
-            fingerprints.forEach((fingerprint, roomId) => persistedFingerprints.set(roomId, fingerprint));
-        }
-
-        // ลบเฉพาะห้องที่เราสั่งลบเอง — เดิมใช้ $nin keepIds และ deleteMany({})
-        // ซึ่งจะกวาดห้องทั้งคอลเลกชันทิ้งถ้า loadPersistedRooms พังจน rooms ว่าง
-        // หรือกวาดห้องของอีก instance ทิ้งตอน rolling deploy
-        if (pendingRoomDeletes.size > 0) {
-            const idsToDelete = Array.from(pendingRoomDeletes);
-            pendingRoomDeletes.clear();
-            try {
-                await RoomSnapshot.deleteMany({ roomId: { $in: idsToDelete } });
-            } catch (error) {
-                // ลบไม่สำเร็จก็เอากลับเข้าคิว ไว้ลองใหม่รอบหน้า
-                idsToDelete.forEach(id => pendingRoomDeletes.add(id));
-                throw error;
-            }
-        }
-        return payload.length;
+        markChangedRooms(full);
+        return;
     }
-
-    pendingRoomDeletes.clear();
-
-    const payload = Array.from(rooms.values()).map(room => serializeRoom(room));
-    persistRoomsToFileSync(payload);
-    return payload.length;
+    try {
+        persistRoomsToFileSync();
+    } catch (error) {
+        console.error('[RoomManager] Failed to persist rooms:', error.message);
+    }
 }
 
 function loadRoomsFromFile() {
@@ -246,15 +279,14 @@ function loadRoomsFromFile() {
     return Array.isArray(raw) ? raw : Object.values(raw || {});
 }
 
-async function loadPersistedRooms() {
-    rooms.clear();
-    // คิวลบค้างจากรอบก่อนต้องล้าง ไม่งั้นห้องที่เพิ่งกู้คืนมาอาจโดนลบตาม
-    pendingRoomDeletes.clear();
+async function loadPersistedRooms(fromDatabase) {
     let stored = [];
 
-    if (useDatabase && RoomSnapshot) {
-        const docs = await RoomSnapshot.find({}).lean();
+    if (fromDatabase) {
+        // อ่านให้จบก่อนค่อยแทนห้องในหน่วยความจำ · อ่านไม่ครบ = error ให้ผู้เรียกลองใหม่
+        const docs = await readAll(RoomSnapshot);
         stored = docs.map(doc => doc.payload).filter(Boolean);
+        useDatabase = true;
         console.log(`📁 RoomManager restored ${stored.length} room(s) from MongoDB`);
     } else {
         try {
@@ -268,13 +300,23 @@ async function loadPersistedRooms() {
         }
     }
 
+    rooms.clear();
+    // คิวค้างจากรอบก่อนต้องล้าง ไม่งั้นห้องที่เพิ่งกู้คืนมาอาจโดนลบตาม
+    roomSaves.reset();
+    persistedFingerprints.clear();
+    unstorableRooms.clear();
+    lastFullPersistAt = 0;
     let persistAfterLoad = false;
     stored.forEach(entry => {
-        const room = hydrateRoom(entry);
-        if (room?.roomId) {
+        if (!entry || !entry.roomId) return;
+        try {
+            if (!entry.settings || !entry.gameState) throw new Error('ข้อมูลห้องไม่ครบ');
+            const room = hydrateRoom(entry);
             if (room._modeRepaired) persistAfterLoad = true;
             delete room._modeRepaired;
             rooms.set(room.roomId, room);
+        } catch (error) {
+            console.error(`[RoomManager] ห้อง ${entry.roomId} ที่เก็บไว้เสีย ข้ามห้องนี้ ห้องอื่นเปิดตามปกติ: ${error.message}`);
         }
     });
     if (persistAfterLoad) schedulePersistRooms();
@@ -282,20 +324,22 @@ async function loadPersistedRooms() {
 }
 
 async function initRoomManager() {
+    let fromDatabase = false;
     try {
         const { isDBConnected } = require('./database');
-        useDatabase = Boolean(RoomSnapshot && isDBConnected());
+        fromDatabase = Boolean(RoomSnapshot && isDBConnected());
     } catch (error) {
-        useDatabase = false;
+        fromDatabase = false;
     }
 
-    if (useDatabase) {
+    if (fromDatabase) {
         console.log('✅ RoomManager using MongoDB');
     } else {
+        useDatabase = false;
         console.log('📁 RoomManager using JSON file fallback');
     }
 
-    return loadPersistedRooms();
+    return loadPersistedRooms(fromDatabase);
 }
 
 const FINISHED_GAME_STATUSES = new Set([
@@ -1463,23 +1507,22 @@ function getRoom(roomId) {
  * ดึงรายการห้องทั้งหมด (สำหรับ Room List)
  */
 function getAllRooms() {
+    const list = [];
     let repaired = false;
-    Array.from(rooms.values()).forEach(room => {
-        if (closeBotOnlyRoom(room)) repaired = true;
-    });
-    const liveRooms = Array.from(rooms.values()).filter(room => getHumanPlayers(room).length > 0);
-    liveRooms.forEach(room => {
+    forEachRoom(room => {
+        if (closeBotOnlyRoom(room)) {
+            repaired = true;
+            return;
+        }
+        if (getHumanPlayers(room).length === 0) return;
         if (repairRoomGameMode(room)) repaired = true;
-    });
-    if (repaired) schedulePersistRooms();
 
-    return liveRooms.map(room => {
         const gameEngine = getGameEngine(room.settings.gameMode);
         const onlineCount = getOnlinePlayerCount(room);
         const gameStatus = getRoomGameStatusLabel(room);
         const isStuck = gameStatus === 'playing' && onlineCount === 0;
 
-        return {
+        list.push({
             roomId: room.roomId,
             name: room.name,
             playerCount: room.players.length,
@@ -1498,8 +1541,10 @@ function getAllRooms() {
                 dualTraitorMode: room.settings.dualTraitorMode || false,
                 tableMode: normalizeTableMode(room.settings.tableMode)
             }
-        };
-    });
+        });
+    }, '[ห้อง] แสดงในรายชื่อห้องไม่ได้');
+    if (repaired) schedulePersistRooms();
+    return list;
 }
 
 /**
@@ -1621,12 +1666,14 @@ function forgetPlayers(people, label) {
             room.kicked = room.kicked.filter(player => !namesOf.has(player.playerId));
             changed = true;
         }
-        const { settings, chatHistory, ...rest } = room;
+        const { settings, chatHistory, werewolfChatHistory, werewolfGhostChatHistory, ...rest } = room;
         walk(rest);
-        const lines = Array.isArray(chatHistory) ? chatHistory : [];
-        room.chatHistory = lines.filter(line => !namesOf.has(line?.playerId));
-        if (room.chatHistory.length < lines.length) changed = true;
-        room.chatHistory.filter(line => anyName.has(line?.replyTo?.name)).forEach(line => { line.replyTo = { ...line.replyTo, name: label, content: '(ลบข้อความแล้ว)' }; });
+        ['chatHistory', 'werewolfChatHistory', 'werewolfGhostChatHistory'].filter(channel => Array.isArray(room[channel])).forEach(channel => {
+            const lines = room[channel];
+            room[channel] = lines.filter(line => !namesOf.has(line?.playerId));
+            if (room[channel].length < lines.length) changed = true;
+            room[channel].filter(line => anyName.has(line?.replyTo?.name)).forEach(line => { line.replyTo = { ...line.replyTo, name: label, content: '(ลบข้อความแล้ว)' }; });
+        });
     });
     if (changed) schedulePersistRooms();
 }
@@ -1648,7 +1695,7 @@ function purgeDisconnectedPlayers(defaultMaxOfflineMs = 10 * 60 * 1000) {
     const now = Date.now();
     const removedPlayers = [];
 
-    for (const [roomId, room] of rooms.entries()) {
+    forEachRoom((room, roomId) => {
         const maxOfflineMs = getOfflineGraceMs(room) || defaultMaxOfflineMs;
         const stalePlayers = room.players.filter(player => {
             if (String(player.playerId || '').startsWith('bot_')) return false;
@@ -1671,7 +1718,7 @@ function purgeDisconnectedPlayers(defaultMaxOfflineMs = 10 * 60 * 1000) {
                 reason: 'offline-timeout'
             });
         });
-    }
+    }, '[ห้อง] เอาคนที่หลุดนานออกไม่ได้');
 
     return removedPlayers;
 }
@@ -1680,7 +1727,7 @@ function reconcileSocketState(activeSocketIds, defaultStaleSocketMs = 10 * 60 * 
     const now = Date.now();
     const affectedPlayers = [];
 
-    for (const [roomId, room] of rooms.entries()) {
+    forEachRoom((room, roomId) => {
         const staleSocketMs = getOfflineGraceMs(room) || defaultStaleSocketMs;
         const snapshot = [...room.players];
 
@@ -1716,7 +1763,7 @@ function reconcileSocketState(activeSocketIds, defaultStaleSocketMs = 10 * 60 * 
                 });
             }
         });
-    }
+    }, '[ห้อง] เช็กคนออนไลน์ไม่ได้');
 
     return affectedPlayers;
 }
@@ -1725,25 +1772,25 @@ function collectAbandonCandidates() {
     const now = Date.now();
     const candidates = [];
 
-    for (const [roomId, room] of rooms.entries()) {
+    forEachRoom((room, roomId) => {
         syncZeroOnlineTracker(room);
 
         // ห้องว่างเปล่า หรือเหลือแต่บอท — เข้าเกณฑ์ลบ
         if (room.players.length === 0 || getHumanPlayers(room).length === 0) {
             if (getHumanPlayers(room).length === 0 && room.players.length > 0) {
                 candidates.push({ roomId, roomName: room.name, gameMode: room.settings?.gameMode });
-                continue;
+                return;
             }
             const emptySinceMs = new Date(room.zeroOnlineSince || room.createdAt || 0).getTime();
             const graceMs = getEmptyRoomGraceMs(room);
             if (Number.isFinite(emptySinceMs) && (now - emptySinceMs) >= graceMs) {
                 candidates.push({ roomId, roomName: room.name, gameMode: room.settings?.gameMode });
             }
-            continue;
+            return;
         }
 
         if (getOnlineHumanCount(room) > 0 || !room.zeroOnlineSince) {
-            continue;
+            return;
         }
 
         const graceMs = (isRoomGameInProgress(room) || isRoomGameFinished(room))
@@ -1751,11 +1798,11 @@ function collectAbandonCandidates() {
             : getEmptyRoomGraceMs(room);
 
         if ((now - new Date(room.zeroOnlineSince).getTime()) < graceMs) {
-            continue;
+            return;
         }
 
         candidates.push({ roomId, roomName: room.name, gameMode: room.settings.gameMode });
-    }
+    }, '[ห้อง] เช็กห้องร้างไม่ได้');
 
     return candidates;
 }
@@ -1837,8 +1884,21 @@ function endTableSession(roomId, adminPlayerId) {
     };
 }
 
-function forEachRoom(callback) {
-    rooms.forEach((room, roomId) => callback(room, roomId));
+// app.js ตั้งตัวรับไว้ให้ขึ้นแท็บ Logs
+let roomFailed = (room, label, error) => console.error(`${label}:`, room.roomId, error.message);
+function onRoomError(handler) {
+    roomFailed = handler;
+}
+
+/** ไล่ทุกห้อง · ห้องที่พังไม่หยุดห้องอื่น */
+function forEachRoom(callback, label = '[ห้อง] งานประจำไม่สำเร็จ') {
+    Array.from(rooms.entries()).forEach(([roomId, room]) => {
+        try {
+            callback(room, roomId);
+        } catch (error) {
+            roomFailed(room, label, error);
+        }
+    });
 }
 
 // ========== ADMIN FUNCTIONS ==========
@@ -1947,8 +2007,7 @@ function clearEmptyRooms() {
 function clearAllRooms() {
     const count = rooms.size;
     // ต้องเข้าคิวลบทีละห้อง ไม่งั้นห้องจะหายจาก memory แต่ค้างอยู่ใน Mongo
-    Array.from(rooms.keys()).forEach(roomId => pendingRoomDeletes.add(roomId));
-    rooms.clear();
+    Array.from(rooms.keys()).forEach(deleteMappedRoom);
     schedulePersistRooms();
     return count;
 }
@@ -1999,6 +2058,7 @@ function getActiveRooms() {
 module.exports = {
     initRoomManager,
     schedulePersistRooms,
+    noteRoomChanges,
     flushPersistRooms,
     createRoom,
     changeRoomGame,
@@ -2039,6 +2099,8 @@ module.exports = {
     endTableSession,
     removeOfflinePlayers,
     forEachRoom,
+    onRoomError,
+    mergeChats,
     gameMasterRole,
     traitorRole,
     defaultRole,

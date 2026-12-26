@@ -8,17 +8,30 @@
  * ทำงานอย่างเดียวกับปุ่ม "ปิด Season / รีแรงค์" ในหน้า admin
  * (ทั้งคู่เรียก seasonManager.runSeasonReset)
  *
- * หมายเหตุ: ต้องรันบนเครื่องที่เก็บข้อมูลจริง — ประวัติ season เขียนลง
- * data/seasons.json ของเครื่องที่รัน ไม่ได้อยู่ใน MongoDB
+ * มี MONGO_URL = ทำกับฐานข้อมูลนั้น · ไม่มี = ทำกับไฟล์ใน data/ ของเครื่องที่รัน
+ * ใช้ตอนปิดเซิร์ฟเวอร์อยู่เท่านั้น: เซิร์ฟเวอร์ที่เปิดอยู่ถือสถิติไว้ในหน่วยความจำ จะเขียนของเก่าทับกลับ
+ * (กับฐานข้อมูล สคริปต์นี้เช็กให้: เซิร์ฟเวอร์เปิดอยู่ = ไม่ทำ · ระหว่างทำ เซิร์ฟเวอร์ที่เพิ่งเปิดจะรอ)
  */
 
+const { connectDB } = require('../managers/database');
+const { within } = require('../managers/saveQueue');
+const serverLease = require('../managers/serverLease');
 const statsManager = require('../managers/statsManager');
 const seasonManager = require('../managers/seasonManager');
 
 const confirmed = process.argv.includes('--confirm');
 
 async function main() {
+    if (process.env.MONGO_URL) {
+        serverLease.begin({ build: 'reset-season' }); // dry run = เขียนฐานข้อมูลไม่ได้เลย
+        if (!(await connectDB())) throw new Error('ต่อฐานข้อมูลไม่ได้');
+        if (confirmed && !(await within(serverLease.waitForTurn(), 15000))) {
+            throw new Error('เซิร์ฟเวอร์เปิดอยู่ — กดปิด season ในหน้าแอดมินแทน หรือปิดเซิร์ฟเวอร์ก่อน');
+        }
+    }
     await statsManager.initStatsManager();
+    await seasonManager.initSeasonManager();
+    if (confirmed) seasonManager.resumeSeasonReset();
 
     const preview = seasonManager.getSeasonResetPreview();
     const entries = statsManager.getLeaderboard();
@@ -49,8 +62,10 @@ async function main() {
 
     const result = await seasonManager.runSeasonReset({
         // --force = ยอมรีเซ็ตแม้เขียนไฟล์สำรองไม่ได้
-        allowWithoutBackup: process.argv.includes('--force')
+        allowWithoutBackup: process.argv.includes('--force'),
+        waitMs: Infinity
     });
+    await seasonManager.persistNow();
 
     if (result.backupFile) {
         console.log(`\n💾 สำรองสถิติดิบไว้ที่ ${result.backupFile}`);
@@ -64,8 +79,11 @@ async function main() {
 }
 
 main()
-    .then(() => process.exit(0))
-    .catch(error => {
+    .then(() => 0, error => {
         console.error('❌ reset-season ล้มเหลว:', error.message);
-        process.exit(1);
+        return 1;
+    })
+    .then(async code => {
+        await serverLease.release();
+        process.exit(code);
     });

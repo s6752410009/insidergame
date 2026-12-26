@@ -1,0 +1,208 @@
+/**
+ * เซิร์ฟเวอร์หลักมีได้ตัวเดียว แม้ตอนไฟดับ ฐานข้อมูลหาย หรือเครื่องค้าง (สองโปรเซสจริง + MongoDB จริง)
+ * ตัวที่เสียหน้าที่ไปแล้วต้องไม่เขียนทับของตัวใหม่
+ *
+ * รัน: DATA_TEST_MONGO_URL=mongodb://127.0.0.1:<port> node scripts/smoke-data-lease.js [ชื่อเคส]
+ */
+'use strict';
+
+const kit = require('./dataSafetyKit');
+const { delay, until, pid } = kit;
+const url = kit.testMongoUrl('smoke-data-lease');
+const check = kit.createChecks('data lease');
+const SMALL = { players: 12, stats: 12, bans: 0, rooms: 2, wallets: 12, solo: 5, gold: 12, memory: 0 };
+const FAST = { SAVE_LIMIT_MS: '2000' }; // หน้าที่หมดอายุใน 4 วินาที (ค่าจริง 12)
+
+const PAY = (use, id, amount) => { use('managers/walletManager').credit(id, amount, 'test'); };
+const CHIPS = (use, id) => use('managers/walletManager').publicWallet(id).balance;
+
+const cases = {
+    // ทุก model ทุกวิธีเขียน: ไม่ได้ถือหน้าที่ = เขียนไม่ได้
+    async guard({ database }) {
+        const lease = require('../managers/serverLease');
+        const models = require('../managers/models');
+        const mongoose = require('mongoose');
+        lease.begin({ build: 'test' });
+        await mongoose.connect(`mongodb://127.0.0.1:${url.port}/${database.name}?directConnection=true`);
+        const writes = {
+            updateOne: Model => Model.updateOne({}, { $set: { x: 1 } }, { strict: false }),
+            updateMany: Model => Model.updateMany({}, { $set: { x: 1 } }, { strict: false }),
+            replaceOne: Model => Model.replaceOne({}, {}),
+            findOneAndUpdate: Model => Model.findOneAndUpdate({}, { $set: { x: 1 } }, { strict: false }),
+            findOneAndDelete: Model => Model.findOneAndDelete({}),
+            deleteOne: Model => Model.deleteOne({}),
+            deleteMany: Model => Model.deleteMany({}),
+            insertMany: Model => Model.insertMany([{}]),
+            bulkWrite: Model => Model.bulkWrite([{ deleteMany: { filter: {} } }], { ordered: false }),
+            save: Model => new Model({}).save({ validateBeforeSave: false })
+        };
+        const tryAll = async () => {
+            const through = [];
+            let refused = 0;
+            for (const [name, Model] of Object.entries(models).filter(([, value]) => value && value.modelName)) {
+                for (const [how, write] of Object.entries(writes)) {
+                    const error = await Promise.resolve().then(() => write(Model)).then(() => null, reason => reason);
+                    if (error && /ไม่ใช่เซิร์ฟเวอร์หลัก/.test(error.message)) refused += 1;
+                    else through.push(`${name}.${how}`);
+                }
+            }
+            return { refused, through };
+        };
+        const before = await tryAll();
+        check.ok(before.refused >= 140, `ลองครบทุก model (${before.refused} แบบ)`);
+        check.equal(before.through, [], 'ยังไม่ได้รับหน้าที่ เขียนไม่ได้สักทาง');
+        check.equal(await lease.take(), true, 'รับหน้าที่ได้เมื่อไม่มีใครถือ');
+        await models.Wallet.updateOne({ playerId: pid(1) }, { $set: { balance: 1 } });
+        check.equal((await database.rows('wallets').findOne({ playerId: pid(1) })).balance, 1, 'ได้หน้าที่แล้วเขียนได้');
+        check.equal(await lease.release(), true, 'ส่งต่อหน้าที่');
+        check.equal((await tryAll()).through, [], 'ส่งต่อแล้วเขียนไม่ได้อีก');
+        check.equal(await database.rows('wallets').countDocuments(), 12, 'ข้อมูลอยู่ครบ');
+        await mongoose.disconnect();
+    },
+
+    // ตัวเก่าตายกะทันหัน: ตัวที่รออยู่รับช่วงเอง แต่ไม่ใช่ทันที (ต้องแน่ใจว่าตายจริง)
+    async killed({ start }) {
+        const { server: old } = await start('old', FAST);
+        await old.ready();
+        const { server: next } = await start('next', FAST);
+        await next.standby();
+        await delay(2200);
+        await old.run(PAY, pid(1), 50);
+        await delay(700);
+        const at = Date.now();
+        await old.stop('SIGKILL');
+        await delay(1500);
+        check.equal(await next.phase(), 'standby', 'ยังไม่รีบรับช่วง');
+        await next.ready(9000);
+        check.ok(Date.now() - at < 9000, `รับช่วงเองใน ${Date.now() - at} ms`);
+        check.equal(await next.run(CHIPS, pid(1)), 2051, 'มีของที่ตัวเก่าเซฟไว้ครบ');
+        check.ok(/เงียบไปโดยไม่ได้ส่งต่อ/.test(next.logs()), 'บันทึกบอกว่าตัวเก่าหายไป');
+    },
+
+    // container เดิมล้มแล้วเปิดใหม่: ไม่ต้องรอเต็มเวลา · แต่ถ้าตัวแรกยังอยู่ (ชื่อเครื่องซ้ำกัน) ห้ามแย่ง
+    async sameHost({ start }) {
+        const { server: first } = await start('box');
+        await first.ready();
+        const { server: twin } = await start('box');
+        await twin.standby();
+        await delay(5500);
+        check.equal([await twin.phase(), await first.phase()], ['standby', 'active'], 'ชื่อเครื่องซ้ำกันก็ไม่แย่งหน้าที่ตัวที่ยังทำงานอยู่');
+        await twin.stop();
+        await first.run(PAY, pid(1), 50);
+        await delay(700);
+        await first.stop('SIGKILL');
+        const at = Date.now();
+        const { server: again } = await start('box');
+        await again.ready(11000);
+        check.ok(Date.now() - at < 9000, `เปิดใหม่ใน container เดิมไม่ต้องรอ 12 วินาที (${Date.now() - at} ms)`);
+        check.equal(await again.run(CHIPS, pid(1)), 2051, 'ของที่เซฟไว้อยู่ครบ');
+    },
+
+    // ฐานข้อมูลหายไประหว่างรอ: ไม่ใช่ "ไม่มีใครถือหน้าที่" · กลับมาแล้วตัวเก่าได้ต่อหน้าที่ก่อน ของที่ค้างอยู่ลงครบ
+    async databaseGone({ start }) {
+        const env = { SAVE_LIMIT_MS: '3000' }; // หน้าที่หมดอายุใน 6 วินาที
+        const { server: old, proxy: oldLine } = await start('old', env);
+        await old.ready();
+        const { server: next, proxy: nextLine } = await start('next', env);
+        await next.standby();
+        await delay(3200);
+        await Promise.all([oldLine.down(), nextLine.down()]);
+        await old.run(PAY, pid(1), 50);
+        await delay(7500); // นานกว่าอายุหน้าที่
+        check.equal([await next.phase(), await next.ping(), await old.phase()], ['standby', 200, 'active'], 'ฐานข้อมูลดับ: ตัวใหม่ยังรอ ตัวเก่ายังเปิดอยู่');
+        check.equal((await old.get(`/rooms?playerId=${pid(3)}`)).status, 200, 'ตัวเก่ายังให้เล่นได้');
+        // ตัวใหม่ต่อฐานข้อมูลติดก่อน เห็นหน้าที่หมดอายุไปแล้ว แต่ต้องให้โอกาสตัวเก่าต่ออายุก่อน
+        await nextLine.up();
+        await delay(1500);
+        await oldLine.up();
+        await until(async () => (await rowsOf(old, 'wallets').findOne({ playerId: pid(1) })).balance === 2051, 14000, 'ชิปที่ได้ตอนฐานข้อมูลดับถูกบันทึกเมื่อกลับมา');
+        await delay(2500);
+        check.equal([await next.phase(), await old.phase()], ['standby', 'active'], 'ตัวเก่ายังเป็นตัวหลัก');
+        const [stopped] = await Promise.all([old.stop(), next.ready(9000)]);
+        check.equal([stopped.code, await next.run(CHIPS, pid(1))], [0, 2051], 'แล้วส่งต่อได้ตามปกติ');
+    },
+
+    // เครื่องของตัวเก่าค้างไปนาน แล้วกลับมา: ต้องไม่เขียนของเก่าทับ และปิดตัวเอง
+    async asleep({ start }) {
+        const { server: old, proxy } = await start('old', FAST);
+        await old.ready();
+        const { server: next } = await start('next', FAST);
+        await next.standby();
+        await delay(2200);
+        await old.run(PAY, pid(1), 50); // ยังไม่ถึงรอบเขียนตอนที่ค้าง
+        old.child.kill('SIGSTOP');
+        await next.ready(9000);
+        await next.run(PAY, pid(1), 500);
+        await until(async () => (await rowsOf(next, 'wallets').findOne({ playerId: pid(1) })).balance >= 2500, 4000, 'ตัวใหม่บันทึกแล้ว');
+        const written = proxy.seen('update', 'wallets');
+        old.child.kill('SIGCONT');
+        const gone = await Promise.race([old.exited, delay(5000).then(() => 'ไม่ยอมปิด')]);
+        check.equal(gone, { code: 1, signal: null }, 'ตัวเก่ารู้ตัวแล้วปิดเอง');
+        check.ok(/เซิร์ฟเวอร์อื่นรับช่วงไปแล้ว/.test(old.logs()), 'บันทึกบอกเหตุผล');
+        check.equal(proxy.seen('update', 'wallets'), written, 'ตัวเก่าไม่ส่งคำสั่งเขียนอีกเลย');
+        await delay(500);
+        const { balance } = await rowsOf(next, 'wallets').findOne({ playerId: pid(1) });
+        check.ok(balance === 2501 || balance === 2551, `ของตัวใหม่ไม่ถูกทับ (${balance})`);
+        const { server: back } = await start('old', FAST);
+        check.equal(await back.standby(), 'standby', 'เปิดใหม่แล้วเป็นตัวสำรอง');
+    },
+
+    // เฉพาะตัวเก่าที่ต่อฐานข้อมูลไม่ได้: ตัวใหม่รับช่วง ตัวเก่ากลับมาแล้วไม่เขียนของที่ค้างทับ
+    async cutOff({ start }) {
+        const { server: old, proxy } = await start('old', FAST);
+        await old.ready();
+        const { server: next } = await start('next', FAST);
+        await next.standby();
+        await delay(2200);
+        await proxy.down();
+        await old.run(PAY, pid(1), 50);
+        await next.ready(9000);
+        await next.run(PAY, pid(1), 500);
+        await until(async () => (await rowsOf(next, 'wallets').findOne({ playerId: pid(1) })).balance === 2501, 4000, 'ตัวใหม่บันทึกแล้ว');
+        await proxy.up();
+        const gone = await Promise.race([old.exited, delay(8000).then(() => 'ไม่ยอมปิด')]);
+        check.equal(gone, { code: 1, signal: null }, 'ตัวเก่ารู้ตัวแล้วปิดเอง');
+        check.equal((await rowsOf(next, 'wallets').findOne({ playerId: pid(1) })).balance, 2501, 'ของตัวใหม่ไม่ถูกทับ');
+        check.equal(await next.phase(), 'active', 'ตัวใหม่ทำงานต่อ');
+    }
+};
+
+const databases = new Map();
+const rowsOf = (server, collection) => databases.get(server).rows(collection);
+
+async function runCases(names) {
+    for (const name of names) {
+        const database = await kit.openDatabase(url, 'lease');
+        const proxies = [];
+        const servers = [];
+        const start = async (host, env) => {
+            const proxy = kit.createMongoProxy(url);
+            proxies.push(proxy);
+            await proxy.up();
+            const server = await kit.startServer({ mongoUrl: proxy.url(database.name), host, env });
+            servers.push(server);
+            databases.set(server, database);
+            return { server, proxy };
+        };
+        try {
+            await kit.seed(database, SMALL);
+            await cases[name]({ start, database });
+        } finally {
+            await Promise.all(servers.map(server => server.stop('SIGKILL')));
+            await Promise.all(proxies.map(proxy => proxy.down()));
+            await database.drop();
+        }
+    }
+}
+
+(async () => {
+    // เกือบทั้งหมดคือการรอ จึงเดินคู่กันสองแถว
+    if (process.argv[2]) await runCases([process.argv[2]]);
+    else await Promise.all([runCases(['guard', 'killed', 'asleep', 'cutOff']), runCases(['databaseGone', 'sameHost'])]);
+    check.done();
+    process.exit(0);
+})().catch(async error => {
+    console.error(error.message);
+    await kit.stopAll();
+    process.exit(1);
+});

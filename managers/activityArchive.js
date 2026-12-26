@@ -14,6 +14,7 @@ const {
     gameKey,
     debugEntry,
 } = require('./activityDaily');
+const { reportSave, RETRY_LATER_MS } = require('./saveQueue');
 const fields = [
     'event',
     'kind',
@@ -320,13 +321,15 @@ function createActivityArchive(options = {}) {
             dailyFlags.set(key, false);
         }
         pending.set(key, entry);
-        if (ready && !timer) {
-            timer = setTimeout(() => {
-                timer = null;
-                flush().catch(() => {});
-            }, 500);
-            timer.unref?.();
-        }
+        if (ready) flushSoon(500);
+    }
+    function flushSoon(ms) {
+        if (timer) return;
+        timer = setTimeout(() => {
+            timer = null;
+            flush().catch(() => {});
+        }, ms);
+        timer.unref?.();
     }
     async function flush() {
         if (flushing) {
@@ -371,12 +374,17 @@ function createActivityArchive(options = {}) {
         try {
             await flushing;
             unavailable = null;
+            if (usingDatabase) reportSave('activity', null);
             unsummed = true;
             scheduleDaily();
         } catch (error) {
             for (const [key, entry] of batch)
                 if (!pending.has(key)) pending.set(key, entry);
             unavailable = 'Activity archive write unavailable';
+            if (usingDatabase) {
+                reportSave('activity', error);
+                flushSoon(RETRY_LATER_MS); // ไม่ต้องรอให้มีเหตุการณ์ใหม่
+            }
             throw error;
         } finally {
             flushing = null;

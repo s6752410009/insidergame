@@ -3477,6 +3477,7 @@ $(function() {
             }).then((result) => {
                 if (!result.isConfirmed) return;
 
+                Swal.fire({ title: 'กำลังเก็บอันดับ…', text: 'รอสักครู่ อย่าเพิ่งปิดหน้านี้', showConfirmButton: false, allowOutsideClick: false, didOpen: () => Swal.showLoading(), background: '#1e1e1e', color: '#fff' });
                 socket.emit('admin_resetSeason', { confirmName: result.value }, function(res) {
                     if (res && res.success) {
                         Swal.fire({
@@ -3491,7 +3492,7 @@ $(function() {
                         });
                         loadData();
                     } else {
-                        Swal.fire({ icon: 'error', title: 'เกิดข้อผิดพลาด', text: (res && res.error) || 'รีแรงค์ไม่สำเร็จ', background: '#1e1e1e', color: '#fff' });
+                        Swal.fire({ icon: 'error', title: 'ยังไม่ได้ปิด season', text: (res && res.error) || 'รีแรงค์ไม่สำเร็จ', background: '#1e1e1e', color: '#fff' });
                     }
                 });
             });

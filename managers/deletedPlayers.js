@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { dataFile } = require('./dataPaths');
+const { WRITE_LIMIT_MS } = require('./saveQueue');
 
 const DELETED_NAME = 'ผู้เล่นที่ลบบัญชี';
 const FILE = dataFile('deletedPlayers.json');
@@ -37,7 +38,7 @@ function saveFile() {
 
 async function save(hashes) {
     if (!useDatabase) return saveFile();
-    await Model.bulkWrite(hashes.map(hash => ({ updateOne: { filter: { _id: hash }, update: { $set: rows.get(hash) }, upsert: true } })), { ordered: false });
+    await Model.bulkWrite(hashes.map(hash => ({ updateOne: { filter: { _id: hash }, update: { $set: rows.get(hash) }, upsert: true } })), { ordered: false, timeoutMS: WRITE_LIMIT_MS });
 }
 
 async function init() {

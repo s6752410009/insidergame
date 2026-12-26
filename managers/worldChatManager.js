@@ -16,6 +16,7 @@ const path = require('path');
 const crypto = require('crypto');
 const chatFilter = require('./worldChatFilter');
 const { aliasOf } = require('./deletedPlayers');
+const { reportSave, RETRY_LATER_MS, WRITE_LIMIT_MS } = require('./saveQueue');
 
 const MESSAGE_LIMIT = 200;
 const DEFAULT_REPORT_THRESHOLD = 3;
@@ -172,14 +173,16 @@ function createWorldChatStore(options = {}) {
     }
 
     async function persist() {
-        if (!dirty) return;
+        // ยังอ่านของเดิมจากฐานข้อมูลไม่ได้ = ห้ามเขียน ไม่งั้นข้อความ/รายการคำเดิมถูกทับด้วยของว่าง
+        if (!dirty || (useDatabase && !ready)) return;
         dirty = false;
         if (useDatabase && model) {
             await model.findOneAndUpdate(
                 { key: 'main' },
                 { $set: { payload: snapshot(), updatedAt: new Date() } },
-                { upsert: true }
+                { upsert: true, timeoutMS: WRITE_LIMIT_MS }
             );
+            reportSave('world-chat', null);
             return;
         }
         writeFileSync();
@@ -193,18 +196,20 @@ function createWorldChatStore(options = {}) {
         const run = (saving || Promise.resolve()).catch(() => {}).then(() => persist()).catch(error => {
             dirty = true;
             console.error('[worldChat] save failed:', error.message);
+            reportSave('world-chat', error);
+            if (useDatabase) markDirty(RETRY_LATER_MS); // ไม่ต้องรอให้มีคนพิมพ์อีก
         });
         saving = run;
         return run;
     }
 
-    function markDirty() {
+    function markDirty(ms = debounceMs) {
         dirty = true;
         if (saveTimer) return;
         saveTimer = setTimeout(() => {
             saveTimer = null;
             persistNow();
-        }, debounceMs);
+        }, ms);
         if (typeof saveTimer.unref === 'function') saveTimer.unref();
     }
 
@@ -227,7 +232,11 @@ function createWorldChatStore(options = {}) {
         useDatabase = Boolean(wantDb && model);
         if (useDatabase) {
             const doc = await model.findOne({ key: 'main' }).lean();
+            // แอดมินสั่งห้ามพิมพ์ไประหว่างที่ยังโหลดไม่ขึ้น → คงไว้
+            const early = ready ? [] : Array.from(mutes);
             load(doc && doc.payload);
+            early.forEach(([playerId, entry]) => mutes.set(playerId, entry));
+            if (early.length) markDirty();
         } else if (file && fs.existsSync(file)) {
             try {
                 load(JSON.parse(fs.readFileSync(file, 'utf8')));

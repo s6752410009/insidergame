@@ -9,6 +9,7 @@ const path = require('path');
 const { dataFile } = require('./dataPaths');
 const contentMemory = require('./contentMemory');
 const { aliasOf } = require('./deletedPlayers');
+const { reportSave, RETRY_LATER_MS, WRITE_LIMIT_MS } = require('./saveQueue');
 const { validateCase, loadSeedCases } = require('../games/mystery/caseSchema');
 
 const MODE = 'mystery';
@@ -93,10 +94,13 @@ async function persistDbNow() {
     });
     if (!ops.length) return;
     try {
-        await Model.bulkWrite(ops, { ordered: false });
+        await Model.bulkWrite(ops, { ordered: false, timeoutMS: WRITE_LIMIT_MS });
+        reportSave('mystery', null);
     } catch (error) {
         ids.forEach(id => dirty.add(id));
         console.error('[mystery] db save failed:', error.message);
+        reportSave('mystery', error);
+        scheduleSave(RETRY_LATER_MS);
     }
 }
 
@@ -113,11 +117,15 @@ function persistNow() {
 
 function markDirty(caseId) {
     dirty.add(caseId);
+    scheduleSave(300);
+}
+
+function scheduleSave(ms) {
     if (saveTimer) return;
     saveTimer = setTimeout(() => {
         saveTimer = null;
         persistNow();
-    }, 300);
+    }, ms);
     if (saveTimer.unref) saveTimer.unref();
 }
 
@@ -139,6 +147,8 @@ function ensureSeeds() {
 }
 
 async function init() {
+    // รอบก่อนอ่านคลังไม่ขึ้น: คดีใหม่ที่ค้างอยู่ต้องลงฐานข้อมูลก่อน ไม่งั้นหายตอนโหลดใหม่
+    if (dbLoadFailed && dirty.size) await persistNow();
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
     records.clear();
     dirty.clear();
@@ -245,14 +255,14 @@ function list({ status } = {}) {
 /** บัญชีถูกลบ: รายงานยังนับเป็นหนึ่งคน แต่ไม่เก็บรหัสเดิม · คืนจำนวนคดีที่แก้ */
 async function forgetReporters(playerIds) {
     const gone = new Set(playerIds), changed = Array.from(records.values()).filter(record => record.reporters.some(id => gone.has(id)));
-    if (!changed.length) return 0;
+    if (!changed.length && !dirty.size) return 0;
     changed.forEach(record => {
         record.reporters = record.reporters.map(id => (gone.has(id) ? aliasOf(id) : id));
         dirty.add(record.caseId);
     });
     await persistNow();
-    if (useDatabase && changed.some(record => dirty.has(record.caseId))) throw new Error('mystery cases not saved');
+    if (useDatabase && dirty.size) throw new Error('mystery cases not saved');
     return changed.length;
 }
 
-module.exports = { init, addCase, drawCase, report, freshAiCount, list, onDrawn, forgetReporters, persistNow };
+module.exports = { init, isLoaded: () => !dbLoadFailed, addCase, drawCase, report, freshAiCount, list, onDrawn, forgetReporters, persistNow };

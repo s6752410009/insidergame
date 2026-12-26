@@ -26,9 +26,10 @@ const contentMemory = require('./contentMemory');
 const seasonManager = require('./seasonManager');
 const adminMessageManager = require('./adminMessageManager');
 const mysteryCaseManager = require('./mysteryCaseManager');
+const { WRITE_LIMIT_MS } = require('./saveQueue');
 
 const { DELETED_NAME } = deletedPlayers;
-const SOON_MS = 2500; // ให้ห้องที่เพิ่งเสียคนไปกับคำตอบแอดมินไปก่อน
+const SOON_MS = WRITE_LIMIT_MS + 1000; // การเขียนที่ค้างอยู่ตอนกดลบจบหมดแล้ว แถวที่มันพากลับมางานเบื้องหลังจึงเห็น
 const ANSWER_MS = 5000; // ฐานข้อมูลช้า: ตอบแอดมินเท่าที่รู้ ที่เหลืองานเบื้องหลังทำต่อ
 const RETRY_MS = 60000;
 const RETRY_MAX_MS = 30 * 60000;
@@ -142,6 +143,8 @@ module.exports = function createPlayerErasure({ worldChat, serverLogs, activity,
         const parts = [['บัญชี', accounts], ...forgetOwn(ids, anonymiserFor(people))], counts = [];
         const known = parts.map(([, count], index) => Promise.resolve(count).then(value => { counts[index] = value; }, error => console.error('[erase] left for the background job:', error.message)));
         await Promise.race([Promise.all(known), new Promise(resolve => setTimeout(resolve, ANSWER_MS))]);
+        clearTimeout(timer); // นับใหม่จากคนล่าสุด
+        timer = null;
         schedule(SOON_MS);
         return { deletedCount: ids.length, removed: parts.map(([label], index) => (label && counts[index] > 0 ? `${label} ${counts[index].toLocaleString('th-TH')}` : null)).filter(Boolean) };
     }

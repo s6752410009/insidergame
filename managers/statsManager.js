@@ -21,6 +21,8 @@ try {
 const { STATS_FILE } = require('./dataPaths');
 const { isDeleted } = require('./deletedPlayers');
 const { compareWins, withRanks } = require('./ranking');
+const { readAll, NOT_NEEDED } = require('./readAll');
+const { createSaveQueue } = require('./saveQueue');
 // ประวัติต่อคน (โปรไฟล์โหลดทีละหน้า /api/player/:id/history) — เดิม 20 ดูย้อนได้ไม่พอ
 const MAX_GAME_HISTORY = 100;
 
@@ -271,20 +273,21 @@ if (!fs.existsSync(dataDir)) {
 
 // ============ Initialize ============
 async function initStatsManager() {
-    // Check if MongoDB is available
+    // ตั้ง MONGO_URL ไว้ = ใช้ฐานข้อมูลเท่านั้น · อ่านไม่ครบ = error ให้ผู้เรียกลองใหม่ (ห้ามใช้ไฟล์หรือสถิติว่างแทน)
     if (process.env.MONGO_URL && PlayerStats) {
-        try {
-            const { connectDB, isDBConnected } = require('./database');
-            await connectDB();
-            if (isDBConnected()) {
-                useDatabase = true;
-                console.log('✅ StatsManager using MongoDB');
-                await loadStatsFromDB();
-                return;
-            }
-        } catch (e) {
-            console.log('MongoDB not available for stats:', e.message);
-        }
+        const { connectDB, isDBConnected } = require('./database');
+        await connectDB();
+        if (!isDBConnected()) throw new Error('ยังต่อฐานข้อมูลไม่ได้');
+        const dbStats = await readAll(PlayerStats, { ...NOT_NEEDED, createdAt: 0 });
+        stats.clear();
+        dbStats.forEach(s => {
+            if (isBotPlayerId(s.playerId)) return;
+            stats.set(s.playerId, normalizeStatsShape(s, s.playerId, s.playerName));
+        });
+        useDatabase = true;
+        statSaves.reset();
+        console.log(`✅ StatsManager using MongoDB (${stats.size} players)`);
+        return;
     }
     
     // Fallback to JSON
@@ -294,22 +297,6 @@ async function initStatsManager() {
 }
 
 // ============ Load Functions ============
-async function loadStatsFromDB() {
-    try {
-        const dbStats = await PlayerStats.find({});
-        stats.clear();
-        dbStats.forEach(s => {
-            if (isBotPlayerId(s.playerId)) return;
-            stats.set(s.playerId, normalizeStatsShape(s.toObject ? s.toObject() : s, s.playerId, s.playerName));
-        });
-        console.log(`Loaded stats for ${stats.size} players from MongoDB`);
-    } catch (e) {
-        console.error('Error loading stats from MongoDB:', e.message);
-        // Fallback to JSON
-        loadStatsFromFile();
-    }
-}
-
 function loadStatsFromFile() {
     if (fs.existsSync(STATS_FILE)) {
         try {
@@ -332,48 +319,20 @@ function loadStatsFromFile() {
 }
 
 // ============ Save Functions ============
-/** true = ลงครบ · false = ยังไม่ลง (รอบหน้าลองใหม่) */
-async function saveStats() {
-    if (useDatabase) return saveStatsToDB();
+// Mongo: เขียนเฉพาะคนที่สถิติเปลี่ยน — เดิม bulkWrite สถิติ "ทุกคนในเว็บ" (รวม gameHistory) ทุกครั้งที่เกมจบ
+// เขียนไม่ลงไม่หาย: คิวลองใหม่เองจนกว่าจะลง
+const statSaves = createSaveQueue({ name: 'stats', model: () => PlayerStats, row: playerId => stats.get(playerId) || null });
+let changeCount = 0; // เพิ่มทุกครั้งที่สถิติใครเปลี่ยน
+function markStatDirty(playerId) {
+    changeCount += 1;
+    if (useDatabase && playerId && !isBotPlayerId(playerId)) statSaves.mark(playerId);
+}
+
+/** เขียนที่ค้างอยู่เดี๋ยวนี้ · true = ลงครบ · false = ยังไม่ลง (อยู่ในคิวต่อ) */
+async function saveStats(ms) {
+    if (useDatabase) return statSaves.flush(ms);
     saveStatsToFile();
     return true;
-}
-
-// Mongo: เขียนเฉพาะคนที่สถิติเปลี่ยน — เดิม bulkWrite สถิติ "ทุกคนในเว็บ" (รวม gameHistory) ทุกครั้งที่เกมจบ
-// ผู้เล่นหลักพันคน = upsert หลักพันก้อนต่อหนึ่งเกม
-const dirtyStatIds = new Set();
-function markStatDirty(playerId) {
-    if (playerId && !isBotPlayerId(playerId)) dirtyStatIds.add(playerId);
-}
-
-async function saveStatsToDB() {
-    const ids = Array.from(dirtyStatIds);
-    dirtyStatIds.clear();
-    try {
-        const bulkOps = [];
-        for (const playerId of ids) {
-            const stat = stats.get(playerId);
-            if (!stat || isBotPlayerId(playerId)) continue;
-            bulkOps.push({
-                updateOne: {
-                    filter: { playerId },
-                    update: { $set: stat },
-                    upsert: true
-                }
-            });
-        }
-        if (bulkOps.length > 0) {
-            await PlayerStats.bulkWrite(bulkOps, { ordered: false });
-        }
-        return true;
-    } catch (e) {
-        console.error('Error saving stats to MongoDB:', e.message);
-        // เขียนไม่ผ่าน → รอบหน้าลองใหม่
-        ids.forEach(id => dirtyStatIds.add(id));
-        // Fallback to JSON
-        saveStatsToFile();
-        return false;
-    }
 }
 
 function saveStatsToFile() {
@@ -1901,22 +1860,26 @@ async function resetPlayerStats(playerId) {
  * รีเซ็ตสถิติทุกคนเพื่อเริ่ม season ใหม่
  * - เก็บ playerId/playerName ไว้ แต่ล้างตัวเลขทั้งหมดกลับเป็น 0 (รวม gameHistory)
  * - ผู้เล่นจะหายจาก leaderboard จนกว่าจะเล่นเกมแรกของ season ใหม่ (getLeaderboard กรอง totalGames > 0)
+ * - ล้างในหน่วยความจำทันที คิวค่อยเขียนลงฐานข้อมูล (รอให้ครบด้วย saveStats)
+ * @param {string} [notAfter] ล้างเฉพาะคนที่ไม่ได้เล่นหลังเวลานี้ (ล้างต่อจากที่ค้าง)
  * @returns {number} จำนวนผู้เล่นที่ถูกรีเซ็ต
  */
-async function resetAllStatsForNewSeason() {
+function resetAllStatsForNewSeason(notAfter = null) {
+    const limit = notAfter ? new Date(notAfter).getTime() : Infinity;
     let resetCount = 0;
 
     for (const [playerId, stat] of stats.entries()) {
+        if (new Date(stat.lastPlayedAt || 0).getTime() > limit) continue;
         stats.set(playerId, createDefaultStatsRecord(playerId, stat.playerName));
         markStatDirty(playerId);
         resetCount++;
     }
 
-    if (resetCount > 0) {
-        await saveStats();
-    }
-
     return resetCount;
+}
+
+function getChangeCount() {
+    return changeCount;
 }
 
 /**
@@ -1985,17 +1948,7 @@ async function editPlayerStats(playerId, newData) {
 async function deletePlayerStats(playerId) {
     if (stats.has(playerId)) {
         stats.delete(playerId);
-        dirtyStatIds.delete(playerId);
-        
-        // ถ้าใช้ MongoDB ต้องลบจาก DB ด้วย
-        if (useDatabase && PlayerStats) {
-            try {
-                await PlayerStats.deleteOne({ playerId });
-            } catch (e) {
-                console.error('Error deleting stats from MongoDB:', e.message);
-            }
-        }
-        
+        markStatDirty(playerId);
         await saveStats();
         return true;
     }
@@ -2006,21 +1959,11 @@ async function deletePlayerStats(playerId) {
  * ลบสถิติทั้งหมด (Clear All)
  */
 async function clearAllStats() {
-    const count = stats.size;
+    const playerIds = Array.from(stats.keys());
     stats.clear();
-    dirtyStatIds.clear();
-    
-    // ถ้าใช้ MongoDB ต้องลบทั้งหมดจาก DB ด้วย
-    if (useDatabase && PlayerStats) {
-        try {
-            await PlayerStats.deleteMany({});
-        } catch (e) {
-            console.error('Error clearing stats from MongoDB:', e.message);
-        }
-    }
-    
+    playerIds.forEach(markStatDirty);
     await saveStats();
-    return count;
+    return playerIds.length;
 }
 
 /**
@@ -2032,21 +1975,12 @@ async function bulkDeleteStats(playerIds) {
     playerIds.forEach(playerId => {
         if (stats.has(playerId)) {
             stats.delete(playerId);
-            dirtyStatIds.delete(playerId);
+            markStatDirty(playerId);
             deletedCount++;
         }
     });
     
     if (deletedCount > 0) {
-        // ถ้าใช้ MongoDB ต้องลบจาก DB ด้วย
-        if (useDatabase && PlayerStats) {
-            try {
-                await PlayerStats.deleteMany({ playerId: { $in: playerIds } });
-            } catch (e) {
-                console.error('Error bulk deleting stats from MongoDB:', e.message);
-            }
-        }
-        
         await saveStats();
     }
     return deletedCount;
@@ -2057,10 +1991,11 @@ async function bulkDeleteStats(playerIds) {
  * change(แถว) คืนแถวที่แก้แล้ว หรือ null ถ้าไม่เกี่ยว · เขียนทีละไม่กี่สิบคน · คืนจำนวนคนที่ถูกแก้
  */
 async function rewriteHistories(change, pause) {
-    let seen = 0, total = 0, unsaved = 0;
+    let seen = 0, total = 0, changed = [];
     const save = async () => {
-        if (!(await saveStats())) throw new Error('stats not saved');
-        unsaved = 0;
+        if (!useDatabase) saveStatsToFile();
+        else if (!(await Promise.all(changed.map(id => statSaves.saved(id, 10000)))).every(Boolean)) throw new Error('stats not saved');
+        changed = [];
     };
     for (const playerId of [...stats.keys()]) {
         if (++seen % 25 === 0) await pause();
@@ -2070,9 +2005,10 @@ async function rewriteHistories(change, pause) {
         stats.get(playerId).gameHistory = next;
         markStatDirty(playerId);
         total++;
-        if (++unsaved >= 50 && useDatabase) await save();
+        changed.push(playerId);
+        if (changed.length >= 50 && useDatabase) await save();
     }
-    if (unsaved) await save();
+    if (changed.length) await save();
     return total;
 }
 
@@ -2147,6 +2083,7 @@ module.exports = {
     getAllStats,
     resetPlayerStats,
     resetAllStatsForNewSeason,
+    getChangeCount,
     editPlayerStats,
     deletePlayerStats,
     rewriteHistories,

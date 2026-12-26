@@ -19,6 +19,8 @@ try {
 }
 
 const { PLAYERS_FILE, BANNED_FILE } = require('./dataPaths');
+const { readAll } = require('./readAll');
+const { createSaveQueue } = require('./saveQueue');
 const { normalizeAvatarImageUrl } = require('../public/js/playerAvatar');
 const { cleanName, isReservedName } = require('./displayText');
 const deletedPlayers = require('./deletedPlayers');
@@ -30,10 +32,19 @@ const bannedPlayers = new Map();
 const recoveryCodes = new Map();
 // playerId -> รุ่นของการล็อกอิน (มีเฉพาะคนที่เคยกดออกจากระบบทุกเครื่อง) คุกกี้ต้องตรงรุ่นถึงจะใช้ได้
 const loginVersions = new Map();
+// รหัสใหม่ที่กำลังเก็บ ยังไม่มีผลจนกว่าฐานข้อมูลยืนยันว่าลงแล้ว (ดู renewLogin)
+const nextLogins = new Map();
+const renewals = new Map(); // playerId -> งานออกรหัสใหม่ที่ยังไม่เสร็จ
 // playerId -> { sub, email, picture } บัญชี Google ที่ผูกไว้ (เก็บแยกด้วยเหตุผลเดียวกัน)
 // picture อยู่ตรงนี้ ไม่อยู่ใน object ผู้เล่น — จะโผล่ไปหน้าเว็บคนอื่นเป็น player.avatarImage
 // ก็ต่อเมื่อเจ้าของเปิด useGooglePhoto เท่านั้น (ดู refreshAvatarImage)
 const googleLinks = new Map();
+
+// "เข้าล่าสุด" เปลี่ยนทุกหน้าที่เปิด → รวมไว้เขียนนาทีละครั้งต่อคน
+const LAST_SEEN_MS = 60000;
+// ฐานข้อมูลช้า/ดับ: ผู้เรียกไม่ต้องรอ คิวเขียนให้เองจนกว่าจะลง
+const playerSaves = createSaveQueue({ name: 'players', model: () => Player, row: storedPlayer });
+const banSaves = createSaveQueue({ name: 'bans', model: () => BannedPlayer, row: playerId => bannedPlayers.get(playerId) || null });
 
 function isBotPlayerId(playerId) {
     return String(playerId || '').startsWith('bot_');
@@ -59,21 +70,21 @@ if (!fs.existsSync(dataDir)) {
 
 // ============ Initialize ============
 async function initPlayerManager() {
-    // Check if MongoDB is available
+    // ตั้ง MONGO_URL ไว้ = ใช้ฐานข้อมูลเท่านั้น · อ่านไม่ครบ = error ให้ผู้เรียกลองใหม่ (ห้ามใช้ไฟล์หรือรายชื่อว่างแทน)
     if (process.env.MONGO_URL && Player) {
-        try {
-            const { connectDB, isDBConnected } = require('./database');
-            await connectDB();
-            if (isDBConnected()) {
-                useDatabase = true;
-                console.log('✅ PlayerManager using MongoDB');
-                await loadPlayersFromDB();
-                await loadBannedFromDB();
-                return;
-            }
-        } catch (e) {
-            console.log('MongoDB not available:', e.message);
-        }
+        const { connectDB, isDBConnected } = require('./database');
+        await connectDB();
+        if (!isDBConnected()) throw new Error('ยังต่อฐานข้อมูลไม่ได้');
+        // อ่านทั้งสองรายการจนจบก่อน แล้วค่อยแทนของในหน่วยความจำ
+        const dbPlayers = await readAll(Player);
+        const dbBanned = await readAll(BannedPlayer);
+        usePlayersFromDB(dbPlayers);
+        useBannedFromDB(dbBanned);
+        useDatabase = true;
+        playerSaves.reset();
+        banSaves.reset();
+        console.log(`✅ PlayerManager using MongoDB (${players.size} players, ${bannedPlayers.size} banned)`);
+        return;
     }
     
     // Fallback to JSON
@@ -84,64 +95,52 @@ async function initPlayerManager() {
 }
 
 // ============ Load Functions ============
-async function loadPlayersFromDB() {
-    try {
-        const dbPlayers = await Player.find({});
-        players.clear();
-        recoveryCodes.clear();
-        loginVersions.clear();
-        googleLinks.clear();
-        dbPlayers.forEach(p => {
-            if (isBotPlayerId(p.playerId)) return;
-            if (p.recoveryCode) recoveryCodes.set(p.playerId, p.recoveryCode);
-            if (p.loginVersion) loginVersions.set(p.playerId, p.loginVersion);
-            if (p.googleSub) {
-                googleLinks.set(p.playerId, {
-                    sub: p.googleSub,
-                    email: p.googleEmail || null,
-                    picture: normalizeAvatarImageUrl(p.googlePicture)
-                });
-            }
-            players.set(p.playerId, {
-                playerId: p.playerId,
-                playerName: cleanName(p.playerName) || generateGuestNameFromPlayerId(p.playerId),
-                color: p.color || '#3498db',
-                avatar: p.avatar || '👤',
-                avatarFrame: p.avatarFrame || 'none',
-                useGooglePhoto: Boolean(p.useGooglePhoto),
-                isSiteAdmin: Boolean(p.isSiteAdmin),
-                approved: p.approved !== false,
-                createdAt: p.createdAt,
-                lastSeen: p.lastSeen
+function usePlayersFromDB(dbPlayers) {
+    players.clear();
+    recoveryCodes.clear();
+    loginVersions.clear();
+    googleLinks.clear();
+    dbPlayers.forEach(p => {
+        if (isBotPlayerId(p.playerId)) return;
+        if (p.recoveryCode) recoveryCodes.set(p.playerId, p.recoveryCode);
+        if (p.loginVersion) loginVersions.set(p.playerId, p.loginVersion);
+        if (p.googleSub) {
+            googleLinks.set(p.playerId, {
+                sub: p.googleSub,
+                email: p.googleEmail || null,
+                picture: normalizeAvatarImageUrl(p.googlePicture)
             });
-            refreshAvatarImage(p.playerId);
+        }
+        players.set(p.playerId, {
+            playerId: p.playerId,
+            playerName: cleanName(p.playerName) || generateGuestNameFromPlayerId(p.playerId),
+            color: p.color || '#3498db',
+            avatar: p.avatar || '👤',
+            avatarFrame: p.avatarFrame || 'none',
+            useGooglePhoto: Boolean(p.useGooglePhoto),
+            isSiteAdmin: Boolean(p.isSiteAdmin),
+            approved: p.approved !== false,
+            createdAt: p.createdAt,
+            lastSeen: p.lastSeen
         });
-        console.log(`Loaded ${players.size} players from MongoDB`);
-    } catch (e) {
-        console.error('Error loading from MongoDB:', e.message);
-    }
+        refreshAvatarImage(p.playerId);
+    });
 }
 
-async function loadBannedFromDB() {
-    try {
-        const dbBanned = await BannedPlayer.find({});
-        bannedPlayers.clear();
-        dbBanned.forEach(b => {
-            bannedPlayers.set(b.playerId, {
-                playerId: b.playerId,
-                playerName: b.playerName,
-                reason: b.reason,
-                bannedAt: b.bannedAt,
-                bannedBy: b.bannedBy,
-                expiresAt: b.expiresAt,
-                isPermanent: b.isPermanent,
-                durationHours: b.durationHours
-            });
+function useBannedFromDB(dbBanned) {
+    bannedPlayers.clear();
+    dbBanned.forEach(b => {
+        bannedPlayers.set(b.playerId, {
+            playerId: b.playerId,
+            playerName: b.playerName,
+            reason: b.reason,
+            bannedAt: b.bannedAt,
+            bannedBy: b.bannedBy,
+            expiresAt: b.expiresAt,
+            isPermanent: b.isPermanent,
+            durationHours: b.durationHours
         });
-        console.log(`Loaded ${bannedPlayers.size} banned players from MongoDB`);
-    } catch (e) {
-        console.error('Error loading banned from MongoDB:', e.message);
-    }
+    });
 }
 
 function loadPlayersFromFile() {
@@ -199,28 +198,51 @@ function loadBannedFromFile() {
 }
 
 // ============ Save Functions ============
-async function savePlayers() {
-    if (useDatabase && Player) {
-        return;
-    }
+/** ผู้เล่นหนึ่งคนตามที่เก็บจริง: ทุกช่องเสมอ (ช่องที่เป็น undefined = ไม่มี/เอาออก) · null = ไม่มีคนนี้แล้ว */
+function storedPlayer(playerId) {
+    const player = players.get(playerId);
+    if (!player) return null;
+    const { avatarImage, ...storedFields } = player; // ค่าที่คำนวณได้ ไม่ต้องเก็บ
+    const google = googleLinks.get(playerId);
+    const login = nextLogins.get(playerId) || { recoveryCode: recoveryCodes.get(playerId), loginVersion: loginVersions.get(playerId) };
+    return {
+        ...storedFields,
+        ...login,
+        googleSub: google?.sub,
+        googleEmail: google?.email,
+        googlePicture: google?.picture || undefined
+    };
+}
+
+/** ที่เดียวที่บันทึกผู้เล่น (สร้าง แก้ ลบ): แก้ในหน่วยความจำก่อนแล้วเรียก · ไม่ต้องรอ ไม่มี error */
+function savePlayer(playerId, delay) {
+    if (isBotPlayerId(playerId)) return;
+    if (useDatabase) playerSaves.mark(playerId, delay);
+    else savePlayers();
+}
+
+/** รอจนคนนี้ลงฐานข้อมูลจริง (งานที่ต้องแน่ใจก่อนตอบ) · false = ยังไม่ลงใน ms */
+function playerSaved(playerId, ms = 5000) {
+    return useDatabase ? playerSaves.saved(playerId, ms) : Promise.resolve(true);
+}
+
+function saveBan(playerId) {
+    if (useDatabase) banSaves.mark(playerId);
+    else saveBannedPlayers();
+}
+
+/** เขียนผู้เล่นและการแบนที่ค้างอยู่เดี๋ยวนี้ · true = ลงครบ */
+async function persistNow(ms) {
+    if (!useDatabase) return true;
+    return (await Promise.all([playerSaves.flush(ms), banSaves.flush(ms)])).every(Boolean);
+}
+
+function savePlayers() {
+    if (useDatabase) return;
     try {
         const playersData = {};
-        for (const [playerId, player] of players.entries()) {
-            if (isBotPlayerId(playerId)) continue;
-            const recoveryCode = recoveryCodes.get(playerId);
-            const loginVersion = loginVersions.get(playerId);
-            const google = googleLinks.get(playerId);
-            const { avatarImage, ...storedFields } = player; // ค่าที่คำนวณได้ ไม่ต้องเก็บ
-            playersData[playerId] = {
-                ...storedFields,
-                ...(recoveryCode ? { recoveryCode } : {}),
-                ...(loginVersion ? { loginVersion } : {}),
-                ...(google ? {
-                    googleSub: google.sub,
-                    googleEmail: google.email,
-                    ...(google.picture ? { googlePicture: google.picture } : {})
-                } : {})
-            };
+        for (const playerId of players.keys()) {
+            if (!isBotPlayerId(playerId)) playersData[playerId] = storedPlayer(playerId);
         }
         fs.writeFileSync(PLAYERS_FILE, JSON.stringify(playersData, null, 2), 'utf8');
     } catch (error) {
@@ -228,10 +250,8 @@ async function savePlayers() {
     }
 }
 
-async function saveBannedPlayers() {
-    if (useDatabase && BannedPlayer) {
-        return;
-    }
+function saveBannedPlayers() {
+    if (useDatabase) return;
     try {
         const bannedData = {};
         for (const [playerId, banInfo] of bannedPlayers.entries()) {
@@ -360,11 +380,7 @@ async function ensureRecoveryCode(playerId) {
     if (recoveryCodes.has(playerId)) return recoveryCodes.get(playerId);
     const code = generateUniqueRecoveryCode();
     recoveryCodes.set(playerId, code);
-    if (useDatabase && Player) {
-        await Player.updateOne({ playerId }, { recoveryCode: code });
-    } else {
-        savePlayers();
-    }
+    savePlayer(playerId);
     return code;
 }
 
@@ -372,16 +388,27 @@ function getLoginVersion(playerId) {
     return loginVersions.get(playerId) || 0;
 }
 
-/** ออกรหัสกู้บัญชีใหม่ และทำให้ทุกเครื่องที่ล็อกอินไว้ใช้ต่อไม่ได้ — คืนรหัสใหม่หลังบันทึกแล้วเท่านั้น */
-async function renewLogin(playerId) {
+/** ออกรหัสกู้บัญชีใหม่ และทำให้ทุกเครื่องที่ล็อกอินไว้ใช้ต่อไม่ได้ — มีผลหลังบันทึกแล้วเท่านั้น · กดซ้ำระหว่างรอได้รหัสเดียวกัน */
+function renewLogin(playerId) {
+    if (!renewals.has(playerId)) renewals.set(playerId, storeNewLogin(playerId).finally(() => renewals.delete(playerId)));
+    return renewals.get(playerId);
+}
+
+async function storeNewLogin(playerId) {
     if (!players.has(playerId) || isBotPlayerId(playerId)) throw new Error('Player not found');
-    const recoveryCode = generateUniqueRecoveryCode();
-    const loginVersion = getLoginVersion(playerId) + 1;
-    if (useDatabase && Player) await Player.updateOne({ playerId }, { recoveryCode, loginVersion });
-    recoveryCodes.set(playerId, recoveryCode);
-    loginVersions.set(playerId, loginVersion);
-    if (!useDatabase) savePlayers();
-    return recoveryCode;
+    const login = { recoveryCode: generateUniqueRecoveryCode(), loginVersion: getLoginVersion(playerId) + 1 };
+    nextLogins.set(playerId, login);
+    savePlayer(playerId);
+    const stored = await playerSaved(playerId);
+    nextLogins.delete(playerId);
+    if (!players.has(playerId)) throw new Error('Player not found');
+    if (!stored) {
+        savePlayer(playerId); // ไม่ได้คำตอบ อาจลงไปแล้วก็ได้ → เขียนรหัสเดิมกลับ
+        throw new Error('บันทึกรหัสใหม่ไม่ได้ รหัสเดิมยังใช้ได้ ลองใหม่อีกครั้งนะ');
+    }
+    recoveryCodes.set(playerId, login.recoveryCode);
+    loginVersions.set(playerId, login.loginVersion);
+    return login.recoveryCode;
 }
 
 // ============ Google Link ============
@@ -418,30 +445,13 @@ function refreshAvatarImage(playerId) {
     return player.avatarImage || null;
 }
 
-async function persistGoogleLink(playerId) {
-    const link = googleLinks.get(playerId);
-    if (useDatabase && Player) {
-        if (link) {
-            await Player.updateOne({ playerId }, {
-                googleSub: link.sub,
-                googleEmail: link.email || null,
-                ...(link.picture ? { googlePicture: link.picture } : { $unset: { googlePicture: 1 } })
-            });
-        } else {
-            await Player.updateOne({ playerId }, { $unset: { googleSub: 1, googleEmail: 1, googlePicture: 1 }, useGooglePhoto: false });
-        }
-    } else {
-        savePlayers();
-    }
-}
-
 async function linkGoogleAccount(playerId, sub, email, picture = null) {
     if (!players.has(playerId) || isBotPlayerId(playerId)) throw new Error('Player not found');
     const owner = findPlayerByGoogleSub(sub);
     if (owner && owner.playerId !== playerId) throw new Error('บัญชี Google นี้ผูกกับผู้เล่นอื่นอยู่แล้ว');
     googleLinks.set(playerId, { sub, email: email || null, picture: normalizeAvatarImageUrl(picture) });
     refreshAvatarImage(playerId);
-    await persistGoogleLink(playerId);
+    savePlayer(playerId);
 }
 
 /**
@@ -455,7 +465,7 @@ async function refreshGoogleProfile(playerId, { email, picture } = {}) {
     link.picture = normalizeAvatarImageUrl(picture);
     if (email) link.email = String(email);
     const after = refreshAvatarImage(playerId);
-    await persistGoogleLink(playerId);
+    savePlayer(playerId);
     return before !== after;
 }
 
@@ -465,7 +475,7 @@ async function unlinkGoogleAccount(playerId) {
     const player = players.get(playerId);
     if (player) player.useGooglePhoto = false;
     refreshAvatarImage(playerId);
-    await persistGoogleLink(playerId);
+    savePlayer(playerId);
 }
 
 /**
@@ -482,11 +492,7 @@ async function setUseGooglePhoto(playerId, enabled) {
     if (!player) throw new Error('Player not found');
     player.useGooglePhoto = next;
     refreshAvatarImage(playerId);
-    if (useDatabase && Player) {
-        await Player.updateOne({ playerId }, { useGooglePhoto: next });
-    } else {
-        savePlayers();
-    }
+    savePlayer(playerId);
     return player;
 }
 
@@ -499,15 +505,7 @@ async function createOrGetPlayer(playerId = null, options = {}) {
     if (playerId && players.has(playerId)) {
         const player = players.get(playerId);
         player.lastSeen = new Date().toISOString();
-        if (isBotPlayerId(playerId)) {
-            return player;
-        }
-        
-        if (useDatabase && Player) {
-            await Player.updateOne({ playerId }, { lastSeen: new Date() });
-        } else {
-            savePlayers();
-        }
+        savePlayer(playerId, LAST_SEEN_MS);
         return player;
     }
 
@@ -531,17 +529,7 @@ async function createOrGetPlayer(playerId = null, options = {}) {
         return newPlayer;
     }
     recoveryCodes.set(newPlayerId, generateUniqueRecoveryCode());
-
-    if (useDatabase && Player) {
-        try {
-            await Player.create({ ...newPlayer, recoveryCode: recoveryCodes.get(newPlayerId) });
-        } catch (e) {
-            if (e.code !== 11000) console.error('Error creating player in DB:', e.message);
-        }
-    } else {
-        savePlayers();
-    }
-    
+    savePlayer(newPlayerId);
     return newPlayer;
 }
 
@@ -572,14 +560,7 @@ async function updatePlayerName(playerId, newName) {
     const playerName = checkPlayerName(newName, player);
     player.playerName = playerName;
     player.lastSeen = new Date().toISOString();
-    if (isBotPlayerId(playerId)) return player;
-    
-    if (useDatabase && Player) {
-        await Player.updateOne({ playerId }, { playerName, lastSeen: new Date() });
-    } else {
-        savePlayers();
-    }
-    
+    savePlayer(playerId);
     return player;
 }
 
@@ -590,14 +571,7 @@ async function updatePlayerColor(playerId, color) {
     const player = players.get(playerId);
     player.color = color;
     player.lastSeen = new Date().toISOString();
-    if (isBotPlayerId(playerId)) return player;
-    
-    if (useDatabase && Player) {
-        await Player.updateOne({ playerId }, { color, lastSeen: new Date() });
-    } else {
-        savePlayers();
-    }
-    
+    savePlayer(playerId);
     return player;
 }
 
@@ -608,14 +582,7 @@ async function updatePlayerAvatar(playerId, avatar) {
     const player = players.get(playerId);
     player.avatar = avatar;
     player.lastSeen = new Date().toISOString();
-    if (isBotPlayerId(playerId)) return player;
-    
-    if (useDatabase && Player) {
-        await Player.updateOne({ playerId }, { avatar, lastSeen: new Date() });
-    } else {
-        savePlayers();
-    }
-    
+    savePlayer(playerId);
     return player;
 }
 
@@ -627,14 +594,7 @@ async function updatePlayerAvatarFrame(playerId, frameId) {
     const player = players.get(playerId);
     player.avatarFrame = frameId;
     player.lastSeen = new Date().toISOString();
-    if (isBotPlayerId(playerId)) return player;
-    
-    if (useDatabase && Player) {
-        await Player.updateOne({ playerId }, { avatarFrame: frameId, lastSeen: new Date() });
-    } else {
-        savePlayers();
-    }
-    
+    savePlayer(playerId);
     return player;
 }
 
@@ -652,12 +612,7 @@ function getPlayerByName(playerName) {
 async function updateLastSeen(playerId) {
     if (players.has(playerId)) {
         players.get(playerId).lastSeen = new Date().toISOString();
-        if (isBotPlayerId(playerId)) return;
-        if (useDatabase && Player) {
-            await Player.updateOne({ playerId }, { lastSeen: new Date() });
-        } else {
-            savePlayers();
-        }
+        savePlayer(playerId, LAST_SEEN_MS);
     }
 }
 
@@ -671,11 +626,7 @@ async function deletePlayer(playerId) {
         recoveryCodes.delete(playerId);
         loginVersions.delete(playerId);
         googleLinks.delete(playerId);
-        if (useDatabase && Player) {
-            await Player.deleteOne({ playerId });
-        } else {
-            savePlayers();
-        }
+        savePlayer(playerId);
         return true;
     }
     return false;
@@ -695,16 +646,7 @@ async function setSiteAdmin(playerId, nextValue) {
     const player = players.get(playerId);
     player.isSiteAdmin = Boolean(nextValue);
     player.lastSeen = new Date().toISOString();
-
-    if (useDatabase && Player) {
-        await Player.updateOne(
-            { playerId },
-            { isSiteAdmin: player.isSiteAdmin, lastSeen: new Date() }
-        );
-    } else {
-        savePlayers();
-    }
-
+    savePlayer(playerId);
     return player;
 }
 
@@ -715,20 +657,7 @@ async function createSiteAdmin(playerName) {
     player.playerName = name;
     player.isSiteAdmin = true;
     player.lastSeen = new Date().toISOString();
-
-    if (useDatabase && Player) {
-        await Player.updateOne(
-            { playerId: player.playerId },
-            {
-                playerName: player.playerName,
-                isSiteAdmin: true,
-                lastSeen: new Date()
-            }
-        );
-    } else {
-        savePlayers();
-    }
-
+    savePlayer(player.playerId);
     return player;
 }
 
@@ -769,28 +698,14 @@ async function banPlayer(playerId, playerName, reason = 'ไม่ระบุ�
     };
     
     bannedPlayers.set(playerId, banInfo);
-    
-    if (useDatabase && BannedPlayer) {
-        await BannedPlayer.findOneAndUpdate(
-            { playerId },
-            banInfo,
-            { upsert: true, new: true }
-        );
-    } else {
-        saveBannedPlayers();
-    }
-    
+    saveBan(playerId);
     return banInfo;
 }
 
 async function unbanPlayer(playerId) {
     if (bannedPlayers.has(playerId)) {
         bannedPlayers.delete(playerId);
-        if (useDatabase && BannedPlayer) {
-            await BannedPlayer.deleteOne({ playerId });
-        } else {
-            saveBannedPlayers();
-        }
+        saveBan(playerId);
         return true;
     }
     return false;
@@ -807,11 +722,7 @@ function isPlayerBanned(playerId) {
     
     if (now >= expiresAt) {
         bannedPlayers.delete(playerId);
-        if (useDatabase && BannedPlayer) {
-            BannedPlayer.deleteOne({ playerId }).catch(() => {});
-        } else {
-            saveBannedPlayers();
-        }
+        saveBan(playerId);
         console.log(`Auto-unbanned player ${playerId} (ban expired)`);
         return false;
     }
@@ -831,7 +742,7 @@ function getBanInfo(playerId) {
         
         if (remainingMs <= 0) {
             bannedPlayers.delete(playerId);
-            saveBannedPlayers();
+            saveBan(playerId);
             return null;
         }
         
@@ -856,13 +767,15 @@ function getAllBannedPlayers() {
     return Array.from(bannedPlayers.values());
 }
 
-/** บัญชีถูกลบ: แบนยังอยู่ตามรหัส แต่ไม่เก็บชื่อ */
+/** บัญชีถูกลบ: แบนยังอยู่ตามรหัส แต่ไม่เก็บชื่อ · ยังไม่ลงฐานข้อมูล = throw (อยู่ในคิวต่อ) */
 async function forgetBannedNames(playerIds) {
-    const found = playerIds.filter(id => bannedPlayers.has(id) && bannedPlayers.get(id).playerName !== deletedPlayers.DELETED_NAME);
-    if (!found.length) return 0;
-    found.forEach(id => { bannedPlayers.get(id).playerName = deletedPlayers.DELETED_NAME; });
-    if (useDatabase && BannedPlayer) await BannedPlayer.updateMany({ playerId: { $in: found } }, { playerName: deletedPlayers.DELETED_NAME });
-    else saveBannedPlayers();
+    const banned = playerIds.filter(id => bannedPlayers.has(id));
+    const found = banned.filter(id => bannedPlayers.get(id).playerName !== deletedPlayers.DELETED_NAME);
+    found.forEach(id => {
+        bannedPlayers.get(id).playerName = deletedPlayers.DELETED_NAME;
+        saveBan(id);
+    });
+    if (useDatabase && !(await Promise.all(banned.map(id => banSaves.saved(id, 5000)))).every(Boolean)) throw new Error('ban names not saved');
     return found.length;
 }
 
@@ -872,11 +785,7 @@ async function setPlayerApproved(playerId, approved = true) {
     }
     const player = players.get(playerId);
     player.approved = !!approved;
-    if (useDatabase && Player) {
-        await Player.updateOne({ playerId }, { approved: player.approved });
-    } else {
-        savePlayers();
-    }
+    savePlayer(playerId);
     return player;
 }
 
@@ -885,13 +794,7 @@ async function adminUpdatePlayerName(playerId, newName) {
     const player = players.get(playerId);
     const oldName = player.playerName;
     player.playerName = checkPlayerName(newName, player);
-    
-    if (useDatabase && Player) {
-        await Player.updateOne({ playerId }, { playerName: player.playerName });
-    } else {
-        savePlayers();
-    }
-    
+    savePlayer(playerId);
     return { oldName, newName: player.playerName };
 }
 
@@ -901,6 +804,9 @@ loadBannedFromFile();
 
 module.exports = {
     initPlayerManager,
+    savePlayer,
+    playerSaved,
+    persistNow,
     createOrGetPlayer,
     buildTransientPlayer,
     updatePlayerName,

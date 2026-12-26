@@ -7,6 +7,8 @@ const fs = require('fs');
 const path = require('path');
 const { dataFile } = require('./dataPaths');
 const { isDeleted } = require('./deletedPlayers');
+const { readAll } = require('./readAll');
+const { createSaveQueue } = require('./saveQueue');
 
 const WALLETS_FILE = process.env.WALLETS_FILE || dataFile('wallets.json');
 const STARTING_CHIPS = 1000;
@@ -17,7 +19,6 @@ const DAILY_HALF_AT = 10000;
 const LEDGER_LIMIT = 40;
 
 const wallets = new Map();
-const dirtyIds = new Set();
 // คนที่มี "เงินพักโป๊กเกอร์" ค้างอยู่ — ไม่ต้องไล่ทุกกระเป๋าตอนหาเงินพักที่ต้องคืน
 const escrowHolders = new Set();
 let saveTimer = null;
@@ -25,6 +26,16 @@ let useDatabase = false;
 let Wallet = null;
 // โหลดไฟล์ไม่สำเร็จ = ห้ามเซฟทับเด็ดขาด ไม่งั้น map ว่างจะเขียนทับยอดของทุกคนหายหมด
 let persistBlocked = false;
+// ฐานข้อมูล: เขียนทีละชุดไม่ซ้อนกัน เขียนไม่ลงลองใหม่เองจนกว่าจะลง
+const walletSaves = createSaveQueue({
+    name: 'wallets',
+    model: () => Wallet,
+    row: playerId => {
+        const row = wallets.get(playerId);
+        return row ? { balance: row.balance, lastDailyClaim: row.lastDailyClaim, ledger: row.ledger, pokerEscrow: row.pokerEscrow || {} } : null;
+    },
+    soon: 250
+});
 
 function isBotId(playerId) {
     return String(playerId || '').startsWith('bot_');
@@ -93,44 +104,23 @@ function persistFileNow() {
     }
 }
 
-async function persistDbNow() {
-    const ids = Array.from(dirtyIds);
-    dirtyIds.clear();
-    const ops = ids
-        .filter(id => wallets.has(id) && !isBotId(id))
-        .map(id => {
-            const row = wallets.get(id);
-            return {
-                updateOne: {
-                    filter: { playerId: id },
-                    update: { $set: { balance: row.balance, lastDailyClaim: row.lastDailyClaim, ledger: row.ledger, pokerEscrow: row.pokerEscrow || {} } },
-                    upsert: true
-                }
-            };
-        });
-    if (!ops.length) return;
-    try {
-        await Wallet.bulkWrite(ops, { ordered: false });
-    } catch (error) {
-        // เขียนไม่ผ่าน → ใส่กลับเข้าคิว รอบหน้าลองใหม่
-        ids.forEach(id => dirtyIds.add(id));
-        console.error('[wallet] db save failed:', error.message);
-    }
-}
-
-function persistNow() {
+/** เขียนที่ค้างอยู่เดี๋ยวนี้ · true = ลงครบ · false = ยังไม่ลง (อยู่ในคิวต่อ) */
+function persistNow(ms) {
+    if (useDatabase) return walletSaves.flush(ms);
     if (saveTimer) {
         clearTimeout(saveTimer);
         saveTimer = null;
     }
-    if (useDatabase) return persistDbNow();
     persistFileNow();
-    return Promise.resolve();
+    return Promise.resolve(true);
 }
 
 function markDirty(playerId) {
     if (isBotId(playerId)) return;
-    dirtyIds.add(playerId);
+    if (useDatabase) {
+        walletSaves.mark(playerId);
+        return;
+    }
     if (saveTimer) return;
     saveTimer = setTimeout(() => {
         saveTimer = null;
@@ -139,24 +129,29 @@ function markDirty(playerId) {
 }
 
 // เรียกหลัง connectDB — ถ้ามี Mongo ใช้ Mongo เป็นหลัก (รอด deploy)
+// อ่านไม่ครบ = error ให้ผู้เรียกลองใหม่ · ใช้ฐานข้อมูลก็ต่อเมื่ออ่านจบแล้วเท่านั้น
 async function initWalletManager() {
+    let fromDatabase = false;
     try {
         const { isDBConnected } = require('./database');
         Wallet = require('./models').Wallet;
-        useDatabase = Boolean(Wallet && isDBConnected());
+        fromDatabase = Boolean(Wallet && isDBConnected());
     } catch (error) {
-        useDatabase = false;
+        fromDatabase = false;
     }
-    if (!useDatabase) {
+    if (!fromDatabase) {
+        useDatabase = false;
         console.log('📁 WalletManager using JSON file');
         return;
     }
 
-    const docs = await Wallet.find({}).lean();
+    const docs = await readAll(Wallet);
+    useDatabase = true;
+    walletSaves.reset();
     if (docs.length === 0 && wallets.size > 0) {
         // ย้ายยอดจากไฟล์เดิมขึ้น Mongo ครั้งแรก
-        wallets.forEach((row, id) => dirtyIds.add(id));
-        await persistDbNow();
+        wallets.forEach((row, id) => markDirty(id));
+        await persistNow();
         console.log(`✅ WalletManager migrated ${wallets.size} wallet(s) from file to MongoDB`);
         return;
     }
