@@ -1113,8 +1113,8 @@ $(function() {
     if (respond) {
       const p = state.pendingAction;
       const iAmTarget = p && p.targetId === playerId;
-      const passLabel = iAmTarget && (p.actionId === 'assassinate' || p.actionId === 'steal') ? '👌 เชื่อ ยอมโดน' : (p.claimCard || blockStage ? '👌 เชื่อ' : '👌 ให้ทำ');
       const blockStage = !!(respond.challengingBlock && state.pendingBlock);
+      const passLabel = iAmTarget && (p.actionId === 'assassinate' || p.actionId === 'steal') ? '👌 เชื่อ ยอมโดน' : (p.claimCard || blockStage ? '👌 เชื่อ' : '👌 ให้ทำ');
       const defender = blockStage ? who(state.pendingBlock.blockerId, state.pendingBlock.blockerName) : who(p.actorId, p.actorName);
       let html = '<p class="cp-prompt">' + (blockStage ? 'เชื่อไหมว่ามีการ์ดกันจริง?' : (p.claimCard ? 'เชื่อไหม?' : 'ให้ทำไหม?')) + '</p>' +
         claimHtml(state) + countdownHtml(state) +

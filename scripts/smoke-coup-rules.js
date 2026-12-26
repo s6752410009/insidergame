@@ -285,6 +285,33 @@ const settingsOf = p => {
         await gpage.screenshot({ path: path.join(SHOTS, 'coup-lobby-guest.png') });
         assert(jsErrors.length === 0, 'JS error: ' + jsErrors.join(' | '));
         console.log('8. มือถือ: ฟอร์มสร้างห้องมีเวลา 30/60/90 (ซ่อนสไลเดอร์นาที) · ห้องรอหัวห้องแก้ได้ คนอื่นแก้ไม่ได้ ✓');
+
+        // ===== 9. ขอเงินช่วย: ท่านี้ไม่อ้างการ์ด คนอื่นก็ต้องมีปุ่มตอบบนจอ =====
+        await Promise.all([page, gpage].map(p => p.evaluate(() => localStorage.setItem('ig-firstplay-coup', '1'))));
+        await page.click('#btnStartGameLobby');
+        await Promise.all([page, gpage].map(p => p.waitForURL(/\/game\//, { timeout: 20000 })));
+        const askBtn = '.cp-action[data-action="foreign_aid"]';
+        let asker = null;
+        for (let i = 0; i < 75 && !asker; i++) {
+            for (const p of [page, gpage]) if (!asker && await p.isVisible(askBtn)) asker = p;
+            await delay(200);
+        }
+        assert(asker, 'เริ่มเกมแล้วต้องมีคนเห็นปุ่มขอเงินช่วย');
+        const other = asker === page ? gpage : page;
+        const replies = async p => {
+            await p.waitForSelector('.cp-respond button', { timeout: 6000 }).catch(() => {});
+            return p.$$eval('.cp-respond button', els => els.map(e => e.dataset.respond + (e.dataset.claim ? ':' + e.dataset.claim : '')).join());
+        };
+        await asker.click(askBtn);
+        const toAsk = await replies(other);
+        assert(toAsk === 'pass,block:duke', 'มีคนขอเงินช่วย คนอื่นต้องปล่อยหรือกันด้วยดยุคได้: "' + toAsk + '" ' + jsErrors.join(' | '));
+        await other.click('.cp-respond [data-respond="block"]');
+        const toBlock = await replies(asker);
+        assert(toBlock === 'pass,challenge', 'โดนกัน คนขอต้องเชื่อหรือท้าได้: "' + toBlock + '" ' + jsErrors.join(' | '));
+        await asker.click('.cp-respond [data-respond="pass"]');
+        await other.waitForSelector(askBtn, { timeout: 8000 });
+        assert(jsErrors.length === 0, 'JS error: ' + jsErrors.join(' | '));
+        console.log('9. ขอเงินช่วย: คนอื่นปล่อย/กันได้ · โดนกันแล้วเชื่อ/ท้าได้ · ตอบแล้วเกมไปต่อ ✓');
         await ctx.close(); await gctx.close();
 
         console.log(`\n✅ COUP RULES ผ่านทั้งหมด (${passed} assertions) · ภาพหน้าจอ: ${SHOTS}`);
