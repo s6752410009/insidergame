@@ -14,6 +14,7 @@ const SMALL = { players: 12, stats: 12, bans: 0, rooms: 2, wallets: 12, solo: 5,
 const FAST = { SAVE_LIMIT_MS: '2000' }; // หน้าที่หมดอายุใน 4 วินาที (ค่าจริง 12)
 
 const PAY = (use, id, amount) => { use('managers/walletManager').credit(id, amount, 'test'); };
+const CAN_WRITE = use => use('managers/serverLease').canWrite();
 const CHIPS = (use, id) => use('managers/walletManager').publicWallet(id).balance;
 
 const cases = {
@@ -199,6 +200,58 @@ const cases = {
         check.equal(gone, { code: 1, signal: null }, 'ตัวเก่ารู้ตัวแล้วปิดเอง');
         check.equal((await rowsOf(next, 'wallets').findOne({ playerId: pid(1) })).balance, 2501, 'ของตัวใหม่ไม่ถูกทับ');
         check.equal(await next.phase(), 'active', 'ตัวใหม่ทำงานต่อ');
+    },
+
+    // ฐานข้อมูลช้ามากแต่ยังตอบทัน: ยังเป็นตัวหลัก และยังบันทึกได้
+    async slow({ start, database }) {
+        const { server, proxy } = await start('slow', FAST); // เขียนหนึ่งครั้งใช้ได้ไม่เกิน 2 วินาที
+        await server.ready();
+        proxy.far({ lag: 600 }); // ไป-กลับ 1.2 วินาที
+        await delay(2500);
+        const seen = [];
+        for (const end = Date.now() + 5000; Date.now() < end; await delay(150)) seen.push(await server.run(CAN_WRITE));
+        check.equal(seen.filter(Boolean).length, seen.length, 'เขียนได้ตลอดแม้ฐานข้อมูลตอบช้า');
+        await server.run(PAY, pid(1), 50);
+        await until(async () => (await database.rows('wallets').findOne({ playerId: pid(1) })).balance === 2051, 7000, 'ชิปถูกบันทึก');
+        proxy.far();
+        check.equal(await server.phase(), 'active', 'ยังเป็นตัวหลัก');
+    },
+
+    // พื้นที่ฐานข้อมูลเต็ม (อ่านกับลบได้ เพิ่มหรือแก้ไม่ได้): เว็บต้องเปิดให้เล่นได้ มีที่ว่างเมื่อไรบันทึกต่อเอง
+    async full({ start, database }) {
+        const noRoom = proxy => proxy.full(true);
+        const balance = async id => (await database.rows('wallets').findOne({ playerId: id })).balance;
+        const { server: old, proxy: oldLine } = await start('old', FAST);
+        await old.ready();
+        const { server: next, proxy } = await start('next', { ...FAST, HEALTH_CHECK_MS: '400' }, noRoom);
+        await next.standby();
+        await delay(5500); // นานกว่าอายุหน้าที่
+        check.equal([await next.phase(), await old.phase()], ['standby', 'active'], 'ตัวเก่ายังอยู่ ตัวใหม่รอเหมือนเดิม');
+        oldLine.full(true);
+        await old.run(PAY, pid(1), 50);
+        await next.ready(9000);
+        await next.run(PAY, pid(2), 500);
+        await delay(1500);
+        check.equal([await next.run(CAN_WRITE), await old.run(CAN_WRITE), (await next.get(`/rooms?playerId=${pid(3)}`)).status], [false, false, 200], 'เปิดให้เล่นได้ แต่ไม่มีตัวไหนถือว่าเขียนได้');
+        const { problems } = await (await next.admin()).get('/admin/api/health').then(answer => answer.json());
+        check.ok(problems.some(problem => /พื้นที่ฐานข้อมูลเต็ม/.test(problem.title)), 'หน้าแอดมินบอกว่าพื้นที่เต็ม');
+        // มีที่ว่างแล้ว ตัวเก่าต่ออายุได้ก่อน: ตัวใหม่ที่ยังไม่เคยได้หน้าที่ต้องถอย
+        oldLine.full(false);
+        await until(() => old.run(CAN_WRITE), 3000, 'ตัวเก่ากลับมาเขียนได้');
+        proxy.full(false);
+        check.equal(await Promise.race([next.exited, delay(5000).then(() => 'ไม่ยอมปิด')]), { code: 1, signal: null }, 'ตัวใหม่รู้ว่าไม่ใช่หน้าที่ของตัวเอง');
+        await until(async () => await balance(pid(1)) === 2051, 5000, 'ของที่ตัวเก่าค้างไว้ถูกบันทึก');
+        check.equal(await balance(pid(2)), 2002, 'ตัวใหม่ไม่ได้เขียนอะไร');
+        // ไม่มีตัวเก่าแล้ว: เปิดได้ และได้หน้าที่เมื่อมีที่ว่าง
+        await old.stop('SIGKILL');
+        const { server: again, proxy: line } = await start('again', FAST, noRoom);
+        await again.ready(12000);
+        await again.run(PAY, pid(2), 500);
+        await delay(1000);
+        line.full(false);
+        await until(async () => await balance(pid(2)) === 2502, 6000, 'มีที่ว่างแล้วบันทึกต่อเอง');
+        const row = await database.rows('serverleases').findOne({ _id: 'main' });
+        check.equal([row.host, row.releasedAt, await again.run(CAN_WRITE)], ['again', null, true], 'และได้หน้าที่จริง');
     }
 };
 
@@ -210,10 +263,11 @@ async function runCases(names) {
         const database = await kit.openDatabase(url, 'lease');
         const proxies = [];
         const servers = [];
-        const start = async (host, env) => {
+        const start = async (host, env, before = () => {}) => {
             const proxy = kit.createMongoProxy(url);
             proxies.push(proxy);
             await proxy.up();
+            before(proxy);
             const server = await kit.startServer({ mongoUrl: proxy.url(database.name), host, env });
             servers.push(server);
             databases.set(server, database);
@@ -233,7 +287,7 @@ async function runCases(names) {
 (async () => {
     // เกือบทั้งหมดคือการรอ จึงเดินคู่กันสองแถว
     if (process.argv[2]) await runCases([process.argv[2]]);
-    else await Promise.all([runCases(['guard', 'killed', 'asleep', 'cutOff', 'unsaved']), runCases(['databaseGone', 'sameHost', 'laptop'])]);
+    else await Promise.all([runCases(['guard', 'killed', 'asleep', 'cutOff', 'unsaved']), runCases(['databaseGone', 'sameHost', 'laptop']), runCases(['slow', 'full'])]);
     check.done();
     process.exit(0);
 })().catch(async error => {

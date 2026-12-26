@@ -65,6 +65,11 @@ function unsavedRows() {
 // ทั้งชุดถูกปฏิเสธก่อนส่ง เพราะมีแถวที่แปลงไม่ได้หรือใหญ่เกิน (ต่างจากฐานข้อมูลไม่ตอบ)
 const isRowProblem = error => /InvalidArgument|BSON|Cast|RangeError|TypeError|Validat/.test(error && error.name);
 
+/** พื้นที่ฐานข้อมูลเต็ม (Atlas: 8000 กับข้อความเรื่อง quota · ดิสก์เต็ม: 14031): เพิ่มหรือแก้อะไรไม่ได้เลย แต่ยังตอบและยังอ่านได้ */
+function isNoRoom(error) {
+    return Boolean(error) && (error.code === 14031 || (error.code === 8000 && /quota/i.test(error.errmsg || error.message)));
+}
+
 /** ปัญหาเฉพาะบางแถว: ลำดับแถว → error · null = ไม่มี */
 function rowErrors(outcome) {
     const failed = new Map();
@@ -180,7 +185,9 @@ function createSaveQueue({ name, model, row, soon = SOON_MS, key = 'playerId', a
         } catch (error) {
             // ฐานข้อมูลบอกเองว่าไม่รับแถวไหน (writeErrors) = แถวที่เหลือลงแล้ว · ไม่ได้บอก = ถือว่าไม่ลงเลย
             // แม้ mongoose จะแนบผลรายแถวมาด้วย: นั่นคือแถวที่แปลงไม่ได้ก่อนส่ง แถวอื่นไม่ได้แปลว่าลงแล้ว
-            failed = [].concat(error.writeErrors || []).length ? rowErrors(error) : null;
+            const refusals = [].concat(error.writeErrors || []), noRoom = refusals.find(isNoRoom);
+            if (noRoom) error = noRoom; // ไม่ใช่ความผิดของแถว: เต็มแล้วแถวไหนก็ไม่ลง
+            failed = refusals.length && !noRoom ? rowErrors(error) : null;
             if (!failed && isRowProblem(error) && owners.length === 1) failed = new Map([[0, error]]);
             if (!failed) {
                 owners.forEach(id => { if (!waiting.has(id)) waiting.set(id, 0); });
@@ -193,7 +200,7 @@ function createSaveQueue({ name, model, row, soon = SOON_MS, key = 'playerId', a
                 owners.forEach(id => unsure.add(id));
                 outages += 1;
                 notBefore = clock() + Math.min(RETRY_MAX_MS, RETRY_MS * 2 ** (outages - 1));
-                complain(`บันทึกไม่ลง ${unsaved.size} แถว (จะลองใหม่เอง): ${error.message}`);
+                complain(`บันทึกไม่ลง ${unsaved.size} แถว (จะลองใหม่เอง): ${error.errmsg || error.message}`);
                 reportSave(name, error);
                 return false;
             }
@@ -311,4 +318,4 @@ function createSaveQueue({ name, model, row, soon = SOON_MS, key = 'playerId', a
     };
 }
 
-module.exports = { createSaveQueue, setRehearsing, isRehearsing, unsavedRows, reportSave, onSaveResult, within, RETRY_LATER_MS, WRITE_LIMIT_MS };
+module.exports = { createSaveQueue, isNoRoom, setRehearsing, isRehearsing, unsavedRows, reportSave, onSaveResult, within, RETRY_LATER_MS, WRITE_LIMIT_MS };

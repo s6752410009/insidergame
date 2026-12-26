@@ -12,6 +12,7 @@ const os = require('node:os');
 const v8 = require('node:v8');
 const { dataFile } = require('./dataPaths');
 const { labelOf } = require('./backupManager');
+const { isNoRoom } = require('./saveQueue');
 
 const MINUTE = 60000;
 const HOUR = 60 * MINUTE;
@@ -94,7 +95,7 @@ function createHealthWatch({
     quotaMb = QUOTA_MB, webhook = process.env.ALERT_WEBHOOK_URL || '', waitMs = 5000
 } = {}) {
     const startedAt = now();
-    const failing = new Map(); // งานที่ครั้งล่าสุดไม่ผ่าน → { since }
+    const failing = new Map(); // งานที่ครั้งล่าสุดไม่ผ่าน → { since, noRoom }
     const states = new Map(); // เรื่อง → { bad, good, shown }
     const seen = new Map(); // error แบบเดียวกัน → จำนวนต่อนาที
     const all = new Map();
@@ -111,7 +112,7 @@ function createHealthWatch({
     /** ผลของงานหนึ่งอย่าง: error = ยังไม่ผ่าน · null = ผ่านแล้ว */
     function report(key, error) {
         if (!error) failing.delete(key);
-        else if (!failing.has(key)) failing.set(key, { since: now() });
+        else failing.set(key, { since: failing.has(key) ? failing.get(key).since : now(), noRoom: isNoRoom(error) });
     }
 
     const minute = () => Math.floor(now() / MINUTE);
@@ -160,9 +161,9 @@ function createHealthWatch({
     function savesProblem() {
         const waiting = waitingSaves();
         if (!waiting.length) return null;
-        const first = Math.min(...waiting.map(item => item.since));
-        return { level: SERIOUS, since: first, title: `บันทึกข้อมูลไม่ผ่าน${since(first)}`,
-            detail: `ยังไม่ได้เก็บ: ${[...new Set(waiting.map(item => item.name))].join(', ')} · ระบบลองใหม่เองเรื่อยๆ อย่าเพิ่งรีสตาร์ต` };
+        const first = Math.min(...waiting.map(item => item.since)), noRoom = waiting.some(item => item.noRoom);
+        return { level: SERIOUS, since: first, title: `${noRoom ? 'พื้นที่ฐานข้อมูลเต็ม บันทึกไม่ได้' : 'บันทึกข้อมูลไม่ผ่าน'}${since(first)}`,
+            detail: `ยังไม่ได้เก็บ: ${[...new Set(waiting.map(item => item.name))].join(', ')} · ${noRoom ? 'เพิ่มพื้นที่ที่ MongoDB Atlas แล้วระบบบันทึกต่อเอง' : 'ระบบลองใหม่เองเรื่อยๆ'} อย่าเพิ่งรีสตาร์ต` };
     }
 
     function backupProblem() {

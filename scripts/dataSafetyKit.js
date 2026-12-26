@@ -77,6 +77,14 @@ function freePort() {
  *   cutAfter('find', 'x', 3)    ปล่อยสามครั้งแรก แล้วตัดสายครั้งที่สี่
  *   far({ rate, each, lag })    ฐานข้อมูลอยู่ไกล: ไบต์ต่อวินาทีรวมทุกสาย / ต่อหนึ่งสาย + มิลลิวินาทีต่อเที่ยว
  */
+/** คำตอบของ Atlas เมื่อพื้นที่เต็ม (OP_MSG) */
+function noRoomAnswer(requestId) {
+    const body = require('mongodb').BSON.serialize({ ok: 0, errmsg: 'you are over your space quota, using 513 MB of 512 MB', code: 8000, codeName: 'AtlasError' });
+    const head = Buffer.alloc(21);
+    [21 + body.length, 0, requestId, 2013].forEach((value, i) => head.writeInt32LE(value, i * 4));
+    return Buffer.concat([head, body]);
+}
+
 function createMongoProxy(target) {
     const sockets = new Set();
     const cuts = [];
@@ -85,6 +93,7 @@ function createMongoProxy(target) {
     let each = 0;
     let lag = 0;
     let mute = false;
+    let noRoom = false;
     let server = null;
     let port = 0;
     let pipeFreeAt = 0;
@@ -100,6 +109,7 @@ function createMongoProxy(target) {
     function onClient(client) {
         const upstream = net.connect(Number(target.port) || 27017, target.hostname);
         let laneFreeAt = 0;
+        let refusing = 0; // ไบต์ที่เหลือของคำสั่งที่ปฏิเสธไปแล้ว
         const drop = () => { client.destroy(); upstream.destroy(); };
         [client, upstream].forEach(socket => {
             sockets.add(socket);
@@ -109,7 +119,13 @@ function createMongoProxy(target) {
         });
         client.on('data', chunk => {
             if (mute) return;
+            if (refusing) { refusing -= chunk.length; return; }
             const found = read(chunk.toString('latin1'));
+            if (found && noRoom && /^(insert|update|findAndModify)$/.test(found.command)) {
+                refusing = chunk.readInt32LE(0) - chunk.length;
+                setTimeout(() => { if (!client.destroyed) client.write(noRoomAnswer(chunk.readInt32LE(4))); }, 2 * lag);
+                return;
+            }
             if (found) {
                 const key = `${found.command} ${found.collection}`;
                 counts.set(key, (counts.get(key) || 0) + 1);
@@ -176,6 +192,8 @@ function createMongoProxy(target) {
             if (!on) sockets.forEach(socket => socket.destroy());
         },
         clear: () => { cuts.length = 0; },
+        // พื้นที่เต็ม: อ่านกับลบได้ แต่เพิ่มหรือแก้อะไรไม่ได้
+        full(on) { noRoom = on; },
         seen: (command, collection) => counts.get(`${command} ${collection}`) || 0,
         written: () => Array.from(counts.keys()).filter(key => /^(update|insert|delete|findAndModify) /.test(key) && !key.endsWith(' serverleases')),
         far: (options = {}) => { rate = options.rate || 0; each = options.each || 0; lag = options.lag || 0; },

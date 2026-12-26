@@ -67,6 +67,9 @@ async function saves() {
     watch.report('wallets', null);
     await tick();
     ok(/สถิติ/.test(detail()) && !/ชิป/.test(detail()), 'only what is still waiting');
+    watch.report('stats', Object.assign(new Error('you are over your space quota, using 513 MB of 512 MB'), { code: 8000 }));
+    same(await tick(), ['serious: พื้นที่ฐานข้อมูลเต็ม บันทึกไม่ได้ตั้งแต่ 14:04'], 'a full database is named');
+    ok(/สถิติ/.test(detail()) && /MongoDB Atlas/.test(detail()), 'with what to do about it');
     watch.report('stats', null);
     same([(await tick()).length, (await tick()).length], [1, 0], 'and it is over when everything is stored');
 

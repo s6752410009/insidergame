@@ -12,7 +12,7 @@ mock.timers.enable({ apis: ['setTimeout'] });
 const errors = [];
 console.error = (...parts) => errors.push(parts.join(' '));
 console.log = () => {};
-const { createSaveQueue, onSaveResult } = require('../managers/saveQueue');
+const { createSaveQueue, isNoRoom, onSaveResult } = require('../managers/saveQueue');
 
 const breathe = async () => { for (let i = 0; i < 30; i += 1) await Promise.resolve(); };
 /** เลื่อนเวลาไปข้างหน้าทีละนิด ให้งานที่ค้างได้ทำต่อ */
@@ -158,6 +158,27 @@ const cases = {
             await pass(3100);
             assert.equal(w.queue.unsaved(), 0, `${style}: แก้ค่าแล้วลงได้`);
         }
+    },
+
+    async 'พื้นที่ฐานข้อมูลเต็ม: ไม่ใช่ความผิดของแถวไหน ทุกแถวยังค้างอยู่'() {
+        const full = { code: 8000, errmsg: 'you are over your space quota, using 513 MB of 512 MB' };
+        for (const [style, error] of Object.entries({
+            whole: Object.assign(new Error(full.errmsg), { name: 'MongoServerError', code: 8000 }),
+            row: Object.assign(new Error(full.errmsg), { name: 'MongoBulkWriteError', writeErrors: [{ index: 0, ...full }] })
+        })) {
+            const w = setup();
+            const told = [];
+            const quiet = onSaveResult((name, problem) => told.push(Boolean(problem && isNoRoom(problem))));
+            w.answer = async () => { throw error; };
+            ['a', 'b'].forEach(id => { w.rows.set(id, { n: 1 }); w.queue.mark(id); });
+            await pass(60);
+            assert.deepEqual([w.queue.unsaved(), await w.queue.flush(0), told], [2, false, [true]], `${style}: ยังไม่ลงทั้งคู่ และบอกสาเหตุ`);
+            w.answer = async () => ({});
+            await pass(20000);
+            assert.deepEqual([w.queue.unsaved(), told.at(-1)], [0, false], `${style}: มีที่ว่างแล้วลงเอง`);
+            quiet();
+        }
+        assert.equal(isNoRoom(Object.assign(new Error('bad auth'), { code: 8000 })), false, 'รหัสเดียวกันแต่คนละเรื่อง');
     },
 
     async 'เขียนให้หมดก่อนปิดเครื่อง และรอเฉพาะแถว'() {
