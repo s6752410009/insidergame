@@ -51,7 +51,8 @@ const LOOK = (use, ids) => {
         fresh: fresh ? fresh.playerName : null,
         guesses: solo && solo.today ? solo.today.guesses.length : 0,
         banned: use('managers/playerManager').isPlayerBanned(ids.banned),
-        settings: use('managers/gameSettingsManager').getSettings().security.profanityFilterEnabled
+        settings: use('managers/gameSettingsManager').getSettings().security.profanityFilterEnabled,
+        newWord: use('managers/gameSettingsManager').getInsiderWordPool().includes('คำที่แอดมินเพิ่งเพิ่ม')
     };
 };
 
@@ -85,14 +86,17 @@ const cases = {
             await accounts.createOrGetPlayer(who.fresh);
             await accounts.updatePlayerName(who.fresh, 'มาตอนสลับ');
             await accounts.banPlayer(who.banned, 'ผู้เล่น 9', 'ทดสอบ', 'Admin');
-            use('managers/gameSettingsManager').updateSettings({ security: { profanityFilterEnabled: true } });
+            const settings = use('managers/gameSettingsManager');
+            settings.updateSettings({ security: { profanityFilterEnabled: true } });
+            settings.addWordsToFile(settings.getSettings().insider?.wordFile || 'famille', ['คำที่แอดมินเพิ่งเพิ่ม']);
+            settings.reloadInsiderWords();
             // เกมแก้ห้องตรงๆ ไม่ได้สั่งเซฟ
             const room = use('managers/roomManager').getRoom('T1001');
             room.gameState.turnNumber = 7;
             room.chatHistory.push({ playerName: 'ผู้เล่น 1', message: 'ตาที่เจ็ด' });
         }, ids);
         const before = await old.run(LOOK, ids);
-        check.equal(before, { chips: 2051, gold: 126, wins: 7, lastGame: 'เกมก่อนสลับ', turn: 7, chat: ['ตาที่เจ็ด'], fresh: 'มาตอนสลับ', guesses: 1, banned: true, settings: true }, 'ของใหม่อยู่บนตัวเก่า');
+        check.equal(before, { chips: 2051, gold: 126, wins: 7, lastGame: 'เกมก่อนสลับ', turn: 7, chat: ['ตาที่เจ็ด'], fresh: 'มาตอนสลับ', guesses: 1, banned: true, settings: true, newWord: true }, 'ของใหม่อยู่บนตัวเก่า');
         check.equal(await next.phase(), 'standby', 'ตัวใหม่ยังรออยู่');
         check.equal(proxy.written(), [], 'ตัวสำรองไม่เขียนอะไรลงฐานข้อมูลเลย');
 
