@@ -1765,19 +1765,17 @@
             </div>
             <div style="color: #aaa; line-height: 2;">
                 <p>📦 <strong>Version:</strong> <%= appVersion %> <span style="background: #e74c3c; color: #fff; padding: 2px 8px; border-radius: 10px; font-size: 0.8em; margin-left: 10px;">LIVE</span></p>
+                <p>🔖 <strong>รหัสโค้ดที่รันอยู่:</strong> <code><%= buildId %></code></p>
                 <p>🖥️ <strong>Server:</strong> Node.js + Express + Socket.IO</p>
-                <p>💾 <strong>Data Storage:</strong> JSON Files (players.json, playerStats.json, bannedPlayers.json)</p>
+                <p>💾 <strong>Data Storage:</strong> MongoDB (ในเครื่องที่ไม่ได้ตั้ง MONGO_URL ใช้ไฟล์ JSON)</p>
                 <p>🕐 <strong>Server Time:</strong> <span id="serverTime">-</span></p>
                 <p>⏱️ <strong>Uptime:</strong> <span id="uptime">-</span></p>
             </div>
             <div style="margin-top: 20px; padding-top: 15px; border-top: 1px solid #444;">
-                <h4 style="color: #f39c12; margin-bottom: 10px;">🆕 What's New in v<%= appVersion %></h4>
-                <ul style="color: #888; line-height: 1.8; padding-left: 20px;">
-                    <li>🤖 บอท Coup + Werewolf (หัวห้องกด "เพิ่มบอท" ในห้องรอ) · เกมที่มีบอทไม่บันทึกสถิติทุกโหมด</li>
-                    <li>🎨 ภาพใหม่ Werewolf/Coup/Avalon (ใบอนุญาตใช้ฟรี — ดู CREDITS.md ในแต่ละโฟลเดอร์ assets) · Coup/Avalon UX ใหม่</li>
-                    <li>ทดสอบคนเดียวหลายจอ: npm run play:multi -- &lt;เกม&gt; &lt;จำนวน&gt;</li>
-                    <li>6.6.1: หลังบ้านโหลดทีละแท็บ + แบ่งหน้า · Logs เก็บถาวร 7 วัน (Mongo: serverlogs) แยกโควต้าตามประเภท · ดาวน์โหลดได้ทั้งหมด</li>
-                    <li>หมายเหตุ: data/gameSettings.json ยังเปิด "จอมบงการไม่บังคับ" (รอบไม่มี Insider) — ปิดได้ที่แท็บตั้งค่าเกม</li>
+                <h4 style="color: #f39c12; margin-bottom: 10px;">🆕 เวอร์ชันล่าสุด</h4>
+                <ul style="color: #aaa; line-height: 1.8; padding-left: 20px;">
+                    <% for (const release of releases.slice(0, 8)) { %><li><strong><%= release.version %></strong> · <%= releaseDate(release.date) %> · <%= release.title %></li>
+                    <% } %>
                 </ul>
             </div>
         </div>

@@ -83,12 +83,15 @@ const soloGames = require('./games/solo');
 const { registerSeoGameRoutes } = require('./games/seoPages');
 const { listSeoGames, getSeoGame, CATEGORIES: SEO_GAME_CATEGORIES } = require('./games/seoContent');
 const { buildSitemapXml } = require('./games/sitemap');
+const { releases, thaiDate } = require('./config/releases');
 
 // เวอร์ชันโค้ดที่รันอยู่ — หน้าเว็บที่เปิดค้างจาก deploy ก่อนจะเทียบแล้วรีโหลดเอง
 // (Render ตั้ง RENDER_GIT_COMMIT · Coolify ตั้ง SOURCE_COMMIT ให้ทุก deploy; รันในเครื่องใช้เวลาเปิดเซิร์ฟเวอร์แทน)
 const BUILD_ID = String(process.env.RENDER_GIT_COMMIT || process.env.SOURCE_COMMIT || Date.now()).slice(0, 12);
 
 app.locals.appVersion = APP_VERSION;
+app.locals.releases = releases;
+app.locals.releaseDate = thaiDate;
 
 // Load settings (including admin password)
 const settings = JSON.parse(fs.readFileSync('./settings.json', 'utf8'));
