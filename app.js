@@ -24,7 +24,8 @@ const io = new Server(server, {
     upgradeTimeout: 30000,     // 30 seconds upgrade timeout
     transports: ['websocket', 'polling'],
     allowUpgrades: true,
-    perMessageDeflate: false   // Disable for better mobile performance
+    perMessageDeflate: false,  // Disable for better mobile performance
+    maxHttpBufferSize: 256 * 1024 // ใหญ่สุดที่ส่งกันจริงคือคำของห้อง ~20 KB (ค่าเดิมของ socket.io คือ 1 MB)
 });
 
 const fs = require('fs');
@@ -169,8 +170,8 @@ const adminSockets = new Set();
 // เก็บ admin tokens ชั่วคราวสำหรับหน้า dashboard
 const adminTokens = new Map();
 
-// Lightweight anti-spam window for the public support inbox.
-const supportMessageRateLimits = new Map();
+const rateLimit = require('./managers/rateLimit');
+const MINUTE_MS = 60 * 1000;
 
 // บันทึกกิจกรรมหลังบ้าน — แยกโควตาต่อประเภท เก็บถาวร (Mongo หรือไฟล์) ดู managers/serverLogManager.js
 const serverLogStore = require('./managers/serverLogManager');
@@ -205,23 +206,6 @@ function emitAdminInboxUpdate(payload = {}) {
         unreadCount: adminMessageManager.getUnreadAdminCount()
     };
     adminSockets.forEach(socketId => io.to(socketId).emit('adminInboxUpdate', update));
-}
-
-function canSendSupportMessage(rateKey, limit = 8) {
-    const now = Date.now();
-    if (supportMessageRateLimits.size > 1000) {
-        supportMessageRateLimits.forEach((timestamps, key) => {
-            if (!timestamps.some(timestamp => now - timestamp < 60 * 1000)) supportMessageRateLimits.delete(key);
-        });
-    }
-    const recent = (supportMessageRateLimits.get(rateKey) || []).filter(timestamp => now - timestamp < 60 * 1000);
-    if (recent.length >= limit) {
-        supportMessageRateLimits.set(rateKey, recent);
-        return false;
-    }
-    recent.push(now);
-    supportMessageRateLimits.set(rateKey, recent);
-    return true;
 }
 
 function normalizeSupportBody(value) {
@@ -674,6 +658,34 @@ function whyNoRooms(playerId) {
     return null;
 }
 
+/** เหตุผลที่คนนี้ยังสร้างห้องใหม่ไม่ได้ (null = ได้) */
+function whyNoNewRoom(playerId, address) {
+    const refusal = whyNoRooms(playerId);
+    if (refusal) return refusal;
+    const within = rateLimit.allow(`createRoom:${playerId}`, 30, MINUTE_MS) && allowAddress('createRoom', address, 60, 10 * MINUTE_MS);
+    return within ? null : 'สร้างห้องถี่เกินไป รอสักครู่แล้วลองใหม่';
+}
+
+/**
+ * ส่งรายชื่อห้องให้ทุกคนที่เปิดเว็บอยู่: ส่งทันที แล้วถ้ามีเปลี่ยนอีกภายในวินาทีนั้น รวบไปส่งทีเดียวตอนครบวินาที
+ * (ห้องเปลี่ยนรัวแค่ไหน แต่ละคนก็ได้ไม่เกินวินาทีละครั้ง และครั้งสุดท้ายเป็นข้อมูลล่าสุดเสมอ)
+ */
+let roomListTimer = null;
+let roomListChanged = false;
+function broadcastRoomList() {
+    if (roomListTimer) {
+        roomListChanged = true;
+        return;
+    }
+    io.emit('roomListUpdate', roomManager.getAllRooms());
+    roomListTimer = setTimeout(() => {
+        roomListTimer = null;
+        if (!roomListChanged) return;
+        roomListChanged = false;
+        broadcastRoomList();
+    }, 1000);
+}
+
 function emitInsiderRoleState(room, targetSocketId = null, targetPlayerId = null) {
     if (!targetSocketId) insiderBots.schedule(room);
     const numTraitors = room.gameState.players.filter(player => player.role === traitorRole).length;
@@ -801,7 +813,7 @@ function returnFinishedGameToLobby(roomId) {
     if (refreshedRoom) {
         io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(refreshedRoom));
     }
-    io.emit('roomListUpdate', roomManager.getAllRooms());
+    broadcastRoomList();
     return true;
 }
 
@@ -838,7 +850,7 @@ function returnEndedTableToLobby(room) {
     const refreshed = roomManager.getRoom(roomId);
     io.to(roomId).emit('redirectToLobby', { roomId });
     if (refreshed) io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(refreshed));
-    io.emit('roomListUpdate', roomManager.getAllRooms());
+    broadcastRoomList();
     return true;
 }
 
@@ -933,7 +945,7 @@ function scheduleInsiderReturnToLobby(room) {
         resetInsiderRoomAfterGame(current);
         io.to(roomId).emit('redirectToLobby', { roomId });
         io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(current));
-        io.emit('roomListUpdate', roomManager.getAllRooms());
+        broadcastRoomList();
     }, INSIDER_RETURN_MS);
     insiderReturnTimeouts.set(roomId, timeoutId);
 }
@@ -1457,17 +1469,9 @@ function accountAtRisk(req, nextPlayerId) {
 
 // กันเดารหัส (กู้บัญชี / ห้องล็อค) รัวๆ — นับเฉพาะครั้งที่ผิด เพื่อนทั้งวงบน Wi-Fi เดียวกันจะได้เข้าได้ครบ
 const WRONG_TRIES_MAX = 10;
-const WRONG_TRIES_WINDOW_MS = 15 * 60 * 1000;
 const TOO_MANY_TRIES = 'ลองบ่อยเกินไป รอ 15 นาทีแล้วลองใหม่';
-const wrongTries = new Map();
-const recentWrongTries = key => (wrongTries.get(key) || []).filter(at => Date.now() - at < WRONG_TRIES_WINDOW_MS);
-const tooManyWrongTries = (key, max = WRONG_TRIES_MAX) => recentWrongTries(key).length >= max;
-function noteWrongTry(key) {
-    const tries = [...recentWrongTries(key), Date.now()];
-    wrongTries.delete(key);
-    wrongTries.set(key, tries);
-    if (wrongTries.size > 5000) wrongTries.delete(wrongTries.keys().next().value); // เก่าสุดก่อน
-}
+const tooManyWrongTries = (key, max = WRONG_TRIES_MAX) => rateLimit.used('wrong:' + key) >= max;
+const noteWrongTry = key => rateLimit.hit('wrong:' + key, 15 * MINUTE_MS);
 
 const WRONG_ROOM_TRIES_MAX = 5;
 /** เช็ครหัสห้องล็อคแบบนับครั้งที่ผิด ทั้งต่อคนและต่อที่อยู่ (เปลี่ยนบัญชีไปเรื่อยๆ ก็ไม่ช่วย) */
@@ -1659,7 +1663,7 @@ function kickFromRoom(room, playerId, { by, reason, who }) {
         io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(remaining));
         sendChatMessageToRoom(io, roomId, 'System', `${seat.playerName} ถูกเตะออกจากห้อง`, '#e74c3c');
     }
-    io.emit('roomListUpdate', roomManager.getAllRooms());
+    broadcastRoomList();
     return { success: true };
 }
 
@@ -2301,6 +2305,35 @@ function guardSocketHandlers(socket) {
         if (typeof handler !== 'function' || handler[SAFE_SOCKET_HANDLER]) return rawOn(eventName, handler);
         return rawOn(eventName, wrapSocketHandler(socket, eventName, handler));
     };
+}
+
+// ===== กันยิงรัว: โควตาเยอะกว่าที่คนกดจริงหลายเท่า =====
+const TOO_FAST = 'เร็วเกินไป รอสักครู่แล้วลองใหม่';
+const TAB_QUOTA = [400, 10 * 1000]; // เกมที่ส่งถี่สุดคือวาดแล้วทาย วินาทีละ 25 ครั้งตอนลากเส้น
+const EVENT_QUOTAS = new Map([
+    ['sendMessage', [20, 10 * 1000]],
+    ['joinRoom', [60, MINUTE_MS]],
+    ['leaveRoom', [60, MINUTE_MS]],
+    ['setRoom', [60, MINUTE_MS]],
+    ['updateRoom', [60, MINUTE_MS]]
+]);
+
+/** โควตาต่อที่อยู่ — ทั้งโรงเรียนหรือมือถือค่ายเดียวกันอาจใช้ที่อยู่เดียวกัน จึงต้องให้เยอะ · เครื่องของเซิร์ฟเวอร์เองไม่นับ */
+function allowAddress(what, address, max, windowMs) {
+    return /^(::1|(::ffff:)?127\.0\.0\.1)$/.test(address) || rateLimit.allow(`${what}@${address}`, max, windowMs);
+}
+
+/** นับทุกคำสั่งที่เข้ามาทาง socket นี้ ที่เกินโควตาไม่ถึง handler แต่คนกดยังได้คำตอบ */
+function limitSocketEvents(socket) {
+    const address = socketAddress(socket);
+    socket.use(([event, ...args], next) => {
+        const quota = EVENT_QUOTAS.get(event);
+        if (rateLimit.allow('tab:' + socket.id, ...TAB_QUOTA) && allowAddress('events', address, 20000, 10 * 1000)
+            && (!quota || rateLimit.allow(`${event}:${socket.playerId || socket.id}`, ...quota))) return next();
+        const done = args.at(-1);
+        if (typeof done === 'function') done({ success: false, error: TOO_FAST });
+        else if (event === 'sendMessage') socket.emit('chatError', { message: TOO_FAST });
+    });
 }
 
 function wrapSocketHandler(socket, eventName, handler) {
@@ -3296,7 +3329,7 @@ function startSpyfallNextRound(room) {
     sendChatMessageToRoom(io, room.roomId, 'System', `รอบ ${match.round}/${match.totalRounds} — สุ่มสถานที่ใหม่แล้ว`, '#1abc9c');
     logGameStartFromRoom(room, ` รอบ ${match.round}/${match.totalRounds}`);
     emitSpyfallRoomState(room);
-    io.emit('roomListUpdate', roomManager.getAllRooms());
+    broadcastRoomList();
     return true;
 }
 
@@ -3505,7 +3538,7 @@ function returnUndercoverGameToLobby(roomId) {
     if (refreshedRoom) {
         io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(refreshedRoom));
     }
-    io.emit('roomListUpdate', roomManager.getAllRooms());
+    broadcastRoomList();
     return true;
 }
 
@@ -4096,7 +4129,7 @@ async function addPartyBotsToRoom(socket, data, { mode, seatCap: modeCap, inFlig
         inFlight.delete(room.roomId);
     }
     io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
-    io.emit('roomListUpdate', roomManager.getAllRooms());
+    broadcastRoomList();
     return { added };
 }
 
@@ -4536,7 +4569,7 @@ function cancelInsiderRoundWithoutMaster(room) {
     sendChatMessageToRoom(io, roomId, 'System', 'คนตอบออกจากห้อง รอบนี้ยกเลิก (ไม่นับสถิติ) เริ่มรอบใหม่ได้เลย', '#f39c12');
     io.to(roomId).emit('redirectToLobby', { roomId, reason: 'master-left' });
     io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
-    io.emit('roomListUpdate', roomManager.getAllRooms());
+    broadcastRoomList();
     return true;
 }
 
@@ -5347,7 +5380,7 @@ function runRoomCleanupSweep() {
     });
 
     if (affectedRoomIds.size > 0) {
-        io.emit('roomListUpdate', roomManager.getAllRooms());
+        broadcastRoomList();
     }
 }
 
@@ -5643,7 +5676,7 @@ async function cleanupGhostPlayers(options = {}) {
         deleted.push(player);
     }
 
-    io.emit('roomListUpdate', roomManager.getAllRooms());
+    broadcastRoomList();
     return { deletedCount: deleted.length, candidates: deleted.map(brief), minAgeHours };
 }
 
@@ -5942,6 +5975,9 @@ app.post('/api/identity/start', async function(req, res) {
         const saved = playerManager.isBotPlayerId(savedId) ? null : playerManager.getPlayer(savedId);
         if (saved) return res.json({ success: false, needsCheck: true, account: { playerName: saved.playerName } });
     }
+    if (!allowAddress('new-account', req.ip, 100, 60 * MINUTE_MS)) {
+        return res.status(429).json({ success: false, error: 'มีคนเข้าเว็บใหม่จากเน็ตเส้นนี้เยอะมาก รอสักพักแล้วลองใหม่ หรือสลับไปใช้เน็ตอื่น' });
+    }
     return res.json(signInDevice(res, uuidv4()));
 });
 
@@ -6126,7 +6162,7 @@ app.post('/api/leave-room', express.text({ type: '*/*' }), function(req, res) {
             if (updatedRoom) {
                 handleMidGamePlayerRemoval(updatedRoom, playerId);
                 io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(updatedRoom));
-                io.emit('roomListUpdate', roomManager.getAllRooms());
+                broadcastRoomList();
                 const player = playerManager.getPlayer(playerId);
                 if (player) {
                     sendChatMessageToRoom(io, roomId, 'System', `${player.playerName} ออกจากห้อง`, '#e74c3c');
@@ -6135,7 +6171,7 @@ app.post('/api/leave-room', express.text({ type: '*/*' }), function(req, res) {
             } else {
                 // null = ห้องปิด หรือคนนี้ไม่ได้อยู่ในห้อง — clearAllRoomTimers เช็คเองว่าห้องหายจริง
                 clearAllRoomTimers(roomId);
-                io.emit('roomListUpdate', roomManager.getAllRooms());
+                broadcastRoomList();
                 console.log(`[API] Player ${playerId} left room ${roomId} via sendBeacon`);
             }
         }
@@ -6163,13 +6199,13 @@ app.post('/api/rooms', async function(req, res) {
 
         await ensurePersistedPlayer(playerId);
 
-        const refusal = whyNoRooms(playerId);
+        const refusal = whyNoNewRoom(playerId, req.ip);
         if (refusal) {
             return res.status(403).json({ success: false, error: refusal });
         }
 
         const room = roomManager.createRoom(body, playerId);
-        io.emit('roomListUpdate', roomManager.getAllRooms());
+        broadcastRoomList();
 
         return res.json({ success: true, roomId: room.roomId });
     } catch (error) {
@@ -6210,20 +6246,6 @@ app.get('/terms', function(req, res) {
 
 // ==================== SOLO GAMES (เล่นคนเดียว) ====================
 // แต่ละเกมอยู่ใน games/solo/<id>.js + views/solo/<id>.ejs (ดูรายละเอียดใน games/solo/index.js)
-const soloHits = new Map();
-function soloRateLimit(key, max, windowMs) {
-    const now = Date.now();
-    const recent = (soloHits.get(key) || []).filter(at => now - at < windowMs);
-    if (recent.length >= max) {
-        soloHits.set(key, recent);
-        return false;
-    }
-    recent.push(now);
-    soloHits.set(key, recent);
-    if (soloHits.size > 20000) soloHits.clear();
-    return true;
-}
-
 function soloSummaries(playerId) {
     return soloGames.listSoloGames().map(meta => {
         const game = soloGames.getSoloGame(meta.id);
@@ -6324,7 +6346,7 @@ soloApi.use(function(req, res, next) {
 soloApi.post('/result', async function(req, res) {
     const playerId = getTrustedPlayerId(req);
     if (!playerId) return res.status(403).json({ success: false, error: 'เปิดหน้าใหม่แล้วลองอีกครั้ง' });
-    if (!soloRateLimit(`result:${playerId}`, 30, 60 * 1000)) {
+    if (!rateLimit.allow(`result:${playerId}`, 30, MINUTE_MS)) {
         return res.status(429).json({ success: false, error: 'ส่งผลถี่เกินไป รอสักครู่', retry: true });
     }
     try {
@@ -6377,7 +6399,7 @@ soloGames.listSoloGames().forEach(meta => {
     game.registerRoutes(router, {
         getPlayerId: getTrustedPlayerId,
         soloStats,
-        rateLimit: soloRateLimit,
+        rateLimit: rateLimit.allow,
         ensurePersistedPlayer,
         isSiteAdmin: isSiteAdminPlayer,
         leaderboard: (entryOf, { order = 'desc', limit = 20 } = {}) => soloLeaderboard(game.meta.id, limit, entryOf, order),
@@ -6430,7 +6452,7 @@ function setthiShopActor(req, res, kind) {
         res.status(403).json({ success: false, error: 'เปิดหน้าใหม่แล้วลองอีกครั้ง' });
         return null;
     }
-    if (!soloRateLimit(`setthiShop:${kind}:${playerId}`, 40, 60 * 1000)) {
+    if (!rateLimit.allow(`setthiShop:${kind}:${playerId}`, 40, MINUTE_MS)) {
         res.status(429).json({ success: false, error: 'กดถี่เกินไป รอสักครู่' });
         return null;
     }
@@ -7157,7 +7179,7 @@ app.post('/api/admin-messages', async function(req, res) {
         if (!body || body.length > 2000) {
             return res.status(400).json({ success: false, error: 'ข้อความต้องมี 1–2,000 ตัวอักษร' });
         }
-        if (!canSendSupportMessage(`player:${playerId}`, 8) || !canSendSupportMessage(`ip:${req.ip}`, 30)) {
+        if (!rateLimit.allow(`support:${playerId}`, 8, MINUTE_MS) || !rateLimit.allow(`support@${req.ip}`, 30, MINUTE_MS)) {
             return res.status(429).json({ success: false, error: 'ส่งถี่เกินไป กรุณารอสักครู่' });
         }
 
@@ -7820,6 +7842,7 @@ io.sockets.on('connection', function(socket) {
         return;
     }
     guardSocketHandlers(socket);
+    limitSocketEvents(socket);
     socket.emit('buildId', BUILD_ID);
     console.log('Socket connected:', socket.id);
     const trustedPlayerId = getTrustedPlayerId(socket.request);
@@ -7845,7 +7868,7 @@ io.sockets.on('connection', function(socket) {
 
             await ensurePersistedPlayer(playerId);
 
-            const refusal = whyNoRooms(playerId);
+            const refusal = whyNoNewRoom(playerId, socketAddress(socket));
             if (refusal) {
                 if (typeof callback === 'function') callback({ success: false, error: refusal });
                 return;
@@ -7866,7 +7889,7 @@ io.sockets.on('connection', function(socket) {
             roomManager.markPlayerActive(room.roomId, playerId);
             
             // Emit to room list
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             
             // Send success response
             if (typeof callback === 'function') {
@@ -7961,7 +7984,7 @@ io.sockets.on('connection', function(socket) {
             }
 
             // Update room list
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             
             if (typeof callback === 'function') {
                 callback({ success: true });
@@ -8138,7 +8161,7 @@ io.sockets.on('connection', function(socket) {
             }
 
             if (!refreshedRoom) {
-                io.emit('roomListUpdate', roomManager.getAllRooms());
+                broadcastRoomList();
                 if (typeof callback === 'function') {
                     callback({ success: true, roomClosed: true });
                 }
@@ -8155,7 +8178,7 @@ io.sockets.on('connection', function(socket) {
             );
             io.to(roomId).emit('restartGame');
             io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(refreshedRoom));
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
 
             if (refreshedRoom.settings.gameMode === 'werewolf') {
                 emitWerewolfRoomState(refreshedRoom);
@@ -8234,7 +8257,7 @@ io.sockets.on('connection', function(socket) {
         // (เดิมเคลียร์ hintedRoomId ด้วยแม้ห้องยังเล่นอยู่ → คนหนึ่งออก นาฬิกาทั้งห้องหยุด)
         if (hintedRoomId) clearAllRoomTimers(hintedRoomId);
 
-        io.emit('roomListUpdate', roomManager.getAllRooms());
+        broadcastRoomList();
         
         if (typeof callback === 'function') callback({ success: true });
     });
@@ -8305,7 +8328,7 @@ io.sockets.on('connection', function(socket) {
             });
 
             // Update room list ให้ทุกคนเห็นว่า admin เปลี่ยน
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             
             if (typeof callback === 'function') {
                 callback({ success: true });
@@ -8340,7 +8363,7 @@ io.sockets.on('connection', function(socket) {
             sendChatMessageToRoom(io, roomId, 'System', 'การตั้งค่าห้องถูกอัปเดต', '#2ecc71');
             
             // Update room list
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             
             if (typeof callback === 'function') {
                 // ห้ามส่ง room ทั้งก้อน — มี gameState (คำลับ/บทของทุกคน) หัวห้องกดแก้ห้องกลางเกมแล้วส่องได้
@@ -8375,7 +8398,7 @@ io.sockets.on('connection', function(socket) {
         }
         io.to(room.roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
         sendChatMessageToRoom(io, room.roomId, 'System', `🔁 เปลี่ยนเกมเป็น ${getGameEngine(room.settings.gameMode).label}`, '#f5c86b');
-        io.emit('roomListUpdate', roomManager.getAllRooms());
+        broadcastRoomList();
         done({ success: true });
     });
 
@@ -8410,7 +8433,7 @@ io.sockets.on('connection', function(socket) {
             sendChatMessageToRoom(io, roomId, 'System', modeText, '#e74c3c');
             
             // Update room list for all clients
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             
             console.log(`[toggleDualTraitorMode] Room ${roomId}: ${enabled ? 'enabled' : 'disabled'}`);
         } catch (error) {
@@ -8701,7 +8724,7 @@ io.sockets.on('connection', function(socket) {
             // ปิดทุกแท็บของเขา (หน้าเว็บพาไปหน้า /banned) แล้วเอาออกจากทุกห้อง
             disconnectPlayer(playerId, 'banned', { reason, durationHours, message: banMessage });
             detachPlayerFromOtherRooms(null, playerId, null, 'ban');
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
 
             callback({ success: true });
         } catch (error) {
@@ -8768,7 +8791,7 @@ io.sockets.on('connection', function(socket) {
             const updatedPlayer = await playerManager.setSiteAdmin(playerId, isSiteAdmin);
             adminAudit(`${isSiteAdmin ? 'ตั้ง' : 'ถอด'} site admin: ${updatedPlayer?.playerName || playerId}`, { event: 'admin_set_site_admin', playerId, isSiteAdmin: Boolean(isSiteAdmin) });
             emitRoomUpdatesForPlayer(playerId);
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             callback({ success: true, player: updatedPlayer });
         } catch (error) {
             console.error('Error updating site admin:', error);
@@ -8823,7 +8846,7 @@ io.sockets.on('connection', function(socket) {
             const { playerName } = data || {};
             const createdPlayer = await playerManager.createSiteAdmin(playerName);
             adminAudit(`สร้างบัญชี site admin ${createdPlayer.playerName}`, { event: 'admin_create_site_admin', playerId: createdPlayer.playerId });
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             callback({
                 success: true,
                 player: createdPlayer,
@@ -8850,7 +8873,7 @@ io.sockets.on('connection', function(socket) {
             const deletedName = resolveDisplayPlayerName(playerId, playerId);
             await removePlayerCompletely(playerId);
             adminAudit(`ลบผู้เล่น ${deletedName}`, { event: 'admin_delete_player', playerId });
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             
             callback({ success: true });
         } catch (error) {
@@ -8886,7 +8909,7 @@ io.sockets.on('connection', function(socket) {
                 }
             }
             
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             adminAudit(`ลบผู้เล่น ${deletedCount} คน`, { event: 'admin_bulk_delete_players', count: deletedCount });
             callback({ success: true, deletedCount });
         } catch (error) {
@@ -8918,7 +8941,7 @@ io.sockets.on('connection', function(socket) {
                 }
             }
             
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             adminAudit(`ลบผู้เล่น ${deletedCount} คน`, { event: 'admin_bulk_delete_players', count: deletedCount });
             callback({ success: true, deletedCount });
         } catch (error) {
@@ -8956,7 +8979,7 @@ io.sockets.on('connection', function(socket) {
                 { event: 'admin_close_room', wasPlaying: roomManager.isRoomGameInProgress(room) }, roomId);
             roomManager.forceCloseRoom(roomId);
             refundStalePokerEscrows('แอดมินปิดห้อง');
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             
             callback({ success: true });
         } catch (error) {
@@ -8979,7 +9002,7 @@ io.sockets.on('connection', function(socket) {
             const { roomId } = data;
             roomManager.unlockRoom(roomId);
             adminAudit('ปลดล็อกห้อง', { event: 'admin_unlock_room' }, roomId, 'info');
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             callback({ success: true });
         } catch (error) {
             console.error('Error unlocking room:', error);
@@ -9018,7 +9041,7 @@ io.sockets.on('connection', function(socket) {
             
             // Notify all players in room
             io.to(roomId).emit('restartGame');
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             
             callback({ success: true });
         } catch (error) {
@@ -9279,7 +9302,7 @@ io.sockets.on('connection', function(socket) {
             
             const count = roomManager.clearEmptyRooms();
             adminAudit(`ลบห้องว่าง ${count} ห้อง`, { event: 'admin_clear_empty_rooms', count }, null, 'info');
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             callback({ success: true, count });
         } catch (error) {
             console.error('Error clearing empty rooms:', error);
@@ -9314,7 +9337,7 @@ io.sockets.on('connection', function(socket) {
             const playingCount = allRooms.filter(roomInfo => roomInfo.gameStatus === 'playing').length;
             const count = roomManager.clearAllRooms();
             adminAudit(`ปิดห้องทั้งหมด ${count} ห้อง (กำลังเล่น ${playingCount})`, { event: 'admin_clear_all_rooms', count, playingCount });
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             callback({ success: true, count });
         } catch (error) {
             console.error('Error clearing all rooms:', error);
@@ -9611,7 +9634,7 @@ io.sockets.on('connection', function(socket) {
             io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
 
             // Also refresh the global room list because onlineCount depends on socket binding.
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
 
             // ส่ง chat notification เฉพาะกรณีเข้าใหม่จริงๆ (ไม่ใช่ reconnect หรือ duplicate)
             if (!wasOnline && !isDuplicate) {
@@ -9952,7 +9975,7 @@ io.sockets.on('connection', function(socket) {
                 liarBotAddInFlight.delete(room.roomId);
             }
             io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             done({ success: true, added });
         } catch (error) {
             done({ success: false, error: error.message || 'เพิ่มบอทไม่สำเร็จ' });
@@ -10475,7 +10498,7 @@ io.sockets.on('connection', function(socket) {
             logGameStartFromRoom(room);
             emitWerewolfRoomState(room);
             io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
 
             if (typeof callback === 'function') {
                 callback({ success: true });
@@ -10684,7 +10707,7 @@ io.sockets.on('connection', function(socket) {
             logGameStartFromRoom(room);
             emitBlackMarketState(room);
             io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             setTimeout(() => {
                 const r = roomManager.getRoom(roomId);
                 if (r) runBotsForRoom(r).catch(console.error);
@@ -10747,7 +10770,7 @@ io.sockets.on('connection', function(socket) {
             io.to(roomId).emit('roomUpdate', {
                 ...buildRoomUpdatePayload(room)
             });
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
 
             if (typeof callback === 'function') {
                 callback({ success: true });
@@ -10826,7 +10849,7 @@ io.sockets.on('connection', function(socket) {
             }
 
             io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             done({ success: true, added });
         } catch (error) {
             console.error('Error adding poker bots:', error);
@@ -10980,7 +11003,7 @@ io.sockets.on('connection', function(socket) {
                 inFlight.delete(room.roomId);
             }
             io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             done({ success: true, added });
         } catch (error) {
             done({ success: false, error: error.message || 'เพิ่มบอทไม่สำเร็จ' });
@@ -11202,7 +11225,7 @@ io.sockets.on('connection', function(socket) {
                 inFlight.delete(room.roomId);
             }
             io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             done({ success: true, added });
         } catch (error) {
             done({ success: false, error: error.message || 'เพิ่มบอทไม่สำเร็จ' });
@@ -12170,7 +12193,7 @@ io.sockets.on('connection', function(socket) {
                 inFlight.delete(room.roomId);
             }
             io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
             done({ success: true, added });
         } catch (error) {
             done({ success: false, error: error.message || 'เพิ่มบอทไม่สำเร็จ' });
@@ -12382,7 +12405,7 @@ io.sockets.on('connection', function(socket) {
                 logGameStartFromRoom(room);
                 emitSpyfallRoomState(room);
                 io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
-                io.emit('roomListUpdate', roomManager.getAllRooms());
+                broadcastRoomList();
                 if (typeof callback === 'function') {
                     callback({ success: true });
                 }
@@ -12399,7 +12422,7 @@ io.sockets.on('connection', function(socket) {
             sendChatMessageToRoom(io, roomId, 'System', 'รอบ Spyfall จบแล้ว กลับไปตั้งเกมใหม่ในห้อง', '#1abc9c');
             io.to(roomId).emit('restartGame');
             io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(refreshedRoom));
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
 
             if (typeof callback === 'function') {
                 callback({ success: true });
@@ -13588,9 +13611,9 @@ io.sockets.on('connection', function(socket) {
                                                 io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(updatedRoom));
                                                 // อัปเดต state เกมให้ client ไม่ค้างผู้เล่นที่ออกไปแล้วกลางเกม
                                                 broadcastGameStateForRoom(updatedRoom);
-                                                io.emit('roomListUpdate', roomManager.getAllRooms());
+                                                broadcastRoomList();
                                             } else {
-                                                io.emit('roomListUpdate', roomManager.getAllRooms());
+                                                broadcastRoomList();
                                             }
                                             console.log(`[Timeout] Removed player ${player.playerName} from room ${roomId}`);
                                         }
@@ -13605,7 +13628,7 @@ io.sockets.on('connection', function(socket) {
                 }
             }
 
-            io.emit('roomListUpdate', roomManager.getAllRooms());
+            broadcastRoomList();
         }
 
         socketRoomMap.delete(socket.id);
