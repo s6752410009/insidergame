@@ -51,7 +51,7 @@ async function deleteRows(ids) {
 function scrubFiles(tool) {
     const list = (dir, pattern) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter(name => pattern.test(name)).map(name => path.join(dir, name));
     const files = [
-        ...list(DATA_DIR, /^(?!deletedPlayers|rooms\.|gameSettings|activityArchive).*\.json(?:\.bak|\.broken.*)?$/),
+        ...list(DATA_DIR, /^(?!deletedPlayers|rooms\.|gameSettings|addedWords|activityArchive).*\.json(?:\.bak|\.broken.*)?$/),
         ...list(BACKUP_DIR, /^playerStats-season-.*\.json$/)
     ];
     return files.filter(file => {

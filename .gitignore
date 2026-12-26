@@ -18,6 +18,8 @@ data/contentMemory.json.broken
 data/serverLogs.ndjson
 data/worldChat.json
 data/deletedPlayers.json
+data/addedWords.json
+data/addedWords.json.broken
 data/worldChat.json.broken-*
 data/wallets.json.bak
 data/*.tmp

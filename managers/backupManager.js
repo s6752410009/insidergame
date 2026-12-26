@@ -49,7 +49,7 @@ const COLLECTIONS = [
 const NOT_BACKED_UP = ['activityarchives', 'serverlogs', 'roomsnapshots'];
 
 // อยู่ในโฟลเดอร์ข้อมูลเสมอ แม้ตั้ง MongoDB ไว้
-const SITE_FILES = { 'gameSettings.json': paths.dataFile('gameSettings.json') };
+const SITE_FILES = { 'gameSettings.json': paths.dataFile('gameSettings.json'), 'addedWords.json': paths.dataFile('addedWords.json') };
 // ใช้แทนฐานข้อมูลตอนไม่ได้ตั้ง MONGO_URL
 const DATA_FILES = {
     'players.json': paths.PLAYERS_FILE,
