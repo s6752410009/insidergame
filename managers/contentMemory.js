@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { dataFile } = require('./dataPaths');
 const { readAll } = require('./readAll');
+const { reportSave, RETRY_LATER_MS } = require('./saveQueue');
 
 const FILE = process.env.CONTENT_MEMORY_FILE || dataFile('contentMemory.json');
 const MAX_PER_MODE = 2000;
@@ -83,10 +84,13 @@ async function persistDbNow() {
     if (!ops.length) return;
     try {
         await Model.bulkWrite(ops, { ordered: false });
+        reportSave('content-memory', null);
     } catch (error) {
         ids.forEach(id => dirty.add(id));
         gone.forEach(id => removed.add(id));
         console.error('[contentMemory] db save failed:', error.message);
+        reportSave('content-memory', error);
+        scheduleSave(RETRY_LATER_MS);
     }
 }
 
@@ -98,12 +102,12 @@ async function persistNow() {
     else persistFileNow();
 }
 
-function scheduleSave() {
+function scheduleSave(ms = 1000) {
     if (!persist || saveTimer) return;
     saveTimer = setTimeout(() => {
         saveTimer = null;
         persistNow().catch(error => console.error('[contentMemory] save failed:', error.message));
-    }, 1000);
+    }, ms);
     if (saveTimer.unref) saveTimer.unref();
 }
 

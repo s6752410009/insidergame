@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const { dataFile } = require('./dataPaths');
 const { readAll } = require('./readAll');
+const { createSaveQueue } = require('./saveQueue');
 const SK = require('../games/setthiSkills');
 
 const GOLD_FILE = process.env.SETTHI_GOLD_FILE || dataFile('setthiGold.json');
@@ -24,12 +25,20 @@ const HISTORY_LIMIT = 40;
 const AWARDED_LIMIT = 80;
 
 const rows = new Map();
-const dirtyIds = new Set();
 let saveTimer = null;
 let useDatabase = false;
 let Model = null;
 let persistBlocked = false;
 let ready = false;
+const goldSaves = createSaveQueue({
+    name: 'gold',
+    model: () => Model,
+    row: playerId => {
+        const r = rows.get(playerId);
+        return r ? { gold: r.gold, skills: r.skills, loadout: r.loadout, dayKey: r.dayKey, earnedToday: r.earnedToday, botEarnedToday: r.botEarnedToday, history: r.history, awarded: r.awarded } : null;
+    },
+    soon: 250
+});
 const pendingAwards = []; // รางวัลที่มาก่อนโหลดข้อมูลเสร็จ (เกมที่กู้คืนตอนบูต) — ให้หลัง init
 
 function isBotId(id) { return String(id || '').startsWith('bot_'); }
@@ -113,40 +122,22 @@ function persistFileNow() {
     }
 }
 
-async function persistDbNow() {
-    const ids = Array.from(dirtyIds);
-    dirtyIds.clear();
-    const ops = ids.filter(id => rows.has(id)).map(id => {
-        const r = rows.get(id);
-        return {
-            updateOne: {
-                filter: { playerId: id },
-                update: { $set: { gold: r.gold, skills: r.skills, loadout: r.loadout, dayKey: r.dayKey, earnedToday: r.earnedToday, botEarnedToday: r.botEarnedToday, history: r.history, awarded: r.awarded } },
-                upsert: true
-            }
-        };
-    });
-    if (!ops.length) return;
-    try {
-        await Model.bulkWrite(ops, { ordered: false });
-    } catch (error) {
-        ids.forEach(id => dirtyIds.add(id));
-        console.error('[setthiGold] db save failed:', error.message);
-    }
-}
-
-function persistNow() {
+/** เขียนที่ค้างอยู่เดี๋ยวนี้ · true = ลงครบ · false = ยังไม่ลง (อยู่ในคิวต่อ) */
+function persistNow(ms) {
+    if (useDatabase) return goldSaves.flush(ms);
     if (saveTimer) {
         clearTimeout(saveTimer);
         saveTimer = null;
     }
-    if (useDatabase) return persistDbNow();
     persistFileNow();
-    return Promise.resolve();
+    return Promise.resolve(true);
 }
 
 function markDirty(id) {
-    dirtyIds.add(id);
+    if (useDatabase) {
+        goldSaves.mark(id);
+        return;
+    }
     if (saveTimer) return;
     saveTimer = setTimeout(() => {
         saveTimer = null;
@@ -168,9 +159,10 @@ async function initSetthiGoldManager() {
     if (fromDatabase) {
         const docs = await readAll(Model);
         useDatabase = true;
+        goldSaves.reset();
         if (docs.length === 0 && rows.size > 0) {
-            rows.forEach((row, id) => dirtyIds.add(id));
-            await persistDbNow();
+            rows.forEach((row, id) => markDirty(id));
+            await persistNow();
             console.log(`✅ SetthiGold migrated ${rows.size} row(s) to MongoDB`);
         } else {
             rows.clear();
@@ -361,7 +353,6 @@ function resetSkills(playerId, by = null) {
 /** เทสเท่านั้น: โหลดไฟล์ใหม่เหมือนรีสตาร์ต */
 function reloadFromDiskForTests() {
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-    dirtyIds.clear();
     loadFromFile();
 }
 

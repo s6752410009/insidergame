@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const chatFilter = require('./worldChatFilter');
+const { reportSave, RETRY_LATER_MS } = require('./saveQueue');
 
 const MESSAGE_LIMIT = 200;
 const DEFAULT_REPORT_THRESHOLD = 3;
@@ -180,6 +181,7 @@ function createWorldChatStore(options = {}) {
                 { $set: { payload: snapshot(), updatedAt: new Date() } },
                 { upsert: true }
             );
+            reportSave('world-chat', null);
             return;
         }
         writeFileSync();
@@ -193,18 +195,20 @@ function createWorldChatStore(options = {}) {
         const run = (saving || Promise.resolve()).catch(() => {}).then(() => persist()).catch(error => {
             dirty = true;
             console.error('[worldChat] save failed:', error.message);
+            reportSave('world-chat', error);
+            if (useDatabase) markDirty(RETRY_LATER_MS); // ไม่ต้องรอให้มีคนพิมพ์อีก
         });
         saving = run;
         return run;
     }
 
-    function markDirty() {
+    function markDirty(ms = debounceMs) {
         dirty = true;
         if (saveTimer) return;
         saveTimer = setTimeout(() => {
             saveTimer = null;
             persistNow();
-        }, debounceMs);
+        }, ms);
         if (typeof saveTimer.unref === 'function') saveTimer.unref();
     }
 

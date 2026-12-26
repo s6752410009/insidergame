@@ -13787,7 +13787,7 @@ async function flushAndExit(signal) {
     try {
         await Promise.race([
             // ห้องด้วย — เดิมเซฟแค่ตามรอบ sweep รีสตาร์ตกลางเกมแล้วกู้ state เก่า (เช่น Insider ยังอยู่ช่วงเปิดคำ)
-            Promise.all([playerManager.persistNow(), adminMessageManager.persistNow(), walletManager.persistNow(), soloStats.persistNow({ final: true }), setthiGold.persistNow(), contentMemory.persistNow(), mysteryCaseManager.persistNow(), roomManager.flushPersistRooms(), serverLogStore.flush(), activityArchive.flush(), worldChatStore.persistNow()]),
+            Promise.all([playerManager.persistNow(), statsManager.saveStats(), adminMessageManager.persistNow(), walletManager.persistNow(), soloStats.persistNow({ final: true }), setthiGold.persistNow(), contentMemory.persistNow(), mysteryCaseManager.persistNow(), roomManager.flushPersistRooms(), serverLogStore.flush(), activityArchive.flush(), worldChatStore.persistNow()]),
             new Promise(resolve => setTimeout(resolve, 5000))
         ]);
     } catch (error) {

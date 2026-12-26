@@ -20,6 +20,7 @@ try {
 
 const { STATS_FILE } = require('./dataPaths');
 const { readAll, NOT_NEEDED } = require('./readAll');
+const { createSaveQueue } = require('./saveQueue');
 // ประวัติต่อคน (โปรไฟล์โหลดทีละหน้า /api/player/:id/history) — เดิม 20 ดูย้อนได้ไม่พอ
 const MAX_GAME_HISTORY = 100;
 
@@ -293,6 +294,7 @@ async function initStatsManager() {
             stats.set(s.playerId, normalizeStatsShape(s, s.playerId, s.playerName));
         });
         useDatabase = true;
+        statSaves.reset();
         console.log(`✅ StatsManager using MongoDB (${stats.size} players)`);
         return;
     }
@@ -326,47 +328,18 @@ function loadStatsFromFile() {
 }
 
 // ============ Save Functions ============
-async function saveStats() {
-    if (useDatabase) {
-        await saveStatsToDB();
-    } else {
-        saveStatsToFile();
-    }
-}
-
 // Mongo: เขียนเฉพาะคนที่สถิติเปลี่ยน — เดิม bulkWrite สถิติ "ทุกคนในเว็บ" (รวม gameHistory) ทุกครั้งที่เกมจบ
-// ผู้เล่นหลักพันคน = upsert หลักพันก้อนต่อหนึ่งเกม
-const dirtyStatIds = new Set();
+// เขียนไม่ลงไม่หาย: คิวลองใหม่เองจนกว่าจะลง
+const statSaves = createSaveQueue({ name: 'stats', model: () => PlayerStats, row: playerId => stats.get(playerId) || null });
 function markStatDirty(playerId) {
-    if (playerId && !isBotPlayerId(playerId)) dirtyStatIds.add(playerId);
+    if (useDatabase && playerId && !isBotPlayerId(playerId)) statSaves.mark(playerId);
 }
 
-async function saveStatsToDB() {
-    const ids = Array.from(dirtyStatIds);
-    dirtyStatIds.clear();
-    try {
-        const bulkOps = [];
-        for (const playerId of ids) {
-            const stat = stats.get(playerId);
-            if (!stat || isBotPlayerId(playerId)) continue;
-            bulkOps.push({
-                updateOne: {
-                    filter: { playerId },
-                    update: { $set: stat },
-                    upsert: true
-                }
-            });
-        }
-        if (bulkOps.length > 0) {
-            await PlayerStats.bulkWrite(bulkOps, { ordered: false });
-        }
-    } catch (e) {
-        console.error('Error saving stats to MongoDB:', e.message);
-        // เขียนไม่ผ่าน → รอบหน้าลองใหม่
-        ids.forEach(id => dirtyStatIds.add(id));
-        // Fallback to JSON
-        saveStatsToFile();
-    }
+/** เขียนที่ค้างอยู่เดี๋ยวนี้ · true = ลงครบ · false = ยังไม่ลง (อยู่ในคิวต่อ) */
+async function saveStats(ms) {
+    if (useDatabase) return statSaves.flush(ms);
+    saveStatsToFile();
+    return true;
 }
 
 function saveStatsToFile() {
@@ -1966,17 +1939,7 @@ async function editPlayerStats(playerId, newData) {
 async function deletePlayerStats(playerId) {
     if (stats.has(playerId)) {
         stats.delete(playerId);
-        dirtyStatIds.delete(playerId);
-        
-        // ถ้าใช้ MongoDB ต้องลบจาก DB ด้วย
-        if (useDatabase && PlayerStats) {
-            try {
-                await PlayerStats.deleteOne({ playerId });
-            } catch (e) {
-                console.error('Error deleting stats from MongoDB:', e.message);
-            }
-        }
-        
+        markStatDirty(playerId);
         await saveStats();
         return true;
     }
@@ -1987,21 +1950,11 @@ async function deletePlayerStats(playerId) {
  * ลบสถิติทั้งหมด (Clear All)
  */
 async function clearAllStats() {
-    const count = stats.size;
+    const playerIds = Array.from(stats.keys());
     stats.clear();
-    dirtyStatIds.clear();
-    
-    // ถ้าใช้ MongoDB ต้องลบทั้งหมดจาก DB ด้วย
-    if (useDatabase && PlayerStats) {
-        try {
-            await PlayerStats.deleteMany({});
-        } catch (e) {
-            console.error('Error clearing stats from MongoDB:', e.message);
-        }
-    }
-    
+    playerIds.forEach(markStatDirty);
     await saveStats();
-    return count;
+    return playerIds.length;
 }
 
 /**
@@ -2013,21 +1966,12 @@ async function bulkDeleteStats(playerIds) {
     playerIds.forEach(playerId => {
         if (stats.has(playerId)) {
             stats.delete(playerId);
-            dirtyStatIds.delete(playerId);
+            markStatDirty(playerId);
             deletedCount++;
         }
     });
     
     if (deletedCount > 0) {
-        // ถ้าใช้ MongoDB ต้องลบจาก DB ด้วย
-        if (useDatabase && PlayerStats) {
-            try {
-                await PlayerStats.deleteMany({ playerId: { $in: playerIds } });
-            } catch (e) {
-                console.error('Error bulk deleting stats from MongoDB:', e.message);
-            }
-        }
-        
         await saveStats();
     }
     return deletedCount;

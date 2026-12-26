@@ -18,6 +18,7 @@ const CHECK_AGAIN_MS = 60000;
 const TOGETHER_MS = 5000; // แถวที่ใกล้ถึงเวลาแล้ว ไปพร้อมรอบนี้เลย
 const LOG_EVERY_MS = 60000;
 const BATCH = 200;
+const RETRY_LATER_MS = 5000; // ตัวที่มีคิวของตัวเอง (แชทโลก บันทึกหลังบ้าน ฯลฯ): เขียนไม่ลงแล้วลองใหม่เมื่อไร
 
 const clock = () => performance.now(); // ไม่กระโดดเมื่อเครื่องปรับเวลา
 const listeners = new Set();
@@ -233,10 +234,14 @@ function createSaveQueue({ name, model, row, soon = SOON_MS }) {
         /** เขียนทุกแถวที่ค้างเดี๋ยวนี้ · true = ลงครบทุกแถวที่ฐานข้อมูลรับ · false = ยังเหลือ (อยู่ในคิวต่อ) · ไม่ throw */
         async flush(ms = Infinity) {
             const endsAt = clock() + ms;
-            while (running) {
+            let tried = false;
+            while (running || (unsaved.size && !tried)) {
+                if (!running) {
+                    tried = true;
+                    start(true, endsAt);
+                }
                 if (!(await within(running, endsAt - clock()))) return false;
             }
-            if (unsaved.size && clock() < endsAt) await start(true, endsAt);
             return unsaved.size === refused.size;
         },
 
@@ -263,4 +268,4 @@ function createSaveQueue({ name, model, row, soon = SOON_MS }) {
     };
 }
 
-module.exports = { createSaveQueue, reportSave, onSaveResult, within };
+module.exports = { createSaveQueue, reportSave, onSaveResult, within, RETRY_LATER_MS };

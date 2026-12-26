@@ -26,6 +26,14 @@ async function openPages(server, playerId) {
     return slowest;
 }
 
+/** ในเซิร์ฟเวอร์: จบหนึ่งเกม คนแรกชนะ ได้ชิป 50 กับเหรียญทอง 25 */
+const PLAY = (use, ids) => {
+    const players = ids.map((playerId, i) => ({ playerId, name: `ผู้เล่น ${i + 1}` }));
+    use('managers/statsManager').recordGameEnd('ROOM1', { mode: 'coup', winner: players[0], players, roomName: 'ห้องทดสอบ' });
+    use('managers/walletManager').credit(ids[0], 50, 'test-win');
+    use('managers/setthiGoldManager').debugGrant(ids[0], 25, 'test');
+};
+
 const cases = {
     // ฐานข้อมูลหายไปหลังเปิดเว็บแล้ว: คนเดิมยังเปิดได้ทุกหน้าเร็วเท่าเดิม
     async pages({ server, proxy }) {
@@ -137,6 +145,51 @@ const cases = {
         await proxy.up();
         await server.stop();
         check.ok(await players.findOne({ playerId: pid(950) }), 'สั่งปิดก่อนถึงรอบลองใหม่ บัญชีใหม่ก็ยังถูกบันทึก');
+    },
+
+    // เกมจบ ชิป เหรียญ และของอื่นๆ ที่เขียนไม่ลง → ลงเองเมื่อฐานข้อมูลกลับมา โดยไม่ต้องมีอะไรเปลี่ยนอีก
+    async numbers({ server, proxy, database }) {
+        ['playerstats', 'wallets', 'setthigolds', 'contentmemories'].forEach(name => proxy.refuse('update', name));
+        proxy.refuse('findAndModify', 'worldchatstates');
+        await server.run(PLAY, [pid(1), pid(2), pid(3)]);
+        await server.run((use, id) => {
+            use('managers/contentMemory').remember('insider', 'คำใหม่', [id]);
+            use('managers/worldChatManager').addMessage({ kind: 'text', playerId: id, playerName: 'ผู้เล่น 1', text: 'พูดตอนดับ' });
+        }, pid(1));
+        await delay(2000);
+        const before = await Promise.all(['playerstats', 'wallets', 'setthigolds'].map(name => database.rows(name).findOne({ playerId: pid(1) })));
+        check.equal([before[0].totalGames, before[1].balance, before[2].gold], [11, 2001, 101], 'การเขียนรอบแรกไม่ลงจริง');
+        proxy.clear();
+        const stats = await until(async () => { const row = await database.rows('playerstats').findOne({ playerId: pid(1) }); return row.totalGames === 12 && row; }, 14000, 'ผลเกมถูกบันทึกเองเมื่อฐานข้อมูลกลับมา');
+        check.equal([stats.wins, stats.modeStats.coup.wins, stats.gameHistory.length, stats.gameHistory[0].roomId], [7, 1, 4, 'ROOM1'], 'สถิติครบทั้งแถว');
+        const wallet = await until(async () => { const row = await database.rows('wallets').findOne({ playerId: pid(1) }); return row.balance === 2051 && row; }, 14000, 'ชิปถูกบันทึกเองเมื่อฐานข้อมูลกลับมา');
+        check.equal(wallet.ledger[0].reason, 'test-win', 'รายการเดินชิปมาด้วย');
+        await until(async () => (await database.rows('setthigolds').findOne({ playerId: pid(1) })).gold === 126, 14000, 'เหรียญทองถูกบันทึกเองเมื่อฐานข้อมูลกลับมา');
+        await until(async () => (await database.rows('worldchatstates').findOne({ key: 'main' })).payload.messages.some(message => message.text === 'พูดตอนดับ'), 14000, 'แชทโลกถูกบันทึกเองเมื่อฐานข้อมูลกลับมา');
+        await until(async () => ((await database.rows('contentmemories').findOne({ playerId: pid(1) })).seen.insider || []).length === 2, 14000, 'โจทย์ที่เคยเจอถูกบันทึกเองเมื่อฐานข้อมูลกลับมา');
+        check.ok(true, 'ครบทุกอย่าง');
+    },
+
+    // การเขียนรอบแรกค้างกลางทาง ระหว่างนั้นค่าเปลี่ยนอีก: ค่าสุดท้ายในฐานข้อมูลต้องเป็นค่าล่าสุด
+    async order({ server, proxy, database }) {
+        const held = ['wallets', 'playerstats', 'setthigolds'].map(name => proxy.slowOn('update', name, 1500));
+        await server.run(PLAY, [pid(1), pid(2), pid(3)]);
+        await until(() => held.every(rule => rule.hits === 1), 5000, 'การเขียนรอบแรกค้างอยู่');
+        await server.run(PLAY, [pid(1), pid(2), pid(3)]);
+        await delay(2600);
+        const rows = await Promise.all(['playerstats', 'wallets', 'setthigolds'].map(name => database.rows(name).findOne({ playerId: pid(1) })));
+        check.equal([rows[0].totalGames, rows[1].balance, rows[2].gold], [13, 2101, 151], 'ค่าเก่าไม่ลงทับค่าใหม่');
+    },
+
+    // เกมจบตอนฐานข้อมูลดับ แล้วสั่งปิดเครื่องทันทีที่กลับมา
+    async stop({ server, proxy, database }) {
+        await proxy.down();
+        await server.run(PLAY, [pid(1), pid(2), pid(3)]);
+        await delay(1000);
+        await proxy.up();
+        const result = await server.stop();
+        const rows = await Promise.all(['playerstats', 'wallets', 'setthigolds'].map(name => database.rows(name).findOne({ playerId: pid(1) })));
+        check.equal([rows[0].totalGames, rows[1].balance, rows[2].gold], [12, 2051, 126], `ปิดเครื่องแล้วผลเกม ชิป เหรียญ อยู่ครบ (ปิดใน ${result.ms} ms)`);
     }
 };
 

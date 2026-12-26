@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { dataFile } = require('./dataPaths');
 const contentMemory = require('./contentMemory');
+const { reportSave, RETRY_LATER_MS } = require('./saveQueue');
 const { validateCase, loadSeedCases } = require('../games/mystery/caseSchema');
 
 const MODE = 'mystery';
@@ -93,9 +94,12 @@ async function persistDbNow() {
     if (!ops.length) return;
     try {
         await Model.bulkWrite(ops, { ordered: false });
+        reportSave('mystery', null);
     } catch (error) {
         ids.forEach(id => dirty.add(id));
         console.error('[mystery] db save failed:', error.message);
+        reportSave('mystery', error);
+        scheduleSave(RETRY_LATER_MS);
     }
 }
 
@@ -112,11 +116,15 @@ function persistNow() {
 
 function markDirty(caseId) {
     dirty.add(caseId);
+    scheduleSave(300);
+}
+
+function scheduleSave(ms) {
     if (saveTimer) return;
     saveTimer = setTimeout(() => {
         saveTimer = null;
         persistNow();
-    }, 300);
+    }, ms);
     if (saveTimer.unref) saveTimer.unref();
 }
 
