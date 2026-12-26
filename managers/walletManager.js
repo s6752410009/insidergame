@@ -323,6 +323,12 @@ function claimDaily(playerId) {
     return publicWallet(playerId);
 }
 
+/** กระเป๋านี้เคยขยับไหม (ถามเฉยๆ ไม่สร้างกระเป๋าให้คนที่ยังไม่มี) */
+function hasActivity(playerId) {
+    const row = wallets.get(playerId);
+    return Boolean(row) && (row.balance !== STARTING_CHIPS || row.ledger.length > 0 || Boolean(row.lastDailyClaim) || Object.keys(row.pokerEscrow || {}).length > 0);
+}
+
 loadWalletsFromFile();
 
 module.exports = {
@@ -340,5 +346,6 @@ module.exports = {
     debugCredit,
     canAfford,
     claimDaily,
+    hasActivity,
     persistNow
 };

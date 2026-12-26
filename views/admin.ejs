@@ -1388,7 +1388,7 @@
                     <div class="last-seen" id="summaryGooglePhoto">ใช้รูป Google 0 คน</div>
                 </div>
             </div>
-            <details class="admin-cleanup-info"><summary>เกณฑ์คัดกรองบัญชีที่ไม่ได้ใช้งาน</summary><div class="cleanup-note" id="cleanupSummaryText">ระบบจะมอง ghost เป็น guest ชื่ออัตโนมัติที่ยังไม่เคยเล่น ไม่มีห้องค้าง และยังใช้โปรไฟล์ default</div></details>
+            <details class="admin-cleanup-info"><summary>เกณฑ์คัดกรองบัญชีที่ไม่ได้ใช้งาน</summary><div class="cleanup-note"><span id="cleanupRuleText">ล้างเฉพาะบัญชีที่ระบบสร้างให้เองและยังไม่เคยใช้: ไม่เคยตั้งชื่อหรือรูป ไม่เคยเล่นทั้งเกมกลุ่มและเกมเดี่ยว ไม่ผูก Google ชิปไม่เคยขยับ ไม่เคยได้เหรียญเศรษฐี ไม่เคยส่งข้อความถึงแอดมิน ไม่ได้อยู่ในห้องหรือออนไลน์อยู่ และไม่ถูกแบน</span> · ตอนนี้มี <span id="cleanupRuleCount">0</span> คน</div></details>
             <div class="table-meta" id="playersTableMeta">กำลังโหลดข้อมูลผู้เล่น...</div><p class="table-scroll-hint">← เลื่อนซ้าย–ขวาเพื่อดูตารางทั้งหมด →</p>
             
             <div class="table-container">
@@ -2140,7 +2140,7 @@ $(function() {
         $('#summaryCleanupCandidates').text(summary.playerSummary?.cleanupCandidates || 0);
         $('#summaryGoogleLinked').text(summary.playerSummary?.googleLinkedPlayers || 0);
         $('#summaryGooglePhoto').text(`ใช้รูป Google ${summary.playerSummary?.googlePhotoPlayers || 0} คน`);
-        $('#cleanupSummaryText').text(`cleanup candidate = guest อัตโนมัติที่ไม่เคยเล่น, ไม่อยู่ในห้อง, ไม่ถูกแบน, และใช้โปรไฟล์ default อยู่ จำนวนล่าสุด ${summary.cleanupCandidates || 0} คน`);
+        $('#cleanupRuleCount').text(summary.cleanupCandidates || 0);
         $('#siteAdminsMeta').text(`site admin ทั้งหมด ${summary.siteAdmins || 0} คน`);
         $('#serverTime').text(new Date().toLocaleString('th-TH'));
         if (summary.statsRows > 0) {
@@ -3802,7 +3802,7 @@ $(function() {
         return Swal.fire({
             title: 'กำหนดอายุขั้นต่ำของ ghost',
             html: `
-                <p style="color:#aaa;">ระบบจะลบเฉพาะ guest อัตโนมัติที่ไม่เคยเล่น, ไม่อยู่ในห้อง, ไม่ถูกแบน และใช้โปรไฟล์ default</p>
+                <p style="color:#aaa;">${escapeHtml($('#cleanupRuleText').text())}</p>
                 <select id="cleanupAgeHours" class="swal2-select" style="width:100%; padding:10px; border-radius:5px; background:#1a1a1a; color:#fff; border:1px solid #444;">
                     <option value="24" ${defaultValue === 24 ? 'selected' : ''}>เก่ากว่า 24 ชั่วโมง</option>
                     <option value="72" ${defaultValue === 72 ? 'selected' : ''}>เก่ากว่า 3 วัน</option>
