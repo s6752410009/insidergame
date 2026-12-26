@@ -196,7 +196,8 @@ const cases = {
         check.equal(await again.standby(), 'standby', 'ลองใหม่ได้');
         // ไม่มีใครปิดตัวเก่าสักที: ตัวสำรองบอกว่าไม่พร้อม ผู้เล่นจะได้ไปหาตัวหลักทุกคน แต่ยังรอรับช่วงอยู่
         await until(async () => await again.ping() === 503, 4000, 'เป็นตัวสำรองนานเกินไป /ping ต้องบอกว่าไม่พร้อม');
-        check.equal([await again.phase(), /รอมานานแล้ว.*old/.test(again.logs())], ['standby', true], 'บันทึกบอกว่าตัวไหนถือหน้าที่อยู่');
+        await until(() => /รอมานานแล้ว.*old/.test(again.logs()), 4000, 'บันทึกบอกว่าตัวไหนถือหน้าที่อยู่');
+        check.equal(await again.phase(), 'standby', 'ยังรอเป็นตัวสำรองต่อ');
         // ลบไปหมดระหว่างที่รอ: ของที่อ่านไว้ตอนซ้อมต้องไม่กลับมา
         await Promise.all(['setthigolds', 'solostats'].map(name => database.rows(name).deleteMany({})));
         await Promise.all([old.stop(), again.ready(12000)]);

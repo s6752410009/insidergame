@@ -3,6 +3,7 @@ const { randomUUID } = require('crypto');
 
 const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:8080';
 const TIMEOUT_MS = Number(process.env.SMOKE_TIMEOUT_MS || 15000);
+const opened = []; // ทุกสายที่เปิด รวมที่เปิดกลางเทส: ปิดไม่ครบ = เทสไม่จบ
 
 function delay(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
@@ -68,6 +69,7 @@ function createClient(label, playerId = randomUUID()) {
         socket,
         events: []
     };
+    opened.push(socket);
 
     ['roomUpdate', 'adminTransferred', 'gameStarting', 'werewolfState', 'kickedFromRoom', 'roomClosed', 'newMessage'].forEach(eventName => {
         socket.on(eventName, payload => {
@@ -220,11 +222,7 @@ async function main() {
             process.exitCode = 2;
         }
     } finally {
-        clients.forEach(client => {
-            if (client.socket.connected) {
-                client.socket.disconnect();
-            }
-        });
+        opened.forEach(socket => socket.disconnect());
     }
 }
 
