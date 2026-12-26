@@ -94,7 +94,6 @@ const playerStatsSchema = new mongoose.Schema({
     // Internal Slave result high-water mark; public profiles expose only an explicit stats whitelist.
     slaveLatestResult: { type: mongoose.Schema.Types.Mixed, default: null },
     lastPlayedAt: { type: Date },
-    hasPlayed: { type: Boolean, default: false }, // เคยเล่นก่อนสถิติถูกล้าง (ปิดซีซัน)
     gameHistory: { type: Array, default: [] }
 }, { timestamps: true });
 

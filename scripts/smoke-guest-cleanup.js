@@ -36,6 +36,7 @@ guest('named', { playerName: 'มีชื่อ' });
 guest('picture', { avatar: '🐼' });
 guest('played');
 guest('playedWithBots');
+guest('oldSeason');
 guest('banned');
 guest('today', { lastSeen: new Date(Date.now() - 2 * HOURS).toISOString() });
 guest('online');
@@ -51,6 +52,7 @@ save('soloStats.json', { ['wordle:' + id.solo]: { playerId: id.solo, gameId: 'wo
 save('setthiGold.json', { [id.gold]: { gold: 20, history: [{ delta: 20, reason: 'game' }] } });
 save('adminMessages.json', { [id.support]: { playerId: id.support, messages: [{ messageId: 'm', sender: 'user', body: 'ช่วยด้วย' }] } });
 save('playerStats.json', {
+    [id.oldSeason]: { playerId: id.oldSeason, playerName: 'x', totalGames: 0, wins: 0, losses: 0 }, // เล่นแต่เกมกับบอท แล้วซีซันถูกปิดด้วยเวอร์ชันก่อนมี hasPlayed
     [id.played]: { playerId: id.played, playerName: 'x', totalGames: 1, wins: 1, losses: 0 },
     [id.playedWithBots]: { playerId: id.playedWithBots, playerName: 'x', totalGames: 0, gameHistory: [{ mode: 'coup', timestamp: '2026-10-01T00:00:00.000Z', unranked: true }] }
 });

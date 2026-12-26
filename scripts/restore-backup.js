@@ -131,7 +131,7 @@ async function siteIsOpen(db) {
 
 async function restorePlayer(db, backup, playerId, options) {
     const mark = { _id: hashOf(playerId) }, gone = await db.collection('deletedplayers').findOne(mark);
-    if (options.write && gone?.job && await siteIsOpen(db)) throw new Error('เว็บยังลบบัญชีนี้ไม่เสร็จ กู้ตอนนี้จะถูกลบอีก · รอสักครู่แล้วลองใหม่');
+    if (options.write && gone?.job && await siteIsOpen(db)) throw new Error('เว็บยังลบบัญชีนี้ไม่เสร็จ กู้ตอนนี้จะถูกลบอีก · รอสักครู่แล้วลองใหม่ ถ้ายังขึ้นแบบนี้ให้รีสตาร์ตเว็บก่อน');
     let total = 0;
     for (const collection of COLLECTIONS.filter(item => item.person && backup.parts.some(part => part.name === item.name))) {
         const rows = [];
