@@ -63,6 +63,8 @@ const { avatarImageField } = PlayerAvatar;
 const soloStats = require('./managers/soloStatsManager');
 const setthiGold = require('./managers/setthiGoldManager');
 const contentMemory = require('./managers/contentMemory');
+// สำรองข้อมูลทุกวันตอนตีห้า ลง <GAME_DATA_DIR>/backups (กู้คืน: scripts/restore-backup.js)
+const backupManager = require('./managers/backupManager').createBackupManager();
 const soloGames = require('./games/solo');
 const { registerSeoGameRoutes } = require('./games/seoPages');
 const { listSeoGames, getSeoGame, CATEGORIES: SEO_GAME_CATEGORIES } = require('./games/seoContent');
@@ -13770,6 +13772,7 @@ function onServerListening() {
 
     voidCashPokerHandsOnBoot();
     recoverGamePhaseTimers();
+    backupManager.start();
 }
 
 // Render ส่ง SIGTERM ก่อนปิดเครื่องตอน deploy — เซฟกระเป๋าชิปที่ยังค้างคิวก่อนออก

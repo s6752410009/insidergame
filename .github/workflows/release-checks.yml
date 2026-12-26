@@ -56,6 +56,7 @@ jobs:
           --health-retries 10
     env:
       DAILY_TEST_MONGO_URL: mongodb://127.0.0.1:27017
+      DATA_TEST_MONGO_URL: mongodb://127.0.0.1:27017
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -66,6 +67,7 @@ jobs:
           cache: npm
       - run: npm ci --include=dev
       - run: node scripts/smoke-activity-daily-mongo.js
+      - run: node scripts/smoke-backup.js
   release-checks:
     name: Release checks passed
     if: always()

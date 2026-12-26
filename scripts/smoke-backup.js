@@ -1,0 +1,248 @@
+'use strict';
+// สำรองข้อมูลทุกวัน + กู้คืน: ไฟล์ครบ อ่านกลับได้ ไม่ทิ้งชุดดีชุดสุดท้าย · สำรอง → ทำพัง → กู้ กับ MongoDB จริง
+//   node scripts/smoke-backup.js
+//   DATA_TEST_MONGO_URL=mongodb://127.0.0.1:27099 node scripts/smoke-backup.js   (เฉพาะ MongoDB ในเครื่อง)
+require('./isolateTestData');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFile } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
+
+const DATA_DIR = process.env.GAME_DATA_DIR;
+const HOUR = 3600000, DAY = 24 * HOUR;
+let checks = 0;
+const ok = (value, label) => { assert.ok(value, label); checks++; };
+const same = (actual, expected, label) => { assert.deepEqual(actual, expected, label); checks++; };
+const thai = text => Date.parse(text.replace(' ', 'T') + '+07:00');
+const mode = file => (fs.statSync(file).mode & 0o777).toString(8);
+const save = (name, data) => fs.writeFileSync(path.join(DATA_DIR, name), JSON.stringify(data));
+
+const backups = require('../managers/backupManager');
+
+async function fileMode() {
+    const dir = path.join(DATA_DIR, 'backups');
+    let clock = thai('2026-11-02 06:00:00'); // วันจันทร์
+    const people = Object.fromEntries(Array.from({ length: 30 }, (_, i) => ['p' + i, { playerId: 'p' + i, playerName: 'ชื่อ\u2028' + i }]));
+    save('players.json', people);
+    save('wallets.json', { p1: { balance: 1200 } });
+    save('gameSettings.json', { insider: { seconds: 60 } });
+    save('rooms.json', { r1: {} });
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'playerStats-season-1.json'), '{}');
+
+    const results = [];
+    const manager = backups.createBackupManager({ now: () => clock, pauseMs: 0, useDatabase: () => false, onResult: error => results.push(error) });
+    ok(manager.isDue(), 'the first backup is due at once');
+    const first = await manager.run();
+    ok(first.ok, 'a backup of the data files succeeds: ' + first.error);
+    const folder = path.join(dir, '2026-11-02');
+    const manifest = JSON.parse(fs.readFileSync(path.join(folder, 'manifest.json'), 'utf8'));
+    same(manifest.parts.map(part => part.name).sort(), ['gameSettings.json', 'players.json', 'wallets.json'], 'it holds the data files, not the open rooms');
+    same(manifest.parts.find(part => part.name === 'players.json').rows, 30, 'and counts what is inside');
+    ok(manifest.parts.every(part => part.bytes > 0 && /^[a-f0-9]{64}$/.test(part.sha256)), 'every file has a size and a checksum');
+    same([mode(folder), ...fs.readdirSync(folder).map(name => mode(path.join(folder, name)))], ['700', '600', '600', '600', '600'], 'only the site itself may read the files');
+    same(JSON.parse(await backups.readFile(folder, 'players.json')), people, 'the copy is identical');
+    ok((await backups.verifyBackup(folder)).ok, 'the check of a good backup passes');
+    same([manager.isDue(), manager.status().newest.day, results], [false, '2026-11-02', [null]], 'nothing more to do until tomorrow');
+
+    clock = thai('2026-11-03 04:59:00');
+    ok(!manager.isDue(), 'not before five in the morning');
+    clock = thai('2026-11-03 05:00:00');
+    ok(manager.isDue(), 'at five in the morning Thai time the next one is due');
+
+    // ไฟล์ข้อมูลอ่านไม่ออก = ไม่นับว่าเป็นชุดดี ไม่ทิ้งชุดเดิม และไม่ลองรัวๆ
+    fs.writeFileSync(path.join(DATA_DIR, 'wallets.json'), '{"p1":');
+    const broken = await manager.run();
+    ok(!broken.ok && results.at(-1) instanceof Error, 'an unreadable data file is reported');
+    same(fs.readdirSync(dir).sort(), ['2026-11-02', 'playerStats-season-1.json'], 'and leaves the old backup and nothing half made');
+    ok(!manager.isDue(), 'it waits before trying again');
+    clock += 2 * HOUR;
+    ok(manager.isDue(), 'and tries again later the same day');
+    save('wallets.json', { p1: { balance: 1200 } });
+
+    // ดิสก์คืนข้อมูลไม่ตรงกับที่เขียน: รู้ตั้งแต่ตอนอ่านกลับ ไม่ใช่ตอนจะกู้
+    const { createReadStream } = fs;
+    fs.createReadStream = (file, ...rest) => {
+        if (/\.tmp-.*wallets/.test(file)) fs.writeFileSync(file, require('node:zlib').gzipSync('{"p1":{"balance":1}}'));
+        return createReadStream(file, ...rest);
+    };
+    const changed = await manager.run();
+    fs.createReadStream = createReadStream;
+    same([changed.ok, fs.readdirSync(dir).length], [false, 2], 'a file that reads back differently is not a good backup');
+
+    // เดินวันไปสองเดือน: 7 วันล่าสุด + อาทิตย์ละชุดย้อนหลัง 4 อาทิตย์ ไม่เกิน 5 สัปดาห์
+    for (let day = 0; day < 60; day++) {
+        clock = thai('2026-11-03 05:01:00') + day * DAY;
+        ok((await manager.run()).ok, 'daily backup ' + day);
+    }
+    const kept = fs.readdirSync(dir).filter(name => /^\d/.test(name)).sort();
+    const newest = kept.slice(-7), weekly = kept.slice(0, -7);
+    same(newest.map(day => Date.parse(day) / DAY).map((day, i, all) => day - all[0]), [0, 1, 2, 3, 4, 5, 6], 'the last seven days are all there');
+    same(weekly.length, 4, 'and four older weekly ones');
+    ok(weekly.every(day => new Date(day).getUTCDay() === 0), 'one for each week');
+    ok(clock - thai(kept[0] + ' 05:00:00') <= 35 * DAY, 'nothing is kept longer than five weeks');
+    ok(fs.existsSync(path.join(dir, 'playerStats-season-1.json')), 'other files in the folder are left alone');
+    same(manager.status().count, 11, 'the status shows how many there are');
+
+    // ทั้งชุดหายเกลี้ยง: ยังไม่ทิ้งชุดเก่า และบอกให้รู้
+    save('players.json', {});
+    for (let day = 0; day < 9; day++) { clock += DAY; await manager.run(); }
+    same(manager.status().emptied, ['players.json'], 'data that suddenly disappeared is noticed');
+    ok(fs.readdirSync(dir).filter(name => /^\d/.test(name)).some(name => JSON.parse(fs.readFileSync(path.join(dir, name, 'manifest.json'))).parts.find(part => part.name === 'players.json').rows === 30), 'and the last backup that still has it is kept');
+    save('players.json', people);
+
+    // ไฟล์สำรองเสียในดิสก์ = ไม่นับเป็นชุดดี
+    clock += DAY;
+    await manager.run();
+    const last = path.join(dir, manager.status().newest.day);
+    fs.truncateSync(path.join(last, 'players.json.gz'), 5);
+    ok(!(await backups.verifyBackup(last)).ok, 'a damaged backup is recognised');
+    ok(backups.listBackups(dir).find(item => item.folder === last).good === false && manager.isDue(), 'does not count as good, so a new one is made');
+
+    // โฟลเดอร์ชั่วคราวที่ค้างจากเซิร์ฟเวอร์ที่ถูกปิดกลางคัน
+    const stale = path.join(dir, '.tmp-stale');
+    fs.mkdirSync(stale);
+    fs.utimesSync(stale, new Date(Date.now() - DAY), new Date(Date.now() - DAY));
+    clock += DAY;
+    await manager.run();
+    ok(!fs.existsSync(stale), 'left-over temporary folders are cleaned up');
+
+    // ตั้ง MongoDB ไว้แต่ต่อไม่ได้: ห้ามสำรองไฟล์เก่าแล้วบอกว่าเรียบร้อย
+    const lost = backups.createBackupManager({ dir: path.join(DATA_DIR, 'other'), now: () => clock, pauseMs: 0, useDatabase: () => { throw new Error('ต่อฐานข้อมูลไม่ได้'); } });
+    same([(await lost.run()).ok, lost.status().newest], [false, null], 'no database means no backup, not a backup of old files');
+
+    // ทุกที่เก็บข้อมูลต้องตัดสินใจแล้วว่าสำรองหรือไม่ (เพิ่ม model ใหม่แล้วลืม = เทสต์นี้ฟ้อง)
+    const names = Object.values(require('../managers/models')).filter(model => model.collection).map(model => model.collection.collectionName);
+    same(names.sort(), [...backups.COLLECTIONS.map(item => item.name), ...backups.NOT_BACKED_UP].sort(), 'every collection is either backed up or left out on purpose');
+}
+
+const cli = (args, env) => new Promise(resolve => execFile(process.execPath, [path.join(__dirname, 'restore-backup.js'), ...args],
+    { env: { ...process.env, ...env } }, (error, stdout, stderr) => resolve({ code: error ? error.code : 0, out: stdout + stderr })));
+
+async function mongoMode(url) {
+    const { hostname } = new URL(url);
+    if (!['127.0.0.1', 'localhost'].includes(hostname)) throw new Error('DATA_TEST_MONGO_URL must be a local test database');
+    const name = 'insider_backup_test_' + randomUUID().replaceAll('-', '');
+    const target = new URL(url);
+    target.pathname = '/' + name;
+    const mongoose = require('mongoose');
+    await mongoose.connect(target.href, { serverSelectionTimeoutMS: 10000 });
+    try {
+        const models = require('../managers/models');
+        await Promise.all(Object.values(models).filter(model => model.init).map(model => model.init()));
+        const when = new Date('2026-12-01T03:04:05.678Z');
+        const ids = Array.from({ length: 1200 }, () => randomUUID());
+        await models.Player.insertMany(ids.map((playerId, i) => ({ playerId, playerName: 'ผู้เล่น\u2028"' + i, googleSub: i < 3 ? 'sub-' + i : undefined, googleEmail: i < 3 ? `mail${i}@example.com` : undefined, recoveryCode: 'CODE-' + i, createdAt: when, lastSeen: when })));
+        await models.PlayerStats.insertMany(ids.slice(0, 50).map((playerId, i) => ({ playerId, totalGames: i, gameHistory: [{ at: when, note: 'x'.repeat(2000) }] })));
+        await models.Wallet.insertMany(ids.slice(0, 600).map((playerId, i) => ({ playerId, balance: 1000 + i, ledger: [{ amount: i, at: when.toISOString() }] })));
+        await models.SoloStat.insertMany(ids.slice(0, 20).flatMap(playerId => ['wordle', 'memory'].map(gameId => ({ playerId, gameId, data: { best: 7, nested: { list: [1, 2.5, null] } } }))));
+        await models.SetthiGold.create({ playerId: ids[0], gold: 55, skills: { rent: 2 } });
+        await models.SeasonArchive.create({ key: 'seasons', payload: { currentSeason: 3, archived: [{ season: 2, entries: [{ rank: 1, playerId: ids[0] }] }] } });
+        await models.BannedPlayer.create({ playerId: ids[9], playerName: 'x', bannedAt: when });
+        await models.AdminMessageThread.create({ playerId: ids[0], messages: [{ messageId: 'm1', sender: 'user', body: 'สวัสดี', createdAt: when }] });
+        await models.ContentMemory.create({ playerId: ids[0], seen: { insider: ['ก'] } });
+        await models.WorldChatState.create({ key: 'main', payload: { messages: [{ id: 'a', text: 'หวัดดี' }] } });
+        await models.ActivityDaily.create({ _id: '["2026-12-01","coup"]', version: 1, day: '2026-12-01', mode: 'coup', data: { total: 4 }, checkpointIds: [] });
+        await models.MysteryCase.create({ caseId: 'c1', case: { title: 'คดี' }, plays: 2 });
+        await models.ServerLog.create({ logId: 'l1', timestamp: when, category: 'system', bucket: 'system' });
+        const collection = key => mongoose.connection.collection(key);
+        const dump = async () => Object.fromEntries(await Promise.all(backups.COLLECTIONS.map(async item => [item.name, await collection(item.name).find({}).sort({ _id: 1 }).toArray()])));
+
+        const dir = path.join(DATA_DIR, 'mongo-backups');
+        const manager = backups.createBackupManager({ dir, pauseMs: 0, batchSize: 100, useDatabase: () => true });
+        const before = await dump();
+        const made = await manager.run();
+        ok(made.ok, 'a backup of the database succeeds: ' + made.error);
+        const folder = path.join(dir, made.day);
+        const manifest = JSON.parse(fs.readFileSync(path.join(folder, 'manifest.json'), 'utf8'));
+        same(Object.fromEntries(manifest.parts.filter(part => part.kind === 'collection').map(part => [part.name, part.rows])), Object.fromEntries(Object.entries(before).map(([key, rows]) => [key, rows.length])), 'every collection is there with all its rows');
+        ok(!manifest.parts.some(part => backups.NOT_BACKED_UP.includes(part.name)), 'logs and open rooms are left out');
+
+        const env = { MONGO_URL: target.href, GAME_DATA_DIR: DATA_DIR };
+        const restore = (...args) => cli(['--from', dir, ...args], env);
+        const list = await restore();
+        ok(list.code === 0 && list.out.includes(made.day) && /1,200/.test(list.out), 'the script lists the backups');
+        ok(/ครบ/.test((await restore('--date', 'latest', '--check')).out), 'and can check one');
+
+        // ผู้เล่นหนึ่งคนถูกลบพลาด: ดูของเดิม → กู้
+        const lost = ids[0], playerRows = ['players', 'playerstats', 'wallets', 'solostats', 'setthigolds', 'adminmessagethreads', 'contentmemories'];
+        for (const key of playerRows) await collection(key).deleteMany({ playerId: lost });
+        const damaged = await dump();
+        const look = await restore('--date', made.day, '--player', lost);
+        ok(look.code === 0 && /"balance":1000/.test(look.out) && /ลองดูเฉยๆ/.test(look.out), 'one player can be looked at');
+        ok(!/CODE-0|sub-0|mail0/.test(look.out), 'without showing sign-in details');
+        same(await dump(), damaged, 'looking changes nothing');
+        const back = await restore('--date', made.day, '--player', lost, '--write');
+        ok(back.code === 0, 'one player can be put back: ' + back.out);
+        same(await dump(), before, 'with every row exactly as it was');
+
+        // ทั้งกระเป๋าหาย บางแถวใหม่กว่า: เติมเฉพาะที่หาย / ทับทั้งหมด
+        await collection('wallets').deleteMany({ playerId: { $in: ids.slice(0, 400) } });
+        await collection('wallets').updateOne({ playerId: ids[500] }, { $set: { balance: 9 } });
+        const extra = randomUUID();
+        await collection('wallets').insertOne({ playerId: extra, balance: 1 });
+        await collection('wallets').insertOne({ playerId: ids[5], balance: 2 }); // เว็บสร้างแถวใหม่ให้แล้ว (_id ไม่ตรงกับของเดิม)
+        const plan = await restore('--date', made.day, '--collection', 'wallets');
+        ok(/เพิ่มที่หายไป\s+399/.test(plan.out) && /ทับของที่ต่างจากตอนนี้\s+2/.test(plan.out) && /ไม่มีในชุดสำรอง \(ไม่แตะ\)\s+1/.test(plan.out), 'the plan says what would change: ' + plan.out);
+        same(await collection('wallets').countDocuments(), 202, 'and nothing is written yet');
+        ok((await restore('--date', made.day, '--collection', 'wallets', '--missing-only', '--write')).code === 0, 'missing rows alone can be put back');
+        same([await collection('wallets').countDocuments(), (await collection('wallets').findOne({ playerId: ids[500] })).balance, (await collection('wallets').findOne({ playerId: ids[5] })).balance], [601, 9, 2], 'newer rows stay as they are');
+        ok((await restore('--date', made.day, '--collection', 'wallets', '--write')).code === 0, 'or the whole collection');
+        same([await collection('wallets').countDocuments(), (await collection('wallets').findOne({ playerId: ids[500] })).balance, (await collection('wallets').findOne({ playerId: ids[5] })).balance, (await collection('wallets').findOne({ playerId: extra })).balance], [601, 1500, 1005, 1], 'rows from after the backup are never removed');
+
+        // บัญชี Google ย้ายไปอยู่กับบัญชีใหม่แล้ว: กู้ข้อมูลกลับแต่ไม่แย่งการล็อกอิน
+        await collection('players').deleteOne({ playerId: ids[1] });
+        const fresh = randomUUID();
+        await collection('players').insertOne({ playerId: fresh, playerName: 'ใหม่', googleSub: 'sub-1' });
+        const linked = await restore('--date', made.day, '--player', ids[1], '--write');
+        const returned = await collection('players').findOne({ playerId: ids[1] });
+        ok(linked.code === 0 && returned && !returned.googleSub && !returned.googleEmail && returned.recoveryCode === 'CODE-1' && /Google/.test(linked.out), 'a Google sign-in that now belongs to another account is not taken over');
+
+        // ทั้งฐานข้อมูลว่าง (ย้ายเครื่องใหม่): กู้ทีละชุดจนเหมือนเดิม
+        for (const item of backups.COLLECTIONS) await collection(item.name).deleteMany({});
+        ok((await restore('--date', made.day, '--collection', 'all', '--write')).code === 0, 'everything can be put back into an empty database');
+        same(await dump(), before, 'and is exactly the same as before');
+
+        // ชุดที่เสียต้องไม่ถูกเขียนลงฐานข้อมูล
+        const file = path.join(folder, 'wallets.ndjson.gz');
+        fs.truncateSync(file, Math.floor(fs.statSync(file).size * 0.8));
+        await collection('wallets').deleteMany({});
+        const refused = await restore('--date', made.day, '--collection', 'wallets', '--write');
+        same([refused.code === 0, await collection('wallets').countDocuments()], [false, 0], 'a damaged backup is refused before anything is written');
+
+        // ฐานข้อมูลล่มระหว่างสำรอง: ไม่มีชุดครึ่งๆ กลางๆ
+        const failing = backups.createBackupManager({ dir: path.join(DATA_DIR, 'failing'), pauseMs: 0, batchSize: 100, useDatabase: () => true,
+            openCursor: key => key === 'wallets' ? (async function* () { yield { _id: 1 }; throw new Error('connection lost'); })() : [] });
+        const cut = await failing.run();
+        same([cut.ok, fs.readdirSync(path.join(DATA_DIR, 'failing'))], [false, []], 'a lost connection leaves no half backup');
+    } finally {
+        await mongoose.connection.dropDatabase();
+        await mongoose.disconnect();
+    }
+}
+
+// เซิร์ฟเวอร์จริงสำรองเองไม่นานหลังเปิด และตัวกู้คืนอยู่ในเครื่องจริงด้วย
+async function wholeSite() {
+    const directory = path.join(DATA_DIR, 'site');
+    fs.mkdirSync(directory);
+    fs.writeFileSync(path.join(directory, 'players.json'), '{}');
+    const app = await require('./appTestServer')({ GAME_DATA_DIR: directory, BACKUP_START_DELAY_MS: '100' });
+    try {
+        const [made] = await app.until(() => { const list = backups.listBackups(path.join(directory, 'backups')); return list.length && list; }, 'the running site makes its first backup');
+        ok(made.good && made.parts.some(part => part.name === 'gameSettings.json'), 'the running site makes its own backup');
+    } finally {
+        await app.stop();
+    }
+    const ignored = fs.readFileSync(path.join(__dirname, '../.dockerignore'), 'utf8').split('\n');
+    ok(ignored.includes('scripts/*') && ignored.includes('!scripts/restore-backup.js') && !ignored.includes('scripts/'), 'the restore script is part of the server image');
+}
+
+const timer = setTimeout(() => { console.error('Backup test did not finish'); process.exit(1); }, 55000);
+(async () => {
+    await fileMode();
+    await wholeSite();
+    if (process.env.DATA_TEST_MONGO_URL) await mongoMode(process.env.DATA_TEST_MONGO_URL);
+    else console.log('Backup with MongoDB skipped: DATA_TEST_MONGO_URL is not set');
+    console.log(`Backup and restore: ${checks} checks passed`);
+})().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => clearTimeout(timer));

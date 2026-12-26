@@ -11,7 +11,9 @@ data/*.ndjson
 data/*.bak
 data/*.tmp
 public/assets/games/*/*.png
-scripts/
+scripts/*
+# ต้องรันได้ในเครื่องจริงตอนกู้ข้อมูล
+!scripts/restore-backup.js
 docs/
 rules/
 tests/
