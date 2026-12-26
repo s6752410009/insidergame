@@ -239,7 +239,16 @@ const mysteryCaseSchema = new mongoose.Schema({
 }, { timestamps: true, minimize: false });
 const MysteryCase = mongoose.model('MysteryCase', mysteryCaseSchema);
 
+// บัญชีที่ลบไปแล้ว: _id = ลายนิ้วมือของรหัส · job = งานเก็บกวาดที่ยังไม่จบ — ดู managers/deletedPlayers.js
+const deletedPlayerSchema = new mongoose.Schema({
+    _id: String,
+    deletedAt: { type: Date, required: true },
+    job: { type: mongoose.Schema.Types.Mixed, default: null }
+}, { versionKey: false, minimize: false });
+const DeletedPlayer = mongoose.model('DeletedPlayer', deletedPlayerSchema);
+
 module.exports = {
+    DeletedPlayer,
     MysteryCase,
     WorldChatState,
     ActivityArchive,

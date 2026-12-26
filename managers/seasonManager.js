@@ -466,8 +466,19 @@ function importArchivedSeason(payload, options = {}) {
     return { archived: normalized, current: { ...data.current } };
 }
 
+/** บัญชีถูกลบ: แถวในตารางซีซันเก่ายังอยู่ (อันดับและตัวเลขเท่าเดิม) แต่ไม่มีชื่อและรหัส · คืนจำนวนแถวที่แก้ */
+async function forgetEntries(isTheirs, name) {
+    const found = getSeasonData().archived.flatMap(season => season.entries).filter(entry => isTheirs(entry.playerId, entry.playerName));
+    if (!found.length) return 0;
+    found.forEach(entry => { entry.playerId = null; entry.playerName = name; });
+    saveSeasons();
+    await persistSeasons();
+    return found.length;
+}
+
 module.exports = {
     initSeasonManager,
+    forgetEntries,
     importArchivedSeason,
     SEASONS_FILE,
     loadSeasons,

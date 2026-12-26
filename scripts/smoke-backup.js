@@ -191,6 +191,17 @@ async function mongoMode(url) {
         ok((await restore('--date', made.day, '--collection', 'wallets', '--write')).code === 0, 'or the whole collection');
         same([await collection('wallets').countDocuments(), (await collection('wallets').findOne({ playerId: ids[500] })).balance, (await collection('wallets').findOne({ playerId: ids[5] })).balance, (await collection('wallets').findOne({ playerId: extra })).balance], [601, 1500, 1005, 1], 'rows from after the backup are never removed');
 
+        // บัญชีที่ลบไปแล้วแต่ยังอยู่ในชุดสำรอง: กู้ทั้งชุดไม่พากลับมา กู้รายคนคือตั้งใจให้กลับมา
+        const { hashOf } = require('../managers/deletedPlayers'), erased = ids[2];
+        for (const key of playerRows) await collection(key).deleteMany({ playerId: erased });
+        await collection('deletedplayers').insertOne({ _id: hashOf(erased), deletedAt: when, job: null });
+        const skipping = await restore('--date', made.day, '--collection', 'players', '--write');
+        ok(skipping.code === 0 && /ของบัญชีที่ลบไปแล้ว \(ไม่กู้\)\s+1/.test(skipping.out), 'a deleted player is not brought back with the rest: ' + skipping.out);
+        same([await collection('players').findOne({ playerId: erased }), (await collection('deletedplayers').findOne({ _id: hashOf(erased) })).job], [null, { playerId: erased, names: ['ผู้เล่น\u2028"2'] }], 'and the site is asked to clean up once more');
+        ok(/ถูกลบไปเมื่อ/.test((await restore('--date', made.day, '--player', erased)).out) && await collection('deletedplayers').countDocuments() === 1, 'looking at a deleted player says so');
+        ok((await restore('--date', made.day, '--player', erased, '--write')).code === 0, 'one deleted player can be brought back on purpose');
+        same([(await collection('players').findOne({ playerId: erased })).recoveryCode, await collection('deletedplayers').countDocuments()], ['CODE-2', 0], 'and may sign in again');
+
         // บัญชี Google ย้ายไปอยู่กับบัญชีใหม่แล้ว: กู้ข้อมูลกลับแต่ไม่แย่งการล็อกอิน
         await collection('players').deleteOne({ playerId: ids[1] });
         const fresh = randomUUID();

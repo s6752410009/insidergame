@@ -6,6 +6,7 @@ const { buildReport, period } = require('./activityReport');
 const { profileFields } = require('./activityIdentity');
 const { toMongo, matcher } = require('./activityFilter');
 const plays = require('./activityPlays');
+const { DELETED_NAME } = require('./deletedPlayers');
 const {
     createActivityDaily,
     VERSION,
@@ -858,6 +859,102 @@ function createActivityArchive(options = {}) {
             });
         return answer;
     }
+    // ===== ลบบัญชี: แถวอยู่ครบ ยอดเท่าเดิม แต่ไม่มีชื่อกับรหัสของคนนั้นแล้ว (กติกาอยู่ที่ anonymise.js) =====
+    async function* rowsOf(range, filter) {
+        if (!usingDatabase) {
+            const wanted = matcher(filter);
+            for (const row of [...memory]) if (wanted(row[1])) yield row;
+            return;
+        }
+        const cursor = Model.find(within(range, filter), { entry: 1 })
+            .lean()
+            .cursor({ batchSize: 500 });
+        try {
+            for await (const record of cursor) yield [record._id, record.entry];
+        } finally {
+            await cursor.close();
+        }
+    }
+    async function rewriteFile() {
+        while (flushing) await flushing.catch(() => {});
+        const job = (async () => {
+            const temporary = `${file}.${process.pid}.tmp`,
+                lines = [];
+            // แถวที่รอเขียนอยู่ flush จะต่อท้ายให้เอง
+            for (const [key, entry] of memory)
+                if (!pending.has(key)) lines.push(JSON.stringify({ key, entry }) + '\n');
+            await fs.promises.writeFile(temporary, lines.join(''));
+            await fs.promises.rename(temporary, file);
+        })();
+        flushing = job.catch(() => {}).finally(() => {
+            flushing = null;
+        });
+        await job;
+    }
+    // เดินสองเที่ยว: เที่ยวแรกดูว่าเคยอยู่ห้องไหนวันไหนและใช้ชื่ออะไร เที่ยวหลังค่อยแก้ · คืนจำนวนแถวที่แก้
+    // learnt = จดชื่อที่เพิ่งรู้ไว้ก่อนเขียนทับแถวที่บอกชื่อนั้น
+    async function anonymise(tool, { pause, learnt }) {
+        await flush();
+        if (!firstAt) return 0;
+        const spans = [];
+        if (usingDatabase) {
+            const last = now() + plays.DAY;
+            for (let from = plays.startOfDay(plays.dayOf(Date.parse(firstAt))); from <= last; from += plays.DAY)
+                spans.push({ from, to: from + plays.DAY - 1 });
+        } else spans.push({ from: 0, to: 8.64e15 }); // ไฟล์: ทุกแถวอยู่ในหน่วยความจำอยู่แล้ว
+        let seen = 0,
+            changed = 0,
+            batch = [];
+        const breathe = async () => {
+            if (++seen % 500 === 0) await pause();
+        };
+        for (const span of spans) {
+            for await (const [, entry] of rowsOf(span, { who: tool.known })) {
+                tool.learn(entry);
+                await breathe();
+            }
+            await pause();
+        }
+        await learnt();
+        const save = async () => {
+            if (!batch.length) return;
+            if (usingDatabase)
+                await Model.bulkWrite(
+                    batch.map(([key, entry]) => ({
+                        updateOne: { filter: { _id: key }, update: { $set: { entry } } },
+                    })),
+                    { ordered: false },
+                );
+            else
+                for (const [key, entry] of batch) {
+                    memory.set(key, entry);
+                    if (pending.has(key)) pending.set(key, entry);
+                }
+            changed += batch.length;
+            batch = [];
+        };
+        for (const span of spans) {
+            const near = { who: tool.known, rooms: tool.roomsBetween(span.from, span.to) };
+            for await (const [key, entry] of rowsOf(span, { near })) {
+                const next = tool.change(entry);
+                if (next) batch.push([key, next]);
+                if (batch.length >= 200) await save();
+                await breathe();
+            }
+            await save();
+            await pause();
+        }
+        if (changed && !usingDatabase) await rewriteFile();
+        const renamed = (dailyTask || Promise.resolve())
+            .catch(() => {})
+            .then(() => daily.renamePeople(tool, DELETED_NAME));
+        dailyTask = renamed;
+        changed += await renamed.finally(() => {
+            if (dailyTask === renamed) dailyTask = null;
+        });
+        cache.clear();
+        return changed;
+    }
     function flushSyncOnExit() {
         if (usingDatabase || !ready || !pending.size) return;
         fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -879,6 +976,8 @@ function createActivityArchive(options = {}) {
         getPlays,
         getPlayers,
         getRounds,
+        anonymise,
+        namesOf: (playerIds) => daily?.namesOf(playerIds) || new Map(),
         // เพิ่งเปิดเซิร์ฟเวอร์ ยังตรวจประวัติไม่เสร็จ (หน้าเว็บรอแล้วลองใหม่เอง)
         isStarting: () => !ready || importing,
         source: () => (usingDatabase ? 'mongo-archive' : 'file-archive'),

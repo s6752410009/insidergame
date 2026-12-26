@@ -453,9 +453,66 @@ function createActivityDaily(options) {
         for (const doc of documents.values()) doc.data.people.forEach(look);
         return [...ids].slice(0, 2000);
     }
+    // ลบบัญชี: ยอดเท่าเดิม ยังนับเป็นคนเดิมหนึ่งคน แต่ใช้รหัสแทนตัวและไม่มีชื่อ
+    // ต้องเรียกในคิวเดียวกับ refresh เพราะเขียนเอกสารเดียวกัน
+    async function renamePeople({ aliasOf, known }, name) {
+        const isOld = ({ playerId, playerName }) => {
+            const alias = aliasOf(playerId);
+            return alias && (alias !== playerId || playerName !== name);
+        };
+        const found = (
+            Model
+                ? await Model.find({
+                      'data.people.playerId': { $in: known },
+                  }).lean()
+                : [...documents.values()]
+        ).filter((doc) => doc.data.people.some(isOld));
+        for (const doc of found) {
+            const renamed = doc.data.people.filter(isOld).map((person) => ({
+                ...person,
+                playerId: aliasOf(person.playerId),
+                playerName: name,
+            }));
+            const data = merge(
+                {
+                    ...doc.data,
+                    counts: { ...doc.data.counts },
+                    people: doc.data.people.filter((person) => !isOld(person)),
+                },
+                { counts: {}, people: renamed, total: 0 },
+            );
+            if (Model) {
+                await Model.updateOne(
+                    { _id: doc._id },
+                    {
+                        $set: {
+                            'data.people': data.people,
+                            'data.counts': data.counts,
+                        },
+                    },
+                );
+                syncing?.written.add(doc._id);
+            }
+            if (documents.has(doc._id))
+                documents.set(doc._id, { ...documents.get(doc._id), data });
+        }
+        if (!Model && found.length) await persistFile();
+        return found.length;
+    }
+    // ชื่อที่คนเหล่านี้เคยใช้ในแต่ละวัน
+    function namesOf(playerIds) {
+        const found = new Map(playerIds.map((id) => [id, new Set()]));
+        for (const doc of documents.values())
+            for (const { playerId, playerName } of doc.data.people)
+                if (playerName !== playerId)
+                    found.get(playerId)?.add(playerName);
+        return found;
+    }
     return {
         init,
         refresh,
+        renamePeople,
+        namesOf,
         report,
         modes,
         buckets,

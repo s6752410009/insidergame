@@ -19,6 +19,7 @@ try {
 }
 
 const { STATS_FILE } = require('./dataPaths');
+const { isDeleted } = require('./deletedPlayers');
 // ประวัติต่อคน (โปรไฟล์โหลดทีละหน้า /api/player/:id/history) — เดิม 20 ดูย้อนได้ไม่พอ
 const MAX_GAME_HISTORY = 100;
 
@@ -341,12 +342,11 @@ function loadStatsFromFile() {
 }
 
 // ============ Save Functions ============
+/** true = ลงครบ · false = ยังไม่ลง (รอบหน้าลองใหม่) */
 async function saveStats() {
-    if (useDatabase) {
-        await saveStatsToDB();
-    } else {
-        saveStatsToFile();
-    }
+    if (useDatabase) return saveStatsToDB();
+    saveStatsToFile();
+    return true;
 }
 
 // Mongo: เขียนเฉพาะคนที่สถิติเปลี่ยน — เดิม bulkWrite สถิติ "ทุกคนในเว็บ" (รวม gameHistory) ทุกครั้งที่เกมจบ
@@ -375,12 +375,14 @@ async function saveStatsToDB() {
         if (bulkOps.length > 0) {
             await PlayerStats.bulkWrite(bulkOps, { ordered: false });
         }
+        return true;
     } catch (e) {
         console.error('Error saving stats to MongoDB:', e.message);
         // เขียนไม่ผ่าน → รอบหน้าลองใหม่
         ids.forEach(id => dirtyStatIds.add(id));
         // Fallback to JSON
         saveStatsToFile();
+        return false;
     }
 }
 
@@ -407,7 +409,7 @@ function isPlaceholderPlayerName(playerName) {
  * สร้างสถิติเริ่มต้นสำหรับผู้เล่น
  */
 function initializeStats(playerId, playerName) {
-    if (isBotPlayerId(playerId)) return null;
+    if (isBotPlayerId(playerId) || isDeleted(playerId)) return null;
     // คนเรียกได้ stat ไปแก้ต่อ → นับว่าเปลี่ยน
     markStatDirty(playerId);
     if (!stats.has(playerId)) {
@@ -1920,6 +1922,7 @@ async function resetAllStatsForNewSeason() {
  * แก้ไขสถิติผู้เล่น (สำหรับ Admin เทพ!)
  */
 async function editPlayerStats(playerId, newData) {
+    if (isDeleted(playerId)) throw new Error('บัญชีนี้ถูกลบแล้ว');
     // ถ้ายังไม่มี stats ให้สร้างใหม่
     if (!stats.has(playerId)) {
         stats.set(playerId, createDefaultStatsRecord(playerId, newData.playerName || 'Unknown'));
@@ -2049,6 +2052,30 @@ async function bulkDeleteStats(playerIds) {
 }
 
 /**
+ * บัญชีถูกลบ: ประวัติเกมของคนอื่นยังอยู่ครบ แต่ไม่มีชื่อคนนั้นเป็นผู้ชนะ
+ * change(แถว) คืนแถวที่แก้แล้ว หรือ null ถ้าไม่เกี่ยว · เขียนทีละไม่กี่สิบคน · คืนจำนวนคนที่ถูกแก้
+ */
+async function rewriteHistories(change, pause) {
+    let seen = 0, total = 0, unsaved = 0;
+    const save = async () => {
+        if (!(await saveStats())) throw new Error('stats not saved');
+        unsaved = 0;
+    };
+    for (const playerId of [...stats.keys()]) {
+        if (++seen % 25 === 0) await pause();
+        const history = stats.get(playerId)?.gameHistory || [];
+        const next = history.map(row => change(row) || row);
+        if (next.every((row, index) => row === history[index])) continue;
+        stats.get(playerId).gameHistory = next;
+        markStatDirty(playerId);
+        total++;
+        if (++unsaved >= 50 && useDatabase) await save();
+    }
+    if (unsaved) await save();
+    return total;
+}
+
+/**
  * ดึง Leaderboard (เรียงตาม wins)
  * @param {number | undefined} limit - จำนวนที่ต้องการ ถ้าไม่ส่งจะคืนทั้งหมด
  * @param {string | undefined} mode - insider/werewolf/spyfall/coup/blackmarket/liar หรือไม่ส่ง = รวมทุกโหมด
@@ -2124,6 +2151,7 @@ module.exports = {
     resetAllStatsForNewSeason,
     editPlayerStats,
     deletePlayerStats,
+    rewriteHistories,
     clearAllStats,
     bulkDeleteStats,
     getLeaderboard,

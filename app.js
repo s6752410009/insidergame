@@ -63,6 +63,7 @@ const { avatarImageField } = PlayerAvatar;
 const soloStats = require('./managers/soloStatsManager');
 const setthiGold = require('./managers/setthiGoldManager');
 const contentMemory = require('./managers/contentMemory');
+const deletedPlayers = require('./managers/deletedPlayers');
 // สำรองข้อมูลทุกวันตอนตีห้า ลง <GAME_DATA_DIR>/backups (กู้คืน: scripts/restore-backup.js)
 const backupManager = require('./managers/backupManager').createBackupManager();
 const soloGames = require('./games/solo');
@@ -1475,6 +1476,11 @@ function getTrustedPlayerId(req) {
     if (cookieId) return cookieId;
     const sessionId = req?.session?.playerId;
     return playerManager.isValidPlayerId(sessionId) ? sessionId : null;
+}
+
+// รหัสที่เครื่องนี้ถืออยู่ (cookie/session) แต่บัญชีถูกลบไปแล้ว
+function getDeletedPlayerIds(req) {
+    return [String(req.signedCookies?.[IDENTITY_COOKIE] || '').split('.')[0], req.session?.playerId].filter(deletedPlayers.isDeleted);
 }
 
 // เครื่องที่ยังไม่มี cookie อ้าง playerId ได้เฉพาะ
@@ -4616,7 +4622,7 @@ function logPlayerRemoval(snapshot, roomAfter, playerId, reason = 'leave', extra
     if (!snapshot) return;
     try {
         const player = playerManager.getPlayer(playerId);
-        const name = player?.playerName || extraMeta.playerName || playerId;
+        const name = deletedPlayers.isDeleted(playerId) ? deletedPlayers.DELETED_NAME : player?.playerName || extraMeta.playerName || playerId;
         const reasonLabel = LEAVE_REASON_LABELS[reason] || reason;
         const closed = !roomAfter;
         const isKick = reason === 'kick' || reason === 'admin_kick';
@@ -5636,41 +5642,36 @@ function broadcastAvatarImageChange(playerId) {
     });
 }
 
-async function removePlayerCompletely(playerId, options = {}) {
-    const { deleteStats = true, reason = 'บัญชีของคุณถูกลบโดยแอดมิน' } = options;
+// ลบบัญชี: ปุ่มลบทุกปุ่มใช้ทางนี้ทางเดียว (managers/playerErasure.js)
+const playerErasure = require('./managers/playerErasure')({
+    worldChat: worldChatStore,
+    serverLogs: serverLogStore,
+    activity: activityArchive,
+    disconnect(ids, message) {
+        const gone = new Set(ids);
+        Array.from(io.sockets.sockets.values()).filter(connected => gone.has(connected.playerId)).forEach(connected => {
+            connected.emit('playerDeleted', { message });
+            connected.disconnect(true);
+        });
+    },
+    leaveRooms(people) {
+        roomManager.forgetPlayers(people, deletedPlayers.DELETED_NAME);
+        people.forEach(({ playerId }) => {
+            clearTimeout(disconnectTimeouts.get(playerId));
+            disconnectTimeouts.delete(playerId);
+            detachPlayerFromOtherRooms(null, playerId, null, 'deleted');
+        });
+    },
+    chatRemoved: messageIds => worldChatHub.broadcastRemoved(messageIds)
+});
 
-    const targetSockets = [];
-    io.sockets.sockets.forEach((connectedSocket) => {
-        if (connectedSocket.playerId === playerId) {
-            targetSockets.push(connectedSocket);
-        }
-    });
-
-    targetSockets.forEach(connectedSocket => {
-        connectedSocket.emit('playerDeleted', { message: reason });
-        connectedSocket.disconnect(true);
-    });
-
-    roomManager.findRoomIdsForPlayer(playerId).forEach(roomId => {
-        const snapshot = snapshotRoomForLog(roomId);
-        const updatedRoom = roomManager.leaveRoom(roomId, playerId);
-        logPlayerRemoval(snapshot, updatedRoom, playerId, 'deleted');
-        if (updatedRoom) {
-            handleMidGamePlayerRemoval(updatedRoom, playerId);
-        }
-    });
-
-    const deletedPlayer = await playerManager.deletePlayer(playerId);
-    if (deleteStats) {
-        await statsManager.deletePlayerStats(playerId);
-        contentMemory.forget(playerId);
-    }
-
-    disconnectTimeouts.delete(playerId);
-    return deletedPlayer;
+async function deletePlayers(playerIds, message = 'บัญชีของคุณถูกลบโดยแอดมิน') {
+    const result = await playerErasure.erase(playerIds, message);
+    io.emit('roomListUpdate', roomManager.getAllRooms());
+    return result;
 }
 
-// คนนี้ยังล้างได้อยู่ไหมในวินาทีนี้ — ลบหลายร้อยคนใช้เวลา ระหว่างนั้นบางคนอาจกลับมาหรือผูก Google
+// คนนี้ยังล้างได้อยู่ไหมในวินาทีนี้ — ตารางที่แอดมินเห็นอาจเก่าแล้ว ระหว่างนั้นบางคนอาจกลับมาหรือผูก Google
 function isStillUnusedGuest(playerId, minAgeHours) {
     const player = playerManager.getPlayer(playerId);
     if (!player || (player.lastSeen && Date.now() - new Date(player.lastSeen).getTime() < minAgeHours * 3600000)) return false;
@@ -5690,18 +5691,9 @@ async function cleanupGhostPlayers(options = {}) {
     const targets = getAdminPlayersData().cleanupCandidates.filter(player => player.ageHours === null || player.ageHours >= minAgeHours);
     if (options.dryRun) return { deletedCount: 0, candidates: targets.map(brief), minAgeHours };
 
-    const deleted = [];
-    for (const player of targets) {
-        if (!isStillUnusedGuest(player.playerId, minAgeHours)) continue;
-        await removePlayerCompletely(player.playerId, {
-            deleteStats: true,
-            reason: 'บัญชี ghost/auto-generated ถูกล้างโดยแอดมิน'
-        });
-        deleted.push(player);
-    }
-
-    io.emit('roomListUpdate', roomManager.getAllRooms());
-    return { deletedCount: deleted.length, candidates: deleted.map(brief), minAgeHours };
+    const unused = targets.filter(player => isStillUnusedGuest(player.playerId, minAgeHours));
+    const { deletedCount, removed } = await deletePlayers(unused.map(player => player.playerId), 'บัญชี ghost/auto-generated ถูกล้างโดยแอดมิน');
+    return { deletedCount, removed, candidates: unused.map(brief), minAgeHours };
 }
 
 // ==================== EXPRESS MIDDLEWARE & ROUTES ====================
@@ -5862,6 +5854,17 @@ app.use(async function(req, res, next) {
     const trustedPlayerId = getTrustedPlayerId(req);
     let playerId = trustedPlayerId;
 
+    // บัญชีที่ลบไปแล้ว: เปิดเว็บอีกครั้งเป็นคนใหม่ ยกเว้นถูกแบนไว้ก่อนลบ (แบนอยู่ตามรหัส)
+    const deletedIds = getDeletedPlayerIds(req);
+    if (!trustedPlayerId && deletedIds.some(isPlayerBanEnforced)) {
+        return res.status(403).render('banned.ejs', { banInfo: playerManager.getBanInfo(deletedIds.find(isPlayerBanEnforced)) });
+    }
+    if (deletedPlayers.isDeleted(req.query.playerId)) {
+        // เครื่องนี้เป็นบัญชีอื่นอยู่ แต่ในเครื่องยังจำรหัสที่ลบไป → หน้าคั่นแก้ให้ตรงกัน
+        if (trustedPlayerId) return res.send(renderIdentityCheckPage(trustedPlayerId));
+        deletedIds.push(req.query.playerId);
+    }
+
     if (queryPlayerId && queryPlayerId !== trustedPlayerId) {
         // เครื่องที่มีบัญชีผูกอยู่แล้ว ห้ามลิงก์พาไปบัญชีอื่น (แม้เป็นไอดีใหม่ที่ยังไม่มีเจ้าของ)
         // ไม่งั้นกดลิงก์แปลกๆ ทีเดียว = โดนสลับไปบัญชีว่าง ถ้วย/สถิติเหมือนหายหมด
@@ -5913,6 +5916,10 @@ app.use(async function(req, res, next) {
                 <script>
                     // ดึง playerId จาก localStorage หรือสร้างใหม่
                     let playerId = localStorage.getItem('insiderGamePlayerId');
+                    if (${safeJsonForScript(deletedIds)}.includes(playerId)) {
+                        playerId = null;
+                        localStorage.removeItem('insiderGameRecoveryCode');
+                    }
                     if (!playerId || playerId === 'undefined' || playerId === 'null') {
                         playerId = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
                             const r = Math.random() * 16 | 0;
@@ -8954,13 +8961,11 @@ io.sockets.on('connection', function(socket) {
                 return;
             }
             
-            const { playerId } = data;
-            const deletedName = resolveDisplayPlayerName(playerId, playerId);
-            await removePlayerCompletely(playerId);
-            adminAudit(`ลบผู้เล่น ${deletedName}`, { event: 'admin_delete_player', playerId });
-            io.emit('roomListUpdate', roomManager.getAllRooms());
-            
-            callback({ success: true });
+            const { deletedCount, removed } = await deletePlayers([data?.playerId]);
+            if (!deletedCount) return callback({ success: false, error: 'ไม่พบผู้เล่นคนนี้ อาจถูกลบไปแล้ว' });
+            // บันทึกว่าลบอะไรไปบ้าง แต่ไม่บอกว่าใคร
+            adminAudit(`ลบผู้เล่น 1 คน (${removed.join(' · ')})`, { event: 'admin_delete_player', count: 1 });
+            callback({ success: true, removed });
         } catch (error) {
             console.error('Error deleting player:', error);
             callback({ success: false, error: error.message });
@@ -8979,24 +8984,13 @@ io.sockets.on('connection', function(socket) {
             }
             
             const { playerIds } = data;
-            let deletedCount = 0;
-            
             if (!playerIds || !Array.isArray(playerIds)) {
                 return callback({ success: false, error: 'ไม่มี playerIds' });
             }
             
-            for (const playerId of playerIds) {
-                try {
-                    await removePlayerCompletely(playerId);
-                    deletedCount++;
-                } catch (err) {
-                    console.error('Error deleting player:', playerId, err);
-                }
-            }
-            
-            io.emit('roomListUpdate', roomManager.getAllRooms());
-            adminAudit(`ลบผู้เล่น ${deletedCount} คน`, { event: 'admin_bulk_delete_players', count: deletedCount });
-            callback({ success: true, deletedCount });
+            const { deletedCount, removed } = await deletePlayers(playerIds);
+            adminAudit(`ลบผู้เล่น ${deletedCount} คน (${removed.join(' · ')})`, { event: 'admin_bulk_delete_players', count: deletedCount });
+            callback({ success: true, deletedCount, removed });
         } catch (error) {
             console.error('Error bulk deleting players:', error);
             callback({ success: false, error: error.message });
@@ -9014,21 +9008,9 @@ io.sockets.on('connection', function(socket) {
                 return;
             }
             
-            const allPlayers = playerManager.getAllPlayers();
-            let deletedCount = 0;
-            
-            for (const player of allPlayers) {
-                try {
-                    await removePlayerCompletely(player.playerId);
-                    deletedCount++;
-                } catch (err) {
-                    console.error('Error deleting player:', player.playerId, err);
-                }
-            }
-            
-            io.emit('roomListUpdate', roomManager.getAllRooms());
-            adminAudit(`ลบผู้เล่น ${deletedCount} คน`, { event: 'admin_bulk_delete_players', count: deletedCount });
-            callback({ success: true, deletedCount });
+            const { deletedCount, removed } = await deletePlayers(playerManager.getAllPlayers().map(player => player.playerId));
+            adminAudit(`ลบผู้เล่น ${deletedCount} คน (${removed.join(' · ')})`, { event: 'admin_bulk_delete_players', count: deletedCount });
+            callback({ success: true, deletedCount, removed });
         } catch (error) {
             console.error('Error deleting all players:', error);
             callback({ success: false, error: error.message });
@@ -13783,6 +13765,7 @@ function onServerListening() {
     voidCashPokerHandsOnBoot();
     recoverGamePhaseTimers();
     backupManager.start();
+    playerErasure.resume().catch(error => console.error('[erase] resume failed:', error.message));
 }
 
 // Render ส่ง SIGTERM ก่อนปิดเครื่องตอน deploy — เซฟกระเป๋าชิปที่ยังค้างคิวก่อนออก
@@ -13856,6 +13839,8 @@ async function startServer() {
     try {
         await playerManager.initPlayerManager();
         console.log('✅ Player Manager initialized');
+        // ก่อนอ่านอย่างอื่น: แถวของบัญชีที่ลบแล้วจะได้ไม่ถูกหยิบกลับมาใช้
+        await deletedPlayers.init().catch(error => console.error('[deletedPlayers] init failed:', error.message));
 
         await statsManager.initStatsManager();
         console.log('✅ Stats Manager initialized');

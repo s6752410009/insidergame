@@ -7,6 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const { dataFile } = require('./dataPaths');
+const { isDeleted } = require('./deletedPlayers');
 
 const FILE = process.env.CONTENT_MEMORY_FILE || dataFile('contentMemory.json');
 const MAX_PER_MODE = 2000;
@@ -19,7 +20,7 @@ let persist = false;
 let saveTimer = null;
 let clock = 0;
 
-const validId = id => typeof id === 'string' && id.length >= 1 && id.length <= 80 && !id.startsWith('bot_');
+const validId = id => typeof id === 'string' && id.length >= 1 && id.length <= 80 && !id.startsWith('bot_') && !isDeleted(id);
 
 function seenOf(playerId, mode, create) {
     let row = rows.get(playerId);
@@ -174,10 +175,11 @@ function remember(mode, id, playerIds) {
 }
 
 function forget(playerId) {
-    rows.delete(playerId);
+    const had = rows.delete(playerId);
     dirty.delete(playerId);
     removed.add(playerId);
     scheduleSave();
+    return had;
 }
 
 /** ผู้เล่นที่นั่งในเกมนี้ */

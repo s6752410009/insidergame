@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const { dataFile } = require('./dataPaths');
+const { isDeleted } = require('./deletedPlayers');
 const SK = require('../games/setthiSkills');
 
 const GOLD_FILE = process.env.SETTHI_GOLD_FILE || dataFile('setthiGold.json');
@@ -32,7 +33,7 @@ let ready = false;
 const pendingAwards = []; // รางวัลที่มาก่อนโหลดข้อมูลเสร็จ (เกมที่กู้คืนตอนบูต) — ให้หลัง init
 
 function isBotId(id) { return String(id || '').startsWith('bot_'); }
-function validId(id) { return typeof id === 'string' && id.length >= 3 && id.length <= 80 && !isBotId(id); }
+function validId(id) { return typeof id === 'string' && id.length >= 3 && id.length <= 80 && !isBotId(id) && !isDeleted(id); }
 
 function bangkokDate(now = new Date()) {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
@@ -359,6 +360,13 @@ function hasProgress(playerId) {
     return Boolean(row) && (row.gold > 0 || row.history.length > 0 || row.awarded.length > 0 || Object.keys(row.skills).length > 0);
 }
 
+/** บัญชีถูกลบ: ทิ้งเหรียญและสกิล (แถวในฐานข้อมูลลบที่ playerErasure.js) · คืนจำนวนที่มีจริง */
+function forget(playerIds) {
+    const found = playerIds.filter(id => rows.delete(id));
+    if (found.length && !useDatabase) persistNow();
+    return found.length;
+}
+
 /** เทสเท่านั้น: โหลดไฟล์ใหม่เหมือนรีสตาร์ต */
 function reloadFromDiskForTests() {
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
@@ -384,6 +392,7 @@ module.exports = {
     debugGrant,
     resetSkills,
     hasProgress,
+    forget,
     persistNow,
     bangkokDate,
     reloadFromDiskForTests

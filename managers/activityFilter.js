@@ -57,6 +57,19 @@ function toMongo(filter = {}) {
     if (filter.rooms) all.push({ 'entry.roomId': { $in: filter.rooms } });
     all.push(...kindParts(filter.kind));
     if (filter.playerId) all.push(whoIs([filter.playerId]));
+    if (filter.who) all.push(whoIs(filter.who));
+    // แถวที่อาจพูดถึงคนที่ลบบัญชี: มีรหัสของเขา · ห้องที่เขาอยู่ · บรรทัดหลังบ้านกับแชทโลกที่ไม่มีห้อง
+    if (filter.near)
+        all.push({
+            $or: [
+                ...whoIs(filter.near.who).$or,
+                { 'entry.roomId': { $in: filter.near.rooms } },
+                {
+                    'entry.roomId': null,
+                    [CATEGORY]: { $in: ['admin', 'chat'] },
+                },
+            ],
+        });
     if (filter.search) {
         const like = { $regex: literal(filter.search), $options: 'i' };
         const any = TEXT.map((field) => ({ [field]: like }));
