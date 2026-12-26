@@ -131,7 +131,14 @@ function fileStore(folder) {
 function filesText(folder) {
     return fs.readdirSync(folder, { recursive: true, withFileTypes: true })
         .filter(item => item.isFile() && !/backups[\\/]\d{4}-/.test(path.join(item.parentPath, item.name)) && item.name !== 'rooms.json')
-        .map(item => `\n## ${item.name}\n` + fs.readFileSync(path.join(item.parentPath, item.name), 'utf8')).join('');
+        .map(item => {
+            try {
+                return `\n## ${item.name}\n` + fs.readFileSync(path.join(item.parentPath, item.name), 'utf8');
+            } catch (error) {
+                if (error.code === 'ENOENT') return ''; // ไฟล์ชั่วคราวที่เว็บเพิ่งเปลี่ยนชื่อเป็นไฟล์จริง
+                throw error;
+            }
+        }).join('');
 }
 
 /** ที่เก็บแบบ MongoDB (ฐานข้อมูลทดสอบของรอบนี้ ลบทิ้งตอนจบ) */
