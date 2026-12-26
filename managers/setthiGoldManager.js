@@ -353,6 +353,12 @@ function resetSkills(playerId, by = null) {
     return { ok: true, refund, profile: publicProfile(playerId) };
 }
 
+/** เคยได้หรือใช้เหรียญไหม */
+function hasProgress(playerId) {
+    const row = getRow(playerId);
+    return Boolean(row) && (row.gold > 0 || row.history.length > 0 || row.awarded.length > 0 || Object.keys(row.skills).length > 0);
+}
+
 /** เทสเท่านั้น: โหลดไฟล์ใหม่เหมือนรีสตาร์ต */
 function reloadFromDiskForTests() {
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
@@ -377,6 +383,7 @@ module.exports = {
     awardGame,
     debugGrant,
     resetSkills,
+    hasProgress,
     persistNow,
     bangkokDate,
     reloadFromDiskForTests

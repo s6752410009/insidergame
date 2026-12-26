@@ -251,6 +251,7 @@
     "deploy:check": "node scripts/deploy-readiness.js",
     "backup:restore": "node scripts/restore-backup.js",
     "smoke:backup": "node scripts/smoke-backup.js",
+    "smoke:admin:guests": "node scripts/smoke-guest-cleanup.js",
     "smoke:admin:archive": "node scripts/smoke-activity-archive.js",
     "smoke:admin:analytics": "node scripts/smoke-admin-analytics.js",
     "smoke:admin:insights:browser": "node scripts/smoke-admin-insights-browser.js",

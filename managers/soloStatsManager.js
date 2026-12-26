@@ -298,6 +298,11 @@ function listGame(gameId) {
     return out;
 }
 
+/** ทุกคนที่มีความคืบหน้าในเกมเดี่ยว */
+function playerIds() {
+    return new Set(Array.from(rows.values(), row => row.playerId));
+}
+
 loadFromFile();
 
 module.exports = {
@@ -305,6 +310,7 @@ module.exports = {
     getData,
     setData,
     listGame,
+    playerIds,
     isReady,
     refresh,
     persistNow
