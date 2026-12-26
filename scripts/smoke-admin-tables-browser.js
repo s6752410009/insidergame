@@ -77,12 +77,14 @@ async function run() {
     Object.assign(fixtureStats[denseId], { playerName: denseName, totalGames: 1836, wins: 850, losses: 986,
         modeStats: Object.fromEntries(modes.map((mode, index) => [mode, { games: 100 + index, wins: 50, losses: 50 + index }])),
         roleStats: { gameMasterCount: 3, traitorCount: 2, citizenCount: 5, werewolf: { villager: 4, werewolf: 2 }, blackmarket: { boss: 1 } } });
-    Object.assign(fixtureStats[sparseId], { totalGames: 3, wins: 1, losses: 2,
+    const formulaName = '=1+2';
+    Object.assign(fixtureStats[sparseId], { playerName: formulaName, totalGames: 3, wins: 1, losses: 2,
         modeStats: Object.fromEntries(modes.map(mode => [mode, { games: mode === 'coup' ? 3 : 0, wins: mode === 'coup' ? 1 : 0, losses: mode === 'coup' ? 2 : 0 }])) });
     fs.writeFileSync(statsFile, JSON.stringify(fixtureStats));
     const playersFile = path.join(dataDir, 'players.json');
     const fixturePlayers = JSON.parse(fs.readFileSync(playersFile, 'utf8'));
     fixturePlayers[denseId].playerName = denseName;
+    fixturePlayers[sparseId].playerName = formulaName;
     fs.writeFileSync(playersFile, JSON.stringify(fixturePlayers));
 
     const port = await getFreePort();
@@ -343,6 +345,7 @@ async function run() {
                 const [download] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => window.exportStats())]);
                 const csv = fs.readFileSync(await download.path(), 'utf8').trim().split('\n');
                 assert(csv.length === STATS + 1, `${tag} CSV สถิติครบ ${csv.length - 1}/${STATS}`);
+                assert(csv.filter(line => line.startsWith(`"'${formulaName}",3,`)).length === 1, `${tag} ชื่อที่ขึ้นต้นด้วย = ในไฟล์ต้องเป็นตัวหนังสือ ไม่ใช่สูตร: ${csv.find(line => line.includes(formulaName))?.slice(0, 40)}`);
 
                 // ลบผู้เล่น → ตัวเลข/ตารางเปลี่ยนทันที (ไม่ติด cache)
                 await page.locator('.tab-btn[data-tab="players"]').click();

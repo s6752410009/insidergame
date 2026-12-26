@@ -1,6 +1,10 @@
 /* "บันทึกทุกอย่าง" ท้ายหน้าภาพรวม: เข้า/ออกห้อง ข้อผิดพลาด แอดมิน ฯลฯ
  * โหลดเมื่อกดเปิดเท่านั้น · ช่วงวัน/เกม/คน ใช้ตัวกรองของ adminPlays.js
  */
+
+/* หนึ่งช่องในไฟล์ .csv: ข้อความที่ขึ้นต้นด้วย = + - @ ต้องไม่กลายเป็นสูตรตอนเปิดใน Excel (ไฟล์สถิติใน admin.ejs ใช้ตัวเดียวกัน) */
+window.csvCell = value => '"' + String(value ?? '').replace(/^\s*[=+@-]/, "'$&").replace(/"/g, '""') + '"';
+
 (() => {
     'use strict';
     const section = document.getElementById('insightRaw');
@@ -70,9 +74,8 @@
     });
     $('insightExport').addEventListener('click', () => {
         if (!response?.activity.rows.length) return;
-        const cell = value => '"' + String(value ?? '').replace(/^[\s]*[=+@-]/, "'$&").replace(/"/g,'""') + '"';
         const rows=[['เวลาไทย','กิจกรรม','เกม','ห้อง','รหัสผู้เล่น','ข้อความ'],...response.activity.rows.map(e => [date(e.timestamp),kinds[e.kind] || e.kind,e.modeLabel,e.roomId,e.players.map(p => p.playerId).join(' | '),e.message])];
-        const blob=new Blob(['\uFEFF'+rows.map(row => row.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+        const blob=new Blob(['\uFEFF'+rows.map(row => row.map(window.csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
         const url=URL.createObjectURL(blob), link=document.createElement('a');link.href=url;link.download='insider-activity-page-'+response.activity.page+'.csv';link.click();setTimeout(() => URL.revokeObjectURL(url),1000);
     });
 })();
