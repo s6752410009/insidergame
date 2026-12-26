@@ -1270,7 +1270,7 @@
             <div class="stat-value" id="realPlayers">0</div>
         </div>
         <div class="stat-card ghost">
-            <h3>🧹 Ghost Candidates</h3>
+            <h3>🧹 บัญชีไม่ได้ใช้งาน</h3>
             <div class="stat-value" id="ghostPlayers">0</div>
         </div>
     </div>
@@ -1357,8 +1357,8 @@
                         </select>
                     </div>
                     <details class="admin-more-actions"><summary>จัดการข้อมูลผู้เล่น</summary><div class="admin-more-actions-body">
-                    <button class="btn-admin btn-warning" onclick="previewGhostCleanup()">🔎 พรีวิว cleanup</button>
-                    <button class="btn-admin btn-danger" onclick="runGhostCleanup()">🧹 ล้าง ghost</button>
+                    <button class="btn-admin btn-warning" onclick="previewGhostCleanup()">🔎 ดูบัญชีที่ไม่ได้ใช้งาน</button>
+                    <button class="btn-admin btn-danger" onclick="runGhostCleanup()">🧹 ล้างบัญชีที่ไม่ได้ใช้งาน</button>
                     <button class="btn-admin btn-danger" onclick="deleteSelectedPlayers()" id="btnDeleteSelected" style="display: none;">🗑️ ลบที่เลือก (<span id="selectedPlayerCount">0</span>)</button>
                     <button class="btn-admin btn-danger" onclick="deleteAllPlayers()">💥 ลบทั้งหมด</button>
                     </div></details>
@@ -2222,7 +2222,7 @@ $(function() {
                 : (player.isPendingApproval
                     ? '<span class="status-badge status-playing">รออนุมัติ</span>'
                     : (player.isCleanupCandidate
-                    ? '<span class="status-badge status-ghost">cleanup</span>'
+                    ? '<span class="status-badge status-ghost">ไม่ได้ใช้งาน</span>'
                     : (isRecent ? '<span class="status-badge status-online">ออนไลน์</span>' : '<span class="status-badge status-offline">ออฟไลน์</span>')));
             const categoryBadge = `<span class="status-badge ${categoryClass}">${escapeHtml(player.categoryLabel || player.category || 'unknown')}</span>`;
             
@@ -2246,7 +2246,7 @@ $(function() {
                         ${displayName}
                         ${siteAdminBadge}
                         ${adminGoogleBadge(player)}
-                        ${player.isCleanupCandidate ? '<div class="last-seen" style="color:#f39c12;">candidate for cleanup</div>' : ''}
+                        ${player.isCleanupCandidate ? '<div class="last-seen" style="color:#f39c12;">เข้าเกณฑ์ล้าง</div>' : ''}
                     </td>
                     <td>${categoryBadge}</td>
                     <td><code style="font-size: 0.8em; color: #888;">${escapeHtml(player.playerId.substring(0, 8))}...</code></td>
@@ -3820,7 +3820,7 @@ $(function() {
 
     function askCleanupAgeHours(defaultValue) {
         return Swal.fire({
-            title: 'กำหนดอายุขั้นต่ำของ ghost',
+            title: 'ไม่ได้ใช้งานมานานแค่ไหน',
             html: `
                 <p style="color:#aaa;">${escapeHtml($('#cleanupRuleText').text())}</p>
                 <select id="cleanupAgeHours" class="swal2-select" style="width:100%; padding:10px; border-radius:5px; background:#1a1a1a; color:#fff; border:1px solid #444;">
@@ -3852,10 +3852,10 @@ $(function() {
             const candidates = res.candidates || [];
             const previewHtml = candidates.length > 0
                 ? `<div style="max-height:220px; overflow-y:auto; text-align:left; background:#111; padding:10px; border-radius:8px;">${candidates.slice(0, 50).map(player => `<div style="padding:6px 0; border-bottom:1px solid #222;"><strong>${escapeHtml(player.playerName)}</strong> <span style="color:#666;">(${player.playerId.substring(0, 8)}...)</span><br><small style="color:#888;">lastSeen ${player.lastSeen ? new Date(player.lastSeen).toLocaleString('th-TH') : '-'} | อายุประมาณ ${Math.floor(player.ageHours || 0)} ชม.</small></div>`).join('')}</div>`
-                : '<div style="color:#2ecc71;">ไม่พบ ghost player ที่เข้าเกณฑ์</div>';
+                : '<div style="color:#2ecc71;">ไม่มีบัญชีที่เข้าเกณฑ์</div>';
 
             Swal.fire({
-                title: `พรีวิว cleanup (${candidates.length} คน)`,
+                title: `บัญชีที่ไม่ได้ใช้งาน (${candidates.length} คน)`,
                 html: previewHtml,
                 confirmButtonText: 'ปิด',
                 background: '#1e1e1e',
@@ -3870,8 +3870,8 @@ $(function() {
         if (!ageResult.isConfirmed) return;
 
         Swal.fire({
-            title: 'ยืนยัน cleanup ghost players',
-            html: `จะลบ ghost/auto-generated player ที่เก่ากว่า <strong>${ageResult.value}</strong> ชั่วโมง และยังไม่เคยเล่นเกม`,
+            title: 'ล้างบัญชีที่ไม่ได้ใช้งาน?',
+            html: `ลบบัญชีที่ระบบสร้างให้เอง ไม่เคยเล่นเกม และเก่ากว่า <strong>${ageResult.value}</strong> ชั่วโมง`,
             showCancelButton: true,
             confirmButtonText: 'ลบเลย',
             cancelButtonText: 'ยกเลิก',
@@ -3883,7 +3883,7 @@ $(function() {
 
             socket.emit('admin_cleanupGhostPlayers', { minAgeHours: ageResult.value, dryRun: false }, function(res) {
                 if (res.success) {
-                    showDeleted(`ล้าง ghost สำเร็จ ${res.deletedCount} คน`, res);
+                    showDeleted(`ล้างแล้ว ${res.deletedCount} บัญชี`, res);
                 } else {
                     Swal.fire({ icon: 'error', title: 'เกิดข้อผิดพลาด', text: res.error, background: '#1e1e1e', color: '#fff' });
                 }
@@ -4047,7 +4047,7 @@ $(function() {
                     html: `
                         <div style="text-align: left; color: #ddd;">
                             <p><strong>Room ID:</strong> <code>${escapeHtml(roomId)}</code></p>
-                            <p><a class="action-btn" href="/admin/observe/${encodeURIComponent(roomId)}" target="_blank" rel="noopener">ดูห้องแบบ Ghost · ไม่กินที่นั่ง</a></p>
+                            <p><a class="action-btn" href="/admin/observe/${encodeURIComponent(roomId)}" target="_blank" rel="noopener">เข้าไปดูห้องนี้ · ไม่กินที่นั่ง</a></p>
                             <p><strong>โหมด:</strong> ${formatRoomModeLabel(room.gameMode || room.settings?.gameMode)}</p>
                             <p><strong>สถานะ:</strong> ${room.gameStatus === 'playing' ? '🎮 กำลังเล่น' : (room.gameStatus === 'finished' ? '🏁 จบเกม' : '⏳ รอผู้เล่น')}</p>
                             <p><strong>Phase:</strong> ${escapeHtml(room.gamePhase || '-')}</p>

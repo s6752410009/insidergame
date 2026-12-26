@@ -529,6 +529,7 @@
         /* อยู่เหนือ footer นำทางที่ตรึงล่างจอ */
         bottom: calc(88px + env(safe-area-inset-bottom));
         z-index: 9000;
+        width: max-content; /* ไม่งั้นได้แค่ครึ่งจอ เพราะเริ่มวางที่กลางจอ */
         max-width: calc(100vw - 32px);
         padding: 12px 24px; /* อยู่นอก .pf จึงใช้ตัวแปรระยะของ .pf ไม่ได้ */
         border-radius: 999px;

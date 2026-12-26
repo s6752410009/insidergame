@@ -5838,7 +5838,7 @@ app.use(function(req, res, next) {
     res.locals.seoPreviewMode = shouldUseSeoPreview(req);
     res.locals.publicBaseUrl = PUBLIC_BASE_URL;
     // แถบเตือนใน layout.ejs: มีเรื่องด่วน + คนดูเป็นแอดมินเว็บ + ไม่ได้อยู่ที่โต๊ะ · คนอื่นไม่ได้อะไรจากเซิร์ฟเวอร์เรื่องนี้เลย
-    res.locals.healthNotice = () => (healthWatch.isSerious() && isSiteAdminPlayer(req.playerId) && !/^\/(admin$|(admin|room|solo)\/.)/.test(req.path) ? healthWatch.seriousTitle() : '');
+    res.locals.healthNotice = () => (healthWatch.isSerious() && isSiteAdminPlayer(req.playerId) && !/^\/(admin$|(admin|room|game|solo)\/.)/.test(req.path) ? healthWatch.seriousTitle() : '');
     res.locals.googleClientId = googleAuth.GOOGLE_CLIENT_ID || null;
     // EJS: <%- renderPlayerAvatar(player, { size: 64 }) %> — HTML ชุดเดียวกับ window.renderPlayerAvatar
     res.locals.renderPlayerAvatar = PlayerAvatar.render;

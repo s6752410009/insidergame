@@ -27,7 +27,7 @@
 
     function paint(state) {
         const level = state.problems.length ? state.problems[0].level : 'ok', fact = id => state.facts.find(item => item.id === id) || {};
-        const brief = ['สำรองล่าสุด ' + fact('backup').value, 'ฐานข้อมูล ' + (/\(([^)]+)\)/.exec(fact('database').value)?.[1] || fact('database').value), 'error ใน 1 ชม. ' + fact('errors').value];
+        const brief = ['สำรองล่าสุด ' + fact('backup').value, 'ฐานข้อมูล ' + (/\(([^)]+)\)/.exec(fact('database').value)?.[1] || fact('database').value), 'ข้อผิดพลาดใน 1 ชม. ' + fact('errors').value];
         show('<details class="health-card" data-level="' + level + '"><summary>' + icon(level) +
             '<strong role="status">' + (level === 'ok' ? 'ระบบปกติดี' : 'มีเรื่องต้องดู ' + state.problems.length + ' เรื่อง') + '</strong>' +
             '<span class="insights-muted">' + brief.map(esc).join(' · ') + '</span></summary>' +
@@ -39,7 +39,7 @@
         if (document.hidden) return;
         try {
             const response = await fetch('/admin/api/health', { credentials: 'same-origin', cache: 'no-store' });
-            if (response.status === 401) return trouble('เซสชันหมดอายุ กรุณาล็อกอินแอดมินใหม่');
+            if (response.status === 401) return trouble('หมดเวลาใช้งานแล้ว เข้าสู่ระบบแอดมินใหม่อีกครั้ง');
             if (!response.ok) throw new Error('status ' + response.status);
             paint(await response.json());
         } catch (error) {

@@ -442,6 +442,11 @@ body {
     }
 }
 
+/* กล่องข้อความอยู่เหนือทุกอย่างบนโต๊ะเสมอ ทุกขนาดจอ (การ์ดบท แชท แถบบน) */
+.swal2-container {
+    z-index: 11000 !important;
+}
+
 /* ===== SIDEBAR - Desktop (PC) ===== */
 #toggleSidebarBtn {
     position: fixed;
@@ -554,11 +559,6 @@ body {
         padding: 8px !important;
     }
 
-
-/* ให้ SweetAlert แสดงอยู่เหนือกล่องแชทเสมอ (เช่น popup "วิธีใช้") */
-.swal2-container {
-    z-index: 11000 !important;
-}
     #chatInput {
         font-size: 16px !important;
         padding: 10px !important;
@@ -653,6 +653,10 @@ body {
 
     .swal2-html-container {
         font-size: 13px !important;
+    }
+
+    .swal2-styled {
+        min-height: 44px;
     }
 
     .room-popup {

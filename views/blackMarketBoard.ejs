@@ -4591,7 +4591,7 @@
     socket.on('kickedFromRoom', function(data) {
       if (exit.isLeaving()) return;
       allowNavigation = true;
-      Swal.fire({ icon: 'error', title: 'โดนเคลียร์ออกจากห้อง', text: data?.message || data?.reason || 'คืนนี้โต๊ะนี้ไม่รับคุณแล้ว', background: '#111', color: '#fff' })
+      Swal.fire({ icon: 'error', title: 'ถูกเตะออกจากห้อง', text: data?.message || data?.reason || 'คืนนี้โต๊ะนี้ไม่รับคุณแล้ว', background: '#111', color: '#fff' })
         .then(() => { window.location.href = '/rooms?playerId=' + playerId; });
     });
 

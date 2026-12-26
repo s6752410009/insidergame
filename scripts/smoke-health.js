@@ -130,13 +130,13 @@ async function errors() {
     ok(/^5,099 ครั้ง/.test(fact(watch, 'errors').value) && watch.remembered() <= 200, 'all are counted, few are remembered');
     fail(221);
     const [title] = await tick();
-    ok(/^warning: error ซ้ำ (320|221) ครั้งใน 1 ชม\.$/.test(title), 'the same error again and again is told');
+    ok(/^warning: ข้อผิดพลาดซ้ำ (320|221) ครั้งใน 1 ชม\.$/.test(title), 'the same error again and again is told');
     ok(watch.snapshot().problems[0].detail.startsWith('[poker] แจกไพ่ไม่ได้: ห้อง # รอบ #'), 'without ids');
     state.clock += 50 * 60000; fail(60);
     same((await tick(12)).length, 1, 'it stays while it goes on');
     same([await tick(60), fact(watch, 'errors').value], [[], 'ไม่มี'], 'and is gone an hour later');
     fail(1000);
-    same(await tick(), ['serious: error ซ้ำ 1,000 ครั้งใน 1 ชม.'], 'a flood is serious');
+    same(await tick(), ['serious: ข้อผิดพลาดซ้ำ 1,000 ครั้งใน 1 ชม.'], 'a flood is serious');
 }
 
 async function memory() {
@@ -242,6 +242,9 @@ async function throughTheSite() {
         const seat = await app.connect({ extraHeaders: { cookie: cookie(admin) } }), { roomId } = await seat.ask('createRoom', { playerId: admin, name: 'ห้องทดสอบ', gameMode: 'coup', maxPlayers: 4 });
         const others = await Promise.all([page('/', player), page('/'), page('/games/coup'), page('/support', player), page('/profile', player), page('/room/' + roomId, admin), page('/solo/wordle', admin)]);
         same(others.map(html => html.length > 1000 && !/healthNotice|บันทึกข้อมูลไม่ผ่าน/.test(html)), Array(7).fill(true), 'nobody else, and not at a table');
+        ok((await seat.ask('coup_addBots', { roomId, count: 2 })).success && (await seat.ask('startGameFromLobby', { roomId })).success, 'a game with the admin in it starts');
+        const table = await page('/game/' + roomId, admin);
+        same([table.includes('coup'), /healthNotice|บันทึกข้อมูลไม่ผ่าน/.test(table)], [true, false], 'nor during a game');
         ok(!(await page('/?playerId=' + admin, player)).includes('healthNotice'), 'an address in the link changes nothing');
         off('save');
         await app.until(async () => !(await health()).problems.length, 'the problem ends');

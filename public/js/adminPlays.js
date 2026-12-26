@@ -198,7 +198,7 @@
     // ---------- โหลดข้อมูล ----------
     async function get(path, params, signal) {
         const response = await fetch(`/admin/api/plays${path}?${params}`, { credentials: 'same-origin', cache: 'no-store', signal });
-        if (response.status === 401 || response.status === 403) throw new Error('เซสชันหมดอายุ กลับไปล็อกอินแอดมินอีกครั้ง');
+        if (response.status === 401 || response.status === 403) throw new Error('หมดเวลาใช้งานแล้ว เข้าสู่ระบบแอดมินใหม่อีกครั้ง');
         const answer = await response.json();
         if (response.ok && answer.success) return answer;
         throw Object.assign(new Error(answer.error || 'โหลดข้อมูลไม่สำเร็จ'), { starting: answer.starting });

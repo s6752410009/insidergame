@@ -182,7 +182,8 @@ const same = (actual, expected, label) => { assert.deepEqual(actual, expected, l
                 window.appSocket.emit = function(event, data, answer) {
                     if (event !== 'getRoomSecrets') return emit.apply(this, arguments);
                     delete window.appSocket.emit; // ไม่ได้คำตอบครั้งเดียว ครั้งต่อไปใช้ได้
-                    answer({ success: false, error: 'เร็วเกินไป รอสักครู่แล้วลองใหม่' });
+                    this.flags = {};
+                    answer(null, { success: false, error: 'เร็วเกินไป รอสักครู่แล้วลองใหม่' });
                 };
             });
             await next.click('#btnEditRoom');
@@ -212,11 +213,10 @@ const same = (actual, expected, label) => { assert.deepEqual(actual, expected, l
                 return input.value;
             });
             same(lines, '', 'ส่งแล้วช่องว่าง');
-            await next.popup('เร็วเกินไป');
+            await next.locator('.chat-refusal', { hasText: 'เร็วเกินไป' }).waitFor();
             same(await next.inputValue('#lobbyChatInput'), 'ประโยคที่ 21', 'ข้อความที่ไม่ผ่านกลับมาอยู่ในช่อง');
             await next.locator('#lobbyChatInput').scrollIntoViewIfNeeded();
             await next.shot('chat-too-fast');
-            await closed(next);
 
             // ---------- คนที่หลุดอยู่: เอาออกแล้วยังกลับเข้ามาเองได้ ----------
             await first.close();

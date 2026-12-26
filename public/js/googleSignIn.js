@@ -107,6 +107,15 @@
         });
     }
 
+    /** ความกว้างของช่องวางปุ่ม แม้แท็บนั้นยังปิดอยู่ (ซ่อนอยู่วัดได้ 0 → เปิดวัดแล้วปิดคืน ไม่ทันวาดขึ้นจอ) */
+    function widthOf(slot) {
+        var closed = [];
+        for (var box = slot.closest('[hidden]'); box; box = slot.closest('[hidden]')) { box.hidden = false; closed.push(box); }
+        var width = slot.clientWidth;
+        closed.forEach(function(box) { box.hidden = true; });
+        return width || document.documentElement.clientWidth - 80;
+    }
+
     function renderButtons() {
         var slots = document.querySelectorAll('[data-google-signin]');
         if (!slots.length) return;
@@ -118,7 +127,7 @@
                 shape: 'pill',
                 text: slot.getAttribute('data-google-text') || 'signin_with',
                 locale: 'th',
-                width: Math.min(300, slot.clientWidth || 300)
+                width: Math.min(300, widthOf(slot))
             });
         });
     }

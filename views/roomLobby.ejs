@@ -572,7 +572,7 @@
   }
 
   .allow-back-btn {
-    min-height: 36px;
+    min-height: 44px;
     padding: 0 12px;
     border: 1px solid rgba(255, 255, 255, 0.28);
     border-radius: 10px;
@@ -614,7 +614,7 @@
   .player-action-icons {
     display: flex;
     flex: none;
-    gap: 8px;
+    gap: 4px;
     margin-left: auto;
   }
 
@@ -623,6 +623,8 @@
     border: none;
     cursor: pointer;
     font-size: 1.1em;
+    min-width: 44px;
+    min-height: 44px;
     padding: 4px 6px;
     border-radius: 6px;
     transition: all 0.2s;
@@ -815,13 +817,13 @@
 
   #btnPageHowTo { display: inline-flex; align-items: center; text-decoration: none; }
   #btnPageHowTo.is-hidden { display: none; }
-  #btnPageHowTo, #btnUndercoverHowTo {
+  #btnPageHowTo, #btnUndercoverHowTo, #btnPartyHowTo {
     padding: 10px 14px; min-height: 44px; border-radius: 14px;
     border: 1px solid rgba(245, 200, 107, 0.4); background: rgba(245, 200, 107, 0.12); color: #fde68a;
     font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 0.95em;
     cursor: pointer; flex: 0 0 auto; white-space: nowrap;
   }
-  #btnUndercoverHowTo:hover { background: rgba(245, 200, 107, 0.22); }
+  #btnUndercoverHowTo:hover, #btnPartyHowTo:hover { background: rgba(245, 200, 107, 0.22); }
   .uc-mw-toggle {
     display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 10px; padding: 0 14px;
     border-radius: 12px; border: 1px solid rgba(245, 200, 107, 0.35); background: #1a2332; color: #f1f0fa;
@@ -833,6 +835,10 @@
     padding: 10px 14px; min-height: 44px; border-radius: 14px;
     border: 1px solid rgba(96, 165, 250, 0.5); background: rgba(37, 99, 235, 0.2); color: #f5c86b;
     font-weight: 700; font-size: 0.95em; cursor: pointer; flex: 0 0 auto; white-space: nowrap;
+  }
+  .lobby-conn {
+    display: none; position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 10001;
+    padding: 8px 14px; border-radius: 999px; background: #5b1d1d; color: #ffd9d4; font-weight: 600; font-size: 0.9rem; white-space: nowrap;
   }
   .cc-lobby-opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .cc-lobby-opts select { min-height: 44px; padding: 0 10px; border-radius: 12px; border: 1px solid rgba(245, 200, 107, 0.35); background: #1a2332; color: #f1f0fa; font-weight: 700; max-width: 100%; }
@@ -1570,6 +1576,7 @@
   const isPokerLobbyRoom = isPoker4Lobby || isPoker5Lobby;
 %>
 
+<div id="connectionStatus" class="lobby-conn" role="status">กำลังเชื่อมต่อใหม่...</div>
 <div class="room-lobby-container">
   <div class="room-lobby-shell">
     <div class="room-lobby-header">
@@ -3727,6 +3734,16 @@
       console.error('[roomLobby] Socket connect error:', err.message);
     });
 
+    // เน็ตหลุด: บอกไว้ตลอดจนกว่าจะกลับมา (เครื่องรู้ก่อนสายจะขาดจริง จึงฟังทั้งสองทาง)
+    function showConnection() {
+      const lost = !socket.connected || navigator.onLine === false;
+      document.getElementById('connectionStatus').style.display = lost && !allowNavigation ? 'block' : 'none';
+    }
+    socket.on('connect', showConnection);
+    socket.on('disconnect', showConnection);
+    window.addEventListener('online', showConnection);
+    window.addEventListener('offline', showConnection);
+
     // ถูกเตะออกจากห้อง
     socket.on('kickedFromRoom', function(data) {
       allowNavigation = true; // ไม่ต้องถามยืนยัน
@@ -3925,7 +3942,7 @@
     $('#btnSendLobbyChat').on('click', function () {
       const $input = $('#lobbyChatInput');
       const msg = $input.val().trim();
-      if (!msg) return;
+      if (!msg || chatSent.offline($input[0])) return;
       socket.emit('sendMessage', {
         message: msg,
         playerName: <%- safeJson(String(player.name ?? '')) %>
@@ -4014,7 +4031,7 @@
     });
     // รหัสห้องและคำของห้องไม่ได้ส่งมากับหน้า — หัวห้องขอตอนจะแก้
     function withRoomSecrets(open) {
-      socket.emit('getRoomSecrets', {}, function(secrets) {
+      socket.timeout(10000).emit('getRoomSecrets', {}, function(error, secrets) {
         if (secrets && secrets.success) return open(secrets);
         Swal.fire({
           toast: true,

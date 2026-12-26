@@ -54,7 +54,7 @@ fs.writeFileSync(preload, `const fs = require('node:fs'), health = require(${JSO
         await problems(2);
         await again();
         await card.getByText('มีเรื่องต้องดู 2 เรื่อง').waitFor();
-        same(await card.locator('.health-problems strong').allInnerTexts().then(list => list.map(title => title.replace(/\d\d:\d\d/, '00:00'))), ['บันทึกข้อมูลไม่ผ่านตั้งแต่ 00:00', 'error ซ้ำ 150 ครั้งใน 1 ชม.'], 'problems are listed, the serious one first');
+        same(await card.locator('.health-problems strong').allInnerTexts().then(list => list.map(title => title.replace(/\d\d:\d\d/, '00:00'))), ['บันทึกข้อมูลไม่ผ่านตั้งแต่ 00:00', 'ข้อผิดพลาดซ้ำ 150 ครั้งใน 1 ชม.'], 'problems are listed, the serious one first');
         ok(await card.locator('.health-facts').isVisible(), 'and what was open stays open');
         same([await card.locator('img').count(), (await text(card.locator('.health-problems'))).includes('<img src=x'), await page.title() !== '1'], [0, true, true], 'the text of an error is only text');
 
@@ -104,7 +104,7 @@ fs.writeFileSync(preload, `const fs = require('node:fs'), health = require(${JSO
         await page.route('**/admin/api/health', route => route.abort()); await again();
         await card.getByText('ต่อเซิร์ฟเวอร์ไม่ได้').waitFor();
         await page.unroute('**/admin/api/health'); await page.context().clearCookies(); await again();
-        await card.getByText('เซสชันหมดอายุ').waitFor();
+        await card.getByText('หมดเวลาใช้งานแล้ว').waitFor();
         ok(true, 'no answer and an old session are said plainly');
         same(broken, [], 'no script errors');
         console.log(`Health card in the browser: ${checks} checks passed`);

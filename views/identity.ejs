@@ -31,6 +31,7 @@
     .err{color:#ff8a80;min-height:20px;margin:0 0 6px;font-size:14px}
     .swap{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 16px}
     .swap div{flex:1;min-width:0;background:#1b1b32;border-radius:12px;padding:12px 8px} .swap small{display:block;color:#a3b1c6;margin-top:4px}
+    .link{white-space:pre-line;overflow-wrap:anywhere;user-select:all;color:#fff}
     .code{display:block;background:#111;color:#fff;border-radius:10px;padding:12px;margin:0 0 8px;font:700 20px ui-monospace,Menlo,monospace;letter-spacing:.06em;user-select:all}
     [hidden]{display:none!important}
 </style>
@@ -42,6 +43,7 @@
     <div class="pic" id="problemPic" aria-hidden="true"></div>
     <h1 id="problemTitle"></h1>
     <p id="problemText"></p>
+    <p class="link" id="copyByHand" hidden></p>
     <button class="main" id="copyLink" hidden>คัดลอกลิงก์</button>
     <button class="main" id="retry">ลองใหม่</button>
 </main>
@@ -112,7 +114,9 @@
         $('copyLink').onclick = function(){
             var link = location.origin + here();
             Promise.resolve().then(function(){ return navigator.clipboard.writeText(link); })
-                .then(function(){ $('copyLink').textContent = 'คัดลอกแล้ว ✓'; }, function(){ $('problemText').textContent = link; });
+                .then(function(){ $('copyLink').textContent = 'คัดลอกแล้ว ✓'; }, function(){
+                    $('copyByHand').textContent = 'คัดลอกเองจากตรงนี้\n' + link; $('copyByHand').hidden = false; $('copyLink').hidden = true;
+                });
         };
     }
     // จำบัญชีไว้ในเครื่อง แล้วไปต่อ

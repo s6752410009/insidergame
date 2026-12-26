@@ -4014,8 +4014,8 @@ $(function() {
         if (leavingNow()) return;
         allowNavigation = true;
         Swal.fire({
-            icon: 'warning',
-            title: 'คุณถูกเตะออกจากห้อง',
+            icon: 'error',
+            title: 'ถูกเตะออกจากห้อง',
             text: data.message || 'คุณถูกเตะออกจากห้องนี้',
             confirmButtonText: 'ตกลง',
             background: '#1e1e1e',
@@ -4642,6 +4642,7 @@ $(function() {
                 return;
             }
             
+            if (chatSent.offline($('#chatInput')[0])) return;
             var messageData = { 
                 message: msg, 
                 playerName: <%- safeJson(String(player.name ?? '')) %> 

@@ -267,7 +267,7 @@
     overflow: hidden;
   }
   .ww-chat-overlay.open .ww-chat-overlay-panel { transform: translateY(0); }
-  .ww-chat-overlay-handle { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  .ww-chat-overlay-handle { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid rgba(255,255,255,0.06); color: #fff; }
   .ww-chat-overlay-handle-bar { width: 40px; height: 4px; border-radius: 999px; background: rgba(255,255,255,0.2); margin: 0 auto; }
   .ww-chat-overlay-close { border: none; background: rgba(255,255,255,0.08); color: #fff; width: 32px; height: 32px; border-radius: 50%; font-size: 1.1rem; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 
@@ -5805,8 +5805,8 @@
     socket.on('kickedFromRoom', function(data) {
       allowNavigation = true;
       Swal.fire({
-        icon: 'warning',
-        title: 'คุณถูกนำออกจากห้อง',
+        icon: 'error',
+        title: 'ถูกเตะออกจากห้อง',
         text: data.message || 'คุณไม่ได้อยู่ในห้องนี้แล้ว',
         background: '#1e1e1e',
         color: '#fff'
@@ -5876,6 +5876,7 @@
         return;
       }
 
+      if (chatSent.offline($input[0])) return;
       const payload = { message: message, playerName: myPlayerName };
       if (replyingTo) {
         payload.replyTo = replyingTo;
@@ -6111,7 +6112,7 @@
     // Overlay chat send
     $('#overlaySendChat').on('click', function() {
       var msg = $('#overlayChatInput').val().trim();
-      if (!msg) return;
+      if (!msg || chatSent.offline($('#overlayChatInput')[0])) return;
       socket.emit('sendMessage', { message: msg, playerName: myPlayerName, replyTo: replyingTo });
       chatSent($('#overlayChatInput')[0], msg);
       $('#overlayChatInput').val('');

@@ -1519,7 +1519,7 @@ $(function() {
   socket.on('kickedFromRoom', function(data) {
     if (exit.isLeaving()) return;
     allowNavigation = true;
-    Swal.fire({ icon: 'error', title: 'ออกจากห้องแล้ว', text: (data && (data.reason || data.message)) || '', background: '#151d2a', color: '#fff' })
+    Swal.fire({ icon: 'error', title: 'ถูกเตะออกจากห้อง', text: (data && (data.reason || data.message)) || '', background: '#151d2a', color: '#fff' })
       .then(() => { window.location.href = '/rooms?playerId=' + playerId; });
   });
   socket.on('drawguess_admin_reveal', function(data) {

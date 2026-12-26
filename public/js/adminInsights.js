@@ -34,7 +34,7 @@ window.csvCell = value => '"' + String(value ?? '').replace(/^\s*[=+@-]/, "'$&")
         list.setAttribute('aria-busy','true'); $('insightError').hidden = true;
         try {
             const res = await fetch('/admin/api/insights?' + query, { credentials:'same-origin', cache:'no-store', signal:mine.signal });
-            if (res.status === 401 || res.status === 403) throw new Error('เซสชันหมดอายุ กรุณากลับไปล็อกอินแอดมิน');
+            if (res.status === 401 || res.status === 403) throw new Error('หมดเวลาใช้งานแล้ว เข้าสู่ระบบแอดมินใหม่อีกครั้ง');
             const data = await res.json();
             if (!res.ok || !data.success) throw new Error(data.error || 'โหลดข้อมูลไม่สำเร็จ ลองอีกครั้ง');
             if (mine !== controller) return;

@@ -40,7 +40,7 @@ const SAVES = {
 const JOBS = { erase: 'ลบข้อมูลของบัญชีที่ลบแล้วยังไม่ครบ', trim: 'ลบบันทึกกิจกรรมเก่าไม่สำเร็จ' };
 const OVER = {
     database: 'ต่อฐานข้อมูลได้แล้ว', saves: 'บันทึกข้อมูลได้ครบแล้ว', backup: 'สำรองข้อมูลได้ตามปกติแล้ว', space: 'พื้นที่ฐานข้อมูลลดลงแล้ว',
-    errors: 'error ซ้ำหยุดแล้ว', memory: 'หน่วยความจำลดลงแล้ว', erase: 'ลบข้อมูลของบัญชีที่ลบครบแล้ว',
+    errors: 'ข้อผิดพลาดซ้ำหยุดแล้ว', memory: 'หน่วยความจำลดลงแล้ว', erase: 'ลบข้อมูลของบัญชีที่ลบครบแล้ว',
     trim: 'ลบบันทึกกิจกรรมเก่าได้แล้ว'
 };
 
@@ -184,7 +184,7 @@ function createHealthWatch({
 
     function errorsProblem() {
         const { count, text } = mostRepeated(), level = levelOf(count, shown('errors'), ERROR_LINES);
-        return level && { level, title: `error ซ้ำ ${number(count)} ครั้งใน 1 ชม.`, detail: text };
+        return level && { level, title: `ข้อผิดพลาดซ้ำ ${number(count)} ครั้งใน 1 ชม.`, detail: text };
     }
 
     function memoryProblem() {
@@ -295,7 +295,7 @@ function createHealthWatch({
                 { id: 'database', label: 'ฐานข้อมูล', value: databaseText },
                 { id: 'activity', label: 'บันทึกกิจกรรม', value: completeFrom ? `เก็บครบตั้งแต่ ${LONG_DATE.format(Date.parse(completeFrom))}` : 'เก็บครบทุกรายการ',
                     note: completeFrom ? 'ก่อนหน้านั้นลบรายการย่อยแล้ว ยอดรายวันกับเริ่ม/จบเกมยังอยู่' : database.expected() ? 'พื้นที่เกิน 70% จะลบรายการย่อยเก่ากว่า 90 วัน' : '' },
-                { id: 'errors', label: 'error ใน 1 ชม.', value: errors ? `${number(errors)} ครั้ง` : 'ไม่มี', note: top.count > 1 ? `ซ้ำที่สุด ${number(top.count)} ครั้ง: ${top.text}` : '' },
+                { id: 'errors', label: 'ข้อผิดพลาดใน 1 ชม.', value: errors ? `${number(errors)} ครั้ง` : 'ไม่มี', note: top.count > 1 ? `ซ้ำที่สุด ${number(top.count)} ครั้ง: ${top.text}` : '' },
                 { id: 'memory', label: 'หน่วยความจำ', value: `${size(used)} จาก ${size(limit)} (${number(used / limit * 100)}%)` }
             ]
         };

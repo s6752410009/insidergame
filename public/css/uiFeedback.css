@@ -22,6 +22,25 @@
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 
+/* เหตุผลที่แชทส่งไม่ผ่าน ลอยเหนือช่องพิมพ์ (public/js/pageText.js) */
+.chat-refusal {
+    position: fixed;
+    z-index: 11001;
+    box-sizing: border-box;
+    padding: 8px 12px;
+    border: 1px solid #f39c12;
+    border-radius: 10px;
+    background: #1e1e1e;
+    color: #fff;
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1.4;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+}
+
+.chat-refusal[hidden] { display: none; }
+
 button,
 .btn {
     transition: transform 0.06s ease;

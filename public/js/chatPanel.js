@@ -201,6 +201,7 @@
                 return;
             }
 
+            if (chatSent.offline($('#chatInput')[0])) return;
             const payload = { message: text, playerName: playerName };
             if (replyingTo) {
                 payload.replyTo = replyingTo;
