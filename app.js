@@ -45,6 +45,7 @@ const CRAWLER_USER_AGENT_REGEX = /(googlebot|bingbot|duckduckbot|slurp|baiduspid
 const playerManager = require('./managers/playerManager');
 const roomManager = require('./managers/roomManager');
 const statsManager = require('./managers/statsManager');
+const { compareWins, withRanks } = require('./managers/ranking');
 const gameSettingsManager = require('./managers/gameSettingsManager');
 const seasonManager = require('./managers/seasonManager');
 const adminMessageManager = require('./managers/adminMessageManager');
@@ -6168,7 +6169,7 @@ app.get('/', function(req, res) {
         seoCategories: SEO_GAME_CATEGORIES,
         currentSeason: seasonManager.getCurrentSeason(),
         lastSeason: lastSeasonFull
-            ? { ...lastSeasonSummary, topThree: lastSeasonFull.entries.slice(0, 3) }
+            ? { ...lastSeasonSummary, topThree: rankedSeasonEntries(lastSeasonFull).slice(0, 3) }
             : null
     });
 });
@@ -6308,7 +6309,7 @@ function soloLeaderboard(gameId, limit = 20, entryOf = null, order = null) {
     const toEntry = entryOf || (game && game.leaderboardEntry);
     if (!game || typeof toEntry !== 'function') return [];
     const asc = (order || game.leaderboardOrder) === 'asc';
-    return soloStats.listGame(gameId)
+    const entries = soloStats.listGame(gameId)
         .map(row => {
             let entry = null;
             try { entry = toEntry(row.data); } catch (error) { entry = null; }
@@ -6327,9 +6328,8 @@ function soloLeaderboard(gameId, limit = 20, entryOf = null, order = null) {
             };
         })
         .filter(Boolean)
-        .sort((a, b) => asc ? a.score - b.score : b.score - a.score)
-        .slice(0, limit)
-        .map((entry, index) => ({ rank: index + 1, ...entry }));
+        .sort((a, b) => (asc ? a.score - b.score : b.score - a.score) || (a.playerId < b.playerId ? -1 : 1));
+    return withRanks(entries, (a, b) => a.score - b.score).slice(0, limit);
 }
 
 app.get('/solo', function(req, res) {
@@ -7169,12 +7169,14 @@ app.get('/room/:roomId', async function(req, res) {
     });
 });
 
+// บทหมาป่าทั้งหมดไว้โชว์สถิติแยกบท (โปรไฟล์ + หลังบ้าน)
+const werewolfRoleList = () => Object.values(getGameEngine('werewolf').ROLE_DEFINITIONS || {})
+    .map(role => ({ id: role.id, icon: role.icon, label: role.thaiName || role.name }));
+
 // Profile page
 app.get('/profile', function(req, res) {
     const player = getRenderablePlayer(req.playerId);
     const stats = statsManager.getStats(req.playerId);
-    const werewolfRoles = Object.values(getGameEngine('werewolf').ROLE_DEFINITIONS || {})
-        .map(role => ({ id: role.id, icon: role.icon, label: role.thaiName || role.name }));
     let chips = null;
     try {
         chips = playerManager.isValidPlayerId(req.playerId) ? walletManager.publicWallet(req.playerId).balance : null;
@@ -7185,7 +7187,7 @@ app.get('/profile', function(req, res) {
         player: player,
         stats: stats,
         availableColors: playerManager.AVAILABLE_COLORS,
-        werewolfRoles,
+        werewolfRoles: werewolfRoleList(),
         chips,
         profileModes: profileModes.PROFILE_MODES,
         historyLimit: profileModes.HISTORY_PAGE_SIZE
@@ -7300,7 +7302,7 @@ app.get('/admin', function(req, res) {
     res.set('Cache-Control', 'no-store');
     // สร้าง token ชั่วคราวสำหรับ authenticate socket
     const adminToken = generateAdminToken();
-    res.render('admin.ejs', { adminToken: adminToken });
+    res.render('admin.ejs', { adminToken: adminToken, werewolfRoles: werewolfRoleList() });
 });
 
 // Insights are read-only and require the same authenticated admin session as exports.
@@ -7574,6 +7576,11 @@ app.get('/api/leaderboard', function(req, res) {
     res.json(enrichLeaderboardEntries(leaderboard));
 });
 
+// ตารางของ season ที่ปิดแล้ว: คนล้วน อันดับคิดใหม่จากตัวเลขที่เก็บไว้ (season เก่าเก็บเลขอันดับแบบไม่มีอันดับร่วม)
+function rankedSeasonEntries(season) {
+    return withRanks((season.entries || []).filter(entry => !playerManager.isBotPlayerId(entry.playerId)).sort(compareWins));
+}
+
 // เติม avatar/สีให้ตารางอันดับ (ใช้ร่วมกันระหว่าง season ปัจจุบันกับประวัติ)
 function enrichLeaderboardEntries(entries) {
     return entries.map(entry => {
@@ -7613,11 +7620,7 @@ app.get('/api/seasons/:number/leaderboard', function(req, res) {
         endedAt: season.endedAt,
         totalPlayers: season.totalPlayers,
         totalGames: season.totalGames,
-        entries: enrichLeaderboardEntries(
-            (season.entries || [])
-                .filter(entry => !playerManager.isBotPlayerId(entry.playerId))
-                .map((entry, index) => Object.assign({}, entry, { rank: index + 1 }))
-        )
+        entries: enrichLeaderboardEntries(rankedSeasonEntries(season))
     });
 });
 

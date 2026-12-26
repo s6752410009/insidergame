@@ -1822,18 +1822,7 @@ $(function() {
     };
     const TABLE_PAGE_SIZE = 50;
     let adminSummary = null;
-    const WEREWOLF_ROLE_META = [
-        { id: 'villager', label: 'ชาวบ้าน', emoji: '🙂' },
-        { id: 'werewolf', label: 'หมาป่า', emoji: '🐺' },
-        { id: 'alphaWolf', label: 'อัลฟ่าหมาป่า', emoji: '👑' },
-        { id: 'seer', label: 'ผู้หยั่งรู้', emoji: '🔮' },
-        { id: 'doctor', label: 'หมอ', emoji: '💉' },
-        { id: 'witch', label: 'แม่มด', emoji: '🧪' },
-        { id: 'bodyguard', label: 'บอดี้การ์ด', emoji: '🛡️' },
-        { id: 'mayor', label: 'นายก', emoji: '🎖️' },
-        { id: 'revealer', label: 'จอมเปิดโปง', emoji: '💥' },
-        { id: 'fool', label: 'คนบ้า', emoji: '🤪' }
-    ];
+    const WEREWOLF_ROLE_META = <%- safeJson(werewolfRoles.map(role => ({ id: role.id, label: role.label, emoji: role.icon }))) %>;
     const BLACKMARKET_ROLE_META = [
         { id: 'boss', label: 'เจ้าพ่อ', emoji: '🎩' },
         { id: 'broker', label: 'นายหน้า', emoji: '🕴️' },
@@ -3436,8 +3425,8 @@ $(function() {
             const medals = ['🥇', '🥈', '🥉'];
             const topList = topThree.length
                 ? '<ul style="text-align:left; margin:8px 0 12px 0; padding-left:22px; color:#ddd; font-size:0.9em;">' +
-                  topThree.map((entry, index) =>
-                      `<li>${medals[index]} <strong>${escapeHtml(entry.playerName)}</strong> — ${entry.wins} ชนะ / ${entry.totalGames} เกม</li>`
+                  topThree.map(entry =>
+                      `<li>${medals[entry.rank - 1]} <strong>${escapeHtml(entry.playerName)}</strong> — ${entry.wins} ชนะ / ${entry.totalGames} เกม</li>`
                   ).join('') + '</ul>'
                 : '';
 

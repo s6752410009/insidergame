@@ -16,7 +16,17 @@ function createDefaultWerewolfRoleStats() {
         doctor: 0,
         witch: 0,
         fool: 0,
-        revealer: 0
+        revealer: 0,
+        oracle: 0,
+        tracker: 0,
+        vigilante: 0,
+        hunter: 0,
+        cleric: 0,
+        serialKiller: 0,
+        prince: 0,
+        lycan: 0,
+        diseased: 0,
+        apprenticeSeer: 0
     };
 }
 

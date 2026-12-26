@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { DATA_DIR, SEASONS_FILE, PLAYERS_FILE, BACKUP_DIR } = require('./dataPaths');
+const { compareWins, withRanks } = require('./ranking');
 
 // { current: { number, name, startedAt }, archived: [ { number, name, ... , entries: [] } ] }
 let seasonData = null;
@@ -435,7 +436,7 @@ function importArchivedSeason(payload, options = {}) {
         endedAt: payload.endedAt || new Date().toISOString(),
         totalPlayers: entries.length,
         totalGames: entries.reduce((sum, e) => sum + (Number(e.totalGames) || 0), 0),
-        entries: entries
+        entries: withRanks(entries
             .map(e => ({
                 playerName: String(e.playerName || '').trim(),
                 wins: Number(e.wins) || 0,
@@ -444,8 +445,7 @@ function importArchivedSeason(payload, options = {}) {
                 playerId: e.playerId || null
             }))
             .filter(e => e.playerName)
-            .sort((a, b) => b.wins - a.wins)
-            .map((e, i) => ({ ...e, rank: i + 1 }))
+            .sort(compareWins))
     }, number);
 
     const data = getSeasonData();

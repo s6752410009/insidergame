@@ -254,6 +254,7 @@
     "smoke:admin:guests": "node scripts/smoke-guest-cleanup.js",
     "smoke:admin:delete": "node scripts/smoke-delete-player.js",
     "smoke:admin:words": "node scripts/smoke-added-words.js",
+    "smoke:stats:counters": "node scripts/smoke-small-counters.js",
     "smoke:admin:archive": "node scripts/smoke-activity-archive.js",
     "smoke:admin:analytics": "node scripts/smoke-admin-analytics.js",
     "smoke:admin:insights:browser": "node scripts/smoke-admin-insights-browser.js",

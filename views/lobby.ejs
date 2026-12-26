@@ -70,8 +70,8 @@
             <% if (lastSeason.topThree && lastSeason.topThree.length) { %>
             <p style="margin: 0 0 6px 0; font-size: 0.85em; color: #aaa;">🏅 แชมป์ <%= lastSeason.name %>:</p>
             <ul style="margin: 0 0 10px 0; padding-left: 20px; font-size: 0.9em; color: #ddd;">
-                <% lastSeason.topThree.forEach(function(entry, index) { %>
-                <li><%= ['🥇', '🥈', '🥉'][index] %> <strong><%= entry.playerName %></strong> — <%= entry.wins %> ชนะ จาก <%= entry.totalGames %> เกม (<%= entry.winRate %>%)</li>
+                <% lastSeason.topThree.forEach(function(entry) { %>
+                <li><%= ['🥇', '🥈', '🥉'][entry.rank - 1] %> <strong><%= entry.playerName %></strong> — <%= entry.wins %> ชนะ จาก <%= entry.totalGames %> เกม (<%= entry.winRate %>%)</li>
                 <% }); %>
             </ul>
             <% } %>
