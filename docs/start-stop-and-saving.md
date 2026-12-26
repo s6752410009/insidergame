@@ -62,4 +62,4 @@
 DATA_TEST_MONGO_URL=mongodb://127.0.0.1:27017 npm run smoke:data:handover
 ```
 
-ชุดทั้งหมด: `smoke:data:start` · `load` · `save` · `season` · `accounts` · `handover` · `lease` (ใช้ MongoDB จริงในเครื่อง ไม่ตั้ง `DATA_TEST_MONGO_URL` = ข้าม) และ `smoke:data:queue` · `smoke:season:change` · `smoke:rooms:*` ที่ไม่ต้องใช้ฐานข้อมูล
+ชุดทั้งหมด: `smoke:data:start` · `load` · `save` · `season` · `accounts` · `delete` · `handover` · `lease` (ใช้ MongoDB จริงในเครื่อง ไม่ตั้ง `DATA_TEST_MONGO_URL` = ข้าม) และ `smoke:data:queue` · `smoke:season:change` · `smoke:rooms:*` ที่ไม่ต้องใช้ฐานข้อมูล

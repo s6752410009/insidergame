@@ -72,6 +72,7 @@ function normalizeArchivedSeason(rawSeason, fallbackNumber) {
 
 function loadSeasons() {
     seasonData = createDefaultSeasonData();
+    oldPlayers = null;
 
     if (!fs.existsSync(SEASONS_FILE)) {
         return seasonData;
@@ -98,6 +99,7 @@ const SEASON_DOC_KEY = 'seasons';
 const STORE_WAIT_MS = 8000; // แอดมินรอคำตอบอยู่
 let SeasonArchive = null;
 let useDatabase = false;
+let oldPlayers = null; // { ids, names } ของทุกคนในตารางซีซันเก่า สร้างเมื่อมีคนถาม
 let proposed = null; // ชุดใหม่ที่กำลังเก็บ ยังไม่ใช้จนกว่าฐานข้อมูลยืนยันว่าลงแล้ว
 let changing = false;
 const seasonSaves = createSaveQueue({
@@ -157,6 +159,7 @@ async function initSeasonManager() {
 
 function applyLoadedSeasonPayload(raw) {
     seasonData = createDefaultSeasonData();
+    oldPlayers = null;
     if (!raw || typeof raw !== 'object') {
         return;
     }
@@ -214,6 +217,7 @@ async function storeSeasons(next) {
 
 function useSeasons(next) {
     seasonData = next;
+    oldPlayers = null;
     if (!useDatabase) return;
     // สำเนาในเครื่อง ตัวจริงอยู่ในฐานข้อมูล
     try {
@@ -265,6 +269,18 @@ function getArchivedSeason(number) {
         return null;
     }
     return getSeasonData().archived.find(season => season.number === seasonNumber) || null;
+}
+
+/** คนนี้อยู่ในตารางซีซันเก่าไหม · แถวที่แอดมินพิมพ์เองไม่มีรหัส เทียบจากชื่อ */
+function playedBefore(playerId, playerName) {
+    if (!oldPlayers) {
+        const entries = getSeasonData().archived.flatMap(season => season.entries);
+        oldPlayers = {
+            ids: new Set(entries.map(entry => entry.playerId).filter(Boolean)),
+            names: new Set(entries.filter(entry => !entry.playerId).map(entry => entry.playerName))
+        };
+    }
+    return oldPlayers.ids.has(playerId) || oldPlayers.names.has(playerName);
 }
 
 /**
@@ -538,6 +554,7 @@ function persistNow(ms) {
 async function forgetEntries(isTheirs, name) {
     const found = getSeasonData().archived.flatMap(season => season.entries).filter(entry => isTheirs(entry.playerId, entry.playerName));
     found.forEach(entry => { entry.playerId = null; entry.playerName = name; });
+    oldPlayers = null;
     if (!useDatabase) {
         if (found.length) writeSeasonsFile(getSeasonData());
         return found.length;
@@ -550,6 +567,7 @@ async function forgetEntries(isTheirs, name) {
 module.exports = {
     initSeasonManager,
     forgetEntries,
+    playedBefore,
     importArchivedSeason,
     SEASONS_FILE,
     loadSeasons,

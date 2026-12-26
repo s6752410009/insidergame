@@ -397,6 +397,12 @@ async function run(label, store) {
     console.log(`Delete a player (${label}): ${checks - first} checks passed`);
 }
 
+/** ตัวลบบัญชีตัวจริง กับเว็บที่ว่างเปล่า · results = ผลของงานเบื้องหลังแต่ละครั้ง */
+const fakeSite = (activity, results) => require('../managers/playerErasure')({
+    worldChat: { listMessages: () => [], listMutes: () => [], forgetPlayers: () => ({ removed: [], changed: 0 }), isSaved: () => true, persistNow: async () => {} },
+    serverLogs: { anonymise: async () => 0 }, activity, disconnect() {}, leaveRooms() {}, chatRemoved() {}, onResult: error => results.push(error)
+});
+
 /** งานเบื้องหลังพังกลางทาง: ชื่อเก่าที่เพิ่งรู้จากแถวหนึ่งต้องถูกจดไว้ก่อนแถวนั้นถูกแก้ แล้วรอบหน้าทำต่อจนจบ */
 async function interrupted() {
     const first = checks, player = require('../managers/playerManager'), deleted = require('../managers/deletedPlayers');
@@ -406,7 +412,7 @@ async function interrupted() {
     const told = { id: '1', timestamp: at, category: 'join', roomId: 'R1', message: 'ชื่อเก่ามาก เข้าห้อง', meta: { playerId, playerName: 'ชื่อเก่ามาก' } };
     const plain = { id: '2', timestamp: at, category: 'game', roomId: 'R1', message: '🃏 ชื่อเก่ามาก ลง 2 ใบ', meta: {} };
     let rows = [told, plain], broken = true;
-    const results = [], none = { anonymise: async () => 0 };
+    const results = [];
     const activity = { isStarting: () => false, namesOf: () => new Map(), async anonymise(tool, { learnt }) {
         rows.forEach(tool.learn);
         await learnt();
@@ -415,8 +421,7 @@ async function interrupted() {
         if (broken) throw new Error('stopped half way');
         return next.filter(Boolean).length;
     } };
-    const worldChat = { listMessages: () => [], listMutes: () => [], forgetPlayers: () => ({ removed: [], changed: 0 }), isSaved: () => true, persistNow: async () => {} };
-    const make = () => require('../managers/playerErasure')({ worldChat, serverLogs: none, activity, disconnect() {}, leaveRooms() {}, chatRemoved() {}, onResult: error => results.push(error) });
+    const make = () => fakeSite(activity, results);
     const until = async count => { for (const end = Date.now() + 8000; results.length < count && Date.now() < end; await wait(50)); };
     await player.createOrGetPlayer(playerId);
     await player.adminUpdatePlayerName(playerId, 'ชื่อล่าสุด');
@@ -431,9 +436,36 @@ async function interrupted() {
     console.log(`Delete a player (stopped half way): ${checks - first} checks passed`);
 }
 
+/** ล้าง guest ทีเดียวหลายพันคน ขณะที่มีสำเนาซีซันเก่าไฟล์ใหญ่: เว็บต้องไม่หยุดนิ่งระหว่างเก็บกวาด */
+async function bulky() {
+    const first = checks, deleted = require('../managers/deletedPlayers'), { BACKUP_DIR } = require('../managers/dataPaths');
+    const people = Array.from({ length: 3000 }, (_, i) => ({ playerId: randomUUID(), names: ['guest' + (300000 + i)] }));
+    const friends = Array.from({ length: 1500 }, (_, i) => ({ playerId: randomUUID(), name: 'guest' + (600000 + i) }));
+    const history = (winner, i) => Array.from({ length: 18 }, (_, g) => ({ mode: 'coup', roomId: 'R' + g, roomName: 'ห้องทดสอบ ' + g, role: 'ผู้เล่น', won: g % 2 === 0, playerCount: 6, winnerName: g ? friends[(i + g) % 1500].name : winner, resultText: `${g ? friends[(i + g) % 1500].name : winner} รอดเป็นคนสุดท้าย`, timestamp: '2026-10-01T00:00:00.000Z' }));
+    const rows = Object.fromEntries([...friends.map((friend, i) => [friend, people[i].names[0]]), ...people.slice(0, 50).map(person => [{ playerId: person.playerId, name: person.names[0] }, friends[0].name])]
+        .map(([{ playerId, name }, winner], i) => [playerId, { playerId, playerName: name, totalGames: 18, wins: 9, losses: 9, gameHistory: history(winner, i) }]));
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+    const file = path.join(BACKUP_DIR, 'playerStats-season-7.json');
+    fs.writeFileSync(file, JSON.stringify(rows, null, 2));
+    await deleted.init();
+    await deleted.mark(people);
+    const results = [], erasure = fakeSite({ isStarting: () => false, namesOf: () => new Map(), anonymise: async () => 0 }, results);
+    let worst = 0, last = performance.now();
+    const beat = setInterval(() => { const now = performance.now(); worst = Math.max(worst, now - last); last = now; }, 20);
+    await erasure.resume();
+    for (const end = Date.now() + 60000; !results.length && Date.now() < end; await wait(50));
+    clearInterval(beat);
+    same([results[0], deleted.jobs()], [null, []], 'three thousand guests at once are finished');
+    ok(worst < 2500, `the site keeps answering while a ${Math.round(fs.statSync(file).size / 1048576)} MB copy is cleaned (longest silence ${Math.round(worst)} ms)`);
+    const after = JSON.parse(fs.readFileSync(file, 'utf8')), text = JSON.stringify(after);
+    same([Object.keys(after).length, people.some(person => text.includes(person.playerId) || text.includes(person.names[0])), after[friends[1].playerId].gameHistory[0].resultText], [1500, false, `${LABEL} รอดเป็นคนสุดท้าย`], 'and nothing of them is left in it');
+    console.log(`Delete a player (thousands at once): ${checks - first} checks passed`);
+}
+
 (async () => {
     const folder = name => { const target = path.join(process.env.GAME_DATA_DIR, name); fs.mkdirSync(target, { recursive: true }); return target; };
     await interrupted();
+    await bulky();
     await run('files', fileStore(folder('files')));
     if (process.env.DATA_TEST_MONGO_URL) await run('MongoDB', await mongoStore(process.env.DATA_TEST_MONGO_URL, folder('mongo')));
     else console.log('Delete a player with MongoDB skipped: DATA_TEST_MONGO_URL is not set');

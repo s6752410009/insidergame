@@ -61,6 +61,15 @@ function roles() {
     return roleIds;
 }
 
+/** ฟอร์มแก้สถิติในหน้าแอดมิน: ค่าที่ไม่ใช่ตัวเลขไม่ทำให้แถวนั้นเก็บลงฐานข้อมูลไม่ได้ */
+async function form() {
+    const playerId = randomUUID();
+    stats.initializeStats(playerId, 'ชื่อเดิม');
+    const edited = await stats.editPlayerStats(playerId, { playerName: { not: 'text' }, totalGames: 'เจ็ด', wins: -3, losses: '4', roleStats: { gameMasterCount: NaN, traitorCount: null, citizenCount: '2' } });
+    same([edited.playerName, edited.totalGames, edited.wins, edited.losses, edited.roleStats.gameMasterCount, edited.roleStats.traitorCount, edited.roleStats.citizenCount], ['ชื่อเดิม', 0, 0, 4, 0, 0, 2], 'the admin form only stores numbers and a readable name');
+    same((await stats.editPlayerStats(playerId, { playerName: ' <b>ใหม่</b> ', wins: 5 })).playerName, '‹b›ใหม่‹/b›', 'a name follows the same rule as everywhere');
+}
+
 const person = (playerName, wins, totalGames, playerId = randomUUID()) => ({ playerId, playerName, wins, totalGames, losses: totalGames - wins });
 const record = row => ({ ...row, modeStats: { coup: { games: row.totalGames, wins: row.wins, losses: row.losses } }, gameHistory: [] });
 
@@ -102,6 +111,7 @@ async function ranks(roleIds) {
 
 (async () => {
     names();
+    await form();
     await ranks(roles());
     console.log(`Small counters: ${checks} checks passed`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

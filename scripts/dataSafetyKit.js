@@ -11,6 +11,7 @@ const net = require('node:net');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
+const { signInAdmin, openSocket } = require('./appTestServer');
 
 const ROOT = path.join(__dirname, '..');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -187,6 +188,7 @@ function createMongoProxy(target) {
 /** เปิด app.js จริงพร้อมช่องสั่งงาน managers ในโปรเซสนั้น · host = ชื่อ container สมมติ (คนละชื่อ = คนละเครื่อง) */
 async function startServer({ mongoUrl = '', env = {}, port = 0, dataDir, host } = {}) {
     const listen = port || await freePort();
+    const password = env.ADMIN_PASSWORD || `test-${randomUUID()}`;
     const child = spawn(process.execPath, ['-r', path.join(__dirname, 'dataSafetyHooks.js'), 'app.js'], {
         cwd: ROOT,
         env: {
@@ -199,6 +201,7 @@ async function startServer({ mongoUrl = '', env = {}, port = 0, dataDir, host } 
             SESSION_SECRET: 'data-safety-test',
             ALLOW_LEGACY_SOCKET_IDENTITY: '1',
             GROQ_API_KEY: '',
+            ADMIN_PASSWORD: password,
             ...(host ? { SERVER_LEASE_HOST: host } : {}),
             ...env
         },
@@ -241,6 +244,8 @@ async function startServer({ mongoUrl = '', env = {}, port = 0, dataDir, host } 
             try { return (await running.get('/ping', { timeout: 2000 })).status; } catch (error) { return 0; }
         },
         phase: () => running.run(use => use('managers/startup').getPhase()),
+        /** แอดมินที่เข้าหลังบ้านแล้ว: admin.ask('admin_…', ข้อมูล) */
+        admin: () => signInAdmin(base, password, () => openSocket(base)),
         /** ตัวสำรอง: ผ่านการตรวจสุขภาพแล้ว แต่ยังไม่รับผู้เล่น */
         standby: (ms = 15000) => until(async () => {
             if (child.exitCode !== null || child.signalCode) throw new Error('เซิร์ฟเวอร์ปิดไปก่อน');

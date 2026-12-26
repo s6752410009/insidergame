@@ -87,8 +87,24 @@ const names = list => list.map(player => nameOf(player.playerId)).sort();
         await open(id.today);
         same((await admin.ask('admin_cleanupGhostPlayers', { minAgeHours: 0, dryRun: false })).deletedCount, 0, 'somebody who came back is kept');
 
+        // ปิดซีซัน: สถิติของทุกคนกลับเป็นศูนย์ แต่คนที่อยู่ในตารางซีซันเก่ายังไม่ใช่ guest ที่ไม่มีใครใช้
+        const { season } = await admin.socket.timeout(10000).emitWithAck('admin_seasonPreview');
+        const closed = await admin.ask('admin_resetSeason', { confirmName: season.name });
+        ok(closed.success, 'the season is closed: ' + closed.error);
+        const now = await everyone();
+        same(now.find(row => row.playerId === id.played).totalGames, 0, 'everybody starts from zero');
+        same(names(now.filter(row => row.isCleanupCandidate)), ['playedWithBots'], 'somebody in last season\'s table is not an unused guest');
+        // ตารางที่แอดมินพิมพ์เองไม่มีรหัส มีแต่ชื่อ
+        const typed = now.find(row => row.playerId === id.playedWithBots);
+        const seasons = require('../managers/seasonManager');
+        seasons.loadSeasons();
+        await seasons.importArchivedSeason({ number: 1, entries: [{ playerName: typed.playerName, wins: 1, totalGames: 2 }] });
+        const { keepReason } = require('../managers/guestCleanup')(Object.fromEntries(Object.entries({ playerManager: 'playerManager', walletManager: 'walletManager', soloStats: 'soloStatsManager', setthiGold: 'setthiGoldManager', adminMessageManager: 'adminMessageManager', seasonManager: 'seasonManager' }).map(([name, file]) => [name, require('../managers/' + file)])));
+        const unused = { stat: null, inRoom: false, banned: false, online: false };
+        same([keepReason(typed, unused), keepReason({ ...typed, playerId: randomUUID(), playerName: 'guest999999' }, unused)], ['season', null], 'unless their name is in a season typed in by hand');
+
         const rule = /id="cleanupRuleText">([^<]+)</.exec(admin.page)?.[1] || '';
-        ok(['Google', 'เกมเดี่ยว', 'ชิป', 'เหรียญ', 'แอดมิน', 'ออนไลน์'].every(word => rule.includes(word)), 'the admin page explains the rule: ' + rule);
+        ok(['Google', 'ซีซันก่อน', 'เกมเดี่ยว', 'ชิป', 'เหรียญ', 'แอดมิน', 'ออนไลน์'].every(word => rule.includes(word)), 'the admin page explains the rule: ' + rule);
         const scripts = [...admin.page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
         ok(scripts.length > 0 && scripts.every(code => new (require('node:vm').Script)(code)), 'and its scripts are valid');
     } finally {

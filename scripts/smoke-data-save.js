@@ -159,6 +159,21 @@ const cases = {
         check.ok(await players.findOne({ playerId: pid(950) }), 'สั่งปิดก่อนถึงรอบลองใหม่ บัญชีใหม่ก็ยังถูกบันทึก');
     },
 
+    // แถวที่แปลงไม่ได้อยู่ชุดเดียวกับแถวดี ตอนฐานข้อมูลดับ: แถวดียังไม่ลง ต้องไม่ถูกนับว่าลงแล้ว
+    async mixed({ server, proxy, database }) {
+        await proxy.down();
+        await server.run(async (use, ids) => {
+            const manager = use('managers/playerManager');
+            manager.getPlayer(ids.broken).createdAt = 'ไม่ใช่วันที่';
+            await Promise.all([manager.updatePlayerName(ids.broken, 'แถวเสีย'), manager.updatePlayerName(ids.fine, 'แถวดี')]);
+        }, { broken: pid(2), fine: pid(9) });
+        await until(() => server.logs().includes('[save] players:'), 9000, 'ลองเขียนแล้วไม่ลง');
+        check.ok(await server.run(use => use('managers/saveQueue').unsavedRows()) >= 1, 'แถวดียังนับว่าค้างอยู่ (0 = ปิดเครื่องได้ทั้งที่ยังไม่ลง)');
+        await proxy.up();
+        const row = await until(async () => { const found = await database.rows('players').findOne({ playerId: pid(9) }); return found.playerName === 'แถวดี' && found; }, 15000, 'แถวดีลงเองเมื่อฐานข้อมูลกลับมา');
+        check.equal(row.playerName, 'แถวดี', 'แถวดีลงครบ');
+    },
+
     // เกมจบ ชิป เหรียญ และของอื่นๆ ที่เขียนไม่ลง → ลงเองเมื่อฐานข้อมูลกลับมา โดยไม่ต้องมีอะไรเปลี่ยนอีก
     async numbers({ server, proxy, database }) {
         ['playerstats', 'wallets', 'setthigolds', 'contentmemories', 'solostats'].forEach(name => proxy.refuse('update', name));

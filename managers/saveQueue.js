@@ -65,7 +65,7 @@ function unsavedRows() {
 // ทั้งชุดถูกปฏิเสธก่อนส่ง เพราะมีแถวที่แปลงไม่ได้หรือใหญ่เกิน (ต่างจากฐานข้อมูลไม่ตอบ)
 const isRowProblem = error => /InvalidArgument|BSON|Cast|RangeError|TypeError|Validat/.test(error && error.name);
 
-/** ปัญหาเฉพาะบางแถว: ลำดับแถว → error · null = ไม่ใช่ปัญหาเฉพาะแถว */
+/** ปัญหาเฉพาะบางแถว: ลำดับแถว → error · null = ไม่มี */
 function rowErrors(outcome) {
     const failed = new Map();
     const checked = outcome && outcome.mongoose && outcome.mongoose.results;
@@ -178,7 +178,10 @@ function createSaveQueue({ name, model, row, soon = SOON_MS, key = 'playerId', a
         try {
             failed = rowErrors(await model().bulkWrite(operations, { ordered: false, timeoutMS }));
         } catch (error) {
-            failed = rowErrors(error) || (isRowProblem(error) && owners.length === 1 ? new Map([[0, error]]) : null);
+            // ฐานข้อมูลบอกเองว่าไม่รับแถวไหน (writeErrors) = แถวที่เหลือลงแล้ว · ไม่ได้บอก = ถือว่าไม่ลงเลย
+            // แม้ mongoose จะแนบผลรายแถวมาด้วย: นั่นคือแถวที่แปลงไม่ได้ก่อนส่ง แถวอื่นไม่ได้แปลว่าลงแล้ว
+            failed = [].concat(error.writeErrors || []).length ? rowErrors(error) : null;
+            if (!failed && isRowProblem(error) && owners.length === 1) failed = new Map([[0, error]]);
             if (!failed) {
                 owners.forEach(id => { if (!waiting.has(id)) waiting.set(id, 0); });
                 if (isRowProblem(error)) {

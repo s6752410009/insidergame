@@ -48,29 +48,39 @@ async function deleteRows(ids) {
     return sum(done.map(result => result.deletedCount));
 }
 
-/** สำเนาเก่าในโฟลเดอร์ข้อมูล มีได้แม้ของจริงอยู่ในฐานข้อมูล (ไฟล์สำรองตอนเซฟไม่ลง ตารางซีซันก่อนล้าง .bak) */
-function scrubFiles(tool) {
+/**
+ * สำเนาเก่าในโฟลเดอร์ข้อมูล มีได้แม้ของจริงอยู่ในฐานข้อมูล (ไฟล์สำรองตอนเซฟไม่ลง ตารางซีซันก่อนล้าง .bak)
+ * อ่านแล้วเขียนกลับรวดเดียวต่อไฟล์ (โหมดไฟล์: เป็นของจริงที่กำลังใช้อยู่) พักระหว่างไฟล์
+ */
+async function scrubFiles(tool) {
     const list = (dir, pattern) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter(name => pattern.test(name)).map(name => path.join(dir, name));
     const files = [
         ...list(DATA_DIR, /^(?!deletedPlayers|rooms\.|gameSettings|addedWords|activityArchive).*\.json(?:\.bak|\.broken.*)?$/),
         ...list(BACKUP_DIR, /^playerStats-season-.*\.json$/)
     ];
-    return files.filter(file => {
-        const text = fs.readFileSync(file, 'utf8');
-        if (!tool.mentions(text)) return false;
-        let next;
-        try {
-            const data = JSON.parse(text), clean = tool.scrub(data, path.basename(file).startsWith('bannedPlayers'));
-            next = isDeepStrictEqual(clean, data) ? text : JSON.stringify(clean, null, /^[[{]\n/.test(text) ? 2 : 0);
-        } catch (error) {
-            next = tool.plainText(text); // ไฟล์ที่พังอ่านเป็นข้อมูลไม่ได้
-        }
-        if (next === text) return false;
-        const temporary = `${file}.${process.pid}.tmp`;
-        fs.writeFileSync(temporary, next, { mode: fs.statSync(file).mode });
-        fs.renameSync(temporary, file);
-        return true;
-    }).length;
+    let cleaned = 0;
+    for (const file of files) {
+        if (scrubFile(tool, file)) cleaned += 1;
+        await pause();
+    }
+    return cleaned;
+}
+
+/** true = มีอะไรต้องแก้ */
+function scrubFile(tool, file) {
+    const text = fs.readFileSync(file, 'utf8');
+    let next;
+    try {
+        const data = JSON.parse(text), clean = tool.scrub(data, path.basename(file).startsWith('bannedPlayers'));
+        next = isDeepStrictEqual(clean, data) ? text : JSON.stringify(clean, null, /^[[{]\n/.test(text) ? 2 : 0);
+    } catch (error) {
+        next = tool.plainText(text); // ไฟล์ที่พังอ่านเป็นข้อมูลไม่ได้
+    }
+    if (next === text) return false;
+    const temporary = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(temporary, next, { mode: fs.statSync(file).mode });
+    fs.renameSync(temporary, file);
+    return true;
 }
 
 /**
@@ -129,12 +139,18 @@ module.exports = function createPlayerErasure({ worldChat, serverLogs, activity,
         ];
     }
 
-    /** ลบบัญชี · คืนจำนวนคน กับรายการที่ลบไปแล้ว (ข้อความไทยให้แอดมินอ่าน) */
-    async function erase(playerIds, message) {
-        const ids = [...new Set(playerIds)].filter(id => playerManager.getPlayer(id) && !playerManager.isBotPlayerId(id));
-        if (!ids.length) return { deletedCount: 0, removed: [] };
-        const people = peopleOf(ids);
-        await deletedPlayers.mark(people);
+    /**
+     * ลบบัญชี · คืนว่าลบใครไป กับรายการที่ลบไปแล้ว (ข้อความไทยให้แอดมินอ่าน)
+     * stillUnused(id) = ถามอีกครั้งหลังจดเสร็จ (จดอาจใช้หลายวินาที): คนที่กลับมาแล้วไม่ลบ
+     */
+    async function erase(playerIds, message, stillUnused = () => true) {
+        const asked = [...new Set(playerIds)].filter(id => playerManager.getPlayer(id) && !playerManager.isBotPlayerId(id));
+        const marked = peopleOf(asked);
+        if (marked.length) await deletedPlayers.mark(marked);
+        const here = marked.filter(({ playerId }) => playerManager.getPlayer(playerId)); // กดซ้ำพร้อมกัน: อีกครั้งหนึ่งลบไปแล้ว
+        const people = here.filter(({ playerId }) => stillUnused(playerId)), ids = people.map(person => person.playerId);
+        deletedPlayers.takeBack(here.filter(person => !people.includes(person)).map(person => person.playerId));
+        if (!ids.length) return { deletedCount: 0, ids, removed: [] };
 
         const accounts = dropAccounts(ids); // ออกจากหน่วยความจำก่อนอย่างอื่น: ห้องกับบันทึกหลังจากนี้ไม่รู้ชื่อเดิมแล้ว
         disconnect(ids, message);
@@ -146,7 +162,7 @@ module.exports = function createPlayerErasure({ worldChat, serverLogs, activity,
         clearTimeout(timer); // นับใหม่จากคนล่าสุด
         timer = null;
         schedule(SOON_MS);
-        return { deletedCount: ids.length, removed: parts.map(([label], index) => (label && counts[index] > 0 ? `${label} ${counts[index].toLocaleString('th-TH')}` : null)).filter(Boolean) };
+        return { deletedCount: ids.length, ids, removed: parts.map(([label], index) => (label && counts[index] > 0 ? `${label} ${counts[index].toLocaleString('th-TH')}` : null)).filter(Boolean) };
     }
 
     /** หนึ่งรอบของงานเบื้องหลัง · คืนจำนวนที่ยังเจอ (0 = สะอาดแล้ว) */
@@ -161,13 +177,13 @@ module.exports = function createPlayerErasure({ worldChat, serverLogs, activity,
             + await activity.anonymise(tool, { pause, learnt })
             + await serverLogs.anonymise(tool, { pause, learnt })
             + await statsManager.rewriteHistories(tool.changeHistory, pause)
-            + scrubFiles(tool);
+            + await scrubFiles(tool);
     }
 
     async function sweep(people) {
         const tool = anonymiserFor(people);
         for (let round = 0; await sweepOnce(people, tool) > 0; round++) if (round >= MAX_ROUNDS) throw new Error('rows keep coming back');
-        await deletedPlayers.finish(tool.ids);
+        deletedPlayers.finish(tool.ids);
     }
 
     function schedule(ms) {
@@ -180,7 +196,10 @@ module.exports = function createPlayerErasure({ worldChat, serverLogs, activity,
         timer = null;
         const people = deletedPlayers.jobs();
         if (!people.length) return;
-        if (activity.isStarting()) return schedule(SOON_MS); // เพิ่งเปิดเครื่อง ประวัติยังอ่านไม่เสร็จ
+        if (activity.isStarting()) { // เพิ่งเปิดเครื่อง ประวัติยังอ่านไม่เสร็จ
+            onResult(new Error('activity history is not ready')); // รอนานผิดปกติ = คนฟังเตือนเอง
+            return schedule(SOON_MS);
+        }
         busy = true;
         try {
             await sweep(people);
@@ -199,7 +218,12 @@ module.exports = function createPlayerErasure({ worldChat, serverLogs, activity,
     /** เปิดเครื่อง: งานค้างทำต่อ · แถวของบัญชีที่ลบแล้วแต่โผล่กลับมา (เช่นเพิ่งกู้ข้อมูลเก่า) ลบอีกครั้ง */
     async function resume() {
         const back = [...new Set([...playerManager.getAllPlayers(), ...statsManager.getAllStats()].map(row => row.playerId))].filter(deletedPlayers.isDeleted);
-        if (back.length) await deletedPlayers.mark(peopleOf(back));
+        if (back.length) {
+            await deletedPlayers.mark(peopleOf(back)).catch(error => {
+                console.error('[erase] will try again:', error.message);
+                setTimeout(resume, RETRY_MS).unref(); // งานที่ค้างอยู่ก่อนแล้วทำต่อได้เลย ไม่ต้องรอ
+            });
+        }
         const people = deletedPlayers.jobs();
         if (!people.length) return;
         // ชื่อต้องไม่โผล่บนหน้าเว็บระหว่างรอ · แถวในฐานข้อมูลให้งานเบื้องหลังตรวจอีกที

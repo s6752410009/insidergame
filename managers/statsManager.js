@@ -20,6 +20,7 @@ try {
 
 const { STATS_FILE } = require('./dataPaths');
 const { isDeleted } = require('./deletedPlayers');
+const { cleanName } = require('./displayText');
 const { compareWins, withRanks } = require('./ranking');
 const { readAll, NOT_NEEDED } = require('./readAll');
 const { createSaveQueue } = require('./saveQueue');
@@ -1896,14 +1897,10 @@ async function editPlayerStats(playerId, newData) {
     stats.set(playerId, stat);
     
     // อัพเดทค่าที่ส่งมา
-    if (newData.playerName !== undefined) stat.playerName = newData.playerName;
-    if (newData.totalGames !== undefined) stat.totalGames = newData.totalGames;
-    if (newData.wins !== undefined) stat.wins = newData.wins;
-    if (newData.losses !== undefined) stat.losses = newData.losses;
+    stat.playerName = cleanName(newData.playerName) || stat.playerName;
+    ['totalGames', 'wins', 'losses'].forEach(field => { if (newData[field] !== undefined) stat[field] = normalizeCounter(newData[field]); });
     if (newData.roleStats) {
-        if (newData.roleStats.gameMasterCount !== undefined) stat.roleStats.gameMasterCount = newData.roleStats.gameMasterCount;
-        if (newData.roleStats.traitorCount !== undefined) stat.roleStats.traitorCount = newData.roleStats.traitorCount;
-        if (newData.roleStats.citizenCount !== undefined) stat.roleStats.citizenCount = newData.roleStats.citizenCount;
+        ['gameMasterCount', 'traitorCount', 'citizenCount'].forEach(field => { if (newData.roleStats[field] !== undefined) stat.roleStats[field] = normalizeCounter(newData.roleStats[field]); });
 
         if (newData.roleStats.werewolf && typeof newData.roleStats.werewolf === 'object') {
             WEREWOLF_ROLE_IDS.forEach(roleId => {

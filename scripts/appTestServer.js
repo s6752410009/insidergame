@@ -13,6 +13,26 @@ const freePort = () => new Promise(resolve => {
     probe.listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); });
 });
 
+/** เข้าหลังบ้านแบบแอดมินจริง: cookie สำหรับหน้าเว็บ + socket ที่ยืนยันตัวแล้ว */
+async function signInAdmin(base, password, connect) {
+    const login = await fetch(base + '/admin/login', { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ password }) });
+    const cookie = login.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+    const get = route => fetch(base + route, { headers: { cookie } });
+    const page = await (await get('/admin')).text();
+    const socket = await connect();
+    const answer = await socket.ask('admin_authenticate', { token: /const adminToken = ["']([^"']+)["']/.exec(page)[1] });
+    if (!answer.success) throw new Error('admin sign-in failed');
+    return { cookie, get, page, socket, ask: socket.ask };
+}
+
+async function openSocket(base, options = {}) {
+    const socket = io(base, { transports: ['websocket'], forceNew: true, reconnection: false, ...options });
+    await new Promise((resolve, reject) => { socket.once('connect', resolve); socket.once('connect_error', reject); });
+    socket.ask = (event, data = {}) => new Promise((resolve, reject) =>
+        socket.timeout(10000).emit(event, data, (error, answer) => (error ? reject(new Error('no answer: ' + event)) : resolve(answer))));
+    return socket;
+}
+
 module.exports = async function startApp(env = {}) {
     if (!process.env.GAME_DATA_DIR && !env.GAME_DATA_DIR) throw new Error('a temporary GAME_DATA_DIR is required');
     const port = await freePort(), base = `http://127.0.0.1:${port}`, password = 'test-' + randomUUID();
@@ -37,25 +57,11 @@ module.exports = async function startApp(env = {}) {
     }
 
     async function connect(options = {}) {
-        const socket = io(base, { transports: ['websocket'], forceNew: true, reconnection: false, ...options });
+        const socket = await openSocket(base, options);
         sockets.push(socket);
-        await new Promise((resolve, reject) => { socket.once('connect', resolve); socket.once('connect_error', reject); });
-        socket.ask = (event, data = {}) => new Promise((resolve, reject) =>
-            socket.timeout(10000).emit(event, data, (error, answer) => (error ? reject(new Error('no answer: ' + event)) : resolve(answer))));
         return socket;
     }
-
-    /** เข้าหลังบ้านแบบแอดมินจริง: cookie สำหรับหน้าเว็บ + socket ที่ยืนยันตัวแล้ว */
-    async function admin() {
-        const login = await fetch(base + '/admin/login', { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ password }) });
-        const cookie = login.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
-        const get = route => fetch(base + route, { headers: { cookie } });
-        const page = await (await get('/admin')).text();
-        const socket = await connect();
-        const answer = await socket.ask('admin_authenticate', { token: /const adminToken = ["']([^"']+)["']/.exec(page)[1] });
-        if (!answer.success) throw new Error('admin sign-in failed');
-        return { cookie, get, page, socket, ask: socket.ask };
-    }
+    const admin = () => signInAdmin(base, password, connect);
 
     async function stop() {
         sockets.forEach(socket => socket.disconnect());
@@ -75,3 +81,4 @@ module.exports = async function startApp(env = {}) {
     }
     return { base, child, logs: () => logs, until, connect, admin, stop };
 };
+Object.assign(module.exports, { signInAdmin, openSocket });

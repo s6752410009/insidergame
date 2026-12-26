@@ -36,11 +36,36 @@ function holds(value, test) {
 }
 
 /**
+ * หาว่ามีชื่อไหนอยู่ในข้อความบ้าง · ลบทีละหลายพันคนได้ ไล่ถามทีละชื่อช้าเกินไป
+ * → ชื่อเยอะ: ตัดข้อความเป็นท่อนยาวเท่าชื่อแล้วดูว่าท่อนไหนเป็นชื่อ · list โตขึ้นระหว่างทางได้
+ */
+function createFinder(list) {
+    const byLength = new Map();
+    let known = 0;
+    return text => {
+        const all = Array.isArray(list) ? list.length : list.size;
+        if (all < 40) return [...list].filter(name => text.includes(name));
+        if (known < all) {
+            [...list].slice(known).forEach(name => { if (!byLength.has(name.length)) byLength.set(name.length, new Set()); byLength.get(name.length).add(name); });
+            known = all;
+        }
+        const found = new Set();
+        byLength.forEach((names, length) => {
+            for (let at = 0; at + length <= text.length; at++) {
+                const part = text.substr(at, length);
+                if (names.has(part)) found.add(part);
+            }
+        });
+        return [...found];
+    };
+}
+
+/**
  * แทนชื่อเฉพาะตอนที่เป็นคำเต็ม ("เมย์" ไม่โดนใน "น้องเมย์") · บางเกมเขียน ชื่อเปิด "คำ" ติดกัน
  * ชื่อตัวเดียว ตัวเลขล้วน หรือมีแต่สัญลักษณ์ ซ้ำกับของอื่นในข้อความได้ — แทนเฉพาะที่ขึ้นต้นบรรทัด
- * others = ชื่อคนอื่นที่มีชื่อนี้อยู่ข้างใน ("น้องเมย์ 2") ต้องเหลือไว้ทั้งชื่อ
+ * othersIn(ข้อความ) = ชื่อคนอื่นในข้อความนั้น ที่มีชื่อนี้อยู่ข้างใน ("น้องเมย์ 2") ต้องเหลือไว้ทั้งชื่อ
  */
-function nameReplacer(names, others) {
+function nameReplacer(names, othersIn) {
     const AFTER = '(?:(?![\\p{L}\\p{M}\\p{N}_])|(?=เปิด "))';
     const usual = [], short = [], site = [];
     names.forEach(name => {
@@ -49,10 +74,11 @@ function nameReplacer(names, others) {
     });
     const longestFirst = list => list.sort((a, b) => b.length - a.length).map(escapeRegex).join('|');
     const compiled = new Map(); // ลบทีละหลายร้อยคนได้: สร้างเฉพาะชื่อที่เจอในข้อความจริง
+    const usualIn = createFinder(usual);
     function anywhere(text) {
-        const hit = usual.filter(name => text.includes(name));
+        const hit = usualIn(text);
         if (!hit.length) return text;
-        const keep = [...others].filter(other => !names.has(other) && text.includes(other) && hit.some(name => other.includes(name)));
+        const keep = othersIn(text).filter(other => !names.has(other) && hit.some(name => other.includes(name)));
         const list = hit.concat(keep), key = list.join('\n');
         if (!compiled.has(key)) compiled.set(key, new RegExp(`(?<![\\p{L}\\p{N}_]\\p{M}*)(?:${longestFirst(list)})${AFTER}`, 'gu'));
         return text.replace(compiled.get(key), found => (keep.includes(found) ? found : DELETED_NAME));
@@ -74,6 +100,7 @@ function createAnonymiser(jobs, taken = []) {
     const mine = new Set([...alias.keys(), ...alias.values()]);
     const names = new Set(), inUse = new Set(taken), others = new Set(taken);
     const seats = new Map(); // ห้อง -> วันที่คนเหล่านี้อยู่ในห้องนั้น
+    const othersIn = createFinder(others);
     let learnt = [];         // ชื่อที่เพิ่งรู้จากแถวเก่า ต้องจดลงงานค้างก่อนเขียนทับแถวนั้น
     let inRoom = null, open = null;
 
@@ -89,8 +116,8 @@ function createAnonymiser(jobs, taken = []) {
     // ข้อความที่ไม่มีห้องให้เทียบ: ชื่อที่ตอนนี้เป็นของคนอื่นแล้ว บอกไม่ได้ว่าหมายถึงใคร จึงไม่แตะ
     function replaceNames(text, scope) {
         if (typeof text !== 'string' || !text || !names.size) return text;
-        if (scope === 'open') return (open ||= nameReplacer(new Set([...names].filter(name => !inUse.has(name))), others))(text, false);
-        return (inRoom ||= nameReplacer(names, others))(text, scope === 'own');
+        if (scope === 'open') return (open ||= nameReplacer(new Set([...names].filter(name => !inUse.has(name))), othersIn))(text, false);
+        return (inRoom ||= nameReplacer(names, othersIn))(text, scope === 'own');
     }
     const isName = (text, scope) => names.has(text) && !(scope === 'open' && inUse.has(text));
     const replaceList = (text, scope) => text.split(', ').map(item => (isName(item, scope) ? DELETED_NAME : item)).join(', ');
@@ -195,8 +222,7 @@ function createAnonymiser(jobs, taken = []) {
         aliasOf: playerId => alias.get(playerId) || (mine.has(playerId) ? playerId : null),
         // แถวเก่าบางแถวมีแต่ชื่อ (ตารางซีซันที่พิมพ์มือ)
         isTheirs: (playerId, name) => alias.has(playerId) || (!playerId && isName(name, 'open')),
-        plainText: text => replaceNames(replaceIds(text), 'open'),
-        mentions: text => [...alias.keys(), ...names].some(word => text.includes(word))
+        plainText: text => replaceNames(replaceIds(text), 'open')
     };
 }
 

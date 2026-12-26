@@ -5490,7 +5490,7 @@ function buildRoomMembershipIndex() {
 }
 
 // guest ที่ไม่ได้ใช้งาน: ป้ายในตาราง พรีวิว และตอนลบจริงใช้กฎเดียวกัน
-const { progressOf, keepReason: guestKeepReason } = require('./managers/guestCleanup')({ playerManager, walletManager, soloStats, setthiGold, adminMessageManager });
+const { progressOf, keepReason: guestKeepReason } = require('./managers/guestCleanup')({ playerManager, walletManager, soloStats, setthiGold, adminMessageManager, seasonManager });
 const connectedPlayerIds = () => new Set(Array.from(io.sockets.sockets.values(), connected => connected.playerId));
 
 function classifyPlayerForAdmin(player, stat, bannedPlayerIds = new Set(), membershipIndex = null, onlineIds = connectedPlayerIds(), soloPlayers = soloStats.playerIds()) {
@@ -5670,8 +5670,8 @@ const playerErasure = require('./managers/playerErasure')({
     onResult: error => healthWatch.report('erase', error)
 });
 
-async function deletePlayers(playerIds, message = 'บัญชีของคุณถูกลบโดยแอดมิน') {
-    const result = await playerErasure.erase(playerIds, message);
+async function deletePlayers(playerIds, message = 'บัญชีของคุณถูกลบโดยแอดมิน', stillUnused = undefined) {
+    const result = await playerErasure.erase(playerIds, message, stillUnused);
     broadcastRoomList();
     return result;
 }
@@ -5696,9 +5696,10 @@ async function cleanupGhostPlayers(options = {}) {
     const targets = getAdminPlayersData().cleanupCandidates.filter(player => player.ageHours === null || player.ageHours >= minAgeHours);
     if (options.dryRun) return { deletedCount: 0, candidates: targets.map(brief), minAgeHours };
 
-    const unused = targets.filter(player => isStillUnusedGuest(player.playerId, minAgeHours));
-    const { deletedCount, removed } = await deletePlayers(unused.map(player => player.playerId), 'บัญชี ghost/auto-generated ถูกล้างโดยแอดมิน');
-    return { deletedCount, removed, candidates: unused.map(brief), minAgeHours };
+    const stillUnused = playerId => isStillUnusedGuest(playerId, minAgeHours);
+    const { deletedCount, ids, removed } = await deletePlayers(targets.map(player => player.playerId).filter(stillUnused), 'บัญชี ghost/auto-generated ถูกล้างโดยแอดมิน', stillUnused);
+    const deleted = new Set(ids);
+    return { deletedCount, removed, candidates: targets.filter(player => deleted.has(player.playerId)).map(brief), minAgeHours };
 }
 
 // ==================== EXPRESS MIDDLEWARE & ROUTES ====================
@@ -13727,7 +13728,7 @@ async function saveEverything(ms) {
     // ไม่ครบก็ไม่กระทบผู้เล่น: ลองครั้งเดียว ไม่รอนาน
     const extras = Promise.allSettled([contentMemory.persistNow(), mysteryCaseManager.persistNow(), worldChatStore.persistNow(), serverLogStore.flush(), activityArchive.flush()]);
     for (let force = true; ; force = false) { // รอบแรกเขียนทุกห้อง (เวลาที่หลุดของทุกคน = ตอนนี้)
-        await Promise.all([playerManager.persistNow(left()), statsManager.saveStats(left()), seasonManager.persistNow(left()), adminMessageManager.persistNow(left()), walletManager.persistNow(left()), setthiGold.persistNow(left()), roomManager.flushPersistRooms({ force, ms: left() }), within(soloStats.persistNow({ final: true }), left())]);
+        await Promise.all([playerManager.persistNow(left()), deletedPlayers.persistNow(left()), statsManager.saveStats(left()), seasonManager.persistNow(left()), adminMessageManager.persistNow(left()), walletManager.persistNow(left()), setthiGold.persistNow(left()), roomManager.flushPersistRooms({ force, ms: left() }), within(soloStats.persistNow({ final: true }), left())]);
         await within(extras, Math.min(2000, left()));
         roomManager.noteRoomChanges();
         if (!unsavedRows() && !soloStats.unsaved()) return true;
