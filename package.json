@@ -119,6 +119,7 @@
     "smoke:sweep:removal": "node scripts/smoke-sweep-removal.js",
     "smoke:rooms:persist": "node scripts/smoke-room-persist-mongo.js",
     "smoke:rooms:memory": "node scripts/smoke-room-memory.js",
+    "smoke:rooms:broken": "node scripts/smoke-broken-room.js",
     "smoke:boards:console": "ALLOW_LEGACY_SOCKET_IDENTITY=1 node scripts/smoke-boards-console.js",
     "smoke:leaderboard": "node scripts/browser-leaderboard-rank.js",
     "smoke:howto": "node scripts/smoke-how-to-play.js",

@@ -300,11 +300,15 @@ async function loadPersistedRooms(fromDatabase) {
     lastFullPersistAt = 0;
     let persistAfterLoad = false;
     stored.forEach(entry => {
-        const room = hydrateRoom(entry);
-        if (room?.roomId) {
+        if (!entry || !entry.roomId) return;
+        try {
+            if (!entry.settings || !entry.gameState) throw new Error('ข้อมูลห้องไม่ครบ');
+            const room = hydrateRoom(entry);
             if (room._modeRepaired) persistAfterLoad = true;
             delete room._modeRepaired;
             rooms.set(room.roomId, room);
+        } catch (error) {
+            console.error(`[RoomManager] ห้อง ${entry.roomId} ที่เก็บไว้เสีย ข้ามห้องนี้ ห้องอื่นเปิดตามปกติ: ${error.message}`);
         }
     });
     if (persistAfterLoad) schedulePersistRooms();
@@ -1486,23 +1490,22 @@ function getRoom(roomId) {
  * ดึงรายการห้องทั้งหมด (สำหรับ Room List)
  */
 function getAllRooms() {
+    const list = [];
     let repaired = false;
-    Array.from(rooms.values()).forEach(room => {
-        if (closeBotOnlyRoom(room)) repaired = true;
-    });
-    const liveRooms = Array.from(rooms.values()).filter(room => getHumanPlayers(room).length > 0);
-    liveRooms.forEach(room => {
+    forEachRoom(room => {
+        if (closeBotOnlyRoom(room)) {
+            repaired = true;
+            return;
+        }
+        if (getHumanPlayers(room).length === 0) return;
         if (repairRoomGameMode(room)) repaired = true;
-    });
-    if (repaired) schedulePersistRooms();
 
-    return liveRooms.map(room => {
         const gameEngine = getGameEngine(room.settings.gameMode);
         const onlineCount = getOnlinePlayerCount(room);
         const gameStatus = getRoomGameStatusLabel(room);
         const isStuck = gameStatus === 'playing' && onlineCount === 0;
 
-        return {
+        list.push({
             roomId: room.roomId,
             name: room.name,
             playerCount: room.players.length,
@@ -1521,8 +1524,10 @@ function getAllRooms() {
                 dualTraitorMode: room.settings.dualTraitorMode || false,
                 tableMode: normalizeTableMode(room.settings.tableMode)
             }
-        };
-    });
+        });
+    }, '[ห้อง] แสดงในรายชื่อห้องไม่ได้');
+    if (repaired) schedulePersistRooms();
+    return list;
 }
 
 /**
@@ -1636,7 +1641,7 @@ function purgeDisconnectedPlayers(defaultMaxOfflineMs = 10 * 60 * 1000) {
     const now = Date.now();
     const removedPlayers = [];
 
-    for (const [roomId, room] of rooms.entries()) {
+    forEachRoom((room, roomId) => {
         const maxOfflineMs = getOfflineGraceMs(room) || defaultMaxOfflineMs;
         const stalePlayers = room.players.filter(player => {
             if (String(player.playerId || '').startsWith('bot_')) return false;
@@ -1659,7 +1664,7 @@ function purgeDisconnectedPlayers(defaultMaxOfflineMs = 10 * 60 * 1000) {
                 reason: 'offline-timeout'
             });
         });
-    }
+    }, '[ห้อง] เอาคนที่หลุดนานออกไม่ได้');
 
     return removedPlayers;
 }
@@ -1668,7 +1673,7 @@ function reconcileSocketState(activeSocketIds, defaultStaleSocketMs = 10 * 60 * 
     const now = Date.now();
     const affectedPlayers = [];
 
-    for (const [roomId, room] of rooms.entries()) {
+    forEachRoom((room, roomId) => {
         const staleSocketMs = getOfflineGraceMs(room) || defaultStaleSocketMs;
         const snapshot = [...room.players];
 
@@ -1704,7 +1709,7 @@ function reconcileSocketState(activeSocketIds, defaultStaleSocketMs = 10 * 60 * 
                 });
             }
         });
-    }
+    }, '[ห้อง] เช็กคนออนไลน์ไม่ได้');
 
     return affectedPlayers;
 }
@@ -1713,25 +1718,25 @@ function collectAbandonCandidates() {
     const now = Date.now();
     const candidates = [];
 
-    for (const [roomId, room] of rooms.entries()) {
+    forEachRoom((room, roomId) => {
         syncZeroOnlineTracker(room);
 
         // ห้องว่างเปล่า หรือเหลือแต่บอท — เข้าเกณฑ์ลบ
         if (room.players.length === 0 || getHumanPlayers(room).length === 0) {
             if (getHumanPlayers(room).length === 0 && room.players.length > 0) {
                 candidates.push({ roomId, roomName: room.name, gameMode: room.settings?.gameMode });
-                continue;
+                return;
             }
             const emptySinceMs = new Date(room.zeroOnlineSince || room.createdAt || 0).getTime();
             const graceMs = getEmptyRoomGraceMs(room);
             if (Number.isFinite(emptySinceMs) && (now - emptySinceMs) >= graceMs) {
                 candidates.push({ roomId, roomName: room.name, gameMode: room.settings?.gameMode });
             }
-            continue;
+            return;
         }
 
         if (getOnlineHumanCount(room) > 0 || !room.zeroOnlineSince) {
-            continue;
+            return;
         }
 
         const graceMs = (isRoomGameInProgress(room) || isRoomGameFinished(room))
@@ -1739,11 +1744,11 @@ function collectAbandonCandidates() {
             : getEmptyRoomGraceMs(room);
 
         if ((now - new Date(room.zeroOnlineSince).getTime()) < graceMs) {
-            continue;
+            return;
         }
 
         candidates.push({ roomId, roomName: room.name, gameMode: room.settings.gameMode });
-    }
+    }, '[ห้อง] เช็กห้องร้างไม่ได้');
 
     return candidates;
 }
@@ -1825,8 +1830,21 @@ function endTableSession(roomId, adminPlayerId) {
     };
 }
 
-function forEachRoom(callback) {
-    rooms.forEach((room, roomId) => callback(room, roomId));
+// app.js ตั้งตัวรับไว้ให้ขึ้นแท็บ Logs
+let roomFailed = (room, label, error) => console.error(`${label}:`, room.roomId, error.message);
+function onRoomError(handler) {
+    roomFailed = handler;
+}
+
+/** ไล่ทุกห้อง · ห้องที่พังไม่หยุดห้องอื่น */
+function forEachRoom(callback, label = '[ห้อง] งานประจำไม่สำเร็จ') {
+    Array.from(rooms.entries()).forEach(([roomId, room]) => {
+        try {
+            callback(room, roomId);
+        } catch (error) {
+            roomFailed(room, label, error);
+        }
+    });
 }
 
 // ========== ADMIN FUNCTIONS ==========
@@ -2022,6 +2040,7 @@ module.exports = {
     endTableSession,
     removeOfflinePlayers,
     forEachRoom,
+    onRoomError,
     mergeChats,
     gameMasterRole,
     traitorRole,

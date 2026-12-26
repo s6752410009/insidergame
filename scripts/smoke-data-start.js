@@ -100,6 +100,31 @@ const cases = {
         check.equal(after, before, 'ไม่เขียนอะไรจากข้อมูลที่ยังโหลดไม่ครบ');
     },
 
+    // แถวที่ไม่ครบหรือหน้าตาแปลก ต้องไม่ทำให้ทั้งเว็บเปิดไม่ได้
+    async oddRows({ proxy, database }) {
+        await proxy.up();
+        const odd = {
+            players: [{ playerId: pid(900) }, { playerId: pid(901), googleSub: 'x', googlePicture: 5, lastSeen: 'เมื่อวาน' }],
+            bannedplayers: [{ playerId: pid(902) }, { playerId: pid(903), expiresAt: 'พรุ่งนี้' }],
+            playerstats: [{ playerId: pid(904) }, { playerId: pid(905), roleStats: null, winByRole: null, modeStats: { coup: null }, gameHistory: [null, 'x', {}], totalGames: 'สาม' }],
+            roomsnapshots: [{ roomId: 'X1' }, { roomId: 'X2', payload: { roomId: 'X2' } }, { roomId: 'X3', payload: { roomId: 'X3', settings: { gameMode: 'coup' }, gameState: {}, rejoinableGamePlayers: [1] } }],
+            wallets: [{ playerId: pid(906) }, { playerId: pid(907), balance: 'x', ledger: 'x', pokerEscrow: null }],
+            solostats: [{ playerId: pid(908), gameId: 'wordle' }, { playerId: pid(909), gameId: 'เกมที่ไม่มีแล้ว', data: 'x' }],
+            setthigolds: [{ playerId: pid(910) }, { playerId: pid(911), gold: 'x', skills: null, loadout: 'x', history: {}, awarded: null }],
+            contentmemories: [{ playerId: pid(912) }, { playerId: pid(913), seen: { insider: 'x' } }],
+            adminmessagethreads: [{ playerId: pid(914) }]
+        };
+        for (const [collection, rows] of Object.entries(odd)) await database.rows(collection).insertMany(rows);
+        const server = await kit.startServer({ mongoUrl: proxy.url(database.name) });
+        await server.ready();
+        const count = await server.run(kit.COUNT_IN_SERVER);
+        check.equal({ ...count, players: count.players - 2, bans: 130, stats: count.stats - 2, solo: 210 }, EXPECTED, 'แถวปกติอยู่ครบ');
+        check.ok(['X2', 'X3'].every(id => server.logs().includes(id)), 'บอกว่าข้ามห้องไหน');
+        check.equal((await server.get('/rooms')).status, 200, 'หน้ารวมห้องเปิดได้');
+        await server.stop();
+        check.equal(await database.rows('roomsnapshots').countDocuments(), 123, 'ห้องที่ข้ามไปยังอยู่ในฐานข้อมูล');
+    },
+
     // โหมดพัฒนา: พอร์ตเปิดทันที หน้าเว็บรอจนโหลดเสร็จ (ไม่ตอบ 503)
     async devFast({ proxy, database }) {
         await proxy.reserve();

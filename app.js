@@ -2320,27 +2320,45 @@ installCrashGuards();
  *   - ผู้เล่นคนอื่นในห้อง (และห้องอื่น) ไม่รู้สึกอะไรเลย
  */
 // error ใน timer/บอท/engine ที่เดิมแค่ console.error — ให้ขึ้นแท็บ Logs พร้อมห้อง/โหมดเกมด้วย
-// กันสแปม: error ข้อความเดียวกันในห้องเดียวกัน จดได้ครั้งเดียวต่อ 30 วิ
-const gameErrorThrottle = new Map();
-function reportGameError(roomOrId, label, error) {
+// กันสแปม: error ข้อความเดียวกันในห้องเดียวกัน จดได้ครั้งเดียวต่อ 30 วิ · true = จดแล้ว
+const gameErrorThrottle = new Map(); // key → จดซ้ำได้อีกเมื่อไร
+function reportGameError(roomOrId, label, error, quietMs = 30000) {
     try {
         const roomId = roomOrId && typeof roomOrId === 'object' ? roomOrId.roomId : (roomOrId || null);
         const message = error?.message || String(error);
         const key = `${roomId}|${label}|${message}`;
         const now = Date.now();
-        if (now - (gameErrorThrottle.get(key) || 0) < 30000) return;
-        gameErrorThrottle.set(key, now);
+        if (now < (gameErrorThrottle.get(key) || 0)) return false;
+        gameErrorThrottle.set(key, now + quietMs);
         if (gameErrorThrottle.size > 500) {
-            gameErrorThrottle.forEach((at, entryKey) => { if (now - at > 30000) gameErrorThrottle.delete(entryKey); });
+            gameErrorThrottle.forEach((until, entryKey) => { if (now > until) gameErrorThrottle.delete(entryKey); });
         }
-        const room = roomId ? roomManager.getRoom(roomId) : null;
-        addServerLog(io, 'error', roomId, `${label}: ${message}`, 'error', {
-            meta: { event: 'game_error', phase: room?.gameState?.phase || room?.gameState?.status || null }
-        });
+        let phase = null;
+        try {
+            const state = roomId ? roomManager.getRoom(roomId)?.gameState : null;
+            phase = state?.phase || state?.status || null;
+        } catch (stateError) { /* ห้องพังจนอ่านสถานะไม่ได้ ก็ยังต้องจด */ }
+        addServerLog(io, 'error', roomId, `${label}: ${message}`, 'error', { meta: { event: 'game_error', phase } });
     } catch (logError) {
         console.error('[serverLogs] reportGameError failed:', logError.message);
     }
+    return true;
 }
+
+// งานประจำที่ไล่ทำทุกห้อง: ห้องที่พังไม่หยุดห้องอื่น · ห้องเดิมพังทุกรอบ จดไม่ถี่กว่าทุก 10 นาที
+const ROOM_LOOP_QUIET_MS = 10 * 60 * 1000;
+function roomLoopFailed(roomOrId, label, error) {
+    if (!reportGameError(roomOrId, label, error, ROOM_LOOP_QUIET_MS)) return;
+    console.error(`${label}:`, (roomOrId && roomOrId.roomId) || roomOrId, error?.message || error);
+}
+function forOneRoom(roomOrId, label, work) {
+    try {
+        work();
+    } catch (error) {
+        roomLoopFailed(roomOrId, label, error);
+    }
+}
+roomManager.onRoomError(roomLoopFailed);
 
 const SAFE_SOCKET_HANDLER = Symbol('safeSocketHandler');
 
@@ -4345,7 +4363,7 @@ function isLivePokerHand(room, handKey) {
 
 function refundStalePokerEscrows(reason) {
     let total = 0;
-    walletManager.listEscrows().forEach(entry => {
+    walletManager.listEscrows().forEach(entry => forOneRoom(entry.roomId, '[poker] คืนชิปมือค้างไม่สำเร็จ', () => {
         const room = entry.roomId ? roomManager.getRoom(entry.roomId) : null;
         if (isLivePokerHand(room, entry.key)) return;
         const amount = walletManager.refundEscrow(entry.playerId, entry.key);
@@ -4354,7 +4372,7 @@ function refundStalePokerEscrows(reason) {
         addServerLog(io, 'system', entry.roomId || null,
             `[โป๊กเกอร์] คืนชิป ${amount.toLocaleString('th-TH')} จากมือที่ไม่จบ (${reason})`, 'warning',
             { gameMode: room?.settings?.gameMode || null, meta: { event: 'poker_escrow_refund', playerId: entry.playerId, amount, reason } });
-    });
+    }));
     return total;
 }
 
@@ -4366,7 +4384,7 @@ function voidCashPokerHandsOnBoot() {
         if (!state || state.status !== 'playing') return;
         roomManager.resetRoomGame(room.roomId);
         console.log(`[poker] boot: voided unfinished cash hand in room ${room.roomId}`);
-    });
+    }, '[poker] ยกเลิกมือค้างไม่สำเร็จ');
     return refundStalePokerEscrows('เซิร์ฟเวอร์รีสตาร์ต');
 }
 
@@ -5202,7 +5220,7 @@ function recoverGamePhaseTimers() {
             // ถาม–ตอบ / คุย / โหวต — เดิมกู้แค่ vote2 นาฬิกาถาม–ตอบหายหลัง restart ห้องค้างตลอด
             syncInsiderPhaseTimers(room);
         }
-    });
+    }, '[recover] เดินเกมต่อไม่สำเร็จ');
 }
 
 function runRoomCleanupSweep() {
@@ -5224,20 +5242,20 @@ function runRoomCleanupSweep() {
         if (removedFromRoom) handleMidGamePlayerRemoval(removedFromRoom, entry.playerId);
     };
 
-    staleSocketPlayers.forEach(entry => {
+    staleSocketPlayers.forEach(entry => forOneRoom(entry.roomId, '[sweep] แจ้งเกมว่ามีคนออกไม่สำเร็จ', () => {
         affectedRoomIds.add(entry.roomId);
         addServerLog(io, 'system', entry.roomId, `[Cleanup] ${entry.playerName} (${entry.reason})`, 'warning');
         if (entry.reason === 'stale-socket-removed') notifyEngineOfRemoval(entry);
-    });
+    }));
 
-    removedOfflinePlayers.forEach(entry => {
+    removedOfflinePlayers.forEach(entry => forOneRoom(entry.roomId, '[sweep] แจ้งเกมว่ามีคนออกไม่สำเร็จ', () => {
         affectedRoomIds.add(entry.roomId);
         addServerLog(io, 'system', entry.roomId, `[Cleanup] ลบ ${entry.playerName} ออกจากห้องเพราะ offline นานเกินกำหนด`, 'warning');
         // หลังรีสตาร์ต timer ตัดคนหลุดหายไป ทางนี้จึงเป็นทางเดียวที่ลบคน
         notifyEngineOfRemoval(entry);
-    });
+    }));
 
-    roomManager.collectAbandonCandidates().forEach(candidate => {
+    roomManager.collectAbandonCandidates().forEach(candidate => forOneRoom(candidate.roomId, '[sweep] ปิดห้องร้างไม่สำเร็จ', () => {
         const room = roomManager.getRoom(candidate.roomId);
         if (!room) {
             return;
@@ -5311,8 +5329,7 @@ function runRoomCleanupSweep() {
             syncInsiderPhaseTimers(room, { onlyOverdue: true });
         }
         } catch (error) {
-            reportGameError(room, '[sweep] force-resolve failed', error);
-            console.error('[sweep] force-resolve failed:', room.roomId, error?.message || error);
+            roomLoopFailed(room, '[sweep] force-resolve failed', error);
         }
 
         clearCoupPhaseTimer(candidate.roomId);
@@ -5375,18 +5392,18 @@ function runRoomCleanupSweep() {
             clearWerewolfPhaseTimer(candidate.roomId);
             clearWerewolfTransitionTimer(candidate.roomId);
         }
-    });
+    }));
 
     recoverGamePhaseTimers();
 
-    affectedRoomIds.forEach(roomId => {
+    affectedRoomIds.forEach(roomId => forOneRoom(roomId, '[sweep] ส่งห้องล่าสุดไม่สำเร็จ', () => {
         const room = roomManager.getRoom(roomId);
         if (room) {
             io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(room));
         } else {
             clearAllRoomTimers(roomId);
         }
-    });
+    }));
 
     if (affectedRoomIds.size > 0) {
         io.emit('roomListUpdate', roomManager.getAllRooms());
