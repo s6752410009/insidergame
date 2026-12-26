@@ -26,7 +26,7 @@
     }
     socket.on('newMessage', data => message(data, false));
     socket.on('chatHistory', history => { $('slChatMessages').replaceChildren(); seen.clear(); (history || []).slice(-100).forEach(data => message(data, true)); });
-    socket.on('chatError', data => { $('slChatError').textContent = data.message || 'ส่งข้อความไม่สำเร็จ'; });
+    const chatSent = global.watchChatRefusal(socket, reason => { $('slChatError').textContent = reason; });
     $('slChat').onclick = () => { show($('slChatDialog')); unread = 0; $('slChatUnread').hidden = true; $('slChatInput').focus(); };
     $('slChatForm').onsubmit = event => {
       event.preventDefault();
@@ -38,7 +38,7 @@
         $('slChatError').textContent = ''; close($('slChatDialog')); openDebug(); return;
       }
       if (!socket.connected) { $('slChatError').textContent = 'กำลังเชื่อมต่อกลับ ลองส่งอีกครั้ง'; return; }
-      socket.emit('sendMessage', { message: text }); $('slChatInput').value = ''; $('slChatError').textContent = '';
+      socket.emit('sendMessage', { message: text }); chatSent($('slChatInput'), text); $('slChatInput').value = ''; $('slChatError').textContent = '';
     };
     $('slChatInput').onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); $('slChatForm').requestSubmit(); } };
     document.querySelectorAll('[data-sl-close]').forEach(button => { button.onclick = () => close($(button.dataset.slClose)); });

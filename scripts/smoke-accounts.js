@@ -47,7 +47,7 @@ save('wallets.json', { [old.chips]: { balance: 1400, ledger: [{ delta: 400, reas
 const start = (device, body = {}) => device.request('/api/identity/start', { method: 'POST', body }).then(answer => answer.json);
 const pageOwner = async (device, route = '/rooms') => /name="insider-player-id" content="([^"]*)"/.exec((await device.request(route)).text)?.[1] || null;
 const pageState = answer => JSON.parse(/var state = (\{.*\});/.exec(answer.text)[1]);
-const restore = (device, code) => device.request('/api/identity/restore', { method: 'POST', body: { code } });
+const restore = (device, code, extra = {}) => device.request('/api/identity/restore', { method: 'POST', body: { code, ...extra } });
 
 (async () => {
     const google = createKit();
@@ -94,7 +94,11 @@ const restore = (device, code) => device.request('/api/identity/restore', { meth
         same((await start(site.device(), { playerId: old.played, code: 'AAAA-BBBB-CCCC' })).needsCheck, true, 'รหัสผิดก็ยังต้องยืนยัน');
         ok((await start(site.device(), { playerId: old.played, fresh: true })).playerId !== old.played, 'เลือกเริ่มบัญชีใหม่ได้');
         const byGoogle = site.device();
-        same((await signIn(byGoogle, 'google-old')).playerId, old.google, 'เข้าบัญชีเก่าด้วย Google ที่ผูกไว้');
+        same((await signIn(byGoogle, 'google-old', { existingOnly: true })).playerId, old.google, 'เข้าบัญชีเก่าด้วย Google ที่ผูกไว้');
+        const wrongGoogle = site.device();
+        const notLinked = await signIn(wrongGoogle, 'google-nobody', { existingOnly: true });
+        ok(!notLinked.success && notLinked.error.includes('ยังไม่เคยผูก'), 'หน้ากลับเข้าบัญชีเดิม: Google ที่ไม่เคยผูกกับบัญชีไหน บอกตรงๆ');
+        same([notLinked.playerId, await pageOwner(wrongGoogle)], [undefined, null], 'และไม่ได้บัญชีว่างใหม่มาแทนบัญชีเดิม');
 
         // แอดมินช่วยเจ้าของบัญชีเก่า: ออกลิงก์จากหลังบ้าน
         const admin = await site.admin();
@@ -118,7 +122,11 @@ const restore = (device, code) => device.request('/api/identity/restore', { meth
         same(await pageOwner(holder), holder.id, 'เครื่องที่มีของ เปิดลิงก์แล้วยังเป็นบัญชีเดิม');
         const question1 = pageState(asked);
         same([question1.mode, question1.current.playerName, question1.next.playerName, question1.current.recoveryCode], ['switch', 'มีของแล้ว', 'คนให้ลิงก์', holder.code], 'หน้านั้นบอกว่าจะสลับจากใครไปใคร และให้จดรหัสเดิม');
-        ok((await restore(holder, giver.code)).json.success, 'กดยืนยันแล้วจึงสลับ');
+        const typed = (await restore(holder, giver.code)).json;
+        same([typed.success, typed.needsConfirm, typed.current, typed.next], [false, true, question1.current, question1.next], 'พิมพ์รหัสของบัญชีอื่นเองก็ถูกถามแบบเดียวกัน');
+        same(await pageOwner(holder), holder.id, 'ระหว่างถามยังเป็นบัญชีเดิม');
+        ok((await restore(holder, holder.code)).json.success, 'รหัสของบัญชีที่ใช้อยู่ไม่ต้องถาม');
+        ok((await restore(holder, giver.code, { confirmSwitch: true })).json.success, 'กดยืนยันแล้วจึงสลับ');
         same(await pageOwner(holder), giver.id, 'ได้บัญชีใหม่หลังยืนยัน');
         same(pageState(await holder.request(restoreLink)).mode, 'done', 'ลิงก์ของบัญชีเดียวกันไม่ต้องถาม');
         const dead = await holder.request('/restore?code=DEAD-DEAD-DEAD');
@@ -155,7 +163,10 @@ const restore = (device, code) => device.request('/api/identity/restore', { meth
         ok(tablet.got('signedOut').length === 1, 'หน้าที่เปิดค้างอยู่รู้ว่าถูกออกจากระบบ');
         same((await tablet.request('/api/admin-messages/thread?playerId=' + owner.id)).status, 403, 'กล่องข้อความถึงแอดมินก็เปิดต่อไม่ได้');
         same((await restore(site.device(), owner.code)).status, 400, 'รหัสเก่าใช้ไม่ได้แล้ว');
-        same((await start(tablet, { playerId: owner.id, code: owner.code })).needsCheck, true, 'เครื่องที่จำรหัสเก่าไว้ต้องยืนยันใหม่');
+        const mustCheck = await start(tablet, { playerId: owner.id, code: owner.code });
+        same([mustCheck.needsCheck, mustCheck.signedOut, mustCheck.account], [true, true, { playerId: owner.id, playerName: 'เจ้าของ' }], 'เครื่องที่จำรหัสเก่าไว้ต้องยืนยันใหม่ และรู้ว่าเพราะบัญชีนี้ออกรหัสใหม่');
+        same((await start(tablet)).account, mustCheck.account, 'เบราว์เซอร์ล้างที่จำไว้แล้วแต่คุกกี้ยังอยู่ ก็ยังถามถึงบัญชีเดิม ไม่แจกบัญชีว่าง');
+        same((await start(site.device(), { playerId: owner.id })).signedOut, false, 'เครื่องที่ไม่เคยเป็นบัญชีนี้ไม่ได้ข้อความนั้น');
         same((await restore(tablet, renewed.recoveryCode)).json.playerId, owner.id, 'รหัสใหม่ใช้ได้');
         same((await site.device().request('/api/identity/new-code', { method: 'POST', body: {} })).status, 403, 'เครื่องที่ไม่มีบัญชีขอรหัสไม่ได้');
 

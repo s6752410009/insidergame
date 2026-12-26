@@ -561,9 +561,7 @@
 
   .lobby-player-item.is-kicked .lobby-player-name {
     color: #9aa4b2;
-    text-align: left;
     text-decoration: line-through;
-    overflow-wrap: anywhere;
   }
 
   .lobby-kicked-icon {
@@ -599,6 +597,8 @@
 
   .lobby-player-name {
     font-weight: 600;
+    text-align: left;
+    overflow-wrap: anywhere; /* ชื่อกว้างขึ้นบรรทัดใหม่ ไม่ดันปุ่มของหัวห้องตกจอ */
   }
 
   .lobby-player-role {
@@ -613,6 +613,7 @@
 
   .player-action-icons {
     display: flex;
+    flex: none;
     gap: 8px;
     margin-left: auto;
   }
@@ -3566,7 +3567,7 @@
         if (isAdmin && !isSelf) {
           actionIcons = `
             <div class="player-action-icons">
-              ${!isAdminPlayer ? `<button class="player-action-btn crown-btn" data-player-id="${p.playerId}" data-player-name="${safeName}" title="โอนสิทธิ์ Admin">👑</button>` : ''}
+              ${!isAdminPlayer && !p.playerId.startsWith('bot_') ? `<button class="player-action-btn crown-btn" data-player-id="${p.playerId}" data-player-name="${safeName}" title="โอนสิทธิ์ Admin">👑</button>` : ''}
               <button class="player-action-btn kick-btn" data-player-id="${p.playerId}" data-player-name="${safeName}" title="เตะผู้เล่น">🚫</button>
             </div>
           `;
@@ -3736,6 +3737,7 @@
         background: '#1e1e1e',
         color: '#fff',
         confirmButtonText: 'ตกลง',
+        confirmButtonColor: '#e74c3c',
         allowOutsideClick: false,
         allowEscapeKey: false
       }).then(() => {
@@ -3753,6 +3755,7 @@
         background: '#1e1e1e',
         color: '#fff',
         confirmButtonText: 'ตกลง',
+        confirmButtonColor: '#e74c3c',
         allowOutsideClick: false,
         allowEscapeKey: false
       }).then(() => {
@@ -3918,6 +3921,7 @@
       if (shrank > 0) area.scrollTop = Math.max(0, area.scrollTop - shrank);
     }
 
+    const chatSent = window.watchChatRefusal(socket);
     $('#btnSendLobbyChat').on('click', function () {
       const $input = $('#lobbyChatInput');
       const msg = $input.val().trim();
@@ -3926,6 +3930,7 @@
         message: msg,
         playerName: <%- safeJson(String(player.name ?? '')) %>
       });
+      chatSent($input[0], msg);
       $input.val('');
     });
 
@@ -4009,7 +4014,19 @@
     });
     // รหัสห้องและคำของห้องไม่ได้ส่งมากับหน้า — หัวห้องขอตอนจะแก้
     function withRoomSecrets(open) {
-      socket.emit('getRoomSecrets', {}, function(secrets) { if (secrets && secrets.success) open(secrets); });
+      socket.emit('getRoomSecrets', {}, function(secrets) {
+        if (secrets && secrets.success) return open(secrets);
+        Swal.fire({
+          toast: true,
+          position: 'top-end',
+          icon: 'warning',
+          title: (secrets && secrets.error) || 'เปิดไม่ได้ ลองใหม่อีกครั้ง',
+          background: '#1e1e1e',
+          color: '#fff',
+          timer: 3000,
+          showConfirmButton: false
+        });
+      });
     }
     $(document).on('click', '#dgLobbyCustom', function() {
       withRoomSecrets(function(secrets) { openDrawGuessCustomWords(secrets.drawguessCustomWords); });
@@ -4469,366 +4486,364 @@
     });
 
     // ===== Admin actions =====
-    if (isAdmin) {
-      // Kick player via icon
-      $(document).on('click', '.kick-btn', function () {
-        const target = $(this).data('player-id');
-        const playerName = $(this).data('player-name');
-        
-        const seat = ((latestRoomPayload && latestRoomPayload.players) || []).find(p => p.playerId === target);
-        const isAway = !!seat && seat.online === false;
+    // ผูกปุ่มไว้เสมอ: หัวห้องเปลี่ยนคนได้ระหว่างหน้านี้เปิดอยู่ (ปุ่มขึ้นเฉพาะหัวห้อง และเซิร์ฟเวอร์ตรวจสิทธิ์ทุกครั้ง)
+    // Kick player via icon
+    $(document).on('click', '.kick-btn', function () {
+      const target = this.getAttribute('data-player-id');
+      const playerName = this.getAttribute('data-player-name');
+      const seat = ((latestRoomPayload && latestRoomPayload.players) || []).find(p => p.playerId === target);
+      // บอทกับคนที่หลุดอยู่ไม่ถูกจดว่าโดนเตะ (roomManager.kickPlayer) จึงถามคนละแบบ
+      const isBot = target.startsWith('bot_');
+      const isAway = !isBot && !!seat && seat.online === false;
 
-        Swal.fire({
-          icon: 'warning',
-          title: 'เตะผู้เล่น',
-          text: isAway
-            ? `${playerName} หลุดอยู่ เก็บที่นั่งนี้ไหม? เขากลับเข้ามาใหม่ได้`
-            : `เตะ ${playerName}? เขาจะกลับเข้าห้องนี้ไม่ได้จนกว่าคุณจะกด "ให้กลับ"`,
-          background: '#1e1e1e',
-          color: '#fff',
-          showCancelButton: true,
-          confirmButtonColor: '#e74c3c',
-          cancelButtonColor: '#555',
-          confirmButtonText: 'เตะ',
-          cancelButtonText: 'ยกเลิก'
-        }).then((result) => {
-          if (result.isConfirmed) {
-            socket.emit('kickPlayer', { targetPlayerId: target }, function (res) {
-              if (!res || !res.success) {
-                Swal.fire({
-                  icon: 'error',
-                  title: 'เตะผู้เล่นไม่สำเร็จ',
-                  text: res && res.error ? res.error : '',
-                  background: '#1e1e1e',
-                  color: '#fff'
-                });
-              }
-            });
-          }
-        });
+      Swal.fire({
+        icon: 'warning',
+        title: isBot || isAway ? `เอา ${playerName} ออกจากห้องไหม?` : `เตะ ${playerName} ไหม?`,
+        text: isBot ? '' : isAway ? 'หลุดอยู่ ยังกลับเข้ามาใหม่ได้' : 'จะกลับเข้าห้องนี้ไม่ได้ จนกว่าคุณจะกด "ให้กลับ"',
+        background: '#1e1e1e',
+        color: '#fff',
+        showCancelButton: true,
+        confirmButtonColor: '#e74c3c',
+        cancelButtonColor: '#555',
+        confirmButtonText: isBot || isAway ? 'เอาออก' : 'เตะ',
+        cancelButtonText: 'ยกเลิก'
+      }).then((result) => {
+        if (result.isConfirmed) {
+          socket.emit('kickPlayer', { targetPlayerId: target }, function (res) {
+            if (!res || !res.success) {
+              Swal.fire({
+                icon: 'error',
+                title: 'เตะผู้เล่นไม่สำเร็จ',
+                text: res && res.error ? res.error : '',
+                background: '#1e1e1e',
+                color: '#fff'
+              });
+            }
+          });
+        }
       });
+    });
 
-      $(document).on('click', '.allow-back-btn', function () {
-        socket.emit('allowKickedPlayer', { playerId: this.getAttribute('data-player-id') });
+    $(document).on('click', '.allow-back-btn', function () {
+      socket.emit('allowKickedPlayer', { playerId: this.getAttribute('data-player-id') });
+    });
+
+    // Transfer admin via icon
+    $(document).on('click', '.crown-btn', function () {
+      const target = this.getAttribute('data-player-id');
+      const playerName = this.getAttribute('data-player-name');
+      
+      Swal.fire({
+        icon: 'question',
+        title: 'โอนสิทธิ์ Admin',
+        text: `ต้องการให้ ${playerName} เป็น Admin หรือไม่?`,
+        background: '#1e1e1e',
+        color: '#fff',
+        showCancelButton: true,
+        confirmButtonColor: '#f39c12',
+        cancelButtonColor: '#555',
+        confirmButtonText: 'โอนสิทธิ์',
+        cancelButtonText: 'ยกเลิก'
+      }).then((result) => {
+        if (result.isConfirmed) {
+          socket.emit('transferAdmin', { newAdminPlayerId: target }, function (res) {
+            if (!res || !res.success) {
+              Swal.fire({
+                icon: 'error',
+                title: 'โอนสิทธิไม่สำเร็จ',
+                text: res && res.error ? res.error : '',
+                background: '#1e1e1e',
+                color: '#fff'
+              });
+            }
+            // Success handled by adminTransferred event
+          });
+        }
       });
+    });
 
-      // Transfer admin via icon
-      $(document).on('click', '.crown-btn', function () {
-        const target = $(this).data('player-id');
-        const playerName = $(this).data('player-name');
-        
-        Swal.fire({
-          icon: 'question',
-          title: 'โอนสิทธิ์ Admin',
-          text: `ต้องการให้ ${playerName} เป็น Admin หรือไม่?`,
-          background: '#1e1e1e',
-          color: '#fff',
-          showCancelButton: true,
-          confirmButtonColor: '#f39c12',
-          cancelButtonColor: '#555',
-          confirmButtonText: 'โอนสิทธิ์',
-          cancelButtonText: 'ยกเลิก'
-        }).then((result) => {
-          if (result.isConfirmed) {
-            socket.emit('transferAdmin', { newAdminPlayerId: target }, function (res) {
-              if (!res || !res.success) {
-                Swal.fire({
-                  icon: 'error',
-                  title: 'โอนสิทธิไม่สำเร็จ',
-                  text: res && res.error ? res.error : '',
-                  background: '#1e1e1e',
-                  color: '#fff'
-                });
-              }
-              // Success handled by adminTransferred event
-            });
-          }
-        });
+    $('#btnEditRoom').on('click', function () { withRoomSecrets(openRoomEditor); });
+    function openRoomEditor(secrets) {
+      const roomSettings = latestRoomPayload && latestRoomPayload.settings ? latestRoomPayload.settings : {
+        maxPlayers: <%- safeJson(Number(room.maxPlayers) || 0) %>,
+        roundTime: <%- safeJson(Number(room.roundTime) || 0) %>,
+        locked: <%= room.locked ? 'true' : 'false' %>,
+        dualTraitorMode: <%= room.dualTraitorMode ? 'true' : 'false' %>,
+        werewolfRoles: currentWerewolfRoles,
+        wolfCount: null,
+        gameMode: currentGameMode
+      };
+      const activeMode = resolveGameModeFromPayload({
+        settings: roomSettings,
+        gameMode: roomSettings.gameMode || currentGameMode,
+        roomName: (document.getElementById('roomTitleText') || {}).textContent || <%- safeJson(String(room.name ?? '')) %>
       });
-
-      $('#btnEditRoom').on('click', function () { withRoomSecrets(openRoomEditor); });
-      function openRoomEditor(secrets) {
-        const roomSettings = latestRoomPayload && latestRoomPayload.settings ? latestRoomPayload.settings : {
-          maxPlayers: <%- safeJson(Number(room.maxPlayers) || 0) %>,
-          roundTime: <%- safeJson(Number(room.roundTime) || 0) %>,
-          locked: <%= room.locked ? 'true' : 'false' %>,
-          dualTraitorMode: <%= room.dualTraitorMode ? 'true' : 'false' %>,
-          werewolfRoles: currentWerewolfRoles,
-          wolfCount: null,
-          gameMode: currentGameMode
-        };
-        const activeMode = resolveGameModeFromPayload({
-          settings: roomSettings,
-          gameMode: roomSettings.gameMode || currentGameMode,
-          roomName: (document.getElementById('roomTitleText') || {}).textContent || <%- safeJson(String(room.name ?? '')) %>
-        });
-        const activeModeMeta = getModeMeta(activeMode);
-        const currentMaxPlayers = Number(roomSettings.maxPlayers || <%- safeJson(Number(room.maxPlayers) || 0) %>);
-        const currentLocked = !!roomSettings.locked;
-        const currentPassword = secrets.password;
-        const currentWolfCount = Number(roomSettings.wolfCount) || 0; // 0 = อัตโนมัติตามตารางแนะนำ
-        const isPokerLobby = activeMode === 'poker5' || activeMode === 'poker4';
-        const isPoker4LobbyEdit = activeMode === 'poker4';
-        const currentPokerTableType = roomSettings.pokerTableType === 'cash' ? 'cash' : 'fun';
-        const currentPokerAnte = Math.max(100, Number(roomSettings.pokerAnte) || 500);
-        const currentPokerThirdUp = roomSettings.pokerThirdCard === 'up';
-        
-        Swal.fire({
-          title: '⚙️ แก้ไขห้อง',
-          customClass: {
-            popup: 'room-popup',
-            confirmButton: 'room-btn-confirm',
-            cancelButton: 'room-btn-cancel'
-          },
-          html: `
-            <div style="font-family: 'Rajdhani', sans-serif;">
-              <div class="room-form-group">
-                <label class="room-form-label">
-                  <span class="icon">📝</span> ชื่อห้อง:
-                </label>
-                <input id="editRoomName" class="room-form-input" value="${escapeHtml((document.getElementById('roomTitleText') || {}).textContent)}" placeholder="ไม่กรอกก็ใช้ชื่อเดิม" maxlength="20">
-                <div style="margin-top:8px; color:#aaa; font-size:0.9em;">ถ้าไม่เปลี่ยนชื่อ ปล่อยไว้ได้เลย</div>
-              </div>
-              
-              <div class="room-form-group">
-                <label class="room-form-label">
-                  <span class="icon">👥</span> จำนวนผู้เล่นสูงสุด:
-                </label>
-                <div class="room-slider-container">
-                  <span class="room-slider-value" id="editMaxPlayersValue">${currentMaxPlayers}</span>
-                  <input type="range" id="editMaxPlayers" class="room-slider" min="${activeModeMeta.minPlayers}" max="${activeModeMeta.maxPlayers || 10}" value="${Math.min(Number(activeModeMeta.maxPlayers || 10), Number(currentMaxPlayers))}">
-                </div>
-              </div>
-              
-              <div class="room-form-group" id="editWerewolfRolesGroup" style="display: ${activeMode === 'werewolf' ? 'block' : 'none'};">
-                <label class="room-form-label">
-                  <span class="icon">🐺</span> จำนวนหมาป่า:
-                </label>
-                <div id="editWolfCountSelector" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-top:4px;">
-                  ${[0,1,2,3,4,5].map(n => {
-                    const isActive = (currentWolfCount || 0) === n;
-                    const label = n === 0 ? '✨ อัตโนมัติ' : `🐺 ${n} ตัว`;
-                    return `<button type="button" data-wolf-count="${n}" class="wolf-count-btn${isActive ? ' active' : ''}" style="min-height:44px; padding:8px 0; border-radius:10px; border:2px solid ${isActive ? '#e74c3c' : 'rgba(255,255,255,0.12)'}; background:${isActive ? 'rgba(231,76,60,0.2)' : 'rgba(255,255,255,0.04)'}; color:#fff; font-size:1em; cursor:pointer; font-family:Rajdhani,sans-serif; font-weight:700;">${label}</button>`;
-                  }).join('')}
-                </div>
-                <div style="margin-top:8px; color:#aaa; font-size:0.82em;">อัตโนมัติ = ตามตารางแนะนำ (~1 หมาป่าต่อ 4–5 คน · 11 คนขึ้นไปมีบทเดี่ยว) · บทอื่นสุ่มให้เอง · ตั้งเวลา/"คนตายเห็นบท"/"เปิดบทเมื่อตาย" ได้ที่การ์ด Werewolf ในหน้าห้องรอ</div>
-              </div>
-              
-              <div class="room-form-group" id="editPokerTableGroup" style="display: ${isPokerLobby ? 'block' : 'none'};">
-                <label class="room-form-label">
-                  <span class="icon">${isPoker4LobbyEdit ? '♦' : '♠'}</span> แบบเล่น:
-                </label>
-                <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                  <label style="flex:1; min-width:140px; display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:10px; border:2px solid ${currentPokerTableType === 'fun' ? 'rgba(34,197,94,0.45)' : 'rgba(255,255,255,0.12)'}; background:${currentPokerTableType === 'fun' ? 'rgba(34,197,94,0.08)' : 'rgba(255,255,255,0.04)'}; cursor:pointer; color:#fff;">
-                    <input type="radio" name="editPokerTableType" value="fun" ${currentPokerTableType === 'fun' ? 'checked' : ''} style="accent-color:#22c55e;">
-                    <span>เล่นสนุก — ชนะเก็บยอด เงินไม่พอเล่นเติม 10,000</span>
-                  </label>
-                  <label style="flex:1; min-width:140px; display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:10px; border:2px solid ${currentPokerTableType === 'cash' ? 'rgba(245,200,107,0.45)' : 'rgba(255,255,255,0.12)'}; background:${currentPokerTableType === 'cash' ? 'rgba(245,200,107,0.08)' : 'rgba(255,255,255,0.04)'}; cursor:pointer; color:#ddd;">
-                    <input type="radio" name="editPokerTableType" value="cash" ${currentPokerTableType === 'cash' ? 'checked' : ''} style="accent-color:#f5c86b;">
-                    <span>เล่นเก็บชิป — ใช้ชิปในบัญชี</span>
-                  </label>
-                </div>
-                <div style="margin-top:10px;">
-                  <label class="room-form-label"><span class="icon">🪙</span> วางกองก่อนแจก:</label>
-                  <div class="room-slider-container">
-                    <span class="room-slider-value" id="editPokerAnteValue">${currentPokerAnte}</span>
-                    <input type="range" id="editPokerAnte" class="room-slider" min="100" max="2000" step="100" value="${currentPokerAnte}">
-                  </div>
-                </div>
-                <div style="margin-top:10px; display:${isPoker4LobbyEdit ? 'block' : 'none'};">
-                  <div class="room-form-label"><span class="icon">🂡</span> ใบที่ 3:</div>
-                  <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <label style="flex:1; min-width:140px; display:flex; align-items:center; gap:8px; min-height:48px; padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.04); cursor:pointer; color:#fff;">
-                      <input type="radio" name="editPokerThirdCard" value="down" ${currentPokerThirdUp ? '' : 'checked'} style="accent-color:#f5c86b;">
-                      <span>คว่ำ — เห็นเองคนเดียว (แบบวงจริง)</span>
-                    </label>
-                    <label style="flex:1; min-width:140px; display:flex; align-items:center; gap:8px; min-height:48px; padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.04); cursor:pointer; color:#fff;">
-                      <input type="radio" name="editPokerThirdCard" value="up" ${currentPokerThirdUp ? 'checked' : ''} style="accent-color:#f5c86b;">
-                      <span>หงาย — ทั้งโต๊ะเห็นก่อนลงชิปรอบสอง</span>
-                    </label>
-                  </div>
-                </div>
-                <div style="margin-top:10px; color:#9ca89a; font-size:0.85em; line-height:1.4;">${isPoker4LobbyEdit ? 'ทิ้ง 2 ลงชิปรอบแรก ได้ใบที่ 3 แล้วลงชิปอีกรอบ · หมอบไม่ได้ใบที่ 3 · ' : 'ทิ้ง 2 ลงชิปรอบเดียว แล้วเปิด 3 ใบเทียบ · '}อยากมีคนเล่นเพิ่ม กด <strong style="color:#a7f3d0;">🤖 เพิ่มบอท</strong> ข้างปุ่มแก้ไขห้อง</div>
-              </div>
-              
-              <div class="room-form-group">
-                <label class="room-form-label">
-                  <span class="icon">🔐</span> ความปลอดภัย:
-                </label>
-                <div class="room-checkbox-container ${currentLocked ? 'checked' : ''}" id="editLockedContainer">
-                  <input type="checkbox" id="editLocked" class="room-checkbox" ${currentLocked ? 'checked' : ''}>
-                  <div class="room-checkbox-custom">✓</div>
-                  <span class="room-checkbox-text">🔒 ล็อคห้อง (ต้องใช้รหัสผ่าน)</span>
-                </div>
-              </div>
-              
-              <div class="room-form-group" id="editPasswordGroup" style="display: ${currentLocked ? 'block' : 'none'};">
-                <label class="room-form-label">
-                  <span class="icon">🔑</span> รหัสผ่าน:
-                </label>
-                <input id="editPassword" class="room-form-input" placeholder="รหัสผ่าน 4 หลัก" maxlength="4" pattern="[0-9]*" inputmode="numeric" value="${currentPassword}">
+      const activeModeMeta = getModeMeta(activeMode);
+      const currentMaxPlayers = Number(roomSettings.maxPlayers || <%- safeJson(Number(room.maxPlayers) || 0) %>);
+      const currentLocked = !!roomSettings.locked;
+      const currentPassword = secrets.password;
+      const currentWolfCount = Number(roomSettings.wolfCount) || 0; // 0 = อัตโนมัติตามตารางแนะนำ
+      const isPokerLobby = activeMode === 'poker5' || activeMode === 'poker4';
+      const isPoker4LobbyEdit = activeMode === 'poker4';
+      const currentPokerTableType = roomSettings.pokerTableType === 'cash' ? 'cash' : 'fun';
+      const currentPokerAnte = Math.max(100, Number(roomSettings.pokerAnte) || 500);
+      const currentPokerThirdUp = roomSettings.pokerThirdCard === 'up';
+      
+      Swal.fire({
+        title: '⚙️ แก้ไขห้อง',
+        customClass: {
+          popup: 'room-popup',
+          confirmButton: 'room-btn-confirm',
+          cancelButton: 'room-btn-cancel'
+        },
+        html: `
+          <div style="font-family: 'Rajdhani', sans-serif;">
+            <div class="room-form-group">
+              <label class="room-form-label">
+                <span class="icon">📝</span> ชื่อห้อง:
+              </label>
+              <input id="editRoomName" class="room-form-input" value="${escapeHtml((document.getElementById('roomTitleText') || {}).textContent)}" placeholder="ไม่กรอกก็ใช้ชื่อเดิม" maxlength="20">
+              <div style="margin-top:8px; color:#aaa; font-size:0.9em;">ถ้าไม่เปลี่ยนชื่อ ปล่อยไว้ได้เลย</div>
+            </div>
+            
+            <div class="room-form-group">
+              <label class="room-form-label">
+                <span class="icon">👥</span> จำนวนผู้เล่นสูงสุด:
+              </label>
+              <div class="room-slider-container">
+                <span class="room-slider-value" id="editMaxPlayersValue">${currentMaxPlayers}</span>
+                <input type="range" id="editMaxPlayers" class="room-slider" min="${activeModeMeta.minPlayers}" max="${activeModeMeta.maxPlayers || 10}" value="${Math.min(Number(activeModeMeta.maxPlayers || 10), Number(currentMaxPlayers))}">
               </div>
             </div>
-          `,
-          background: 'transparent',
-          showCancelButton: true,
-          confirmButtonText: '✅ บันทึก',
-          cancelButtonText: '❌ ยกเลิก',
-          focusConfirm: false,
-          didOpen: () => {
-            // Slider handlers
-            const maxPlayersSlider = document.getElementById('editMaxPlayers');
-            const maxPlayersValue = document.getElementById('editMaxPlayersValue');
-            const wolfCountSelector = document.getElementById('editWolfCountSelector');
-            const editPokerAnte = document.getElementById('editPokerAnte');
-            const editPokerAnteValue = document.getElementById('editPokerAnteValue');
             
-            maxPlayersSlider.addEventListener('input', function() {
-              maxPlayersValue.textContent = this.value;
+            <div class="room-form-group" id="editWerewolfRolesGroup" style="display: ${activeMode === 'werewolf' ? 'block' : 'none'};">
+              <label class="room-form-label">
+                <span class="icon">🐺</span> จำนวนหมาป่า:
+              </label>
+              <div id="editWolfCountSelector" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-top:4px;">
+                ${[0,1,2,3,4,5].map(n => {
+                  const isActive = (currentWolfCount || 0) === n;
+                  const label = n === 0 ? '✨ อัตโนมัติ' : `🐺 ${n} ตัว`;
+                  return `<button type="button" data-wolf-count="${n}" class="wolf-count-btn${isActive ? ' active' : ''}" style="min-height:44px; padding:8px 0; border-radius:10px; border:2px solid ${isActive ? '#e74c3c' : 'rgba(255,255,255,0.12)'}; background:${isActive ? 'rgba(231,76,60,0.2)' : 'rgba(255,255,255,0.04)'}; color:#fff; font-size:1em; cursor:pointer; font-family:Rajdhani,sans-serif; font-weight:700;">${label}</button>`;
+                }).join('')}
+              </div>
+              <div style="margin-top:8px; color:#aaa; font-size:0.82em;">อัตโนมัติ = ตามตารางแนะนำ (~1 หมาป่าต่อ 4–5 คน · 11 คนขึ้นไปมีบทเดี่ยว) · บทอื่นสุ่มให้เอง · ตั้งเวลา/"คนตายเห็นบท"/"เปิดบทเมื่อตาย" ได้ที่การ์ด Werewolf ในหน้าห้องรอ</div>
+            </div>
+            
+            <div class="room-form-group" id="editPokerTableGroup" style="display: ${isPokerLobby ? 'block' : 'none'};">
+              <label class="room-form-label">
+                <span class="icon">${isPoker4LobbyEdit ? '♦' : '♠'}</span> แบบเล่น:
+              </label>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <label style="flex:1; min-width:140px; display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:10px; border:2px solid ${currentPokerTableType === 'fun' ? 'rgba(34,197,94,0.45)' : 'rgba(255,255,255,0.12)'}; background:${currentPokerTableType === 'fun' ? 'rgba(34,197,94,0.08)' : 'rgba(255,255,255,0.04)'}; cursor:pointer; color:#fff;">
+                  <input type="radio" name="editPokerTableType" value="fun" ${currentPokerTableType === 'fun' ? 'checked' : ''} style="accent-color:#22c55e;">
+                  <span>เล่นสนุก — ชนะเก็บยอด เงินไม่พอเล่นเติม 10,000</span>
+                </label>
+                <label style="flex:1; min-width:140px; display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:10px; border:2px solid ${currentPokerTableType === 'cash' ? 'rgba(245,200,107,0.45)' : 'rgba(255,255,255,0.12)'}; background:${currentPokerTableType === 'cash' ? 'rgba(245,200,107,0.08)' : 'rgba(255,255,255,0.04)'}; cursor:pointer; color:#ddd;">
+                  <input type="radio" name="editPokerTableType" value="cash" ${currentPokerTableType === 'cash' ? 'checked' : ''} style="accent-color:#f5c86b;">
+                  <span>เล่นเก็บชิป — ใช้ชิปในบัญชี</span>
+                </label>
+              </div>
+              <div style="margin-top:10px;">
+                <label class="room-form-label"><span class="icon">🪙</span> วางกองก่อนแจก:</label>
+                <div class="room-slider-container">
+                  <span class="room-slider-value" id="editPokerAnteValue">${currentPokerAnte}</span>
+                  <input type="range" id="editPokerAnte" class="room-slider" min="100" max="2000" step="100" value="${currentPokerAnte}">
+                </div>
+              </div>
+              <div style="margin-top:10px; display:${isPoker4LobbyEdit ? 'block' : 'none'};">
+                <div class="room-form-label"><span class="icon">🂡</span> ใบที่ 3:</div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <label style="flex:1; min-width:140px; display:flex; align-items:center; gap:8px; min-height:48px; padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.04); cursor:pointer; color:#fff;">
+                    <input type="radio" name="editPokerThirdCard" value="down" ${currentPokerThirdUp ? '' : 'checked'} style="accent-color:#f5c86b;">
+                    <span>คว่ำ — เห็นเองคนเดียว (แบบวงจริง)</span>
+                  </label>
+                  <label style="flex:1; min-width:140px; display:flex; align-items:center; gap:8px; min-height:48px; padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.04); cursor:pointer; color:#fff;">
+                    <input type="radio" name="editPokerThirdCard" value="up" ${currentPokerThirdUp ? 'checked' : ''} style="accent-color:#f5c86b;">
+                    <span>หงาย — ทั้งโต๊ะเห็นก่อนลงชิปรอบสอง</span>
+                  </label>
+                </div>
+              </div>
+              <div style="margin-top:10px; color:#9ca89a; font-size:0.85em; line-height:1.4;">${isPoker4LobbyEdit ? 'ทิ้ง 2 ลงชิปรอบแรก ได้ใบที่ 3 แล้วลงชิปอีกรอบ · หมอบไม่ได้ใบที่ 3 · ' : 'ทิ้ง 2 ลงชิปรอบเดียว แล้วเปิด 3 ใบเทียบ · '}อยากมีคนเล่นเพิ่ม กด <strong style="color:#a7f3d0;">🤖 เพิ่มบอท</strong> ข้างปุ่มแก้ไขห้อง</div>
+            </div>
+            
+            <div class="room-form-group">
+              <label class="room-form-label">
+                <span class="icon">🔐</span> ความปลอดภัย:
+              </label>
+              <div class="room-checkbox-container ${currentLocked ? 'checked' : ''}" id="editLockedContainer">
+                <input type="checkbox" id="editLocked" class="room-checkbox" ${currentLocked ? 'checked' : ''}>
+                <div class="room-checkbox-custom">✓</div>
+                <span class="room-checkbox-text">🔒 ล็อคห้อง (ต้องใช้รหัสผ่าน)</span>
+              </div>
+            </div>
+            
+            <div class="room-form-group" id="editPasswordGroup" style="display: ${currentLocked ? 'block' : 'none'};">
+              <label class="room-form-label">
+                <span class="icon">🔑</span> รหัสผ่าน:
+              </label>
+              <input id="editPassword" class="room-form-input" placeholder="รหัสผ่าน 4 หลัก" maxlength="4" pattern="[0-9]*" inputmode="numeric" value="${currentPassword}">
+            </div>
+          </div>
+        `,
+        background: 'transparent',
+        showCancelButton: true,
+        confirmButtonText: '✅ บันทึก',
+        cancelButtonText: '❌ ยกเลิก',
+        focusConfirm: false,
+        didOpen: () => {
+          // Slider handlers
+          const maxPlayersSlider = document.getElementById('editMaxPlayers');
+          const maxPlayersValue = document.getElementById('editMaxPlayersValue');
+          const wolfCountSelector = document.getElementById('editWolfCountSelector');
+          const editPokerAnte = document.getElementById('editPokerAnte');
+          const editPokerAnteValue = document.getElementById('editPokerAnteValue');
+          
+          maxPlayersSlider.addEventListener('input', function() {
+            maxPlayersValue.textContent = this.value;
+            updateSliderBackground(this);
+          });
+          
+          function updateSliderBackground(slider) {
+            const percent = ((slider.value - slider.min) / (slider.max - slider.min)) * 100;
+            slider.style.background = `linear-gradient(90deg, #e74c3c 0%, #e74c3c ${percent}%, #333 ${percent}%, #333 100%)`;
+          }
+
+          const modeMeta = getModeMeta(activeMode);
+          const modeMaxPlayers = Number(modeMeta.maxPlayers || 10);
+          maxPlayersSlider.min = String(modeMeta.minPlayers);
+          maxPlayersSlider.max = String(modeMaxPlayers);
+          if (Number(maxPlayersSlider.value) < modeMeta.minPlayers) {
+            maxPlayersSlider.value = String(modeMeta.minPlayers);
+          }
+          if (Number(maxPlayersSlider.value) > modeMaxPlayers) {
+            maxPlayersSlider.value = String(modeMaxPlayers);
+          }
+          maxPlayersValue.textContent = maxPlayersSlider.value;
+          
+          updateSliderBackground(maxPlayersSlider);
+          if (editPokerAnte && editPokerAnteValue) {
+            editPokerAnte.addEventListener('input', function() {
+              editPokerAnteValue.textContent = this.value;
               updateSliderBackground(this);
             });
-            
-            function updateSliderBackground(slider) {
-              const percent = ((slider.value - slider.min) / (slider.max - slider.min)) * 100;
-              slider.style.background = `linear-gradient(90deg, #e74c3c 0%, #e74c3c ${percent}%, #333 ${percent}%, #333 100%)`;
-            }
-
-            const modeMeta = getModeMeta(activeMode);
-            const modeMaxPlayers = Number(modeMeta.maxPlayers || 10);
-            maxPlayersSlider.min = String(modeMeta.minPlayers);
-            maxPlayersSlider.max = String(modeMaxPlayers);
-            if (Number(maxPlayersSlider.value) < modeMeta.minPlayers) {
-              maxPlayersSlider.value = String(modeMeta.minPlayers);
-            }
-            if (Number(maxPlayersSlider.value) > modeMaxPlayers) {
-              maxPlayersSlider.value = String(modeMaxPlayers);
-            }
-            maxPlayersValue.textContent = maxPlayersSlider.value;
-            
-            updateSliderBackground(maxPlayersSlider);
-            if (editPokerAnte && editPokerAnteValue) {
-              editPokerAnte.addEventListener('input', function() {
-                editPokerAnteValue.textContent = this.value;
-                updateSliderBackground(this);
-              });
-              updateSliderBackground(editPokerAnte);
-            }
-
-            // Wolf count selector handler
-            if (wolfCountSelector) {
-              wolfCountSelector.addEventListener('click', function(event) {
-                const btn = event.target.closest('.wolf-count-btn');
-                if (!btn) return;
-                wolfCountSelector.querySelectorAll('.wolf-count-btn').forEach(b => {
-                  const active = b === btn;
-                  b.classList.toggle('active', active);
-                  b.style.borderColor = active ? '#e74c3c' : 'rgba(255,255,255,0.12)';
-                  b.style.background = active ? 'rgba(231,76,60,0.2)' : 'rgba(255,255,255,0.04)';
-                });
-              });
-            }
-            
-            // Dual Traitor checkbox handler
-            const dualTraitorContainer = document.getElementById('editDualTraitorContainer');
-            const dualTraitorCheckbox = document.getElementById('editDualTraitor');
-            
-            if (dualTraitorContainer && !dualTraitorContainer.classList.contains('disabled')) {
-              dualTraitorContainer.addEventListener('click', function() {
-                dualTraitorCheckbox.checked = !dualTraitorCheckbox.checked;
-                this.classList.toggle('checked', dualTraitorCheckbox.checked);
-              });
-            }
-            
-            // Lock checkbox handler
-            const lockedContainer = document.getElementById('editLockedContainer');
-            const lockedCheckbox = document.getElementById('editLocked');
-            const passwordGroup = document.getElementById('editPasswordGroup');
-            
-            lockedContainer.addEventListener('click', function() {
-              lockedCheckbox.checked = !lockedCheckbox.checked;
-              this.classList.toggle('checked', lockedCheckbox.checked);
-              passwordGroup.style.display = lockedCheckbox.checked ? 'block' : 'none';
-              if (!lockedCheckbox.checked) {
-                document.getElementById('editPassword').value = '';
-              }
-            });
-          },
-          preConfirm: () => {
-            const name = document.getElementById('editRoomName').value.trim() || <%- safeJson(String(room.name ?? '')) %>;
-            const maxPlayers = parseInt(document.getElementById('editMaxPlayers').value, 10);
-            const locked = document.getElementById('editLocked').checked;
-            const password = document.getElementById('editPassword').value.trim();
-            const activeWolfBtn = document.querySelector('#editWolfCountSelector .wolf-count-btn.active');
-            const wolfCount = activeWolfBtn ? (parseInt(activeWolfBtn.dataset.wolfCount, 10) || 0) : null;
-            const pokerTableType = (document.querySelector('input[name="editPokerTableType"]:checked') || {}).value || 'fun';
-            const pokerAnte = parseInt((document.getElementById('editPokerAnte') || {}).value, 10) || 500;
-            const pokerThirdCard = ((document.querySelector('input[name="editPokerThirdCard"]:checked') || {}).value === 'up') ? 'up' : 'down';
-            
-            if (locked && (!password || !/^\d{4}$/.test(password))) {
-              Swal.showValidationMessage('กรุณากรอกรหัสผ่าน 4 หลัก (ตัวเลขเท่านั้น)');
-              return false;
-            }
-            
-            return {
-              name,
-              maxPlayers,
-              wolfCount,
-              locked,
-              password: locked ? password : '',
-              pokerTableType: isPokerLobby ? pokerTableType : undefined,
-              pokerAnte: isPokerLobby ? pokerAnte : undefined,
-              pokerThirdCard: isPoker4LobbyEdit ? pokerThirdCard : undefined
-            };
+            updateSliderBackground(editPokerAnte);
           }
-        }).then(result => {
-          if (result.isConfirmed && result.value) {
-            socket.emit('updateRoom', result.value, function (res) {
-              if (!res || !res.success) {
-                Swal.fire({
-                  icon: 'error',
-                  title: 'แก้ไขห้องไม่สำเร็จ',
-                  text: res && res.error ? res.error : '',
-                  background: '#1e1e1e',
-                  color: '#fff'
-                });
-              } else {
-                Swal.fire({
-                  icon: 'success',
-                  title: 'บันทึกสำเร็จ',
-                  background: '#1e1e1e',
-                  color: '#fff',
-                  timer: 1500,
-                  showConfirmButton: false
-                }).then(() => {
-                  window.location.reload();
-                });
-              }
+
+          // Wolf count selector handler
+          if (wolfCountSelector) {
+            wolfCountSelector.addEventListener('click', function(event) {
+              const btn = event.target.closest('.wolf-count-btn');
+              if (!btn) return;
+              wolfCountSelector.querySelectorAll('.wolf-count-btn').forEach(b => {
+                const active = b === btn;
+                b.classList.toggle('active', active);
+                b.style.borderColor = active ? '#e74c3c' : 'rgba(255,255,255,0.12)';
+                b.style.background = active ? 'rgba(231,76,60,0.2)' : 'rgba(255,255,255,0.04)';
+              });
             });
           }
-        });
-      }
-
-      $('#btnStartGameLobby').on('click', function () {
-        const btn = $(this);
-        if (btn.data('loading')) return;
-        btn.data('loading', true);
-        btn.text('กำลังเริ่มเกม...');
-        socket.emit('startGameFromLobby', { roomId: roomId }, function(res) {
-          btn.data('loading', false);
-          if (!res || !res.success) {
-            btn.text(getModeMeta(currentGameMode).startLabel);
-            Swal.fire({
-              icon: 'error',
-              title: 'เริ่มเกมไม่สำเร็จ',
-              text: res && res.error ? res.error : 'เกิดข้อผิดพลาด',
-              background: '#1e1e1e',
-              color: '#fff'
+          
+          // Dual Traitor checkbox handler
+          const dualTraitorContainer = document.getElementById('editDualTraitorContainer');
+          const dualTraitorCheckbox = document.getElementById('editDualTraitor');
+          
+          if (dualTraitorContainer && !dualTraitorContainer.classList.contains('disabled')) {
+            dualTraitorContainer.addEventListener('click', function() {
+              dualTraitorCheckbox.checked = !dualTraitorCheckbox.checked;
+              this.classList.toggle('checked', dualTraitorCheckbox.checked);
             });
           }
-          // ไม่ต้อง redirect ที่นี่ รอให้ server ส่ง event 'gameStarting' แทน
-        });
+          
+          // Lock checkbox handler
+          const lockedContainer = document.getElementById('editLockedContainer');
+          const lockedCheckbox = document.getElementById('editLocked');
+          const passwordGroup = document.getElementById('editPasswordGroup');
+          
+          lockedContainer.addEventListener('click', function() {
+            lockedCheckbox.checked = !lockedCheckbox.checked;
+            this.classList.toggle('checked', lockedCheckbox.checked);
+            passwordGroup.style.display = lockedCheckbox.checked ? 'block' : 'none';
+            if (!lockedCheckbox.checked) {
+              document.getElementById('editPassword').value = '';
+            }
+          });
+        },
+        preConfirm: () => {
+          const name = document.getElementById('editRoomName').value.trim() || <%- safeJson(String(room.name ?? '')) %>;
+          const maxPlayers = parseInt(document.getElementById('editMaxPlayers').value, 10);
+          const locked = document.getElementById('editLocked').checked;
+          const password = document.getElementById('editPassword').value.trim();
+          const activeWolfBtn = document.querySelector('#editWolfCountSelector .wolf-count-btn.active');
+          const wolfCount = activeWolfBtn ? (parseInt(activeWolfBtn.dataset.wolfCount, 10) || 0) : null;
+          const pokerTableType = (document.querySelector('input[name="editPokerTableType"]:checked') || {}).value || 'fun';
+          const pokerAnte = parseInt((document.getElementById('editPokerAnte') || {}).value, 10) || 500;
+          const pokerThirdCard = ((document.querySelector('input[name="editPokerThirdCard"]:checked') || {}).value === 'up') ? 'up' : 'down';
+          
+          if (locked && (!password || !/^\d{4}$/.test(password))) {
+            Swal.showValidationMessage('กรุณากรอกรหัสผ่าน 4 หลัก (ตัวเลขเท่านั้น)');
+            return false;
+          }
+          
+          return {
+            name,
+            maxPlayers,
+            wolfCount,
+            locked,
+            password: locked ? password : '',
+            pokerTableType: isPokerLobby ? pokerTableType : undefined,
+            pokerAnte: isPokerLobby ? pokerAnte : undefined,
+            pokerThirdCard: isPoker4LobbyEdit ? pokerThirdCard : undefined
+          };
+        }
+      }).then(result => {
+        if (result.isConfirmed && result.value) {
+          socket.emit('updateRoom', result.value, function (res) {
+            if (!res || !res.success) {
+              Swal.fire({
+                icon: 'error',
+                title: 'แก้ไขห้องไม่สำเร็จ',
+                text: res && res.error ? res.error : '',
+                background: '#1e1e1e',
+                color: '#fff'
+              });
+            } else {
+              Swal.fire({
+                icon: 'success',
+                title: 'บันทึกสำเร็จ',
+                background: '#1e1e1e',
+                color: '#fff',
+                timer: 1500,
+                showConfirmButton: false
+              }).then(() => {
+                window.location.reload();
+              });
+            }
+          });
+        }
       });
     }
+
+    $('#btnStartGameLobby').on('click', function () {
+      const btn = $(this);
+      if (btn.data('loading')) return;
+      btn.data('loading', true);
+      btn.text('กำลังเริ่มเกม...');
+      socket.emit('startGameFromLobby', { roomId: roomId }, function(res) {
+        btn.data('loading', false);
+        if (!res || !res.success) {
+          btn.text(getModeMeta(currentGameMode).startLabel);
+          Swal.fire({
+            icon: 'error',
+            title: 'เริ่มเกมไม่สำเร็จ',
+            text: res && res.error ? res.error : 'เกิดข้อผิดพลาด',
+            background: '#1e1e1e',
+            color: '#fff'
+          });
+        }
+        // ไม่ต้อง redirect ที่นี่ รอให้ server ส่ง event 'gameStarting' แทน
+      });
+    });
 
     // รับ event countdown ก่อนเริ่มเกม (รอผู้เล่นทุกคน sync)
     socket.on('gameStartingCountdown', function(data) {

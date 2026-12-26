@@ -651,13 +651,7 @@ function isPlayerApproved(playerId) {
         return true;
     }
     const player = playerManager.getPlayer(playerId);
-    if (!player) {
-        return true;
-    }
-    if (player.isSiteAdmin) {
-        return true;
-    }
-    return player.approved !== false;
+    return Boolean(player && (player.isSiteAdmin || player.approved !== false));
 }
 
 /** เหตุผลที่คนนี้ยังสร้างหรือเข้าห้องไม่ได้ (null = ได้) */
@@ -671,7 +665,7 @@ function whyNoRooms(playerId) {
 function whyNoNewRoom(playerId, address) {
     const refusal = whyNoRooms(playerId);
     if (refusal) return refusal;
-    const within = rateLimit.allow(`createRoom:${playerId}`, 30, MINUTE_MS) && allowAddress('createRoom', address, 60, 10 * MINUTE_MS);
+    const within = rateLimit.allow(`createRoom:${playerId}`, 30, MINUTE_MS) && allowAddress('createRoom', address, 300, 10 * MINUTE_MS);
     return within ? null : 'สร้างห้องถี่เกินไป รอสักครู่แล้วลองใหม่';
 }
 
@@ -1444,9 +1438,13 @@ function issueIdentityCookie(res, playerId) {
         identityCookieOptions({ signed: true, httpOnly: true, maxAge: IDENTITY_COOKIE_MAX_AGE }));
 }
 
+const readIdentityCookie = req => String(req?.signedCookies?.[IDENTITY_COOKIE] || '').split('.');
+/** บัญชีที่เครื่องนี้เคยเป็น แม้ออกจากระบบไปแล้วเพราะบัญชีนั้นออกรหัสใหม่หรือถูกลบ */
+const formerPlayerId = req => readIdentityCookie(req)[0];
+
 /** identity ที่ server เชื่อได้ของ request นี้ หรือ null */
 function getTrustedPlayerId(req) {
-    const [playerId, version = '0'] = String(req?.signedCookies?.[IDENTITY_COOKIE] || '').split('.');
+    const [playerId, version = '0'] = readIdentityCookie(req);
     if (!playerManager.isValidPlayerId(playerId) || playerManager.isBotPlayerId(playerId)) return null;
     return Number(version) === playerManager.getLoginVersion(playerId) ? playerId : null;
 }
@@ -1470,10 +1468,14 @@ function describeAccount(playerId) {
     };
 }
 
-/** เครื่องนี้มีบัญชีอื่นที่มีของอยู่ → id ของบัญชีนั้น (ต้องถามก่อนสลับ) */
-function accountAtRisk(req, nextPlayerId) {
+/** เครื่องนี้มีบัญชีอื่นที่มีของอยู่ → สิ่งที่ต้องถามก่อนสลับ (พร้อมรหัสไว้กลับมา) · null = สลับได้เลย */
+async function switchQuestion(req, nextPlayerId) {
     const currentId = getTrustedPlayerId(req);
-    return currentId && currentId !== nextPlayerId && accountHasProgress(currentId) ? currentId : null;
+    if (!currentId || currentId === nextPlayerId || !accountHasProgress(currentId)) return null;
+    return {
+        current: { ...describeAccount(currentId), recoveryCode: await playerManager.ensureRecoveryCode(currentId) },
+        next: describeAccount(nextPlayerId)
+    };
 }
 
 // กันเดารหัส (กู้บัญชี / ห้องล็อค) รัวๆ — นับเฉพาะครั้งที่ผิด เพื่อนทั้งวงบน Wi-Fi เดียวกันจะได้เข้าได้ครบ
@@ -1483,11 +1485,12 @@ const tooManyWrongTries = (key, max = WRONG_TRIES_MAX) => rateLimit.used('wrong:
 const noteWrongTry = key => rateLimit.hit('wrong:' + key, 15 * MINUTE_MS);
 
 const WRONG_ROOM_TRIES_MAX = 5;
-/** เช็ครหัสห้องล็อคแบบนับครั้งที่ผิด ทั้งต่อคนและต่อที่อยู่ (เปลี่ยนบัญชีไปเรื่อยๆ ก็ไม่ช่วย) */
+const WRONG_ROOM_TRIES_PER_PLACE = 50; // เพื่อนทั้งวงบน Wi-Fi เดียวกันจำรหัสผิดพร้อมกันได้
+/** เช็ครหัสห้องล็อคแบบนับครั้งที่ผิด ทั้งต่อคนและต่อที่อยู่ (เปลี่ยนบัญชีไปเรื่อยๆ ก็ไม่ช่วย) · หัวห้องตั้งรหัสใหม่ = เริ่มนับใหม่ */
 function guardRoomPassword(room, password, playerId, address) {
-    if (!room.settings.locked) return;
-    const person = `room:${room.roomId}:${playerId}`, place = `room:${room.roomId}:${address}`;
-    if (tooManyWrongTries(person, WRONG_ROOM_TRIES_MAX) || tooManyWrongTries(place)) {
+    if (!room.settings.locked || !password) return;
+    const door = `room:${room.roomId}:${room.settings.password}`, person = `${door}:${playerId}`, place = `${door}:${address}`;
+    if (tooManyWrongTries(person, WRONG_ROOM_TRIES_MAX) || tooManyWrongTries(place, WRONG_ROOM_TRIES_PER_PLACE)) {
         throw new Error('ใส่รหัสผิดหลายครั้ง รอ 15 นาที หรือให้หัวห้องปลดล็อคห้องให้');
     }
     if (!roomManager.passwordFits(room, password)) [person, place].forEach(noteWrongTry);
@@ -1666,7 +1669,7 @@ function kickFromRoom(room, playerId, { by, reason, who }) {
     const snapshot = snapshotRoomForLog(roomId);
     const remaining = roomManager.kickPlayer(roomId, playerId);
     logPlayerRemoval(snapshot, remaining, playerId, reason, { by });
-    closeRoomTabs(roomId, playerId, { event: 'kickedFromRoom', text: `${who}เตะคุณออกจากห้องนี้ จะกลับเข้าได้เมื่อหัวห้องกดให้กลับ` });
+    closeRoomTabs(roomId, playerId, { event: 'kickedFromRoom', text: `${who}เตะคุณออกจากห้องนี้ จะกลับเข้าได้เมื่อหัวห้องกด "ให้กลับ"` });
     if (remaining) {
         handleMidGamePlayerRemoval(remaining, playerId);
         io.to(roomId).emit('roomUpdate', buildRoomUpdatePayload(remaining));
@@ -2336,8 +2339,10 @@ function guardSocketHandlers(socket) {
 
 // ===== กันยิงรัว: โควตาเยอะกว่าที่คนกดจริงหลายเท่า =====
 const TOO_FAST = 'เร็วเกินไป รอสักครู่แล้วลองใหม่';
-const TAB_QUOTA = [400, 10 * 1000]; // เกมที่ส่งถี่สุดคือวาดแล้วทาย วินาทีละ 25 ครั้งตอนลากเส้น
+const TAB_QUOTA = [400, 10 * 1000];
+// คำสั่งที่มีโควตาของตัวเอง ไม่กินโควตารวมของแท็บ
 const EVENT_QUOTAS = new Map([
+    ['drawguess_stroke', [3000, 10 * 1000]], // วินาทีละ 25 ครั้งตอนลากเส้น · เน็ตค้างแล้วเส้นที่ค้างอยู่มาพร้อมกันหมด
     ['sendMessage', [20, 10 * 1000]],
     ['joinRoom', [60, MINUTE_MS]],
     ['leaveRoom', [60, MINUTE_MS]],
@@ -2355,8 +2360,8 @@ function limitSocketEvents(socket) {
     const address = socketAddress(socket);
     socket.use(([event, ...args], next) => {
         const quota = EVENT_QUOTAS.get(event);
-        if (rateLimit.allow('tab:' + socket.id, ...TAB_QUOTA) && allowAddress('events', address, 20000, 10 * 1000)
-            && (!quota || rateLimit.allow(`${event}:${socket.playerId || socket.id}`, ...quota))) return next();
+        const within = quota ? rateLimit.allow(`${event}:${socket.playerId || socket.id}`, ...quota) : rateLimit.allow('tab:' + socket.id, ...TAB_QUOTA);
+        if (within && allowAddress('events', address, 20000, 10 * 1000)) return next();
         const done = args.at(-1);
         if (typeof done === 'function') done({ success: false, error: TOO_FAST });
         else if (event === 'sendMessage') socket.emit('chatError', { message: TOO_FAST });
@@ -5863,7 +5868,7 @@ app.use(async function(req, res, next) {
     let playerId = trustedPlayerId;
 
     // บัญชีที่ลบไปแล้วเปิดเว็บอีกครั้งเป็นคนใหม่ (คุกกี้เดิมใช้ไม่ได้) ยกเว้นถูกแบนไว้ก่อนลบ: การแบนอยู่ตามรหัส
-    const deletedId = String(req.signedCookies?.[IDENTITY_COOKIE] || '').split('.')[0];
+    const deletedId = formerPlayerId(req);
     if (!trustedPlayerId && deletedPlayers.isDeleted(deletedId) && isPlayerBanEnforced(deletedId)) {
         return res.status(403).render('banned.ejs', { banInfo: playerManager.getBanInfo(deletedId) });
     }
@@ -5916,22 +5921,21 @@ app.use(function(req, res, next) {
 
 app.use(function(req, res, next) {
     const skipPaths = ['/banned', '/static', '/admin', '/socket.io', '/settings', '/profile', '/support', '/how-to-play'];
-    if (skipPaths.some(p => req.path.startsWith(p)) || !req.playerId) {
+    if (skipPaths.some(p => req.path.startsWith(p)) || !req.playerId || isPlayerApproved(req.playerId)) {
         return next();
     }
-    if (!isPlayerApproved(req.playerId)) {
-        return res.status(403).send(`
-            <!DOCTYPE html><html lang="th"><head><meta charset="UTF-8"><title>รออนุมัติ</title>
-            <style>body{font-family:sans-serif;background:#111;color:#eee;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px;}
+    // คนที่เพิ่งเปิดเว็บครั้งแรกยังไม่มีชื่อในระบบ — ต้องมีก่อน แอดมินถึงจะเห็นและกดอนุมัติได้
+    ensurePersistedPlayer(req.playerId).then(() => res.status(403).send(`
+            <!DOCTYPE html><html lang="th"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>รออนุมัติ</title>
+            <link rel="stylesheet" href="/static/css/ui-kit.css">
+            <style>body{font-family:sans-serif;background:#111;color:#eee;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px;box-sizing:border-box;}
             .box{max-width:420px;background:#1e1e1e;border:1px solid #333;border-radius:12px;padding:24px;text-align:center;}
-            a{color:#5eead4;}</style></head><body><div class="box">
-            <h1>⏳ รอ Admin อนุมัติ</h1>
-            <p>บัญชีของคุณยังไม่ได้รับอนุมัติให้เข้าเล่น กรุณารอผู้ดูแลระบบ</p>
-            <p><a href="/settings">ไปตั้งค่าโปรไฟล์</a></p>
+            h1{font-size:1.5rem;}</style></head><body><div class="box">
+            <h1>⏳ รอแอดมินอนุมัติ</h1>
+            <p>อนุมัติแล้วเปิดหน้านี้ใหม่ก็เข้าเล่นได้เลย</p>
+            <a class="ui-btn ui-btn--primary" href="/settings">ตั้งชื่อรอไว้ก่อน</a>
             </div></body></html>
-        `);
-    }
-    next();
+        `)).catch(next);
 });
 
 // Middleware: ดึงผู้เล่นกลับห้องเกมถ้าเกมกำลังดำเนินอยู่
@@ -6002,7 +6006,9 @@ app.post('/api/identity/start', async function(req, res) {
     const trustedPlayerId = getTrustedPlayerId(req);
     if (trustedPlayerId) return res.json(signInDevice(res, trustedPlayerId));
 
-    const { playerId: savedId, code, fresh } = req.body || {};
+    const { code, fresh } = req.body || {};
+    const formerId = formerPlayerId(req);
+    const savedId = req.body?.playerId || formerId; // เบราว์เซอร์อาจล้างที่หน้าเว็บจำไว้ แต่คุกกี้ยังอยู่
     if (!fresh) {
         const byCode = code && !tooManyWrongTries(req.ip) ? playerManager.findPlayerByRecoveryCode(code) : null;
         if (byCode) return res.json(signInDevice(res, byCode.playerId));
@@ -6012,22 +6018,25 @@ app.post('/api/identity/start', async function(req, res) {
             return res.json(signInDevice(res, savedId));
         }
         const saved = playerManager.isBotPlayerId(savedId) ? null : playerManager.getPlayer(savedId);
-        if (saved) return res.json({ success: false, needsCheck: true, account: { playerName: saved.playerName } });
+        if (saved) return res.json({ success: false, needsCheck: true, signedOut: savedId === formerId, account: { playerId: savedId, playerName: saved.playerName } });
     }
-    if (!allowAddress('new-account', req.ip, 100, 60 * MINUTE_MS)) {
+    if (!allowAddress('new-account', req.ip, 500, 60 * MINUTE_MS)) {
         return res.status(429).json({ success: false, error: 'มีคนเข้าเว็บใหม่จากเน็ตเส้นนี้เยอะมาก รอสักพักแล้วลองใหม่ หรือสลับไปใช้เน็ตอื่น' });
     }
     return res.json(signInDevice(res, uuidv4()));
 });
 
 // กู้บัญชีด้วยรหัส (หน้าคั่นตัวตน / หน้าโปรไฟล์)
-app.post('/api/identity/restore', function(req, res) {
+// ถ้าเครื่องนี้มีบัญชีอื่นที่มีของอยู่ ตอบ needsConfirm ให้ถามก่อน แล้วส่งมาใหม่พร้อม confirmSwitch
+app.post('/api/identity/restore', async function(req, res) {
     if (tooManyWrongTries(req.ip)) return res.status(429).json({ success: false, error: TOO_MANY_TRIES });
     const player = playerManager.findPlayerByRecoveryCode(req.body?.code);
     if (!player) {
         noteWrongTry(req.ip);
         return res.status(400).json({ success: false, error: 'รหัสกู้บัญชีไม่ถูกต้อง' });
     }
+    const question = req.body.confirmSwitch === true ? null : await switchQuestion(req, player.playerId);
+    if (question) return res.json({ success: false, needsConfirm: true, ...question });
     return res.json(signInDevice(res, player.playerId));
 });
 
@@ -6050,6 +6059,7 @@ app.post('/api/identity/new-code', async function(req, res) {
 // - Google นี้ผูกกับบัญชีไหนอยู่แล้ว → สลับเครื่องนี้ไปใช้บัญชีนั้น (เครื่องใหม่/ล้างเบราว์เซอร์)
 //   ถ้าเครื่องนี้มีบัญชีอื่นที่มีของอยู่ ตอบ needsConfirm ให้ถามก่อน แล้วส่งมาใหม่พร้อม confirmSwitch
 // - ยังไม่เคยผูก → ผูกกับบัญชีที่เล่นอยู่บนเครื่องนี้ (หรือสร้างบัญชีใหม่ถ้ายังไม่มี)
+//   ยกเว้น existingOnly (หน้ากลับเข้าบัญชีเดิม): คนกดกำลังหาบัญชีเดิม ต้องไม่ได้บัญชีว่างใหม่แทน
 app.post('/api/auth/google', async function(req, res) {
     try {
         const triesKey = `google:${req.ip}`;
@@ -6064,20 +6074,15 @@ app.post('/api/auth/google', async function(req, res) {
         let action;
         if (linkedPlayer) {
             playerId = linkedPlayer.playerId;
-            const atRisk = req.body?.confirmSwitch === true ? null : accountAtRisk(req, playerId);
-            if (atRisk) {
-                return res.json({
-                    success: false,
-                    needsConfirm: true,
-                    current: { ...describeAccount(atRisk), recoveryCode: await playerManager.ensureRecoveryCode(atRisk) },
-                    next: describeAccount(playerId)
-                });
-            }
+            const question = req.body.confirmSwitch === true ? null : await switchQuestion(req, playerId);
+            if (question) return res.json({ success: false, needsConfirm: true, ...question });
             action = 'login';
             // รูป Google อัปเดตทุกครั้งที่ล็อกอิน — ถ้าเปิดใช้รูปอยู่ ห้องที่เล่นอยู่เห็นรูปใหม่ทันที
             if (await playerManager.refreshGoogleProfile(playerId, { email: google.email, picture: google.picture })) {
                 broadcastAvatarImageChange(playerId);
             }
+        } else if (req.body.existingOnly === true) {
+            return res.status(404).json({ success: false, error: 'Google นี้ยังไม่เคยผูกกับบัญชีไหน ใส่รหัสกู้บัญชี หรือให้แอดมินช่วย' });
         } else {
             const currentId = getTrustedPlayerId(req);
             if (currentId && playerManager.getGoogleLink(currentId)) {
@@ -6142,15 +6147,8 @@ app.get('/restore', async function(req, res) {
         noteWrongTry(req.ip);
         return renderIdentityPage(res, { mode: 'badlink', error: 'ลิงก์นี้ใช้ไม่ได้แล้ว ขอลิงก์ใหม่จากแอดมิน' }, 400);
     }
-    const atRisk = accountAtRisk(req, player.playerId);
-    if (atRisk) {
-        return renderIdentityPage(res, {
-            mode: 'switch',
-            code: playerManager.getRecoveryCode(player.playerId),
-            current: { ...describeAccount(atRisk), recoveryCode: await playerManager.ensureRecoveryCode(atRisk) },
-            next: describeAccount(player.playerId)
-        });
-    }
+    const question = await switchQuestion(req, player.playerId);
+    if (question) return renderIdentityPage(res, { mode: 'switch', code: playerManager.getRecoveryCode(player.playerId), ...question });
     return renderIdentityPage(res, { mode: 'done', ...signInDevice(res, player.playerId) });
 });
 
@@ -13453,7 +13451,8 @@ io.sockets.on('connection', function(socket) {
         let safeMessage = data?.message;
         if (typeof safeMessage !== 'string') return;
         safeMessage = safeMessage.trim();
-        if (safeMessage.length === 0 || safeMessage.length > 500) return; // ป้องกัน spam
+        if (!safeMessage) return;
+        if (safeMessage.length > 500) return socket.emit('chatError', { message: 'ยาวเกินไป ส่งได้ครั้งละ 500 ตัวอักษร' });
         // Escape only HTML special characters: < > & " '
         safeMessage = safeMessage
             .replace(/&/g, '&amp;')

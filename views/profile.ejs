@@ -530,7 +530,7 @@
         bottom: calc(88px + env(safe-area-inset-bottom));
         z-index: 9000;
         max-width: calc(100vw - 32px);
-        padding: var(--space-md) var(--space-xl);
+        padding: 12px 24px; /* อยู่นอก .pf จึงใช้ตัวแปรระยะของ .pf ไม่ได้ */
         border-radius: 999px;
         background: oklch(0.96 0.01 285);
         color: oklch(0.2 0.03 285);
@@ -539,7 +539,7 @@
         box-shadow: 0 10px 30px oklch(0.1 0.02 285 / 0.5);
         transform: translate(-50%, 150%);
         opacity: 0;
-        transition: transform 0.35s var(--ease-out), opacity 0.35s var(--ease-out);
+        transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1);
         pointer-events: none;
     }
     .pf-toast.is-on { transform: translate(-50%, 0); opacity: 1; }
@@ -1063,6 +1063,7 @@
                     text: 'รหัสเดิมจะใช้ไม่ได้ และเครื่องอื่นที่ใช้บัญชีนี้อยู่จะออกทั้งหมด',
                     showCancelButton: true,
                     confirmButtonText: 'เปลี่ยนรหัสใหม่',
+                    confirmButtonColor: '#dc2626',
                     cancelButtonText: 'ยกเลิก',
                     background: '#1e1e2e',
                     color: '#fff'
@@ -1085,6 +1086,7 @@
                         title: 'รหัสใหม่ แคปเก็บไว้',
                         html: code,
                         confirmButtonText: 'เก็บแล้ว',
+                        confirmButtonColor: '#dc2626',
                         background: '#1e1e2e',
                         color: '#fff'
                     }).then(done);
@@ -1174,6 +1176,7 @@
                         try {
                             localStorage.removeItem('insiderGamePlayerId');
                             localStorage.removeItem('insiderGameRecoveryCode');
+                            localStorage.removeItem('supportDraft'); // ข้อความถึงแอดมินที่ยังไม่ส่ง: คนถัดไปบนเครื่องต้องไม่เห็น
                             sessionStorage.removeItem('insiderRecoverySynced');
                         } catch (e) { /* ignore */ }
                         try { if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect(); } catch (e) { /* ignore */ }
@@ -1187,11 +1190,16 @@
         });
     }
 
-    document.getElementById('pfRestoreForm').addEventListener('submit', function(e) {
-        e.preventDefault();
+    function restoreAccount(confirmSwitch) {
         var btn = document.getElementById('recoveryRestore');
         btn.disabled = true;
-        postJson('/api/identity/restore', { code: document.getElementById('recoveryInput').value }).then(function(res) {
+        postJson('/api/identity/restore', { code: document.getElementById('recoveryInput').value, confirmSwitch: confirmSwitch }).then(function(res) {
+            if (res.needsConfirm) {
+                return window.askSwitchAccount(res).then(function(yes) {
+                    btn.disabled = false;
+                    if (yes) restoreAccount(true);
+                });
+            }
             if (!res.success) throw new Error(res.error || 'รหัสไม่ถูกต้อง');
             localStorage.setItem('insiderGamePlayerId', res.playerId);
             localStorage.setItem('insiderGameRecoveryCode', res.recoveryCode);
@@ -1201,6 +1209,10 @@
             toast(err.message || 'กู้บัญชีไม่สำเร็จ', true);
             btn.disabled = false;
         });
+    }
+    document.getElementById('pfRestoreForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        restoreAccount(false);
     });
 
     /* ---------- ประวัติ: กรองโหมด + โหลดเพิ่ม (/api/player/:playerId/history) ---------- */

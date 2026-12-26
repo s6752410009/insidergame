@@ -298,7 +298,13 @@
     socket.on('slaveState', render);
     document.addEventListener('visibilitychange', () => { if (!document.hidden && socket.connected) bind(); });
     ['redirectToLobby', 'restartGame'].forEach(event => socket.on(event, () => { navigating = true; location.href = '/room/' + roomId + '?playerId=' + encodeURIComponent(playerId); }));
-    socket.on('kickedFromRoom', () => { location.href = '/rooms'; });
+    socket.on('kickedFromRoom', data => {
+      if (navigating || tools.isLeaving()) return;
+      navigating = true;
+      document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()); // กล่องของเกมอยู่บนสุดเสมอ จะบังเหตุผล
+      global.Swal.fire({ icon: 'error', title: 'ถูกเตะออกจากห้อง', text: data?.message || '', background: '#1d2433', color: '#fff' })
+        .then(() => { location.href = '/rooms'; });
+    });
     function layoutHand() {
       const count = state.self?.hand?.length || 0;
       if (!count || $('slHand').hidden) return;

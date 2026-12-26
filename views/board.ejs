@@ -4624,6 +4624,7 @@ $(function() {
     });
 
     // Click send
+    var chatSent = window.watchChatRefusal(socket);
     $('#sendChat').on('click', function() {
         var msg = $('#chatInput').val().trim();
         if (msg) {
@@ -4653,6 +4654,7 @@ $(function() {
                 $('#replyPreview .reply-message-content').empty();
             }
             socket.emit('sendMessage', messageData);
+            chatSent($('#chatInput')[0], msg);
             $('#chatInput').val('');
             $('#chatInput').focus();
             $('#chatUnreadDot').hide();

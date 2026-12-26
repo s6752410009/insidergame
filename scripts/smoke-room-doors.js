@@ -42,6 +42,10 @@ async function says(socket, listener, text) {
         await delay(120);
         same(heard(secondTab, 'คุยกันในห้อง'), false, 'และไม่ได้ยินห้องแล้ว');
 
+        host.emit('sendMessage', { message: 'ย'.repeat(501) });
+        await until(() => host.got('chatError').length, 'ข้อความยาวเกินต้องมีคำตอบ');
+        ok(host.got('chatError')[0].message.includes('500'), 'บอกว่ายาวได้เท่าไร');
+
         // ---------- เตะ ----------
         const back = await secondTab.ask('joinRoom', { roomId, playerId: guest.id });
         same(back.success, true, 'ออกเอง กลับเข้าเองได้');
@@ -104,6 +108,12 @@ async function says(socket, listener, text) {
         await other.request('/room/' + fresh.roomId);
         await delay(60);
         ok(!seats(host).includes(other.id), 'รออนุมัติอยู่ เปิดลิงก์ห้องก็ยังไม่ได้นั่ง');
+        const newcomer = await site.device().open(), waiting = await newcomer.request('/room/' + fresh.roomId);
+        await delay(60);
+        same([waiting.status, seats(host).includes(newcomer.id)], [403, false], 'คนที่เพิ่งเปิดเว็บครั้งแรกจากลิงก์ห้องก็ต้องรอเหมือนกัน');
+        ok(waiting.text.includes('name="viewport"'), 'หน้ารออนุมัติพอดีจอมือถือ');
+        same((await adminAgain.ask('admin_setPlayerApproval', { playerId: newcomer.id, approved: true })).success, true, 'แอดมินมีชื่อให้กดอนุมัติ');
+        same((await newcomer.request('/room/' + fresh.roomId)).status, 200, 'อนุมัติแล้วเข้าห้องได้');
         await adminAgain.ask('admin_saveSettings', { security: { requireNewPlayerApproval: false } });
 
         // ---------- รหัสห้อง ----------
@@ -112,9 +122,19 @@ async function says(socket, listener, text) {
         const paused = await guest.joinRoom(locked.roomId, PASSWORD);
         ok(!paused.success && paused.error.includes('รอ'), 'ใส่รหัสผิด 5 ครั้งต้องพัก');
         same((await other.joinRoom(locked.roomId, PASSWORD)).success, true, 'คนอื่นที่รู้รหัสเข้าได้ตามปกติ');
-        const strangers = [];
-        for (let turn = 0; turn < 7; turn++) strangers.push(await (await site.person('คนแปลก' + turn)).joinRoom(locked.roomId, '1111'));
-        ok(strangers.at(-1).error.includes('รอ') && !strangers[0].error.includes('รอ'), 'เปลี่ยนบัญชีไปเรื่อยๆ จากที่เดิมก็ต้องพัก');
+        const friends = [];
+        for (let turn = 0; turn < 10; turn++) friends.push(await site.person('เพื่อน' + turn));
+        for (const friend of friends) {
+            await friend.joinRoom(locked.roomId);
+            await friend.joinRoom(locked.roomId, '7319');
+        }
+        same((await friends[0].joinRoom(locked.roomId, PASSWORD)).success, true, 'เพื่อนทั้งวงบน Wi-Fi เดียวกันจำรหัสผิดคนละครั้ง แล้วยังเข้าได้');
+        for (let turn = 0; turn < 4; turn++) for (const friend of friends.slice(1)) await friend.joinRoom(locked.roomId, '1111');
+        const late = await site.person('คนมาทีหลัง');
+        ok((await late.joinRoom(locked.roomId, PASSWORD)).error.includes('รอ'), 'เปลี่ยนบัญชีไปเรื่อยๆ จากที่เดิมก็ต้องพัก');
+        ok((await host.ask('updateRoom', { roomId: locked.roomId, locked: true, password: 'รหัสใหม่ของเรา' })).success, 'หัวห้องเปลี่ยนรหัส');
+        same((await late.joinRoom(locked.roomId, 'รหัสใหม่ของเรา')).success, true, 'รหัสใหม่ เริ่มนับใหม่');
+        ok((await host.ask('updateRoom', { roomId: locked.roomId, locked: true, password: PASSWORD })).success, 'หัวห้องเปลี่ยนรหัสกลับ');
 
         // ---------- รหัสและคำของห้องเป็นของหัวห้อง ----------
         same(await other.ask('getRoomSecrets', {}), { success: false }, 'คนในห้องขอดูรหัสไม่ได้');
@@ -133,6 +153,13 @@ async function says(socket, listener, text) {
                 same([lastUpdate(other).settings.drawguessCustomCount, (await host.ask('getRoomSecrets', {})).drawguessCustomWords], [12, words], 'คนในห้องเห็นแค่จำนวน หัวห้องแก้คำได้');
             }
         }
+
+        // ---------- บอทเป็นหัวห้องไม่ได้ ----------
+        const { roomId: party } = await host.createRoom({ gameMode: 'undercover' });
+        ok((await host.ask('undercover_addBots', { roomId: party, count: 1 })).success, 'เพิ่มบอทได้');
+        const bot = (await until(() => seats(host).find(id => id.startsWith('bot_')), 'บอทเข้าห้อง'));
+        same((await host.ask('transferAdmin', { newAdminPlayerId: bot })).success, false, 'ยกห้องให้บอทไม่ได้ ไม่งั้นไม่มีใครเริ่มเกมได้');
+        same((await host.ask('undercover_addBots', { roomId: party, count: 1 })).success, true, 'หัวห้องยังเป็นคนเดิม');
     } finally {
         await site.stop();
     }

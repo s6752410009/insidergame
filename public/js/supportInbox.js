@@ -112,6 +112,7 @@
             const data = await response.json();
             if (!response.ok || !data.success) throw new Error(data.error || 'ส่งข้อความไม่สำเร็จ');
             input.value = '';
+            keepDraft('');
             renderThread(data.thread);
             feedback.textContent = 'ส่งถึงกล่องข้อความของแอดมินแล้ว';
         } catch (error) {
@@ -123,16 +124,20 @@
         }
     });
 
-    // มาจากปุ่ม "ให้แอดมินช่วย" ของหน้ากู้บัญชี: มีข้อความร่างไว้ให้ กดส่งได้เลย
-    try {
-        const draft = sessionStorage.getItem('supportDraft');
-        if (draft) {
-            sessionStorage.removeItem('supportDraft');
-            input.value = draft;
-            input.rows = 6;
-            input.focus();
-        }
-    } catch (error) { /* โหมดส่วนตัวบางเบราว์เซอร์ */ }
+    // ข้อความที่ยังไม่ได้ส่งอยู่ต่อแม้โหลดหน้าใหม่ · ปุ่ม "ให้แอดมินช่วย" ของหน้ากู้บัญชีเตรียมข้อความไว้ให้ทางเดียวกัน
+    function keepDraft(text) {
+        try { text ? localStorage.setItem('supportDraft', text) : localStorage.removeItem('supportDraft'); } catch (error) { /* โหมดส่วนตัวบางเบราว์เซอร์ */ }
+    }
+    let draft = '';
+    try { draft = localStorage.getItem('supportDraft') || ''; } catch (error) { /* โหมดส่วนตัวบางเบราว์เซอร์ */ }
+    input.addEventListener('input', () => keepDraft(input.value));
+    if (draft) {
+        input.value = draft;
+        input.style.height = Math.min(input.scrollHeight + 2, 300) + 'px';
+        input.focus({ preventScroll: true });
+        input.setSelectionRange(draft.length, draft.length);
+        submitButton.scrollIntoView({ block: 'end' });
+    }
 
     loadThread();
     window.setInterval(() => loadThread({ silent: true }), 15000);

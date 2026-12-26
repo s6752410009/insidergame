@@ -3715,12 +3715,12 @@ $(function() {
         });
         if (!sure.isConfirmed) return;
         const res = await new Promise(resolve => socket.emit('admin_newRecoveryCode', { playerId }, resolve));
-        if (res && res.success) return copySiteAdminLink(playerId);
+        if (res && res.success) return copySiteAdminLink(playerId, true);
         await Swal.fire({ icon: 'error', title: 'ออกรหัสใหม่ไม่สำเร็จ', text: (res && res.error) || '', background: '#1e1e1e', color: '#fff' });
     }
 
-    window.copySiteAdminLink = async function(playerId) {
-        let joinUrl = '', copied = true;
+    window.copySiteAdminLink = async function(playerId, renewed) {
+        let joinUrl = '', problem = '';
         try {
             joinUrl = await fetchRecoveryLink(playerId);
             if (navigator.clipboard?.writeText) {
@@ -3734,12 +3734,13 @@ $(function() {
                 document.body.removeChild(temp);
             }
         } catch (error) {
-            copied = false;
+            problem = joinUrl ? 'คัดลอกเองจากตรงนี้' : error.message; // มีลิงก์แล้ว = เบราว์เซอร์ไม่ให้คัดลอก
         }
+        const title = problem ? (joinUrl ? 'คัดลอกให้ไม่ได้' : 'ไม่ได้ลิงก์') : 'คัดลอกลิงก์แล้ว';
         const choice = await Swal.fire({
-            icon: copied ? 'success' : 'error',
-            title: copied ? 'คัดลอกลิงก์แล้ว' : 'คัดลอกไม่สำเร็จ',
-            text: joinUrl,
+            icon: problem ? 'warning' : 'success',
+            titleText: renewed ? 'ออกรหัสใหม่แล้ว · ' + title : title,
+            text: [problem, joinUrl].filter(Boolean).join('\n'),
             confirmButtonText: 'ปิด',
             showDenyButton: Boolean(joinUrl),
             denyButtonText: 'ลิงก์หลุด ออกรหัสใหม่',

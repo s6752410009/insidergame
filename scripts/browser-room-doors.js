@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ห้องรอบนมือถือกับคอม: เตะ / ให้กลับ / แบน / ออกจากอีกแท็บ / รหัสห้อง ด้วยเบราว์เซอร์จริง
+ * ห้องรอบนมือถือกับคอม: หัวห้องคนใหม่ / เตะ / ให้กลับ / แบน / ออกจากอีกแท็บ / รหัสห้อง / แชท ด้วยเบราว์เซอร์จริง
  *   node scripts/browser-room-doors.js        (ภาพหน้าจอ: ดูบรรทัด artifacts)
  */
 const assert = require('node:assert/strict');
@@ -95,7 +95,7 @@ const same = (actual, expected, label) => { assert.deepEqual(actual, expected, l
             ok((await lobby.popup(guest.name)).includes('ให้กลับ'), 'ก่อนเตะบอกว่ากลับเข้าเองไม่ได้');
             await lobby.shot('kick');
             await lobby.click('.swal2-confirm');
-            for (const page of [list, second]) ok((await page.popup('หัวห้องเตะคุณ')).includes('กดให้กลับ'), 'ทุกแท็บบอกเหตุผล');
+            for (const page of [list, second]) ok((await page.popup('หัวห้องเตะคุณ')).includes('กด "ให้กลับ"'), 'ทุกแท็บบอกเหตุผล');
             await list.shot('kicked');
             await list.click('.swal2-confirm');
             await list.waitForURL(url => url.pathname === '/rooms');
@@ -107,7 +107,10 @@ const same = (actual, expected, label) => { assert.deepEqual(actual, expected, l
             await lobby.shot('kicked-row');
             await second.goto(site.base + room);
             ok((await second.popup('กลับเข้าห้องนี้ไม่ได้')).includes('หัวห้อง'), 'เปิดลิงก์ห้องก็บอกว่าต้องให้หัวห้องกดให้กลับ');
+            same(await second.textContent('.swal2-confirm'), 'ตกลง', 'ปุ่มเป็นภาษาไทย');
             await second.shot('refused');
+            await second.waitForTimeout(4500);
+            ok(await second.isVisible('.swal2-popup'), 'เหตุผลที่เข้าไม่ได้ไม่หายไปเองก่อนอ่านจบ');
             const box = await row.locator('button').boundingBox();
             ok(box.height >= 32 && box.width >= 44, 'ปุ่มให้กลับกดง่าย');
             await row.locator('button').click();
@@ -126,10 +129,26 @@ const same = (actual, expected, label) => { assert.deepEqual(actual, expected, l
             await second.waitForURL(url => url.pathname === '/rooms');
             ok((await second.popup('ออกจากห้องแล้ว')).length, 'อีกแท็บกลับหน้ารวมห้องเอง');
 
+            // ---------- รับคำชวนไปห้องใหม่ ทั้งที่หน้าห้องเก่ายังเปิดค้างอีกแท็บ ----------
+            const inviter = await site.person('คนชวน' + size.width), invited = '/room/' + (await inviter.createRoom({ name: 'ห้องที่ชวนไป' })).roomId;
+            const sit = page => page.evaluate(([roomId, password]) => new Promise(done => window.appSocket.emit('joinRoom', { roomId, password }, done)), [roomId, '7391']);
+            await sit(second);
+            await second.goto(site.base + room);
+            await second.waitForSelector('.lobby-player-item');
+            await second.mouse.click(5, 5);
+            const card = await guest.tab(`/rooms?join=${invited.split('/').pop()}`);
+            await card.waitForURL(url => url.pathname === invited);
+            await second.waitForURL(url => url.pathname === '/rooms');
+            await second.popup('ออกจากห้องแล้ว');
+            await card.waitForTimeout(1200);
+            same(new URL(card.url()).pathname, invited, 'แท็บเก่าพากันหลุดจากห้องใหม่ไม่ได้');
+            ok(inviter.got('roomUpdate').at(-1).players.some(player => player.playerId === guest.playerId), 'ยังนั่งอยู่ในห้องที่ชวนไป');
+            await card.close();
+
             // ---------- แบน: ทุกหน้าไปหน้าแจ้งการแบน ไม่ถามซ้ำ ----------
             await second.goto(site.base + '/rooms');
             await second.waitForFunction(() => window.appSocket?.connected);
-            await second.evaluate(([roomId, password]) => new Promise(done => window.appSocket.emit('joinRoom', { roomId, password }, done)), [roomId, '7391']);
+            await sit(second);
             await second.goto(site.base + room);
             await second.waitForSelector('.lobby-player-item');
             await second.mouse.click(5, 5);
@@ -142,6 +161,78 @@ const same = (actual, expected, label) => { assert.deepEqual(actual, expected, l
             ok(await home.evaluate(() => window.sameLoad && location.pathname === '/banned'), 'หน้าแจ้งการแบนไม่โหลดวน');
             await lobby.waitForFunction(id => !document.querySelector(`[data-player-id="${id}"]`), guest.playerId);
             checks++;
+
+            // ---------- หัวห้องคนใหม่: ปุ่มของหัวห้องกดได้ทันที ไม่ต้องโหลดหน้าใหม่ ----------
+            const wide = await person(size, 'W'.repeat(18) + String(size.width).slice(0, 2)), friend = await person(size, 'เพื่อนใหม่' + size.width);
+            const party = (await (await wide.context.request.post(site.base + '/api/rooms', { data: { gameMode: 'undercover', name: 'ห้องสอง' } })).json()).roomId;
+            const first = await wide.tab('/room/' + party), next = await friend.tab('/room/' + party);
+            const button = (page, kind, id) => page.locator(`.${kind}-btn[data-player-id${id === 'bot_' ? '^' : ''}="${id}"]`).first();
+            const closed = page => page.waitForSelector('.swal2-container', { state: 'detached' });
+            await button(first, 'crown', friend.playerId).click();
+            await first.popup(friend.name);
+            await first.click('.swal2-confirm');
+            await next.popup('ได้รับสิทธิ์');
+            await closed(next);
+            for (const kind of ['crown', 'kick']) {
+                const place = await button(next, kind, wide.playerId).boundingBox();
+                ok(place.x >= 0 && place.x + place.width <= size.width, `ชื่อกว้างแค่ไหนก็ยังเห็นปุ่ม ${kind}: ${JSON.stringify(place)}`);
+            }
+            await next.evaluate(() => {
+                const { emit } = window.appSocket;
+                window.appSocket.emit = function(event, data, answer) {
+                    if (event !== 'getRoomSecrets') return emit.apply(this, arguments);
+                    delete window.appSocket.emit; // ไม่ได้คำตอบครั้งเดียว ครั้งต่อไปใช้ได้
+                    answer({ success: false, error: 'เร็วเกินไป รอสักครู่แล้วลองใหม่' });
+                };
+            });
+            await next.click('#btnEditRoom');
+            await next.popup('เร็วเกินไป');
+            await closed(next);
+            await next.click('#btnEditRoom');
+            await next.waitForSelector('#editPassword', { state: 'attached' });
+            await next.click('.swal2-cancel');
+            await closed(next);
+            for (let bots = 1; bots <= 3; bots++) {
+                await next.click('#btnGroupAddBots');
+                await next.waitForFunction(count => document.querySelectorAll('.kick-btn[data-player-id^="bot_"]').length === count, bots);
+            }
+            same(await next.locator('.crown-btn[data-player-id^="bot_"]').count(), 0, 'ไม่มีปุ่มให้บอทเป็นหัวห้อง');
+            await button(next, 'kick', 'bot_').click();
+            const aboutBot = await next.popup('ออกจากห้องไหม');
+            ok(!aboutBot.includes('ให้กลับ') && !aboutBot.includes('เข้ามาใหม่'), 'เอาบอทออก ไม่พูดเรื่องกลับเข้าห้อง: ' + aboutBot);
+            await next.shot('kick-bot');
+            await next.click('.swal2-confirm');
+            await next.waitForFunction(() => document.querySelectorAll('.kick-btn[data-player-id^="bot_"]').length === 2);
+            same(await next.locator('.lobby-player-item.is-kicked').count(), 0, 'บอทไม่ไปอยู่ในรายชื่อคนที่เตะไว้');
+
+            // ---------- แชทถี่ไป: บอกเหตุผล และข้อความไม่หาย ----------
+            const lines = await next.evaluate(() => {
+                const input = document.getElementById('lobbyChatInput'), send = document.getElementById('btnSendLobbyChat');
+                for (let line = 1; line <= 21; line++) { input.value = 'ประโยคที่ ' + line; send.click(); }
+                return input.value;
+            });
+            same(lines, '', 'ส่งแล้วช่องว่าง');
+            await next.popup('เร็วเกินไป');
+            same(await next.inputValue('#lobbyChatInput'), 'ประโยคที่ 21', 'ข้อความที่ไม่ผ่านกลับมาอยู่ในช่อง');
+            await next.locator('#lobbyChatInput').scrollIntoViewIfNeeded();
+            await next.shot('chat-too-fast');
+            await closed(next);
+
+            // ---------- คนที่หลุดอยู่: เอาออกแล้วยังกลับเข้ามาเองได้ ----------
+            await first.close();
+            await next.waitForFunction(id => [...document.querySelectorAll('.lobby-player-item')].some(row => row.querySelector(`.kick-btn[data-player-id="${id}"]`) && row.textContent.includes('offline')), wide.playerId);
+            await button(next, 'kick', wide.playerId).click();
+            const aboutAway = await next.popup('ออกจากห้องไหม');
+            ok(aboutAway.includes(wide.name) && aboutAway.includes('กลับเข้ามาใหม่ได้'), 'คนที่หลุดอยู่กลับเข้ามาเองได้: ' + aboutAway);
+            same(await next.textContent('.swal2-confirm'), 'เอาออก', 'ปุ่มพูดตรงกับคำถาม');
+            await next.shot('kick-away');
+            await next.click('.swal2-cancel');
+            await closed(next);
+
+            await next.click('#btnStartGameLobby');
+            await next.waitForFunction(() => !document.getElementById('btnStartGameLobby') && document.getElementById('toggleChat'));
+            ok(true, 'หัวห้องคนใหม่เริ่มเกมได้');
+            await Promise.all([wide, friend].map(someone => someone.context.close()));
             await Promise.all([host, guest].map(someone => someone.context.close()));
         }));
     } finally {

@@ -97,7 +97,7 @@
         <link rel="stylesheet" href="/static/css/game-icons.css">
         <link rel="stylesheet" href="/static/css/playerAvatar.css?v=2">
         <link rel="stylesheet" href="/static/css/uiFeedback.css">
-        <link rel="stylesheet" href="/static/css/support.css">
+        <link rel="stylesheet" href="/static/css/support.css?v=2">
         <!-- ต้องอยู่ท้ายสุด: ปุ่ม/footer มาตรฐานของทั้งเว็บ -->
         <link rel="stylesheet" href="/static/css/ui-kit.css?v=<%= typeof buildId !== 'undefined' ? buildId : 'release-20261106' %>">
         <link rel="stylesheet" href=
@@ -152,10 +152,10 @@
         <script src="/static/js/haptics.js"></script>
         <script src="/static/js/gameCues.js?v=2"></script>
         <script src="/static/js/partyPlay.js?v=<%= typeof buildId !== 'undefined' ? buildId : 'release-20261106' %>"></script>
-        <script src="/static/js/googleSignIn.js?v=2"></script>
+        <script src="/static/js/googleSignIn.js?v=3"></script>
         <!-- กล่องข้อความ (SweetAlert2) ล็อกเวอร์ชันไว้: เปลี่ยนเวอร์ชันต้องเปลี่ยนค่าตรวจไฟล์ และ CONTENT_POLICY ใน app.js -->
         <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.33/dist/sweetalert2.all.min.js" integrity="sha256-yFxrl7kOmUn7byTodgsfJV6+jfGIYDB1pN2ayDRgElU=" crossorigin="anonymous"></script>
-        <script src="/js/pageText.js?v=1"></script>
+        <script src="/js/pageText.js?v=2"></script>
 
         <!-- จัดการปัญหา Back/Forward Cache: ถ้ากลับมาหน้าจากปุ่มย้อนกลับ ให้ reload ใหม่เพื่อ sync กับ server -->
         <script>
@@ -185,6 +185,11 @@
                 // Global socket listener สำหรับ playerDeleted event
                 // จะทำงานเมื่อ socket เชื่อมต่อแล้ว
                 if (typeof io !== 'undefined') {
+                    // หลายเกมต่อ socket ของตัวเองเพิ่มอีกเส้น → ทุกเส้นของหน้านี้ต้องรู้เมื่อเจ้าตัวออกจากห้องนี้ไปแล้วจากแท็บอื่น
+                    var connect = window.io;
+                    window.io = function(options) {
+                        return connect(options).on('leftRoom', function() { leaveNow('/rooms?msg=left_room'); });
+                    };
                     // เกมเดี่ยวไม่มีห้อง: บอกเซิร์ฟเวอร์ว่าเปิดเกมไหนอยู่ หน้าแอดมินจะได้เห็นว่า "ตอนนี้" ใครเล่นอะไร
                     var soloPage = /^\/solo\/([\w-]+)/.exec(location.pathname);
                     window.appSocket = window.appSocket || io({
@@ -231,8 +236,6 @@
                     window.appSocket.on('banned', function() {
                         if (window.location.pathname !== '/banned') leaveNow('/banned');
                     });
-                    // ออกจากห้องนี้ไปแล้วจากแท็บอื่น
-                    window.appSocket.on('leftRoom', function() { leaveNow('/rooms?msg=left_room'); });
                     // บัญชีนี้ขอรหัสใหม่จากเครื่องอื่น (หรือแอดมินออกให้) → เครื่องนี้ต้องยืนยันตัวใหม่
                     // แท็บที่กดปุ่มเองโหลดหน้าใหม่เอง · แท็บอื่นบนเครื่องเดียวกันรอคุกกี้ใบใหม่มาถึงก่อน จะได้ไม่ต้องยืนยันซ้ำ
                     window.appSocket.on('signedOut', function() {

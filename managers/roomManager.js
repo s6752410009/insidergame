@@ -1276,6 +1276,9 @@ function transferAdmin(roomId, currentAdminId, newAdminPlayerId) {
     if (!newAdminPlayer) {
         throw new Error('New admin not in room');
     }
+    if (isBotPlayerId(newAdminPlayerId)) {
+        throw new Error('บอทเป็นหัวห้องไม่ได้');
+    }
 
     // อัปเดต admin
     const oldAdminPlayer = room.players.find(p => p.playerId === currentAdminId);

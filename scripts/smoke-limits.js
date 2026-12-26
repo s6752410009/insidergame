@@ -31,8 +31,8 @@ function countsPerWindow() {
         // ---------- บัญชีใหม่จากที่เดียวกัน ----------
         const start = address => site.device().request('/api/identity/start', { method: 'POST', body: {}, headers: from(address) });
         const crowd = [];
-        for (const batch of times(5)) crowd.push(...await Promise.all(times(20).map(() => start('10.0.9.1')))); // ทั้งโรงเรียนเข้าพร้อมกัน
-        same(crowd.filter(answer => answer.json.success).length, 100, 'เข้าใหม่ 100 คนใน 1 ชั่วโมงจากเน็ตเส้นเดียวได้');
+        for (const batch of times(25)) crowd.push(...await Promise.all(times(20).map(() => start('10.0.9.1')))); // ทั้งโรงเรียนเข้าพร้อมกัน
+        same(crowd.filter(answer => answer.json.success).length, 500, 'เข้าใหม่ 500 คนใน 1 ชั่วโมงจากเน็ตเส้นเดียวได้');
         const extra = await start('10.0.9.1');
         same([extra.status, extra.json.success], [429, false], 'มากกว่านั้นต้องรอ');
         ok(extra.json.error.includes('รอ'), 'บอกว่าต้องทำอะไร');
@@ -68,9 +68,16 @@ function countsPerWindow() {
         same([made.filter(answer => answer.success).length, made.at(-1).success], [30, false], 'คนหนึ่งสร้างได้ 30 ห้องต่อนาที นับรวมทุกทาง');
         ok(made.at(-1).error.includes('รอ'), 'บอกว่าต้องรอ');
         const place = from('10.0.9.3'), doors = [];
-        const builders = await Promise.all(times(7).map(() => site.device().open()));
-        for (const batch of times(9)) doors.push(...await Promise.all(builders.map(builder => builder.request('/api/rooms', { method: 'POST', body: { gameMode: 'insider', maxPlayers: 8 }, headers: place }))));
-        same(doors.filter(answer => answer.json.success).length, 60, 'เปลี่ยนบัญชีไปเรื่อยๆ จากเน็ตเส้นเดียวก็ได้ 60 ห้องต่อ 10 นาที');
+        const builders = await Promise.all(times(11).map(() => site.device().open()));
+        for (const batch of times(28)) doors.push(...await Promise.all(builders.map(builder => builder.request('/api/rooms', { method: 'POST', body: { gameMode: 'insider', maxPlayers: 8 }, headers: place }))));
+        same(doors.filter(answer => answer.json.success).length, 300, 'เปลี่ยนบัญชีไปเรื่อยๆ จากเน็ตเส้นเดียวก็ได้ 300 ห้องต่อ 10 นาที');
+
+        // ---------- เน็ตค้างตอนวาดรูป: เส้นที่ค้างอยู่มาถึงพร้อมกันหมด ----------
+        const fast = answers => answers.filter(answer => /เร็วเกินไป/.test(answer.error)).length;
+        const strokes = count => Promise.all(times(count).map(() => guest.ask('drawguess_stroke', {})));
+        same(fast(await strokes(1500)), 0, 'วาดค้างไว้หนึ่งนาที ส่งถึงครบ');
+        same((await guest.socket.timeout(8000).emitWithAck('getRoomList')).success, true, 'และแท็บนั้นยังกลับเข้าห้องหรือกดอย่างอื่นได้');
+        ok(fast(await strokes(1600)) > 0, 'แต่ก็มีเพดาน');
 
         // ---------- แท็บเดียวยิงทุกอย่างรัวๆ ----------
         const flood = await Promise.all(times(500).map(() => new Promise(done => visitor.socket.emit('getRoomList', done))));

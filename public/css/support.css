@@ -187,7 +187,7 @@ body:has(.support-fab:not([hidden])) .floating-donate-btn {
 .support-compose textarea {
     width: 100%;
     min-height: 48px;
-    max-height: 150px;
+    max-height: 300px;
     resize: vertical;
     padding: 11px 12px;
     border: 1px solid rgba(255, 255, 255, 0.18);
@@ -203,8 +203,11 @@ body:has(.support-fab:not([hidden])) .floating-donate-btn {
 }
 
 .support-send {
-    align-self: stretch;
+    align-self: end;
     min-width: 112px;
+    min-height: 48px;
+    /* แถบปุ่มกลับตรึงอยู่ล่างจอ: เลื่อนมาที่ปุ่มนี้แล้วต้องไม่โดนบัง */
+    scroll-margin-bottom: 110px;
     border: 0;
     border-radius: 10px;
     background: #f3c969;

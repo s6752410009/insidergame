@@ -190,6 +190,7 @@
             }
         }
 
+        const chatSent = global.watchChatRefusal(socket);
         function sendMessage() {
             const text = $('#chatInput').val().trim();
             if (!text) return;
@@ -206,6 +207,7 @@
                 clearReply();
             }
             socket.emit('sendMessage', payload);
+            chatSent($('#chatInput')[0], text);
             $('#chatInput').val('').focus();
             $('#chatUnreadDot').hide();
         }

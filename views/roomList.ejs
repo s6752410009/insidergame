@@ -1123,7 +1123,7 @@ $(function() {
 
     // Init player เพื่อให้ socket รับ events ได้
     socket.emit('initPlayer', playerId);
-    socket.emit('leaveRoom', { playerId: playerId }, function() {
+    function loadRooms() {
         socket.emit('getRoomList', function(response) {
             if (response && response.success) {
                 rooms = response.rooms;
@@ -1135,7 +1135,10 @@ $(function() {
                 joinRoomFromInvite(inviteRoomId);
             }
         });
-    });
+    }
+    // ถูกพามาเพราะย้ายห้องจากอีกแท็บ = ออกจากห้องเก่าไปแล้ว ห้ามออกซ้ำ ไม่งั้นหลุดจากห้องใหม่ที่เพิ่งเข้าด้วย
+    if (new URLSearchParams(window.location.search).get('msg') === 'left_room') loadRooms();
+    else socket.emit('leaveRoom', { playerId: playerId }, loadRooms);
 
     // การ์ด "เชิญมาเล่น" ในแชทโลก → ใช้ทางเดียวกับแตะการ์ดห้อง (ถามรหัสถ้าห้องล็อก, ห้องเต็ม/กำลังเล่นแจ้งเหมือนเดิม)
     function joinRoomFromInvite(roomId) {
@@ -1209,8 +1212,10 @@ $(function() {
             text: msgConfig.text,
             background: '#1e1e1e',
             color: '#fff',
+            confirmButtonText: 'ตกลง',
             confirmButtonColor: '#e74c3c',
-            timer: 4000,
+            // บอกว่าเข้าไม่ได้เพราะอะไร: ต้องอ่านทัน จึงไม่ปิดเอง
+            timer: msgConfig.icon === 'info' ? 4000 : undefined,
             timerProgressBar: true
         });
         

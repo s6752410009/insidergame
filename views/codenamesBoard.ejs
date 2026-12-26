@@ -556,7 +556,7 @@
 </button>
 
 <%- contentFor('script') %>
-<script src="/js/chatPanel.js?v=2"></script>
+<script src="/js/chatPanel.js?v=3"></script>
 <script src="/js/roomExit.js"></script>
 <script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
@@ -1323,8 +1323,6 @@ $(function() {
     Swal.fire({ icon: 'warning', title: 'ทักคำใบ้ "' + (c.word || '') + '"?', html: 'ผิดกติกา เช่น ใช้คำบนกระดาน ใบ้ตัวสะกด/ตำแหน่ง/เสียงพ้อง<br>→ จบเทิร์น' + esc(TEAM[c.team] || '') + 'ทันที + คุณปิดคำทีมตัวเองได้ 1 ใบ<br><b>ทีมละ 1 ครั้งต่อเกม</b>', showCancelButton: true, confirmButtonText: '🚩 ทักเลย', cancelButtonText: 'ไม่ทัก', background: '#1a2332', color: '#fff', confirmButtonColor: '#d9443c' })
       .then(r => { if (r.isConfirmed) send('codenames_flag'); });
   });
-  // หัวหน้าพิมพ์แชทระหว่างเกม → เซิร์ฟเวอร์ปฏิเสธ (กันใบ้นอกช่องคำใบ้)
-  socket.on('chatError', function(data) { toast((data && data.message) || 'ส่งข้อความไม่ได้', 'warning'); });
   $(document).on('input', '#cnClueWord', validateClueInput);
   $(document).on('click', '.cn-stepper .cn-num', function() {
     const step = this.dataset.step;

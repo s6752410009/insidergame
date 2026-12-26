@@ -16,11 +16,13 @@
     body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;
          background:linear-gradient(160deg,#1a1a2e,#16213e);color:#e2e8f0;font-family:system-ui,sans-serif;font-size:15px}
     .wait{color:#cbd5e1}
+    .pic{font-size:52px;line-height:1.1;margin:0 0 10px}
     .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#8e7cff;margin-left:8px;animation:b 1s infinite alternate}
     @keyframes b{to{opacity:.25;transform:translateY(-3px)}}
     .box{max-width:360px;width:100%;box-sizing:border-box;background:#24243e;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:24px;text-align:center}
     h1{font-size:20px;margin:0 0 8px;color:#ffc107} p{margin:0 0 16px;line-height:1.55;color:#cbd5e1} b{color:#fff;overflow-wrap:anywhere}
-    .or{margin:0 0 10px;font-size:13px;color:#a3b1c6}
+    .google{display:flex;justify-content:center;margin:0 0 14px} .google:empty{margin:0}
+    label{display:block;margin:0 0 8px;font-size:14px;color:#cbd5e1}
     input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #64748b;background:#111;color:#fff;
           font-size:18px;text-align:center;letter-spacing:2px;text-transform:uppercase;margin-bottom:10px}
     button{width:100%;min-height:46px;border:0;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;margin-top:8px}
@@ -37,32 +39,43 @@
 <p class="wait" id="wait">กำลังเข้าเกม<span class="dot"></span></p>
 
 <main class="box" id="problem" hidden>
+    <div class="pic" id="problemPic" aria-hidden="true"></div>
     <h1 id="problemTitle"></h1>
     <p id="problemText"></p>
+    <button class="main" id="copyLink" hidden>คัดลอกลิงก์</button>
     <button class="main" id="retry">ลองใหม่</button>
 </main>
 
 <main class="box" id="check" hidden>
-    <h1>🔑 กลับเข้าบัญชีเดิม</h1>
-    <p>เครื่องนี้เคยใช้บัญชี <b id="checkName"></b><br>ยืนยันว่าเป็นคุณ แล้วเล่นต่อพร้อมถ้วยและสถิติเดิม</p>
-    <% if (googleClientId) { %>
-    <div data-google-signin style="display:flex;justify-content:center;margin-bottom:12px"></div>
-    <p class="or">หรือใส่รหัสกู้บัญชี</p>
-    <% } %>
-    <input id="code" placeholder="XXXX-XXXX-XXXX" autocomplete="off" maxlength="14" aria-label="รหัสกู้บัญชี">
-    <p class="err" id="err" role="alert"></p>
+    <div class="pic" aria-hidden="true">🔑</div>
+    <h1>กลับเข้าบัญชีเดิม</h1>
+    <p>เครื่องนี้เคยใช้บัญชี <b id="checkName"></b><br><span id="checkWhy">ยืนยันว่าเป็นคุณ แล้วเล่นต่อพร้อมถ้วยและสถิติเดิม</span></p>
+    <% if (googleClientId) { %><div class="google" data-google-signin data-existing-only></div><% } %>
+    <label for="code">ใส่รหัสกู้บัญชี</label>
+    <input id="code" placeholder="XXXX-XXXX-XXXX" autocomplete="off" maxlength="14">
+    <p class="err" id="err" role="alert" data-google-error></p>
     <button class="main" id="restore">กู้บัญชี</button>
     <button class="second" id="help">ไม่มีรหัส ให้แอดมินช่วย</button>
     <button class="ghost" id="fresh">เริ่มบัญชีใหม่</button>
 </main>
 
+<main class="box" id="freshAsk" hidden>
+    <div class="pic" aria-hidden="true">👋</div>
+    <h1>เริ่มบัญชีใหม่?</h1>
+    <p>เครื่องนี้จะลืมบัญชี <b id="freshName"></b><br>ถ้วยและสถิติเดิมไม่ตามมาด้วย</p>
+    <button class="main" id="freshBack">กลับไปบัญชีเดิม</button>
+    <button class="second" id="freshGo">เริ่มบัญชีใหม่</button>
+</main>
+
 <% if (state.mode === 'switch') { %>
+<%# กล่องนี้มีฝาแฝดใน public/js/googleSignIn.js (askSwitchAccount) แก้แล้วแก้ให้เหมือนกัน %>
 <main class="box" id="switch" hidden>
+    <div class="pic" aria-hidden="true">🔄</div>
     <h1>เปลี่ยนบัญชีบนเครื่องนี้?</h1>
     <div class="swap">
-        <div><b><%= state.current.playerName %></b><small>ใช้อยู่ · <%= state.current.games %> เกม</small></div>
-        <span aria-label="เปลี่ยนเป็น">➜</span>
-        <div><b><%= state.next.playerName %></b><small>จากลิงก์ · <%= state.next.games %> เกม</small></div>
+        <div><b><%= state.current.playerName %></b><small>ใช้อยู่ · <%= state.current.games.toLocaleString('en-US') %> เกม</small></div>
+        <span aria-hidden="true">➜</span>
+        <div><b><%= state.next.playerName %></b><small>จะเปลี่ยนเป็น · <%= state.next.games.toLocaleString('en-US') %> เกม</small></div>
     </div>
     <p>จดรหัสของ <b><%= state.current.playerName %></b> ไว้ก่อน ไม่งั้นกลับมาบัญชีนี้ไม่ได้</p>
     <code class="code"><%= state.current.recoveryCode %></code>
@@ -85,13 +98,23 @@
     }
     // หน้าเดิมที่คนตั้งใจเปิด (ลิงก์ห้องที่เพื่อนส่งมา ฯลฯ) ไม่มี playerId ติดไป
     function here(){ var u = new URL(location.href); u.searchParams.delete('playerId'); return u.pathname + u.search + u.hash; }
-    function show(id){ ['wait','problem','check','switch'].forEach(function(box){ if ($(box)) $(box).hidden = box !== id; }); }
-    function problem(title, text, retry){
-        $('problemTitle').textContent = title; $('problemText').textContent = text;
+    function show(id){ ['wait','problem','check','freshAsk','switch'].forEach(function(box){ if ($(box)) $(box).hidden = box !== id; }); }
+    function problem(pic, title, text, retry){
+        $('problemPic').textContent = pic; $('problemTitle').textContent = title; $('problemText').textContent = text;
         $('retry').onclick = retry || function(){ location.reload(); };
         show('problem');
     }
-    var offline = function(){ problem('เชื่อมต่อไม่ได้', 'เช็กอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง'); };
+    var offline = function(){ problem('📡', 'เชื่อมต่อไม่ได้', 'เช็กอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง'); };
+    // คุกกี้ปิดอยู่ (มักเป็นเบราว์เซอร์ในแอปแชท): ลองใหม่ที่เดิมก็ไม่ผ่าน ต้องพาไปเปิดที่อื่น
+    function cannotRemember(){
+        problem('🍪', 'เว็บจำบัญชีของคุณไม่ได้', 'แอปนี้ปิดคุกกี้ไว้ เปิดลิงก์นี้ใน Chrome หรือ Safari แทน');
+        $('copyLink').hidden = false; $('retry').className = 'second';
+        $('copyLink').onclick = function(){
+            var link = location.origin + here();
+            Promise.resolve().then(function(){ return navigator.clipboard.writeText(link); })
+                .then(function(){ $('copyLink').textContent = 'คัดลอกแล้ว ✓'; }, function(){ $('problemText').textContent = link; });
+        };
+    }
     // จำบัญชีไว้ในเครื่อง แล้วไปต่อ
     function enter(account, url){
         store(ID_KEY, account.playerId); store(CODE_KEY, account.recoveryCode);
@@ -103,28 +126,32 @@
     }
     function start(body, url){
         return post('/api/identity/start', body).then(function(r){
-            if (r.success && document.cookie.indexOf('insider_ok=1') < 0) {
-                return problem('เบราว์เซอร์นี้ปิดคุกกี้ไว้', 'เว็บเลยจำบัญชีของคุณไม่ได้ เปิดคุกกี้แล้วกดลองใหม่');
-            }
+            if (r.success && document.cookie.indexOf('insider_ok=1') < 0) return cannotRemember();
             if (r.success) return enter(r, url);
-            if (!r.needsCheck) return problem('เข้าเว็บไม่ได้', r.error || 'ลองใหม่อีกครั้ง');
-            $('checkName').textContent = r.account.playerName;
+            if (!r.needsCheck) return problem('⏳', 'เข้าเว็บไม่ได้', r.error || 'ลองใหม่อีกครั้ง');
+            former = r.account;
+            $('checkName').textContent = $('freshName').textContent = former.playerName;
+            if (r.signedOut) $('checkWhy').textContent = 'บัญชีนี้ออกรหัสใหม่แล้ว ยืนยันอีกครั้งเพื่อเล่นต่อ';
             if (document.querySelector('meta[name="google-client-id"]')) {
-                var s = document.createElement('script'); s.src = '/static/js/googleSignIn.js?v=2'; document.body.appendChild(s);
+                var s = document.createElement('script'); s.src = '/static/js/googleSignIn.js?v=3'; document.body.appendChild(s);
             }
             show('check');
         }).catch(offline);
     }
 
     var saved = { playerId: read(ID_KEY), code: read(CODE_KEY) };
+    var former = null; // บัญชีที่เครื่องนี้เคยใช้ และต้องยืนยันก่อนกลับเข้า
     if (state.mode === 'start') start(saved);
     if (state.mode === 'done') enter(state, '/rooms');
     if (state.mode === 'switch') show('switch');
-    if (state.mode === 'badlink') { problem('กู้บัญชีไม่ได้', state.error, function(){ location.replace('/'); }); $('retry').textContent = 'ไปหน้าแรก'; }
+    if (state.mode === 'badlink') { problem('🔗', 'กู้บัญชีไม่ได้', state.error, function(){ location.replace('/'); }); $('retry').textContent = 'ไปหน้าแรก'; }
     if (state.mode === 'mismatch') {
         var stay = function(){ enter({ playerId: state.playerId }); };
         (saved.code ? post('/api/identity/restore', { code: saved.code }) : Promise.resolve({}))
-            .then(function(r){ if (r.success) enter(r); else stay(); }).catch(stay);
+            .then(function(r){
+                if (r.needsConfirm) location.replace('/restore?code=' + encodeURIComponent(saved.code)); // บัญชีที่ใช้อยู่มีของ: ถามก่อน
+                else if (r.success) enter(r); else stay();
+            }).catch(stay);
     }
 
     $('restore').onclick = function(){
@@ -135,19 +162,21 @@
         }).catch(function(){ $('err').textContent = 'เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง'; });
     };
     $('code').onkeydown = function(e){ if (e.key === 'Enter') $('restore').click(); };
-    $('fresh').onclick = function(){ start({ fresh: true }); };
+    $('fresh').onclick = function(){ show('freshAsk'); };
+    $('freshBack').onclick = function(){ show('check'); };
+    $('freshGo').onclick = function(){ start({ fresh: true }); };
     // เล่นด้วยบัญชีใหม่ไปก่อน แล้วเขียนถึงแอดมินโดยมีข้อความเดิมกรอกไว้ให้
     $('help').onclick = function(){
         try {
-            sessionStorage.setItem('supportDraft', 'ขอกลับเข้าบัญชีเดิมชื่อ "' + $('checkName').textContent + '"\n'
-                + 'รหัสผู้เล่น: ' + saved.playerId + '\n\nเคยเล่นเกมอะไร กับใคร ช่วงไหน (ให้แอดมินรู้ว่าเป็นเจ้าของจริง): ');
+            localStorage.setItem('supportDraft', 'ขอกลับเข้าบัญชีเดิมชื่อ "' + former.playerName + '"\n'
+                + 'รหัสผู้เล่น: ' + former.playerId + '\n\nเคยเล่นเกมอะไร กับใคร ช่วงไหน (ให้แอดมินรู้ว่าเป็นเจ้าของจริง): ');
         } catch(e){}
         start({ fresh: true }, '/support');
     };
     if ($('switch')) {
         $('stay').onclick = function(){ location.replace('/'); };
         $('go').onclick = function(){
-            post('/api/identity/restore', { code: state.code }).then(function(r){
+            post('/api/identity/restore', { code: state.code, confirmSwitch: true }).then(function(r){
                 if (r.success) return enter(r, '/rooms');
                 $('switchErr').textContent = r.error || 'เปลี่ยนบัญชีไม่สำเร็จ';
             }).catch(function(){ $('switchErr').textContent = 'เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง'; });

@@ -780,7 +780,7 @@
 <%- contentFor('script') %>
 <script src="/js/gameIcon.js?v=2"></script>
 <script src="/js/spyfallQuestions.js"></script>
-<script src="/js/chatPanel.js?v=2"></script>
+<script src="/js/chatPanel.js?v=3"></script>
 <script src="/js/historySheet.js?v=<%= typeof buildId !== 'undefined' ? buildId : '1' %>"></script>
 <script>
 $(function() {
@@ -1483,6 +1483,13 @@ $(function() {
     if (leaving) return;
     allowNavigation = true;
     window.location.href = '/room/' + roomId + '?playerId=' + playerId;
+  });
+
+  socket.on('kickedFromRoom', function(data) {
+    if (leaving) return;
+    leaving = allowNavigation = true;
+    Swal.fire({ icon: 'error', title: 'ถูกเตะออกจากห้อง', text: (data && data.message) || '', background: '#1d2433', color: '#fff' })
+      .then(function() { window.location.href = '/rooms'; });
   });
 
   socket.on('roomUpdate', function(data) {

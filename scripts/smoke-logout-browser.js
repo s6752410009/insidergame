@@ -86,6 +86,8 @@ async function run() {
         assert(/^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(code || ''), 'มีรหัสกู้บัญชี: ' + code);
         assert(await page.isVisible('#pfLogout'), 'มีปุ่มออกจากระบบ');
 
+        await page.evaluate(() => localStorage.setItem('supportDraft', 'ข้อความถึงแอดมินที่ยังไม่ได้ส่ง'));
+
         // ยังไม่ผูก Google → ต้องติ๊กยืนยันก่อน และ popup โชว์รหัส
         await page.click('#pfLogout');
         await page.waitForSelector('.swal2-popup');
@@ -105,6 +107,7 @@ async function run() {
         const fresh = await page.evaluate(() => localStorage.getItem('insiderGamePlayerId'));
         assert(fresh && fresh !== original, 'ออกแล้วเป็นผู้เล่นใหม่');
         assert(await page.evaluate(() => localStorage.getItem('insiderGameRecoveryCode')) !== code, 'ล้างรหัสเก่าออกจากเครื่อง');
+        assert(await page.evaluate(() => localStorage.getItem('supportDraft')) === null, 'คนถัดไปบนเครื่องนี้ไม่เห็นข้อความที่ค้างไว้');
         const me = await (await page.request.get(`${base}/api/identity/me`)).json();
         assert(!me.success || me.playerId !== original, 'server ไม่มองว่าเป็นบัญชีเดิมแล้ว');
         const pidCookie = (await ctx.cookies()).find(c => c.name === 'insider_pid');

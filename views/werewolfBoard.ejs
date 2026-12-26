@@ -5781,15 +5781,7 @@
       scrollChatToBottom();
     });
 
-    socket.on('chatError', function(data) {
-      Swal.fire({
-        icon: 'warning',
-        title: 'ส่งข้อความไม่ได้',
-        text: data?.message || 'ข้อความนี้ส่งไม่ได้ในสถานะปัจจุบัน',
-        background: '#1e1e1e',
-        color: '#fff'
-      });
-    });
+    const chatSent = window.watchChatRefusal(socket);
 
     socket.on('werewolf_admin_roles', function(data) {
       showAdminReveal(data);
@@ -5890,6 +5882,7 @@
       }
 
       socket.emit('sendMessage', payload);
+      chatSent($input[0], message);
       setReplyPreview(null);
       $input.val('').focus();
     });
@@ -6120,6 +6113,7 @@
       var msg = $('#overlayChatInput').val().trim();
       if (!msg) return;
       socket.emit('sendMessage', { message: msg, playerName: myPlayerName, replyTo: replyingTo });
+      chatSent($('#overlayChatInput')[0], msg);
       $('#overlayChatInput').val('');
       replyingTo = null;
       $('#overlayReplyPreview').hide();
