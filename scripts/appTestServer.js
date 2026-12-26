@@ -52,7 +52,7 @@ module.exports = async function startApp(env = {}) {
         const get = route => fetch(base + route, { headers: { cookie } });
         const page = await (await get('/admin')).text();
         const socket = await connect();
-        const answer = await socket.ask('admin_authenticate', { token: /const adminToken = '([^']+)'/.exec(page)[1] });
+        const answer = await socket.ask('admin_authenticate', { token: /const adminToken = ["']([^"']+)["']/.exec(page)[1] });
         if (!answer.success) throw new Error('admin sign-in failed');
         return { cookie, get, page, socket, ask: socket.ask };
     }

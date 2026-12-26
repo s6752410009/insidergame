@@ -125,7 +125,7 @@ async function largeDataset() {
         const renderMs = Number(process.hrtime.bigint() - renderStart) / 1e6;
         assert(renderMs < 500, `GET /admin < 500ms (${renderMs.toFixed(1)}ms)`);
         assert(!/adminPassword|"password"/.test(page.body.replace(/name="password"/g, '')), 'หน้า /admin ไม่มีรหัสแอดมิน');
-        const token = /const adminToken = '([^']+)'/.exec(page.body)[1];
+        const token = /const adminToken = ["']([^"']+)["']/.exec(page.body)[1];
         const socket = io(base, { transports: ['websocket'], forceNew: true });
         await new Promise(resolve => socket.once('connect', resolve));
         const emit = (event, data) => new Promise((resolve, reject) => {

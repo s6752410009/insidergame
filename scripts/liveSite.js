@@ -66,10 +66,9 @@ class Device {
         return { status: response.status, location: response.headers.get('location'), headers: response.headers, text, json };
     }
 
-    /** เปิดเว็บครั้งแรก = ได้บัญชีใหม่ของเครื่องนี้ */
+    /** เปิดเว็บครั้งแรก = ได้บัญชีใหม่ของเครื่องนี้ (หน้าคั่น views/identity.ejs ทำแบบเดียวกัน) */
     async open() {
-        this.id = randomUUID();
-        await this.request('/rooms?playerId=' + this.id);
+        this.id = (await this.request('/api/identity/start', { method: 'POST', body: {} })).json.playerId;
         return this;
     }
 

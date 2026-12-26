@@ -1,5 +1,5 @@
 <%- contentFor('content') %>
-<main class="support-shell" id="support-app" data-player-id="<%= player.playerId %>" data-support-token="<%= supportToken %>">
+<main class="support-shell" id="support-app" data-player-id="<%= player.playerId %>">
     <div class="support-heading">
         <div>
             <h1>✉️ ข้อความถึง Site Admin</h1>
@@ -24,4 +24,4 @@
 <%- include('partials/footerNav', { back: { href: '/', label: 'กลับหน้าหลัก' } }) %>
 
 <%- contentFor('script') %>
-<script src="/static/js/supportInbox.js"></script>
+<script src="/static/js/supportInbox.js?v=2"></script>

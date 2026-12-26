@@ -54,6 +54,10 @@ const playerSchema = new mongoose.Schema({
     isSiteAdmin: { type: Boolean, default: false },
     // รหัสกู้บัญชี — ใช้ย้ายเครื่อง/กู้คืนหลังล้างเบราว์เซอร์ ต้องไม่ส่งให้คนอื่นเห็น
     recoveryCode: { type: String, index: true, sparse: true },
+    // เพิ่มทีละ 1 ทุกครั้งที่ออกจากระบบทุกเครื่อง — คุกกี้ของรุ่นก่อนใช้ไม่ได้ (ไม่มี = 0)
+    loginVersion: { type: Number, default: 0 },
+    // รออนุมัติ/ถูกปฏิเสธ ตอนเปิดระบบอนุมัติผู้เล่นใหม่
+    approved: { type: Boolean, default: true },
     // ผูกบัญชี Google (ไม่บังคับ) — sub คือ id ถาวรของบัญชี Google
     googleSub: { type: String, index: true, sparse: true },
     googleEmail: { type: String },

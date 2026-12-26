@@ -152,7 +152,7 @@
         <script src="/static/js/haptics.js"></script>
         <script src="/static/js/gameCues.js?v=2"></script>
         <script src="/static/js/partyPlay.js?v=<%= typeof buildId !== 'undefined' ? buildId : 'release-20261106' %>"></script>
-        <script src="/static/js/googleSignIn.js"></script>
+        <script src="/static/js/googleSignIn.js?v=2"></script>
         <!-- เพิ่ม SweetAlert2 CDN ที่นี่ -->
         <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
         <script src="/js/pageText.js?v=1"></script>
@@ -219,6 +219,12 @@
                         localStorage.removeItem('insiderGameRecoveryCode');
                         alert(data.message || 'บัญชีของคุณถูกลบ กรุณาสร้างบัญชีใหม่');
                         window.location.href = '/';
+                    });
+                    // บัญชีนี้ขอรหัสใหม่จากเครื่องอื่น (หรือแอดมินออกให้) → เครื่องนี้ต้องยืนยันตัวใหม่
+                    // แท็บที่กดปุ่มเองโหลดหน้าใหม่เอง · แท็บอื่นบนเครื่องเดียวกันรอคุกกี้ใบใหม่มาถึงก่อน จะได้ไม่ต้องยืนยันซ้ำ
+                    window.appSocket.on('signedOut', function() {
+                        if (window.renewingLogin) return;
+                        setTimeout(function() { window.location.href = '/'; }, 1200);
                     });
                 }
             })();

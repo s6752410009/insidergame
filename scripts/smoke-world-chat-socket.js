@@ -163,7 +163,7 @@ async function adminSocket(base) {
     const cookie = (login.headers['set-cookie'] || []).map(line => line.split(';')[0]).join('; ');
     assert(login.status === 302 && cookie, 'แอดมิน login ได้');
     const page = await request(base, 'GET', '/admin', { cookie });
-    const token = (page.text.match(/const adminToken = '([0-9a-f]+)'/) || [])[1];
+    const token = (page.text.match(/const adminToken = ["']([0-9a-f]+)["']/) || [])[1];
     assert(token, 'หน้าแอดมินมี token');
     const socket = await client(base, null);
     const auth = await emit(socket, 'admin_authenticate', { token });

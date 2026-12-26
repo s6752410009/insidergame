@@ -28,19 +28,54 @@
         }
     }
 
-    function onCredential(response) {
+    // Google นี้เป็นของอีกบัญชี แต่บัญชีที่เล่นอยู่บนเครื่องนี้มีเกม/ชิปอยู่ → ถามก่อนสลับ
+    function askSwitch(res) {
+        var warning = 'จดรหัสของ ' + res.current.playerName + ' ไว้ก่อน ไม่งั้นกลับมาบัญชีนี้ไม่ได้';
+        if (!window.Swal) {
+            return Promise.resolve(confirm('เปลี่ยนจาก ' + res.current.playerName + ' เป็น ' + res.next.playerName + '?\n' + warning + '\n' + res.current.recoveryCode));
+        }
+        var body = document.createElement('div');
+        [
+            [res.current.playerName + ' (' + res.current.games + ' เกม)  ➜  ' + res.next.playerName + ' (' + res.next.games + ' เกม)', 'margin:0 0 14px;font-weight:700;overflow-wrap:anywhere'],
+            [warning, 'margin:0 0 8px;font-size:0.95em'],
+            [res.current.recoveryCode, 'margin:0;font:700 1.4em ui-monospace,Menlo,monospace;letter-spacing:0.06em;user-select:all']
+        ].forEach(function(line) {
+            var p = document.createElement('p');
+            p.textContent = line[0];
+            p.style.cssText = line[1];
+            body.appendChild(p);
+        });
+        return Swal.fire({
+            title: 'เปลี่ยนบัญชีบนเครื่องนี้?',
+            html: body,
+            showCancelButton: true,
+            confirmButtonText: 'จดแล้ว เปลี่ยนบัญชี',
+            cancelButtonText: 'อยู่บัญชีเดิม',
+            focusCancel: true,
+            background: '#1e1e2e',
+            color: '#fff',
+            customClass: { popup: 'js-switch-account' }
+        }).then(function(result) { return result.isConfirmed; });
+    }
+
+    function onCredential(response, confirmSwitch) {
         fetch('/api/auth/google', {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ credential: response.credential })
+            body: JSON.stringify({ credential: response.credential, confirmSwitch: confirmSwitch === true })
         }).then(function(r) { return r.json(); }).then(function(res) {
+            if (res.needsConfirm) {
+                askSwitch(res).then(function(yes) { if (yes) onCredential(response, true); });
+                return;
+            }
             if (!res.success) {
                 notify('error', 'ล็อกอินไม่สำเร็จ', res.error || 'ลองใหม่อีกครั้ง');
                 return;
             }
             store('insiderGamePlayerId', res.playerId);
             store('insiderGameRecoveryCode', res.recoveryCode);
+            try { sessionStorage.removeItem('insiderRecoverySynced'); } catch (e) {}
             // มีรูป Google แต่ยังไม่ได้เปิดใช้ → หลัง reload ถามว่าจะใช้เป็นรูปโปรไฟล์ไหม
             var offerPhoto = res.hasPicture && !res.useGooglePhoto ? '1' : '';
             try { sessionStorage.setItem(WELCOME_KEY, res.action + '|' + (res.email || '') + '|' + offerPhoto); } catch (e) {}
@@ -53,7 +88,7 @@
     function renderButtons() {
         var slots = document.querySelectorAll('[data-google-signin]');
         if (!slots.length) return;
-        google.accounts.id.initialize({ client_id: clientId, callback: onCredential, ux_mode: 'popup' });
+        google.accounts.id.initialize({ client_id: clientId, callback: function(response) { onCredential(response); }, ux_mode: 'popup' });
         slots.forEach(function(slot) {
             google.accounts.id.renderButton(slot, {
                 theme: 'filled_black',

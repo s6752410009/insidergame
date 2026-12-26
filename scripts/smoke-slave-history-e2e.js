@@ -91,7 +91,7 @@ async function admin() {
     const cookie = (login.headers['set-cookie'] || []).map(value => value.split(';')[0]).join('; ');
     const page = await request('GET', '/admin', '', { cookie });
     ok(page.status === 200, 'authenticated admin dashboard renders');
-    const token = (/const adminToken = '([^']+)'/.exec(page.body) || [])[1];
+    const token = (/const adminToken = ["']([^"']+)["']/.exec(page.body) || [])[1];
     ok(Boolean(token), 'dashboard issues temporary socket token');
     const client = await connect();
     ok((await ack(client.socket, 'admin_authenticate', { token })).success, 'admin socket authentication succeeds');

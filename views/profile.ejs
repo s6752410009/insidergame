@@ -765,6 +765,11 @@
                                 <button type="button" class="pf-btn" id="recoveryReveal">แสดง</button>
                                 <button type="button" class="pf-btn" id="recoveryCopy">คัดลอก</button>
                             </div>
+                            <details class="pf-restore">
+                                <summary>รหัสหลุด หรืออยากให้เครื่องอื่นออก?</summary>
+                                <p class="pf-hint" style="margin: 8px 0;">รหัสเดิมใช้ไม่ได้อีก และทุกเครื่องที่ใช้บัญชีนี้อยู่จะออก เหลือเครื่องนี้</p>
+                                <div><button type="button" class="pf-btn" id="recoveryRenew">เปลี่ยนรหัสใหม่</button></div>
+                            </details>
                         <% } else { %>
                             <p class="pf-hint">รหัสจะพร้อมหลังเล่นเกมแรก</p>
                         <% } %>
@@ -1049,6 +1054,47 @@
                 toast('คัดลอกไม่ได้ กด "แสดง" แล้วจดไว้แทน', true);
             });
         });
+        document.getElementById('recoveryRenew').addEventListener('click', function() {
+            var btn = this;
+            var ask = window.Swal
+                ? Swal.fire({
+                    icon: 'question',
+                    title: 'เปลี่ยนรหัสกู้บัญชี?',
+                    text: 'รหัสเดิมจะใช้ไม่ได้ และเครื่องอื่นที่ใช้บัญชีนี้อยู่จะออกทั้งหมด',
+                    showCancelButton: true,
+                    confirmButtonText: 'เปลี่ยนรหัสใหม่',
+                    cancelButtonText: 'ยกเลิก',
+                    background: '#1e1e2e',
+                    color: '#fff'
+                }).then(function(r) { return r.isConfirmed; })
+                : Promise.resolve(confirm('เปลี่ยนรหัสกู้บัญชี? เครื่องอื่นที่ใช้บัญชีนี้อยู่จะออกทั้งหมด'));
+            ask.then(function(ok) {
+                if (!ok) return;
+                btn.disabled = true;
+                window.renewingLogin = true; // เครื่องนี้ไม่ต้องออกจากระบบตามเครื่องอื่น (layout.ejs)
+                postJson('/api/identity/new-code').then(function(res) {
+                    if (!res.success) throw new Error(res.error || 'เปลี่ยนรหัสไม่สำเร็จ');
+                    try { localStorage.setItem('insiderGameRecoveryCode', res.recoveryCode); } catch (e) {}
+                    var done = function() { location.reload(); };
+                    if (!window.Swal) { alert('รหัสใหม่: ' + res.recoveryCode); return done(); }
+                    var code = document.createElement('code');
+                    code.textContent = res.recoveryCode;
+                    code.style.cssText = 'font:700 1.4em ui-monospace,Menlo,monospace;letter-spacing:0.06em;user-select:all';
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'รหัสใหม่ แคปเก็บไว้',
+                        html: code,
+                        confirmButtonText: 'เก็บแล้ว',
+                        background: '#1e1e2e',
+                        color: '#fff'
+                    }).then(done);
+                }).catch(function(err) {
+                    window.renewingLogin = false;
+                    btn.disabled = false;
+                    toast(err.message || 'เปลี่ยนรหัสไม่สำเร็จ', true);
+                });
+            });
+        });
     }
 
     var unlinkBtn = document.getElementById('googleUnlink');
@@ -1068,7 +1114,7 @@
                 : Promise.resolve(confirm('ยกเลิกการผูก Google?'));
             ask.then(function(ok) {
                 if (!ok) return;
-                fetch('/api/auth/google/unlink', { method: 'POST', credentials: 'same-origin' })
+                postJson('/api/auth/google/unlink')
                     .then(function() { location.reload(); });
             });
         });
@@ -1122,8 +1168,7 @@
             ask.then(function(ok) {
                 if (!ok) return;
                 logoutBtn.disabled = true;
-                fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
-                    .then(function(r) { return r.json(); })
+                postJson('/api/auth/logout')
                     .then(function(res) {
                         if (!res || !res.success) throw new Error('logout failed');
                         try {
@@ -1150,6 +1195,7 @@
             if (!res.success) throw new Error(res.error || 'รหัสไม่ถูกต้อง');
             localStorage.setItem('insiderGamePlayerId', res.playerId);
             localStorage.setItem('insiderGameRecoveryCode', res.recoveryCode);
+            sessionStorage.removeItem('insiderRecoverySynced');
             location.replace('/profile');
         }).catch(function(err) {
             toast(err.message || 'กู้บัญชีไม่สำเร็จ', true);

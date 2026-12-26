@@ -67,7 +67,7 @@ async function dashboardAdmin() {
     const login = await request('POST', '/admin/login', 'password=' + encodeURIComponent(ADMIN_PASSWORD), { 'content-type':'application/x-www-form-urlencoded' });
     const cookie = (login.headers['set-cookie'] || []).map(v => v.split(';')[0]).join('; ');
     const page = await request('GET', '/admin', '', { cookie });
-    const token = (/const adminToken = '([^']+)'/.exec(page.body) || [])[1];
+    const token = (/const adminToken = ["']([^"']+)["']/.exec(page.body) || [])[1];
     const client = await connect();
     ok((await ack(client.socket, 'admin_authenticate', { token })).success, 'dashboard admin socket authenticates');
     return client;

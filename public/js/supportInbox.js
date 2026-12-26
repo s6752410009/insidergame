@@ -5,7 +5,6 @@
     if (!root) return;
 
     const playerId = root.dataset.playerId;
-    const supportToken = root.dataset.supportToken || '';
     const threadElement = document.getElementById('support-thread');
     const form = document.getElementById('support-form');
     const input = document.getElementById('support-message-input');
@@ -14,10 +13,7 @@
     let requestInFlight = false;
 
     function supportHeaders(extra) {
-        return Object.assign({
-            Accept: 'application/json',
-            'X-Support-Token': supportToken
-        }, extra || {});
+        return Object.assign({ Accept: 'application/json' }, extra || {});
     }
 
     function formatTime(value) {
@@ -111,7 +107,7 @@
                 method: 'POST',
                 headers: supportHeaders({ 'Content-Type': 'application/json' }),
                 credentials: 'same-origin',
-                body: JSON.stringify({ playerId, message, supportToken })
+                body: JSON.stringify({ playerId, message })
             });
             const data = await response.json();
             if (!response.ok || !data.success) throw new Error(data.error || 'ส่งข้อความไม่สำเร็จ');
@@ -126,6 +122,17 @@
             input.focus();
         }
     });
+
+    // มาจากปุ่ม "ให้แอดมินช่วย" ของหน้ากู้บัญชี: มีข้อความร่างไว้ให้ กดส่งได้เลย
+    try {
+        const draft = sessionStorage.getItem('supportDraft');
+        if (draft) {
+            sessionStorage.removeItem('supportDraft');
+            input.value = draft;
+            input.rows = 6;
+            input.focus();
+        }
+    } catch (error) { /* โหมดส่วนตัวบางเบราว์เซอร์ */ }
 
     loadThread();
     window.setInterval(() => loadThread({ silent: true }), 15000);

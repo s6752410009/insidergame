@@ -108,7 +108,7 @@ async function loginAdminAndGetToken(baseUrl) {
     assert(dashboardResponse.body.includes('Black Market'), 'admin html missing Black Market text');
     assert(dashboardResponse.body.includes('🎩 Black Market') || dashboardResponse.body.includes('Black Market ${blackmarket.games'), 'admin html missing Black Market badge/render text');
 
-    const tokenMatch = dashboardResponse.body.match(/const adminToken = '([^']+)'/);
+    const tokenMatch = dashboardResponse.body.match(/const adminToken = ["']([^"']+)["']/);
     assert(tokenMatch && tokenMatch[1], 'admin token not found in dashboard html');
 
     return {

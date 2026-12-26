@@ -3694,8 +3694,27 @@ $(function() {
         });
     }
 
+    // รหัสเดิมใช้ไม่ได้ และทุกเครื่องของบัญชีนั้นออกจากระบบ แล้วคัดลอกลิงก์ใหม่ให้เลย
+    async function renewRecoveryCode(playerId) {
+        const sure = await Swal.fire({
+            icon: 'warning',
+            title: 'ออกรหัสกู้บัญชีใหม่?',
+            text: 'ลิงก์และรหัสเดิมจะใช้ไม่ได้ และทุกเครื่องที่ใช้บัญชีนี้อยู่จะออกจากระบบ',
+            showCancelButton: true,
+            confirmButtonText: 'ออกรหัสใหม่',
+            confirmButtonColor: '#e74c3c',
+            cancelButtonText: 'ยกเลิก',
+            background: '#1e1e1e',
+            color: '#fff'
+        });
+        if (!sure.isConfirmed) return;
+        const res = await new Promise(resolve => socket.emit('admin_newRecoveryCode', { playerId }, resolve));
+        if (res && res.success) return copySiteAdminLink(playerId);
+        await Swal.fire({ icon: 'error', title: 'ออกรหัสใหม่ไม่สำเร็จ', text: (res && res.error) || '', background: '#1e1e1e', color: '#fff' });
+    }
+
     window.copySiteAdminLink = async function(playerId) {
-        let joinUrl = '';
+        let joinUrl = '', copied = true;
         try {
             joinUrl = await fetchRecoveryLink(playerId);
             if (navigator.clipboard?.writeText) {
@@ -3708,18 +3727,20 @@ $(function() {
                 document.execCommand('copy');
                 document.body.removeChild(temp);
             }
-            Swal.fire({
-                icon: 'success',
-                title: 'คัดลอกลิงก์แล้ว',
-                text: joinUrl,
-                timer: 1800,
-                showConfirmButton: false,
-                background: '#1e1e1e',
-                color: '#fff'
-            });
         } catch (error) {
-            Swal.fire({ icon: 'error', title: 'คัดลอกไม่สำเร็จ', text: joinUrl, background: '#1e1e1e', color: '#fff' });
+            copied = false;
         }
+        const choice = await Swal.fire({
+            icon: copied ? 'success' : 'error',
+            title: copied ? 'คัดลอกลิงก์แล้ว' : 'คัดลอกไม่สำเร็จ',
+            text: joinUrl,
+            confirmButtonText: 'ปิด',
+            showDenyButton: Boolean(joinUrl),
+            denyButtonText: 'ลิงก์หลุด ออกรหัสใหม่',
+            background: '#1e1e1e',
+            color: '#fff'
+        });
+        if (choice.isDenied) await renewRecoveryCode(playerId);
     };
     
     // ========== Bulk Selection Functions ==========

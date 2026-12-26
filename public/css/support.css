@@ -164,6 +164,15 @@ body:has(.support-fab:not([hidden])) .floating-donate-btn {
     color: #efd17d;
 }
 
+.support-compose .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
 .support-compose {
     display: grid;
     grid-template-columns: 1fr auto;

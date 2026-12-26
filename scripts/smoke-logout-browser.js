@@ -74,9 +74,9 @@ async function run() {
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
 
-        const original = randomUUID();
-        await page.goto(`${base}/?playerId=${original}`, { waitUntil: 'domcontentloaded' });
-        await page.waitForTimeout(500);
+        await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('meta[name="insider-player-id"]', { state: 'attached' });
+        const original = await page.getAttribute('meta[name="insider-player-id"]', 'content');
         // ทำให้บัญชีถูกบันทึกจริง (เกมแรก) → เข้าหน้าใหม่อีกครั้งจะได้รหัสกู้บัญชี
         const start = await page.request.post(`${base}/api/solo/pokdengsolo/start`, { data: {} });
         assert(start.ok(), 'เริ่มเกมเดี่ยวได้ (บันทึกบัญชี)');
@@ -136,7 +136,7 @@ async function run() {
             apage.locator('input[name="password"]').press('Enter')
         ]);
         await apage.goto(`${base}/?playerId=${randomUUID()}`, { waitUntil: 'domcontentloaded' });
-        const out = await apage.request.post(`${base}/api/auth/logout`);
+        const out = await apage.request.post(`${base}/api/auth/logout`, { data: {} });
         assert(out.ok() && (await out.json()).success, 'logout API ตอบสำเร็จ');
         // ไม่ใช้ goto: หน้า /admin สร้างตัวตนผู้เล่นใหม่ให้เอง (redirect ไป /?playerId=) ซึ่งปกติ
         const adminAgain = await apage.request.get(`${base}/admin`, { maxRedirects: 0 });

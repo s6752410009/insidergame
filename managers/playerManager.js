@@ -27,6 +27,8 @@ const players = new Map();
 const bannedPlayers = new Map();
 // playerId -> รหัสกู้บัญชี (ห้ามใส่ใน object ผู้เล่น เพราะ object นั้นถูกส่งให้ client)
 const recoveryCodes = new Map();
+// playerId -> รุ่นของการล็อกอิน (มีเฉพาะคนที่เคยกดออกจากระบบทุกเครื่อง) คุกกี้ต้องตรงรุ่นถึงจะใช้ได้
+const loginVersions = new Map();
 // playerId -> { sub, email, picture } บัญชี Google ที่ผูกไว้ (เก็บแยกด้วยเหตุผลเดียวกัน)
 // picture อยู่ตรงนี้ ไม่อยู่ใน object ผู้เล่น — จะโผล่ไปหน้าเว็บคนอื่นเป็น player.avatarImage
 // ก็ต่อเมื่อเจ้าของเปิด useGooglePhoto เท่านั้น (ดู refreshAvatarImage)
@@ -86,10 +88,12 @@ async function loadPlayersFromDB() {
         const dbPlayers = await Player.find({});
         players.clear();
         recoveryCodes.clear();
+        loginVersions.clear();
         googleLinks.clear();
         dbPlayers.forEach(p => {
             if (isBotPlayerId(p.playerId)) return;
             if (p.recoveryCode) recoveryCodes.set(p.playerId, p.recoveryCode);
+            if (p.loginVersion) loginVersions.set(p.playerId, p.loginVersion);
             if (p.googleSub) {
                 googleLinks.set(p.playerId, {
                     sub: p.googleSub,
@@ -105,6 +109,7 @@ async function loadPlayersFromDB() {
                 avatarFrame: p.avatarFrame || 'none',
                 useGooglePhoto: Boolean(p.useGooglePhoto),
                 isSiteAdmin: Boolean(p.isSiteAdmin),
+                approved: p.approved !== false,
                 createdAt: p.createdAt,
                 lastSeen: p.lastSeen
             });
@@ -151,8 +156,9 @@ function loadPlayersFromFile() {
                 }
                 // รหัสกู้บัญชีเก็บแยกจาก object ผู้เล่น — object นี้ถูกส่งออกไปหน้าเว็บหลายที่
                 // avatarImage คำนวณใหม่ทุกครั้ง ไม่เชื่อค่าที่ค้างในไฟล์
-                const { recoveryCode, googleSub, googleEmail, googlePicture, avatarImage, ...publicFields } = player || {};
+                const { recoveryCode, loginVersion, googleSub, googleEmail, googlePicture, avatarImage, ...publicFields } = player || {};
                 if (recoveryCode) recoveryCodes.set(playerId, recoveryCode);
+                if (loginVersion) loginVersions.set(playerId, loginVersion);
                 if (googleSub) {
                     googleLinks.set(playerId, {
                         sub: googleSub,
@@ -201,11 +207,13 @@ async function savePlayers() {
         for (const [playerId, player] of players.entries()) {
             if (isBotPlayerId(playerId)) continue;
             const recoveryCode = recoveryCodes.get(playerId);
+            const loginVersion = loginVersions.get(playerId);
             const google = googleLinks.get(playerId);
             const { avatarImage, ...storedFields } = player; // ค่าที่คำนวณได้ ไม่ต้องเก็บ
             playersData[playerId] = {
                 ...storedFields,
                 ...(recoveryCode ? { recoveryCode } : {}),
+                ...(loginVersion ? { loginVersion } : {}),
                 ...(google ? {
                     googleSub: google.sub,
                     googleEmail: google.email,
@@ -356,6 +364,22 @@ async function ensureRecoveryCode(playerId) {
         savePlayers();
     }
     return code;
+}
+
+function getLoginVersion(playerId) {
+    return loginVersions.get(playerId) || 0;
+}
+
+/** ออกรหัสกู้บัญชีใหม่ และทำให้ทุกเครื่องที่ล็อกอินไว้ใช้ต่อไม่ได้ — คืนรหัสใหม่หลังบันทึกแล้วเท่านั้น */
+async function renewLogin(playerId) {
+    if (!players.has(playerId) || isBotPlayerId(playerId)) throw new Error('Player not found');
+    const recoveryCode = generateUniqueRecoveryCode();
+    const loginVersion = getLoginVersion(playerId) + 1;
+    if (useDatabase && Player) await Player.updateOne({ playerId }, { recoveryCode, loginVersion });
+    recoveryCodes.set(playerId, recoveryCode);
+    loginVersions.set(playerId, loginVersion);
+    if (!useDatabase) savePlayers();
+    return recoveryCode;
 }
 
 // ============ Google Link ============
@@ -643,6 +667,7 @@ async function deletePlayer(playerId) {
     if (players.has(playerId)) {
         players.delete(playerId);
         recoveryCodes.delete(playerId);
+        loginVersions.delete(playerId);
         googleLinks.delete(playerId);
         if (useDatabase && Player) {
             await Player.deleteOne({ playerId });
@@ -900,6 +925,8 @@ module.exports = {
     hasRecoveryCode,
     ensureRecoveryCode,
     getRecoveryCode,
+    getLoginVersion,
+    renewLogin,
     findPlayerByGoogleSub,
     getGoogleLink,
     getGooglePicture,

@@ -142,11 +142,15 @@ async function newViewerPage(browser, viewport, baseUrl, cookie, imageHits) {
 async function expectPhotoIn(page, containerSelector, label, frameCheck) {
     const img = page.locator(`${containerSelector} img.pa-img[src*="PHOTO_OK"]`).first();
     await img.waitFor({ state: 'attached', timeout: TIMEOUT });
-    await img.scrollIntoViewIfNeeded().catch(() => {});
+    // รูปโหลดเมื่ออยู่ในจอเท่านั้น: เลื่อนไปหา (รายชื่อถูกวาดใหม่ได้ระหว่างนี้)
+    // codenames บนมือถือเก็บรายชื่อทีมไว้ในแผ่นข้าง ต้องกดเปิดก่อน
     await page.waitForFunction(selector => {
         const el = document.querySelector(selector);
-        return el && el.complete && el.naturalWidth > 0;
-    }, `${containerSelector} img.pa-img[src*="PHOTO_OK"]`, { timeout: TIMEOUT });
+        if (el && el.complete && el.naturalWidth > 0) return true;
+        if (el && !el.offsetParent) document.getElementById('cnSideBtn')?.click();
+        else if (el) el.scrollIntoView({ block: 'center' });
+        return false;
+    }, `${containerSelector} img.pa-img[src*="PHOTO_OK"]`, { polling: 300, timeout: TIMEOUT });
     const attrs = await img.evaluate(el => ({
         src: el.getAttribute('src'),
         referrer: el.getAttribute('referrerpolicy'),
@@ -276,7 +280,8 @@ async function main() {
             { mode: 'codenames', count: 4, maxPlayers: 10, selector: '.cn-member-avatar', frameCheck: frameLayerCheck }
         ];
 
-        for (const board of boards) {
+        // BOARD=codenames ตรวจกระดานเดียว
+        for (const board of boards.filter(({ mode }) => !process.env.BOARD || mode === process.env.BOARD)) {
             const ids = [photoId, brokenId, viewerId, ...fillerIds].slice(0, board.count);
             const created = await emitAck(sockets[0], 'createRoom', { playerId: photoId, name: `GAvatar ${board.mode} ${Date.now()}`, gameMode: board.mode, maxPlayers: board.maxPlayers, roundTime: 5 });
             assert(created.success, `create ${board.mode} room`);

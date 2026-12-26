@@ -105,7 +105,7 @@ async function adminSocket(base) {
         { 'content-type': 'application/x-www-form-urlencoded' });
     const cookie = (login.headers['set-cookie'] || []).map(c => c.split(';')[0]).join('; ');
     const page = await request('GET', `${base}/admin`, null, { cookie });
-    const token = (/const adminToken = '([^']+)'/.exec(page.body) || [])[1];
+    const token = (/const adminToken = ["']([^"']+)["']/.exec(page.body) || [])[1];
     if (!token) throw new Error('admin token not found');
     const socket = await connect(base);
     const auth = await ack(socket, 'admin_authenticate', { token });
