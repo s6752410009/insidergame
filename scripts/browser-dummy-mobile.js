@@ -236,6 +236,20 @@ async function freshReveal(page) {
     return page.evaluate(() => window.__dummy.reveal());
 }
 
+/** เก็บใบที่ i แล้วเกิด (ชุดไหนก็ได้ที่มีใบนั้น เพราะหน้าเกมเลือกให้) ต้องยังเหลือใบไว้ทดสอบการฝาก */
+function canLayOffAfter(s, i, partners, stock) {
+    const x = s.discard[i].id;
+    const rest = s.self.hand.map(c => c.id).slice(2).concat(partners, s.discard.slice(i + 1).map(c => c.id));
+    const left = stock.filter(id => !partners.includes(id));
+    const fits = (cards, ids) => ids.some(id => !cards.includes(id) && engine.canLayOffOn({ kind: engine.meldKind(cards), cards: cards.map(card => ({ card })) }, id));
+    if (s.melds.some(m => fits(m.cards.map(c => c.id), left))) return true;
+    for (let pick = 1; pick < 2 ** rest.length; pick += 1) {
+        const cards = [x, ...rest.filter((id, bit) => pick >> bit & 1)];
+        if (engine.meldKind(cards) && !fits(cards, left)) return false;
+    }
+    return true;
+}
+
 /** ชุดที่เกิดได้ 3 ใบจากมือ (ไว้ให้เทสเลือก) */
 function findMeld(ids) {
     for (let a = 0; a < ids.length; a += 1) for (let b = a + 1; b < ids.length; b += 1) for (let c = b + 1; c < ids.length; c += 1) {
@@ -246,16 +260,7 @@ function findMeld(ids) {
 }
 /** คู่ไพ่ในกองจั่วที่ทำให้ใบ x เกิดได้ */
 function partnersFor(x, stock) {
-    const c = engine.parseCard(x);
-    const same = stock.filter(id => id !== x && engine.parseCard(id).rank === c.rank);
-    if (same.length >= 2) return same.slice(0, 2);
-    const R = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
-    for (const [d1, d2] of [[1, 2], [-1, 1], [-2, -1]]) {
-        const a = R[c.n - 1 + d1];
-        const b = R[c.n - 1 + d2];
-        if (a && b && stock.includes(a + c.suit) && stock.includes(b + c.suit)) return [a + c.suit, b + c.suit];
-    }
-    return null;
+    return stock.flatMap((a, i) => stock.slice(i + 1).map(b => [a, b])).filter(pair => engine.meldKind([x, ...pair]));
 }
 
 async function setupTable(server, browser, adminId, n) {
@@ -435,7 +440,7 @@ async function playFour(server, browser, adminId) {
         if (s.discard.length >= 3) {
             const stock = (await freshReveal(page)).stock;
             for (let i = 0; i <= s.discard.length - 2 && !plan; i += 1) {
-                const partners = partnersFor(s.discard[i].id, stock);
+                const partners = partnersFor(s.discard[i].id, stock).find(pair => canLayOffAfter(s, i, pair, stock));
                 if (partners) plan = { i, x: s.discard[i].id, partners };
             }
         }
