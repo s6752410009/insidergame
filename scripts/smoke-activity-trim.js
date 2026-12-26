@@ -128,6 +128,7 @@ async function room(store) {
     same([await half.run(), (await store.rows()).length, archive.completeFrom()], [0, before, ''], 'nothing is deleted while there is room');
     const full = await store.trimmer(archive, 0.71, { size: async () => { throw new Error('unreachable'); } });
     same([await full.run(), (await store.rows()).length], [0, before], 'nor when the size is not known');
+    same(full.results, ['unreachable'], 'and that is reported, so the admin hears when it stays that way');
 }
 
 async function almostFull(store) {

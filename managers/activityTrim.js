@@ -26,8 +26,8 @@ function createActivityTrim({ archive, size = databaseSize, quotaMb = QUOTA_MB, 
 
     async function work() {
         let day = archive.firstDayToThin();
-        // ถามขนาดไม่ได้ = ฐานข้อมูลมีปัญหา healthWatch เตือนเรื่องนั้นเองอยู่แล้ว
-        if (!day || await used().catch(() => 0) < START_AT) return 0;
+        // ถามขนาดไม่ได้ = ไม่ลบอะไร และนับเป็นรอบที่ไม่สำเร็จ (healthWatch เตือนเมื่อเป็นนานเกิน 1 ชม.)
+        if (!day || await used() < START_AT) return 0;
         const firstKept = dayOf(now() - KEEP_DAYS * DAY), startedAt = now();
         let removed = 0;
         for (; day < firstKept; day = nextDay(day)) {
