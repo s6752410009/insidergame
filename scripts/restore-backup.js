@@ -5,7 +5,7 @@
  *
  *   node scripts/restore-backup.js                                         ดูว่ามีชุดไหนบ้าง
  *   node scripts/restore-backup.js --date latest --check                   ตรวจว่าชุดนั้นอ่านได้ครบ
- *   node scripts/restore-backup.js --date 2026-12-25 --player <id>         ดูข้อมูลของผู้เล่นหนึ่งคน
+ *   node scripts/restore-backup.js --date 2026-12-25 --player <id>         ดูข้อมูลของผู้เล่นหนึ่งคน (ใส่ชื่อ = บอกรหัสให้)
  *   node scripts/restore-backup.js --date 2026-12-25 --collection wallets  ดูว่าถ้ากู้จะเปลี่ยนอะไร (all = ทุกชุด)
  *   node scripts/restore-backup.js --date 2026-12-25 --file gameSettings.json
  *   … ใส่ --write เพื่อเขียนจริง · --missing-only เติมเฉพาะแถวที่หาย · --from <โฟลเดอร์> ใช้ชุดสำรองจากที่อื่น
@@ -21,6 +21,8 @@ const { isDeepStrictEqual } = require('node:util');
 const { listBackups, verifyBackup, readRows, readFile, COLLECTIONS } = require('../managers/backupManager');
 const paths = require('../managers/dataPaths');
 const { hashOf } = require('../managers/deletedPlayers');
+const { THINNED } = require('../managers/activityDaily');
+const { DAY, dayOf, startOfDay } = require('../managers/activityPlays');
 
 const PRIVATE = ['recoveryCode', 'googleSub', 'googleEmail', 'googlePicture'];
 const BATCH = 200;
@@ -111,6 +113,16 @@ function show(row) {
     return text.length > 600 ? text.slice(0, 600) + ` … (${number(text.length)} ตัวอักษร)` : text;
 }
 
+const thaiTime = date => (date ? new Date(date).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' }) : 'ไม่ทราบ');
+
+/** รู้แต่ชื่อ: บอกรหัสของคนที่ชื่อมีคำนี้ ให้เลือกเอง */
+async function findByName(backup, text) {
+    const found = [], wanted = text.toLowerCase();
+    for await (const row of only(readRows(backup.folder, 'players'), row => String(row.playerName).toLowerCase().includes(wanted))) found.push(`  ${row.playerId}  ${row.playerName}  (เข้าล่าสุด ${thaiTime(row.lastSeen)})`);
+    if (!found.length) return 'ไม่พบผู้เล่นคนนี้ในชุดสำรอง';
+    return [`ชื่อที่มีคำว่า "${text}" ในชุดนี้มี ${number(found.length)} คน ใส่รหัสของคนที่ต้องการหลัง --player`, ...found.slice(0, 50)].join('\n');
+}
+
 async function restorePlayer(db, backup, playerId, options) {
     let total = 0;
     for (const collection of COLLECTIONS.filter(item => item.person && backup.parts.some(part => part.name === item.name))) {
@@ -131,17 +143,49 @@ async function restorePlayer(db, backup, playerId, options) {
         if (count.failed) process.exitCode = 1;
         total += rows.length;
     }
-    if (!total) throw new Error('ไม่พบผู้เล่นคนนี้ในชุดสำรอง');
+    if (!total) throw new Error(await findByName(backup, playerId));
     console.log('\nรายการแบน ประวัติซีซัน และแชทโลก ไม่ได้รวมในการกู้รายคน');
     const mark = { _id: hashOf(playerId) }, gone = await db.collection('deletedplayers').findOne(mark);
     if (!gone) return;
-    console.log(`บัญชีนี้ถูกลบไปเมื่อ ${gone.deletedAt.toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' })} · เขียนจริงแล้วจะกลับมาใช้ได้อีก แต่ชื่อในประวัติเก่าไม่กลับมา`);
+    console.log(`บัญชีนี้ถูกลบไปเมื่อ ${thaiTime(gone.deletedAt)} · เขียนจริงแล้วจะกลับมาใช้ได้อีก แต่ชื่อในประวัติเก่าไม่กลับมา`);
     if (options.write) await db.collection('deletedplayers').deleteOne(mark);
+}
+
+const latest = (...days) => days.sort().at(-1);
+
+/**
+ * ยอดรายวันนับจากบันทึกดิบ ซึ่งไม่ได้สำรองไว้ (managers/activityDaily.js)
+ * - วันที่บันทึกดิบไม่ครบแล้ว ยอดที่เก็บไว้คือชุดเดียวที่มี: จดไว้ไม่ให้เว็บคิดใหม่ วันที่จดเลื่อนไปข้างหน้าได้อย่างเดียว
+ * - ชุดสำรองทำตอนตีห้า ยอดของวันนั้นยังไม่ครบวัน: มีบันทึกดิบทั้งวัน = เว็บนับวันนั้นเป็นต้นไปใหม่ · บันทึกเพิ่งเริ่ม = บวกต่อจากยอดที่กู้
+ */
+async function settleTotals(db, backup, { write, missingOnly }) {
+    const totals = db.collection('activitydailies'), log = db.collection('activityarchives');
+    let first = '', inBackup = '';
+    for await (const row of readRows(backup.folder, 'activitydailies')) {
+        if (row._id === THINNED) inBackup = row.data.completeFrom;
+        else if (!first || row.day < first) first = row.day;
+    }
+    const oldest = await log.findOne({}, { sort: { at: 1 }, projection: { at: 1 } });
+    const logFrom = oldest ? dayOf(oldest.at.getTime()) : '', wholeDay = logFrom !== '' && logFrom < backup.day;
+    let lost = '';
+    if (first && !wholeDay) lost = backup.day;
+    else if (first && logFrom > first) lost = dayOf(startOfDay(logFrom) + DAY); // วันแรกของบันทึกอาจไม่ครบวัน
+
+    const now = (await totals.findOne({ _id: THINNED }))?.data.completeFrom || '', completeFrom = latest(inBackup, lost);
+    if (completeFrom > now) {
+        console.log(`  ก่อน ${completeFrom} ไม่มีบันทึกดิบครบแล้ว ใช้ยอดที่กู้มา`);
+        if (write) await totals.replaceOne({ _id: THINNED }, { data: { completeFrom } }, { upsert: true });
+    }
+    if (!write || (!wholeDay && missingOnly)) return;
+    const at = { $gte: new Date(startOfDay(latest(backup.day, now, inBackup))) };
+    if (!wholeDay) at.$lt = new Date(startOfDay(backup.day) + DAY);
+    await log.updateMany({ at }, { $set: { dailyVersion: 0, dailyRebuild: wholeDay } });
 }
 
 async function restoreCollection(db, backup, collection, deleted, options) {
     let skipped = 0;
     const isWanted = row => {
+        if (row._id === THINNED) return false; // settleTotals
         const gone = collection.person && deleted.has(row.playerId);
         if (gone) skipped += 1;
         return !gone;
@@ -159,11 +203,13 @@ async function restoreCollection(db, backup, collection, deleted, options) {
         ...(skipped ? [`  ของบัญชีที่ลบไปแล้ว (ไม่กู้)          ${number(skipped)}`] : []),
         ...(count.failed ? [`  เขียนไม่ผ่าน                      ${number(count.failed)}`] : [])
     ].join('\n'));
+    if (collection.name === 'activitydailies') await settleTotals(db, backup, options);
     if (count.failed) process.exitCode = 1;
 }
 
 async function restoreFile(backup, name, { write }) {
-    if (path.basename(name) !== name) throw new Error('ใส่แค่ชื่อไฟล์');
+    const names = backup.parts.filter(part => part.kind === 'file').map(part => part.name).sort();
+    if (!names.includes(name)) throw new Error(`ไม่มีไฟล์ ${name} ในชุดนี้ · ที่มี: ${names.join(', ') || 'ไม่มีเลย'}`);
     const text = await readFile(backup.folder, name), target = paths.dataFile(name);
     const now = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
     console.log(`${name}: ชุดสำรอง ${number(Buffer.byteLength(text))} ไบต์ · ตอนนี้ ${now === null ? 'ไม่มีไฟล์' : now === text ? 'เหมือนกัน' : number(Buffer.byteLength(now)) + ' ไบต์ (ต่างกัน)'}`);

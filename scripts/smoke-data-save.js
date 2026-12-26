@@ -5,12 +5,14 @@
  */
 'use strict';
 
+const { randomUUID } = require('node:crypto');
 const kit = require('./dataSafetyKit');
 const { delay, until, pid } = kit;
 const url = kit.testMongoUrl('smoke-data-save');
 const check = kit.createChecks('data save');
 
 const PAGES = ['/', '/rooms', '/profile', '/settings', '/solo', '/support', '/api/online'];
+const PASSWORD = `test-${randomUUID()}`;
 const SMALL = { players: 12, stats: 12, bans: 3, rooms: 0, wallets: 12, solo: 5, gold: 12, memory: 3 };
 
 /** เปิดทุกหน้าในฐานะผู้เล่นคนหนึ่ง คืนหน้าที่ช้าที่สุด */
@@ -24,6 +26,16 @@ async function openPages(server, playerId) {
         if (ms > slowest.ms) slowest = { path, ms };
     }
     return slowest;
+}
+
+/** การ์ดสุขภาพในหน้าแอดมิน: บรรทัด "บันทึกข้อมูล" กับคำเตือนเรื่องเดียวกัน (ถ้ามี) */
+async function healthCard(server) {
+    const login = await fetch(`${server.base}/admin/login`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ password: PASSWORD }) });
+    const cookie = login.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+    return async () => {
+        const card = JSON.parse((await server.get('/admin/api/health', { headers: { cookie } })).text);
+        return { saves: card.facts.find(fact => fact.id === 'saves').value, problem: card.problems.find(problem => problem.id === 'saves')?.detail };
+    };
 }
 
 /** ในเซิร์ฟเวอร์: จบหนึ่งเกม คนแรกชนะ ได้ชิป 50 กับเหรียญทอง 25 */
@@ -151,13 +163,8 @@ const cases = {
     async numbers({ server, proxy, database }) {
         ['playerstats', 'wallets', 'setthigolds', 'contentmemories', 'solostats'].forEach(name => proxy.refuse('update', name));
         proxy.refuse('findAndModify', 'worldchatstates');
-        // คนที่ฟังผลการบันทึก (การ์ดสุขภาพ) รู้ว่าอะไรยังไม่ลง
-        const results = () => server.run(use => ['stats', 'wallets', 'gold', 'content-memory', 'world-chat', 'solo'].map(name => use('managers/saveQueue').lastResults.get(name)));
-        await server.run(use => {
-            const queue = use('managers/saveQueue');
-            queue.lastResults = new Map();
-            queue.onSaveResult((name, error) => { queue.lastResults.set(name, error ? 'ไม่ลง' : 'ลงแล้ว'); });
-        });
+        const health = await healthCard(server);
+        check.equal((await health()).saves, 'ผ่านหมด', 'ยังไม่มีอะไรค้าง');
         await server.run(PLAY, [pid(1), pid(2), pid(3)]);
         await server.run((use, id) => {
             use('managers/soloStatsManager').setData(id, 'wordle', { played: 77 });
@@ -167,7 +174,9 @@ const cases = {
         await delay(2000);
         const before = await Promise.all(['playerstats', 'wallets', 'setthigolds'].map(name => database.rows(name).findOne({ playerId: pid(1) })));
         check.equal([before[0].totalGames, before[1].balance, before[2].gold], [11, 2001, 101], 'การเขียนรอบแรกไม่ลงจริง');
-        check.equal(await results(), Array(6).fill('ไม่ลง'), 'ทุกตัวบอกว่ายังบันทึกไม่ลง');
+        const waiting = await until(async () => { const card = await health(); return card.problem && card; }, 5000, 'หน้าแอดมินเตือนว่ามีของที่ยังไม่ลง');
+        check.equal([waiting.saves, waiting.problem.match(/ยังไม่ได้เก็บ: ([^·]+) ·/)[1].split(', ').sort()],
+            ['ยังไม่ผ่าน 6 อย่าง', ['ชิป', 'สถิติ', 'เกมเล่นคนเดียว', 'เหรียญเศรษฐี', 'แชทโลก', 'โจทย์ที่เคยเจอ'].sort()], 'การ์ดสุขภาพบอกว่าอะไรยังไม่ลง');
         proxy.clear();
         const stats = await until(async () => { const row = await database.rows('playerstats').findOne({ playerId: pid(1) }); return row.totalGames === 12 && row; }, 14000, 'ผลเกมถูกบันทึกเองเมื่อฐานข้อมูลกลับมา');
         check.equal([stats.wins, stats.modeStats.coup.wins, stats.gameHistory.length, stats.gameHistory[0].roomId], [7, 1, 4, 'ROOM1'], 'สถิติครบทั้งแถว');
@@ -177,7 +186,7 @@ const cases = {
         await until(async () => (await database.rows('worldchatstates').findOne({ key: 'main' })).payload.messages.some(message => message.text === 'พูดตอนดับ'), 14000, 'แชทโลกถูกบันทึกเองเมื่อฐานข้อมูลกลับมา');
         await until(async () => ((await database.rows('contentmemories').findOne({ playerId: pid(1) })).seen.insider || []).length === 2, 14000, 'โจทย์ที่เคยเจอถูกบันทึกเองเมื่อฐานข้อมูลกลับมา');
         await until(async () => (await database.rows('solostats').findOne({ playerId: pid(1), gameId: 'wordle' })).data.played === 77, 14000, 'เกมเล่นคนเดียวถูกบันทึกเองเมื่อฐานข้อมูลกลับมา');
-        await until(async () => (await results()).every(result => result === 'ลงแล้ว'), 3000, 'ทุกตัวบอกว่าลงแล้ว');
+        await until(async () => { const card = await health(); return card.saves === 'ผ่านหมด' && !card.problem; }, 5000, 'ลงครบแล้ว คำเตือนหายเอง');
         check.ok(true, 'ครบทุกอย่าง');
     },
 
@@ -249,7 +258,7 @@ const cases = {
         try {
             await kit.seed(database, SMALL);
             await proxy.up();
-            const server = await kit.startServer({ mongoUrl: proxy.url(database.name) });
+            const server = await kit.startServer({ mongoUrl: proxy.url(database.name), env: { ADMIN_PASSWORD: PASSWORD, HEALTH_CHECK_MS: '300' } });
             await server.ready();
             await cases[name]({ proxy, database, server });
         } finally {

@@ -27,11 +27,13 @@ Coolify: http://212.85.24.89:8000 · repo: `s6752410009/insidergame` (branch `ma
 
 ค่าอื่นที่ Render มี (ถ้ามี) คัดลอกมาด้วยทั้งหมด · `PORT` และ `GAME_DATA_DIR=/data` ตั้งใน Dockerfile แล้ว ไม่ต้องใส่
 
+ไม่บังคับ: `ALERT_WEBHOOK_URL` (เว็บมีปัญหาแล้วส่งข้อความเข้า Discord/Slack) · `DB_QUOTA_MB` (พื้นที่ฐานข้อมูล ไม่ตั้ง = 512) ดู [สำรองข้อมูลและคำเตือน](backup-and-health.md)
+
 เปิด **"Include Source Commit in Build"** (ถ้ามีตัวเลือกนี้) — เลข build บนเว็บจะตรงกับ commit
 
 ## 3. ที่เก็บไฟล์ถาวร (Persistent Storage)
 แอป → **Storages → + Add → Volume** · Destination path: **`/data`**
-(ตั้งค่าเกมจากหลังบ้าน, log สำรอง ฯลฯ อยู่ตรงนี้ — ไม่หายตอน deploy)
+(ตั้งค่าเกมจากหลังบ้าน, ชุดสำรองข้อมูลทุกวัน ฯลฯ อยู่ตรงนี้ — ไม่หายตอน deploy)
 
 ## 4. MongoDB
 ถ้าใช้ **MongoDB Atlas**: Atlas → Network Access → **Add IP Address `212.85.24.89`**
@@ -56,4 +58,4 @@ Coolify: http://212.85.24.89:8000 · repo: `s6752410009/insidergame` (branch `ma
 ## 7. หลังย้าย
 - push ขึ้น `main` แล้วรอ GitHub Actions `Release checks passed` ก่อนกด Deploy ตั้ง Auto deploy เป็น **Manual deployments only** และเปิด Include Source Commit in Build; Dockerfile ตรวจ CI ของ SHA ที่ build อีกชั้น ดู [CI release](ci-release.md)
 - ความปลอดภัย: หน้า Coolify ตอนนี้เป็น http ธรรมดาบน IP — แนะนำตั้งโดเมนให้แผง (เช่น `coolify.insider-th.me`) + HTTPS ใน Coolify Settings และปิดพอร์ต 8000 จากภายนอกด้วย firewall ของ VPS
-- สำรองข้อมูล: ข้อมูลหลักอยู่ใน Mongo (Atlas มี backup ของมันเอง) · volume `/data` สำรองได้จาก Coolify Storages
+- สำรองข้อมูล: เว็บสำรองฐานข้อมูลลง `/data/backups` เองทุกวันตอนตีห้า (Atlas แบบฟรีไม่มี backup ให้) · วิธีกู้คืนและความหมายของคำเตือนอยู่ที่ [สำรองข้อมูลและคำเตือน](backup-and-health.md)

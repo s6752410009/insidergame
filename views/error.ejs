@@ -1,3 +1,4 @@
+<%# broken = เว็บทำไม่สำเร็จ (อยู่หน้านี้ต่อ ลองใหม่ได้) · ไม่ใช่ = ไม่มีหน้านี้ (พากลับหน้าแรกเอง) %>
 <%- contentFor('content') %>
 <style>
     .error-container {
@@ -18,10 +19,19 @@
         color: #e74c3c;
         margin-bottom: 10px;
     }
+    .error-title--long {
+        font-size: 1.6em;
+    }
     .error-message {
         font-size: 1.2em;
         color: #bbb;
         margin-bottom: 30px;
+    }
+    .error-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        width: min(100%, 280px);
     }
     .countdown {
         font-size: 1em;
@@ -34,10 +44,21 @@
     }
 </style>
 
+<% if (broken) { %>
+<div class="error-container">
+    <div class="error-icon">⚠️</div>
+    <h1 class="error-title error-title--long">เปิดหน้านี้ไม่ได้ชั่วคราว</h1>
+    <p class="error-message">ระบบขัดข้อง รอสักครู่แล้วลองใหม่</p>
+    <div class="error-actions">
+        <% if (canRetry) { %><button type="button" class="ui-btn ui-btn--primary" onclick="location.reload()">ลองใหม่</button><% } %>
+        <a href="/" class="ui-btn <%= canRetry ? '' : 'ui-btn--primary' %>">🏠 กลับหน้าแรก</a>
+    </div>
+</div>
+<% } else { %>
 <div class="error-container">
     <div class="error-icon">🚫</div>
     <h1 class="error-title">404</h1>
-    <p class="error-message"><%= message %></p>
+    <p class="error-message">ไม่พบหน้าที่คุณต้องการ</p>
     <a href="<%= redirectUrl %>" class="ui-btn ui-btn--primary">🏠 กลับหน้าแรก</a>
     <p class="countdown">กำลังพาคุณกลับหน้าแรกใน <span id="countdown">5</span> วินาที...</p>
 </div>
@@ -57,3 +78,4 @@
         }
     }, 1000);
 </script>
+<% } %>

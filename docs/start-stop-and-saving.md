@@ -37,6 +37,8 @@
 
 ## ที่เห็นในบันทึกของ container
 
+หน้าแอดมินบอกเรื่องเดียวกันที่การ์ดบนสุด ว่าอะไรยังไม่ได้เก็บ ([ความหมายของคำเตือน](backup-and-health.md))
+
 | ข้อความ | ต้องทำอะไร |
 |---|---|
 | `standby: ready to take over` แล้ว `[lease] เป็นเซิร์ฟเวอร์หลัก ต่อจาก … ที่เซฟครบแล้ว` | ปกติของทุก deploy |
@@ -60,4 +62,4 @@
 DATA_TEST_MONGO_URL=mongodb://127.0.0.1:27017 npm run smoke:data:handover
 ```
 
-ชุดทั้งหมด: `smoke:data:start` · `load` · `save` · `season` · `handover` · `lease` (ใช้ MongoDB จริงในเครื่อง ไม่ตั้ง `DATA_TEST_MONGO_URL` = ข้าม) และ `smoke:data:queue` · `smoke:season:change` · `smoke:rooms:*` ที่ไม่ต้องใช้ฐานข้อมูล
+ชุดทั้งหมด: `smoke:data:start` · `load` · `save` · `season` · `accounts` · `handover` · `lease` (ใช้ MongoDB จริงในเครื่อง ไม่ตั้ง `DATA_TEST_MONGO_URL` = ข้าม) และ `smoke:data:queue` · `smoke:season:change` · `smoke:rooms:*` ที่ไม่ต้องใช้ฐานข้อมูล

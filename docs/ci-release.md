@@ -9,7 +9,7 @@ GitHub Actions `.github/workflows/release-checks.yml` รันเมื่อ p
 - slave-browser: 14 ขนาดจอ, chat/admin tools, เล่นจริงกับบอทและเสียง WebAudio
 - website-browser: หน้าแรก → สร้าง → ล็อบบี้ → กระดาน 17 เกมและ 4 เกมเดี่ยว, Black Market, SEO/ลิงก์
 
-งาน daily-mongo รัน MongoDB 7.0.14 แยก ตรวจยอดตรงกับ raw archive การแก้ debug ย้อนหลังระหว่างมี log ใหม่ และ index ของการแบ่งหน้า
+งาน daily-mongo รัน MongoDB 7.0.14 แยก ตรวจยอดตรงกับ raw archive การแก้ debug ย้อนหลังระหว่างมี log ใหม่ index ของการแบ่งหน้า การสำรองแล้วกู้คืน การลบผู้เล่น และการลบรายการย่อยเมื่อพื้นที่ใกล้เต็ม
 
 ทุกกลุ่มและ daily-mongo ต้องผ่านจึงได้ check `Release checks passed` ไม่มี path filter ที่ปล่อยข้ามการตรวจ เก็บ log/ภาพใน Actions artifacts 7 วัน ข้อมูลเกมเป็น temporary directory และ runner ล้าง DB/URL overrides เสมอ
 

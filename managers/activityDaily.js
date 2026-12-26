@@ -2,7 +2,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { buildReport, period, publicRow } = require('./activityReport');
+const { DAY, startOfDay } = require('./activityPlays');
+// เปลี่ยนวิธีนับ = เพิ่ม VERSION: ทุกวันที่แถวยังครบถูกนับใหม่ตอนเปิด (init ใน activityArchive.js)
 const VERSION = 1;
+const THINNED = 'thinned'; // แถวพิเศษใน ActivityDaily จดว่าแถวดิบอยู่ครบตั้งแต่วันไหน
 const dayOf = (at) =>
     new Date(new Date(at).getTime() + 7 * 3600000).toISOString().slice(0, 10);
 const gameKey = (entry) =>
@@ -102,13 +105,13 @@ function createActivityDaily(options) {
         loadedCount = 0,
         debugGames = new Set(),
         recentAt = 0,
-        syncing = null;
+        syncing = null,
+        completeFrom = ''; // ก่อนวันนี้ลบรายการย่อยไปแล้ว ('' = ครบทุกวัน)
+    // วันที่ลบรายการย่อยไปแล้ว: ยอดที่เก็บไว้คือของจริงชุดเดียว บวกเพิ่มได้ แต่ห้ามคิดใหม่จากแถวที่เหลือ
+    const isClosed = (day) => day < completeFrom;
     async function load(filter, skip) {
         // ก้อนเดียวจบ — แบ่งทีละ 100 ต้องไป-กลับฐานข้อมูลหลายรอบ ช้ากว่าราว 4 เท่า
-        const docs = await Model.find(
-            { version: VERSION, ...filter },
-            { day: 1, mode: 1, data: 1 },
-        )
+        const docs = await Model.find(filter, { day: 1, mode: 1, data: 1 })
             .limit(100000)
             .lean();
         for (const doc of docs)
@@ -129,7 +132,10 @@ function createActivityDaily(options) {
         recentAt = at;
         const written = new Set();
         syncing = { written };
-        syncing.done = load({ day: { $gte: dayOf(at - 86400000) } }, written)
+        syncing.done = load(
+            { version: VERSION, day: { $gte: dayOf(at - 86400000) } },
+            written,
+        )
             .catch(() => {})
             .finally(() => {
                 syncing = null;
@@ -139,7 +145,11 @@ function createActivityDaily(options) {
     async function init(at) {
         if (Model) {
             await Model.init();
-            await load({});
+            const thinned = await Model.findById(THINNED).lean();
+            completeFrom = thinned?.data.completeFrom || '';
+            await load({
+                $or: [{ version: VERSION }, { day: { $lt: completeFrom } }],
+            });
             recentAt = at;
             return;
         }
@@ -214,6 +224,18 @@ function createActivityDaily(options) {
             }
         }
     }
+    // คิดยอดของวันหนึ่งใหม่จากแถวจริงทั้งหมด · ids = แถวที่ยังไม่ได้ลงชื่อว่านับแล้ว
+    async function recount(day, mode, now) {
+        const ids = [];
+        const rows = (async function* () {
+            for await (const record of source.bucket(day, mode, now)) {
+                if (record.dailyVersion !== VERSION) ids.push(record._id);
+                yield record.entry;
+            }
+        })();
+        const data = await summarize(rows, day, mode, now, debugGames);
+        return { data, ids };
+    }
     async function refresh(now) {
         debugGames = await source.prepareDebug();
         // The checkpoint is written with the counters, before source acknowledgement.
@@ -234,16 +256,21 @@ function createActivityDaily(options) {
                 debugGames = await source.prepareDebug();
             const groups = new Map();
             for (const record of pending) {
-                if (debugGames.has(record.gameKey)) record.dailyRebuild = true;
                 const day = dayOf(record.entry.timestamp),
                     mode = record.entry.gameMode || '',
                     key = idOf(day, mode);
+                if (debugGames.has(record.gameKey)) record.dailyRebuild = true;
+                if (isClosed(day)) record.dailyRebuild = false;
                 if (!groups.has(key))
                     groups.set(key, { day, mode, records: [] });
                 groups.get(key).records.push(record);
             }
             for (const { day, mode, records } of groups.values()) {
-                const previous = await get(day, mode),
+                const stored = await get(day, mode),
+                    previous =
+                        stored?.version === VERSION || isClosed(day)
+                            ? stored
+                            : null,
                     checkpoint = previous?.checkpointIds || [];
                 const rebuilding = records.some(
                     (record) => record.dailyRebuild,
@@ -260,18 +287,7 @@ function createActivityDaily(options) {
                 let data,
                     ids = [];
                 if (fresh.some((record) => record.dailyRebuild)) {
-                    const rows = (async function* () {
-                        for await (const record of source.bucket(
-                            day,
-                            mode,
-                            now,
-                        )) {
-                            if (record.dailyVersion !== VERSION)
-                                ids.push(record._id);
-                            yield record.entry;
-                        }
-                    })();
-                    data = await summarize(rows, day, mode, now, debugGames);
+                    ({ data, ids } = await recount(day, mode, now));
                 } else {
                     ids = fresh.map((record) => record._id);
                     const rows = fresh
@@ -282,7 +298,7 @@ function createActivityDaily(options) {
                                 b.id.localeCompare(a.id),
                         );
                     data = merge(
-                        previous?.version === VERSION
+                        previous
                             ? structuredClone(previous.data)
                             : empty(day, mode),
                         await summarize(rows, day, mode, now, debugGames),
@@ -292,6 +308,29 @@ function createActivityDaily(options) {
                 await source.ack(ids);
             }
         }
+    }
+    // เรียกก่อนลบรายการย่อยของวันหนึ่ง (ในคิวเดียวกับ refresh): ทุกแถวต้องอยู่ในยอดแล้ว
+    // ขาด = คิดใหม่ตอนที่แถวยังครบ · จดวันไว้ก่อนลบแถวแรกเสมอ ดับกลางทางจึงไม่มีวันไหนถูกคิดจากแถวที่เหลือ
+    async function close(day, now) {
+        if (isClosed(day)) return;
+        const docs = await Model.find(
+                { version: VERSION, day },
+                { mode: 1, data: 1 },
+            ).lean(),
+            counted = new Map(docs.map((doc) => [doc.mode, doc.data.total]));
+        for (const [mode, rows] of await source.sizes(day)) {
+            if ((counted.get(mode) || 0) >= rows) continue;
+            const { data, ids } = await recount(day, mode, now);
+            await put(day, mode, data, ids);
+            await source.ack(ids);
+        }
+        const next = dayOf(startOfDay(day) + DAY);
+        await Model.replaceOne(
+            { _id: THINNED },
+            { _id: THINNED, data: { completeFrom: next } },
+            { upsert: true },
+        );
+        completeFrom = next;
     }
     function buckets(from, to) {
         const lower = dayOf(from),
@@ -406,7 +445,12 @@ function createActivityDaily(options) {
         };
         let page = q.page,
             records;
-        if (q.kind === 'all' && !q.search) {
+        // ช่วงที่ลบรายการย่อยไปแล้ว ยอดที่เก็บไว้มากกว่าแถวที่ยังเปิดดูได้
+        if (
+            q.kind === 'all' &&
+            !q.search &&
+            !isClosed(dayOf(window.from))
+        ) {
             page = Math.min(page, Math.max(1, Math.ceil(total / 50)));
             records = await source.page(window, feed, (page - 1) * 50, 50);
         } else {
@@ -499,6 +543,14 @@ function createActivityDaily(options) {
         if (!Model && found.length) await persistFile();
         return found.length;
     }
+    const oldestAt = () =>
+        [...documents.values()].reduce(
+            (oldest, { data }) =>
+                data.oldestAt && (!oldest || data.oldestAt < oldest)
+                    ? data.oldestAt
+                    : oldest,
+            null,
+        );
     // ชื่อที่คนเหล่านี้เคยใช้ในแต่ละวัน
     function namesOf(playerIds) {
         const found = new Map(playerIds.map((id) => [id, new Set()]));
@@ -511,6 +563,10 @@ function createActivityDaily(options) {
     return {
         init,
         refresh,
+        close,
+        isClosed,
+        completeFrom: () => completeFrom,
+        oldestAt,
         renamePeople,
         namesOf,
         report,
@@ -522,4 +578,11 @@ function createActivityDaily(options) {
         loadedCount: () => loadedCount,
     };
 }
-module.exports = { createActivityDaily, VERSION, dayOf, gameKey, debugEntry };
+module.exports = {
+    createActivityDaily,
+    VERSION,
+    THINNED,
+    dayOf,
+    gameKey,
+    debugEntry,
+};
