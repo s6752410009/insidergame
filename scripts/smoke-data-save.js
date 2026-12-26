@@ -149,16 +149,25 @@ const cases = {
 
     // เกมจบ ชิป เหรียญ และของอื่นๆ ที่เขียนไม่ลง → ลงเองเมื่อฐานข้อมูลกลับมา โดยไม่ต้องมีอะไรเปลี่ยนอีก
     async numbers({ server, proxy, database }) {
-        ['playerstats', 'wallets', 'setthigolds', 'contentmemories'].forEach(name => proxy.refuse('update', name));
+        ['playerstats', 'wallets', 'setthigolds', 'contentmemories', 'solostats'].forEach(name => proxy.refuse('update', name));
         proxy.refuse('findAndModify', 'worldchatstates');
+        // คนที่ฟังผลการบันทึก (การ์ดสุขภาพ) รู้ว่าอะไรยังไม่ลง
+        const results = () => server.run(use => ['stats', 'wallets', 'gold', 'content-memory', 'world-chat', 'solo'].map(name => use('managers/saveQueue').lastResults.get(name)));
+        await server.run(use => {
+            const queue = use('managers/saveQueue');
+            queue.lastResults = new Map();
+            queue.onSaveResult((name, error) => { queue.lastResults.set(name, error ? 'ไม่ลง' : 'ลงแล้ว'); });
+        });
         await server.run(PLAY, [pid(1), pid(2), pid(3)]);
         await server.run((use, id) => {
+            use('managers/soloStatsManager').setData(id, 'wordle', { played: 77 });
             use('managers/contentMemory').remember('insider', 'คำใหม่', [id]);
             use('managers/worldChatManager').addMessage({ kind: 'text', playerId: id, playerName: 'ผู้เล่น 1', text: 'พูดตอนดับ' });
         }, pid(1));
         await delay(2000);
         const before = await Promise.all(['playerstats', 'wallets', 'setthigolds'].map(name => database.rows(name).findOne({ playerId: pid(1) })));
         check.equal([before[0].totalGames, before[1].balance, before[2].gold], [11, 2001, 101], 'การเขียนรอบแรกไม่ลงจริง');
+        check.equal(await results(), Array(6).fill('ไม่ลง'), 'ทุกตัวบอกว่ายังบันทึกไม่ลง');
         proxy.clear();
         const stats = await until(async () => { const row = await database.rows('playerstats').findOne({ playerId: pid(1) }); return row.totalGames === 12 && row; }, 14000, 'ผลเกมถูกบันทึกเองเมื่อฐานข้อมูลกลับมา');
         check.equal([stats.wins, stats.modeStats.coup.wins, stats.gameHistory.length, stats.gameHistory[0].roomId], [7, 1, 4, 'ROOM1'], 'สถิติครบทั้งแถว');
@@ -167,6 +176,8 @@ const cases = {
         await until(async () => (await database.rows('setthigolds').findOne({ playerId: pid(1) })).gold === 126, 14000, 'เหรียญทองถูกบันทึกเองเมื่อฐานข้อมูลกลับมา');
         await until(async () => (await database.rows('worldchatstates').findOne({ key: 'main' })).payload.messages.some(message => message.text === 'พูดตอนดับ'), 14000, 'แชทโลกถูกบันทึกเองเมื่อฐานข้อมูลกลับมา');
         await until(async () => ((await database.rows('contentmemories').findOne({ playerId: pid(1) })).seen.insider || []).length === 2, 14000, 'โจทย์ที่เคยเจอถูกบันทึกเองเมื่อฐานข้อมูลกลับมา');
+        await until(async () => (await database.rows('solostats').findOne({ playerId: pid(1), gameId: 'wordle' })).data.played === 77, 14000, 'เกมเล่นคนเดียวถูกบันทึกเองเมื่อฐานข้อมูลกลับมา');
+        await until(async () => (await results()).every(result => result === 'ลงแล้ว'), 3000, 'ทุกตัวบอกว่าลงแล้ว');
         check.ok(true, 'ครบทุกอย่าง');
     },
 

@@ -10,7 +10,7 @@ const path = require('path');
 const { isDeepStrictEqual } = require('util');
 const { dataFile } = require('./dataPaths');
 const { readAll } = require('./readAll');
-const { WRITE_LIMIT_MS } = require('./saveQueue');
+const { reportSave, WRITE_LIMIT_MS } = require('./saveQueue');
 
 const SOLO_FILE = process.env.SOLO_STATS_FILE || dataFile('soloStats.json');
 
@@ -143,12 +143,14 @@ async function writeBatch(keys, timeoutMS) {
     try {
         const r = await SoloStat.bulkWrite(ops, { ordered: false, timeoutMS });
         outageSince = 0;
+        reportSave('solo', null);
         owner.forEach(key => failed.delete(key));
         if (guarded.length && (r.matchedCount || 0) + (r.upsertedCount || 0) < ops.length) {
             await adoptNewer(guarded).catch(error => console.error('[solo] re-read failed:', error.message));
         }
     } catch (error) {
         console.error('[solo] db save failed:', error.message);
+        reportSave('solo', error);
         const bad = [].concat(error.writeErrors || []).map(e => owner[e.index !== undefined ? e.index : (e.err || {}).index]).filter(Boolean);
         if (bad.length) { // ฐานข้อมูลตอบ แต่บางแถวไม่ผ่าน
             outageSince = 0;
