@@ -372,7 +372,7 @@ const handOf = (room, id) => room.gameState.players.find(p => p.playerId === id)
     view = engine.buildClientState(room, 'p0');
     const enabled = view.actionMenu.filter(a => a.enabled).map(a => a.id);
     assert(enabled.length === 1 && enabled[0] === 'coup', '10 เหรียญต้องกดได้แค่รัฐประหาร');
-    assert(/ต้องรัฐประหารเท่านั้น/.test(view.actionMenu.find(a => a.id === 'income').reason), 'ปุ่มอื่นต้องบอกว่าต้องรัฐประหาร');
+    assert(/ต้องโค่นเท่านั้น/.test(view.actionMenu.find(a => a.id === 'income').reason), 'ปุ่มอื่นต้องบอกว่าต้องโค่น');
     assert(typeof view.serverNow === 'number' && Math.abs(view.serverNow - Date.now()) < 5000, 'state ต้องมี serverNow ไว้ชดเชยนาฬิกา');
     console.log('18. เมนูแอ็กชันครบ 7 ปุ่ม + เหตุผลที่ล็อก (เหรียญไม่พอ / ต้องรัฐประหาร) + serverNow ✓');
 }

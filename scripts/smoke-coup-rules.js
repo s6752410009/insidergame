@@ -140,7 +140,14 @@ const settingsOf = p => {
         assert(r && r.success === false && /เหรียญไม่พอ/.test(r.error || ''), '1 เหรียญลอบสังหารไม่ได้: ' + JSON.stringify(r));
         r = await ack(duo[0].socket, 'coup_submitAction', { actionId: 'coup', targetPlayerId: duo[1].id });
         assert(r && r.success === false, '1 เหรียญรัฐประหารไม่ได้');
-        console.log('3. ท่าผิดกติกาโดนปฏิเสธ (นอกตา / เหรียญไม่พอ) ✓');
+        for (const actionId of ['ไม่มีท่านี้', 'constructor', ['coup'], null]) {
+            r = await ack(duo[0].socket, 'coup_submitAction', { actionId, targetPlayerId: duo[1].id });
+            assert(r && r.success === false && /ไม่รู้จัก/.test(r.error || ''), 'ท่าที่ไม่มีในเกมต้องโดนปฏิเสธ: ' + JSON.stringify([actionId, r]));
+        }
+        duo[0].socket.emit('coup_requestState', { roomId: duoRoom });
+        await delay(200);
+        assert(duo[0].last().self.coins === 1, 'ท่าที่โดนปฏิเสธต้องไม่แตะเหรียญ: ' + duo[0].last().self.coins);
+        console.log('3. ท่าผิดกติกาโดนปฏิเสธ (นอกตา / เหรียญไม่พอ / ไม่มีในเกม) ✓');
 
         // หน้ากระดานของคนเริ่ม (มือถือ) — เห็น 1 เหรียญ + บันทึกกติกา 2 คน
         const ctxA = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });

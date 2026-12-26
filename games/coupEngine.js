@@ -519,7 +519,7 @@ function submitAction(room, playerId, actionId, targetPlayerId = null) {
     const actor = getPlayer(room, playerId);
     if (!actor || !actor.alive) throw new Error('คุณตกรอบไปแล้ว');
 
-    const action = ACTIONS[actionId];
+    const action = typeof actionId === 'string' && Object.hasOwn(ACTIONS, actionId) ? ACTIONS[actionId] : null;
     if (!action) throw new Error('ไม่รู้จักแอ็กชันนี้');
 
     // มี 10 เหรียญขึ้นไปถูกบังคับให้ทำรัฐประหารเท่านั้น
