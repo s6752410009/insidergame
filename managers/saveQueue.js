@@ -1,5 +1,5 @@
 /**
- * คิวบันทึกลงฐานข้อมูล ใช้ร่วมกันทุกตัวที่เก็บเป็นแถว (ผู้เล่น แบน สถิติ กระเป๋าชิป เหรียญทอง กล่องข้อความ)
+ * คิวบันทึกลงฐานข้อมูล ใช้ร่วมกันทุกตัวที่เก็บเป็นแถว (ผู้เล่น แบน สถิติ กระเป๋าชิป เหรียญทอง กล่องข้อความ ห้อง)
  *
  * - จำแค่ว่าแถวไหนเปลี่ยน ถึงคิวค่อยหยิบค่าล่าสุดจากหน่วยความจำไปเขียนทั้งแถว (ไม่มีในหน่วยความจำแล้ว = ลบ)
  * - เขียนทีละชุด ไม่ซ้อนกัน → ค่าเก่าไม่มีทางลงทับค่าใหม่
@@ -68,11 +68,13 @@ function rowErrors(outcome) {
  *   model  () => mongoose model
  *   row    (id) => ค่าทุกช่องของแถว · ช่องที่เป็น undefined = เอาออก · null = ไม่มีแถวนี้แล้ว ให้ลบ
  *   soon   หน่วงก่อนเขียน (มิลลิวินาที)
+ *   key    ช่องที่บอกว่าเป็นแถวไหน
+ *   about  (id) => ข้อความแทนแถวในบันทึก ตอนฐานข้อมูลไม่รับแถวนั้น (ไม่ใส่ = ไม่บอก เพราะรหัสผู้เล่นไม่ควรอยู่ในบันทึก)
  */
-function createSaveQueue({ name, model, row, soon = SOON_MS }) {
+function createSaveQueue({ name, model, row, soon = SOON_MS, key = 'playerId', about = () => '' }) {
     const waiting = new Map(); // id → เวลาที่จะเขียน
     const unsaved = new Set(); // ค่าล่าสุดยังไม่ลงฐานข้อมูล
-    const refused = new Map(); // id → ฐานข้อมูลไม่รับค่าปัจจุบันของแถวนี้มาแล้วกี่ครั้ง
+    const refused = new Map(); // id → { count, at, changed, told } แถวที่ฐานข้อมูลไม่รับ
     const unsure = new Set(); // ส่งไปแล้วไม่ได้คำตอบ ไม่รู้ว่าลงหรือไม่
     const watchers = new Set();
     let running = null; // รอบที่กำลังเขียน (มีได้ครั้งละหนึ่ง)
@@ -89,7 +91,7 @@ function createSaveQueue({ name, model, row, soon = SOON_MS }) {
     }
 
     function operation(id) {
-        const filter = { playerId: id };
+        const filter = { [key]: id };
         const values = row(id);
         if (!values) return { deleteOne: { filter } };
         const $set = {};
@@ -124,10 +126,19 @@ function createSaveQueue({ name, model, row, soon = SOON_MS }) {
     }
 
     function rowRefused(id, error) {
-        const count = (refused.get(id) || 0) + 1;
-        refused.set(id, count);
+        const last = refused.get(id) || { count: 0, told: false };
+        const count = last.count + 1;
+        refused.set(id, { count, at: clock(), changed: false, told: last.told, reason: error.message || (error.err || {}).errmsg });
         if (!waiting.has(id)) waiting.set(id, clock() + Math.min(ROW_RETRY_MAX_MS, RETRY_MS * 2 ** count));
-        complain(`มีแถวที่ฐานข้อมูลไม่รับ (${refused.size} แถว) แถวอื่นบันทึกตามปกติ: ${error.message || (error.err || {}).errmsg}`);
+    }
+
+    /** บอกครั้งเดียวต่อแถว จนกว่าแถวนั้นจะลงได้ */
+    function tellRefused() {
+        const news = Array.from(refused).filter(([, last]) => !last.told);
+        if (!news.length) return;
+        news.forEach(([, last]) => { last.told = true; });
+        const some = news.slice(0, 5).map(([id, last]) => `${about(id)} ${last.reason}`.trim()).join(' · ');
+        console.error(`[save] ${name}: ฐานข้อมูลไม่รับ ${news.length} แถว (แถวอื่นบันทึกตามปกติ จะลองใหม่เอง): ${some}${news.length > 5 ? ' …' : ''}`);
     }
 
     /** true = ฐานข้อมูลตอบ (บางแถวอาจไม่รับ) · false = ไม่ตอบ ทุกแถวกลับเข้าคิว */
@@ -186,6 +197,7 @@ function createSaveQueue({ name, model, row, soon = SOON_MS }) {
         }
         outages = 0;
         notBefore = 0;
+        tellRefused();
         if (!refused.size) reportSave(name, null);
         else reportSave(name, new Error(`ฐานข้อมูลไม่รับ ${refused.size} แถว`));
     }
@@ -225,8 +237,14 @@ function createSaveQueue({ name, model, row, soon = SOON_MS }) {
         /** แถวนี้เปลี่ยนแล้ว (หรือถูกลบ) · delay = รอได้นานแค่ไหนก่อนเขียน */
         mark(id, delay = soon) {
             unsaved.add(id);
-            refused.delete(id); // ค่าใหม่ ลองใหม่
-            const at = clock() + delay;
+            let at = clock() + delay;
+            const last = refused.get(id);
+            if (last) {
+                // ค่าใหม่ ลองใหม่ได้เลย แต่ไม่ถี่ (ห้องที่ใหญ่เกินอาจเปลี่ยนทุกวินาที)
+                last.count = 0;
+                last.changed = true;
+                at = Math.max(at, last.at + RETRY_MS);
+            }
             if (!(waiting.get(id) <= at)) waiting.set(id, at);
             arm(at);
         },
@@ -242,7 +260,7 @@ function createSaveQueue({ name, model, row, soon = SOON_MS }) {
                 }
                 if (!(await within(running, endsAt - clock()))) return false;
             }
-            return unsaved.size === refused.size;
+            return Array.from(unsaved).every(id => refused.has(id) && !refused.get(id).changed);
         },
 
         /** รอจนค่าล่าสุดของแถวนี้ลงฐานข้อมูล · false = ยังไม่ลงใน ms (ยังอยู่ในคิว) */

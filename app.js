@@ -2613,11 +2613,7 @@ function buildWerewolfChatHistory(room, playerId) {
         ? room.werewolfGhostChatHistory
         : [];
 
-    return [...publicHistory, ...wolfHistory, ...ghostHistory].sort((left, right) => {
-        const leftOrder = Number(String(left?.messageId || '').replace(/[^0-9]/g, '')) || 0;
-        const rightOrder = Number(String(right?.messageId || '').replace(/[^0-9]/g, '')) || 0;
-        return leftOrder - rightOrder;
-    });
+    return roomManager.mergeChats(publicHistory, wolfHistory, ghostHistory);
 }
 
 /**
@@ -2636,11 +2632,7 @@ function buildAdminChatHistory(room) {
     const ghostHistory = (Array.isArray(room.werewolfGhostChatHistory) ? room.werewolfGhostChatHistory : [])
         .map(entry => ({ ...entry, channel: 'ghost' }));
 
-    return [...publicHistory, ...wolfHistory, ...ghostHistory].sort((left, right) => {
-        const leftOrder = Number(String(left?.messageId || '').replace(/[^0-9]/g, '')) || 0;
-        const rightOrder = Number(String(right?.messageId || '').replace(/[^0-9]/g, '')) || 0;
-        return leftOrder - rightOrder;
-    });
+    return roomManager.mergeChats(publicHistory, wolfHistory, ghostHistory);
 }
 
 function emitWerewolfChatHistory(room, targetSocketId, playerId) {

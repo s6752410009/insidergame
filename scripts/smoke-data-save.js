@@ -190,6 +190,41 @@ const cases = {
         const result = await server.stop();
         const rows = await Promise.all(['playerstats', 'wallets', 'setthigolds'].map(name => database.rows(name).findOne({ playerId: pid(1) })));
         check.equal([rows[0].totalGames, rows[1].balance, rows[2].gold], [12, 2051, 126], `ปิดเครื่องแล้วผลเกม ชิป เหรียญ อยู่ครบ (ปิดใน ${result.ms} ms)`);
+    },
+
+    // ห้องหนึ่งใหญ่เกิน อีกห้องแปลงไม่ได้ อีกห้องมีชื่อช่องที่ฐานข้อมูลไม่รับ: ห้องอื่นยังถูกเก็บ ลบห้องได้ ปิดแล้วเปิดใหม่ห้องกลับมา
+    async rooms({ server, proxy, database }) {
+        const room = id => database.rows('roomsnapshots').findOne({ roomId: id });
+        const ids = await server.run((use, people) => people.map((id, i) => use('managers/roomManager').createRoom({ name: `ห้อง ${i}`, gameMode: 'drawguess', maxPlayers: 6 }, id).roomId), [1, 2, 3, 4, 5].map(pid));
+        await until(async () => await database.rows('roomsnapshots').countDocuments() === 5, 5000, 'ห้องใหม่ถูกเก็บ');
+        const [big, loop, key, fine, closed] = ids;
+        await server.run((use, list) => {
+            const rooms = use('managers/roomManager');
+            const [bigRoom, loopRoom, keyRoom, fineRoom] = list.map(id => rooms.getRoom(id));
+            bigRoom.gameState.note = 'ก'.repeat(6 * 1024 * 1024);
+            loopRoom.gameState.self = loopRoom.gameState;
+            keyRoom.gameState.votes = { 'a\0b': 1 };
+            fineRoom.drawguessUsedWords = ['แมว', 'บ้าน'];
+            rooms.forceCloseRoom(list[4]);
+        }, ids);
+        await until(async () => ((await room(fine)).payload.drawguessUsedWords || []).length === 2, 4000, 'ห้องปกติถูกเก็บแม้มีห้องที่เก็บไม่ได้');
+        check.equal(await room(closed), null, 'ห้องที่ปิดถูกลบ');
+        check.equal((await Promise.all([big, loop, key].map(room))).map(row => row.payload.gameState.note || row.payload.gameState.votes || 'ของรอบก่อน'), ['ของรอบก่อน', 'ของรอบก่อน', 'ของรอบก่อน'], 'ห้องที่เก็บไม่ได้ยังมีของรอบก่อน');
+        await delay(4000);
+        const lines = id => server.logs().split('\n').filter(line => line.includes(`ห้อง ${id} (`)).length;
+        check.equal([big, loop, key].map(lines), [1, 1, 1], `บอกในบันทึกห้องละครั้ง: ${server.logs().slice(-1500)}`);
+        check.ok(server.logs().includes(`ห้อง ${big} (18.9 MB)`), 'บอกขนาดห้องที่ใหญ่เกิน');
+        // ฐานข้อมูลสะดุดหนึ่งรอบระหว่างห้องขยับ แล้วไม่มีอะไรขยับอีก
+        proxy.cutOn('update', 'roomsnapshots');
+        await server.run((use, id) => { const rooms = use('managers/roomManager'); rooms.getRoom(id).gameState.note = 'ขยับตอนสะดุด'; rooms.schedulePersistRooms(); }, fine);
+        await until(async () => (await room(fine)).payload.gameState.note === 'ขยับตอนสะดุด', 6000, 'เก็บห้องไม่ลงแล้วลองใหม่เอง');
+        await server.run((use, id) => { use('managers/roomManager').getRoom(id).gameState.note = 'ก่อนปิดเครื่อง'; }, fine);
+        const result = await server.stop();
+        check.ok(result.ms < 8000, `ปิดเครื่องไม่ติดเพราะห้องที่เก็บไม่ได้ (${result.ms} ms)`);
+        const next = await kit.startServer({ mongoUrl: proxy.url(database.name) });
+        await next.ready();
+        const back = await next.run((use, id) => { const found = use('managers/roomManager').getRoom(id); return [use('managers/roomManager').getRoomCount(), found.gameState.note, found.drawguessUsedWords]; }, fine);
+        check.equal(back, [4, 'ก่อนปิดเครื่อง', ['แมว', 'บ้าน']], 'เปิดใหม่แล้วห้องกลับมาครบ รวมคำที่ใช้ไปแล้ว');
     }
 };
 

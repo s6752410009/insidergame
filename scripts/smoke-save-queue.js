@@ -140,7 +140,7 @@ const cases = {
             assert.ok(w.writes.slice(before).every(write => write.ops.length === 1), `${style}: ไม่เขียนแถวอื่นซ้ำ`);
             w.rows.set('bad', { n: 7 });
             w.queue.mark('bad');
-            await pass(60);
+            await pass(3100);
             assert.equal(w.queue.unsaved(), 0, `${style}: แก้ค่าแล้วลงได้`);
         }
     },

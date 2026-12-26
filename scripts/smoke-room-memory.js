@@ -1,0 +1,74 @@
+/**
+ * สิ่งที่ห้องต้องจำข้ามการรีสตาร์ต/อัปเดตเว็บ (โหมดไฟล์ ไม่ต้องมี MongoDB)
+ */
+'use strict';
+
+const { DATA_DIR } = require('./isolateTestData');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const roomManager = require('../managers/roomManager');
+const playerManager = require('../managers/playerManager');
+
+let checks = 0;
+const equal = (actual, expected, message) => { assert.deepEqual(actual, expected, message); checks += 1; };
+
+(async () => {
+    await playerManager.initPlayerManager();
+    await roomManager.initRoomManager();
+    const host = (await playerManager.createOrGetPlayer(randomUUID(), 'หัวห้อง')).playerId;
+    const guest = randomUUID();
+    const open = (name, gameMode) => roomManager.createRoom({ name, gameMode, maxPlayers: 6 }, host);
+
+    // หมาป่า: แชททีมหมาป่า แชทผี และบทที่แต่ละคนเพิ่งได้ (ใช้กันได้บทเดิมซ้ำ)
+    const boot = 1700000000000;
+    const chat = (n, message, at = boot) => ({ messageId: `msg-${at.toString(36)}-${n}`, message, playerId: host });
+    const wolf = open('หมาป่า', 'werewolf');
+    wolf.chatHistory = [chat(1, 'สวัสดี'), chat(5, 'เช้าแล้ว')];
+    wolf.werewolfChatHistory = [chat(2, 'กินใครดี'), chat(4, 'ตามนั้น')];
+    wolf.werewolfGhostChatHistory = [chat(3, 'ตายซะแล้ว')];
+    wolf.lastWerewolfRolesByPlayerId = { [host]: 'seer', [guest]: 'werewolf' };
+    wolf.lastWerewolfPlanRoleIds = ['werewolf', 'seer', 'villager'];
+    const draw = open('วาด', 'drawguess');
+    draw.drawguessUsedWords = ['แมว', 'หมา', 'บ้าน'];
+    const coup = open('คูป', 'coup');
+    coup.coupLastWinnerId = guest;
+    const kept = {
+        [wolf.roomId]: ['chatHistory', 'werewolfChatHistory', 'werewolfGhostChatHistory', 'lastWerewolfRolesByPlayerId', 'lastWerewolfPlanRoleIds'],
+        [draw.roomId]: ['drawguessUsedWords'],
+        [coup.roomId]: ['coupLastWinnerId']
+    };
+    const before = Object.fromEntries(Object.entries(kept).map(([id, fields]) => [id, fields.map(field => structuredClone(roomManager.getRoom(id)[field]))]));
+
+    // ห้องที่แปลงเป็นข้อความไม่ได้ ต้องไม่ทำให้ทั้งไฟล์เก็บไม่ได้
+    const broken = open('พัง', 'coup');
+    broken.gameState.self = broken.gameState;
+    const errors = [];
+    const realError = console.error;
+    console.error = (...parts) => errors.push(parts.join(' '));
+    await roomManager.flushPersistRooms();
+    await roomManager.flushPersistRooms();
+    console.error = realError;
+    equal(JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'rooms.json'), 'utf8')).length, 3, 'ห้องปกติถูกเก็บครบแม้มีห้องที่เก็บไม่ได้');
+    equal(errors.filter(line => line.includes(broken.roomId)).length, 1, 'ห้องที่เก็บไม่ได้บอกในบันทึกครั้งเดียว');
+
+    // เปิดเซิร์ฟเวอร์ใหม่
+    await roomManager.initRoomManager();
+    equal(roomManager.getRoomCount(), 3, 'ห้องกลับมาครบ');
+    Object.entries(kept).forEach(([id, fields]) => {
+        fields.forEach((field, i) => equal(roomManager.getRoom(id)[field], before[id][i], `${field} ยังอยู่`));
+    });
+
+    // แชทหลายช่องเรียงตามลำดับที่ส่ง รวมข้อความที่ส่งหลังเปิดเซิร์ฟเวอร์ใหม่ (เลขเริ่มนับ 1 ใหม่)
+    const back = roomManager.getRoom(wolf.roomId);
+    back.werewolfChatHistory.push(chat(1, 'หลังเปิดใหม่ 1', boot + 12345678));
+    back.chatHistory.push(chat(2, 'หลังเปิดใหม่ 2', boot + 12345678));
+    equal(roomManager.mergeChats(back.chatHistory, back.werewolfChatHistory, back.werewolfGhostChatHistory).map(entry => entry.message),
+        ['สวัสดี', 'กินใครดี', 'ตายซะแล้ว', 'ตามนั้น', 'เช้าแล้ว', 'หลังเปิดใหม่ 1', 'หลังเปิดใหม่ 2'], 'แชทเรียงตามลำดับที่ส่ง');
+    console.log(`room memory: ${checks} checks passed`);
+    process.exit(0);
+})().catch(error => {
+    console.error(`FAIL: ${error.message}`);
+    process.exit(1);
+});
